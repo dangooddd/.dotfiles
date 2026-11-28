@@ -72,7 +72,7 @@ def register_mime_renderer(
 
 def register_image_renderers(shell: TerminalInteractiveShell, nvim: pynvim.Nvim):
     next_id = secrets.randbelow(0xFFFFFF) + 1
-    tmux = nvim.exec_lua("return require('utils').detect_tmux()")
+    tmux = nvim.exec_lua("return require('dangooddd.utils').detect_tmux()")
 
     def graphics(body: str) -> str:
         sequence = f"{ESC}_G{body}{ESC}\\"
