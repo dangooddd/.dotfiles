@@ -21,6 +21,7 @@ Links to resources:
 ## LLM and Architectures
 
 - [DeepSeek MLA Attention](https://arxiv.org/pdf/2405.04434)
+- [Switch Transformer, foundational paper about MoE](https://arxiv.org/pdf/2101.03961)
 - [Architectures Overview Dashboard](https://sebastianraschka.com/llm-architecture-gallery/)
 - [About positional encodings](https://habr.com/ru/articles/780116/)
 - [About MoE with visualizations](https://newsletter.maartengrootendorst.com/p/a-visual-guide-to-mixture-of-experts)
@@ -30,3 +31,7 @@ Links to resources:
 - [RLFH book and RL basics for LLM](https://rlhfbook.com/)
 - [And RLVR book](https://rlvrbook.com/)
 - [Another BIG blog about RL in LLM](https://cameronrwolfe.substack.com/p/llm-rl)
+
+## Useful code examples
+
+- [MoE implementation with distributed support](https://github.com/junfanz1/MoE-Mixture-of-Experts-in-PyTorch/)
