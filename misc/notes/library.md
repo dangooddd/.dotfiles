@@ -1,6 +1,6 @@
 # LLM Library
 
-## Ungrouped sources
+## End-to-end knowledge
 
 - [Cameron D. Wolfe blog about LLM](https://cameronrwolfe.substack.com/archive?sort=new)
 
@@ -18,13 +18,17 @@ Links to resources:
 - [About Muon optimizer with theory](https://kellerjordan.github.io/posts/muon/)
 - [Comparing different optimizers](https://arxiv.org/pdf/2509.01440)
 
-## LLM and Architectures
+## LLM Architectures
 
 - [DeepSeek MLA Attention](https://arxiv.org/pdf/2405.04434)
 - [Switch Transformer, foundational paper about MoE](https://arxiv.org/pdf/2101.03961)
 - [Architectures Overview Dashboard](https://sebastianraschka.com/llm-architecture-gallery/)
 - [About positional encodings](https://habr.com/ru/articles/780116/)
 - [About MoE with visualizations](https://newsletter.maartengrootendorst.com/p/a-visual-guide-to-mixture-of-experts)
+
+## Pretraining and datasets
+
+- [HF FineWeb blogpost](https://huggingface.co/spaces/HuggingFaceFW/blogpost-fineweb-v1)
 
 ## RL theory and algorithms
 
@@ -35,3 +39,4 @@ Links to resources:
 ## Useful code examples
 
 - [MoE implementation with distributed support](https://github.com/junfanz1/MoE-Mixture-of-Experts-in-PyTorch/)
+- [PyTorch optimizer from scratch](https://medium.com/@yehyafarhat_3213/how-to-build-your-own-custom-optimizer-in-pytorch-step-by-step-58fbe987cfae)
