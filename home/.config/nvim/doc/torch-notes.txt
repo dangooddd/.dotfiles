@@ -73,7 +73,7 @@ wish to modify or inspect the parameters' `.grad` attributes between
 `backward()` and `scaler.step(optimizer)`, you should unscale them first.
 For example, gradient clipping manipulates a set of gradients such that
 their global norm (see |torch.nn.utils.clip_grad_norm_|) or maximum
-magnitude (see |torch.nn.utils.clip_grad_value_|) is `<=` some user-imposed
+magnitude (see |torch.nn.utils.clip_grad_value_|) is `≤` some user-imposed
 threshold. If you attempted to clip without unscaling, the gradients'
 norm/maximum magnitude would also be scaled, so your requested threshold
 (which was meant to be the threshold for unscaled gradients) would be
@@ -478,7 +478,7 @@ Saved tensors                                   *notes-autograd-saved-tensors*
 
 Some operations need intermediary results to be saved during the forward
 pass in order to execute the backward pass. For example, the function
-`x\mapsto x^2` saves the input `x` to compute the gradient.
+`x ↦ x²` saves the input `x` to compute the gradient.
 
 When defining a custom Python |torch.autograd.Function|, you can use
 `save_for_backward()` to save tensors during the forward pass and
@@ -938,14 +938,14 @@ The short version:
 - When you use PyTorch to differentiate any function `f(z)` with complex
   domain and/or codomain, the gradients are computed under the assumption
   that the function is a part of a larger real-valued loss function
-  `g(input)=L`. The gradient computed is `\frac{\partial L}{\partial z^*}`
-  (note the conjugation of z), the negative of which is precisely the
-  direction of steepest descent used in Gradient Descent algorithm. Thus,
-  there is a viable path in making the existing optimizers work out of the
-  box with complex parameters.
+  `g(input) = L`. The gradient computed is `((∂L) / (∂z^∗))` (note the
+  conjugation of z), the negative of which is precisely the direction of
+  steepest descent used in Gradient Descent algorithm. Thus, there is a
+  viable path in making the existing optimizers work out of the box with
+  complex parameters.
 - This convention matches TensorFlow's convention for complex
   differentiation, but is different from JAX (which computes
-  `\frac{\partial L}{\partial z}`).
+  `((∂L) / (∂z))`).
 - If you have a real-to-real function which internally uses complex
   operations, the convention here doesn't matter: you will always get the
   same result that you would have gotten if it had been implemented with
@@ -958,15 +958,23 @@ What are complex derivatives?    *notes-autograd-what-are-complex-derivatives*
 
 The mathematical definition of complex-differentiability takes the limit
 definition of a derivative and generalizes it to operate on complex numbers.
-Consider a function `f: ℂ → ℂ`,
+Consider a function `f:ℂ → ℂ`,
 
-f(z=x+yj) = u(x, y) + v(x, y)j
-    where `u` and `v` are two variable real valued functions and `j` is the
-    imaginary unit.
+>math
+    f(z = x + yj) = u(x, y) + v(x, y)j
+<
+
+where `u` and `v` are two variable real valued functions and `j` is the
+imaginary unit.
 
 Using the derivative definition, we can write:
 
-f'(z) = \lim_{h \to 0, h \in C} \frac{f(z+h) - f(z)}{h}
+>math
+                          f(z + h) − f(z)
+    f′(z) =     lim      ─────────────────
+            h → 0, h ∈ C         h
+<
+
 In order for this limit to exist, not only must `u` and `v` must be real
 differentiable, but `f` must also satisfy the Cauchy-Riemann equations
 https://en.wikipedia.org/wiki/Cauchy%E2%80%93Riemann_equations. In other
@@ -992,38 +1000,65 @@ So, we have this great theory of complex differentiability and holomorphic
 functions, and we can't use any of it at all, because many of the commonly
 used functions are not holomorphic. What's a poor mathematician to do? Well,
 Wirtinger observed that even if `f(z)` isn't holomorphic, one could rewrite
-it as a two variable function `f(z, z*)` which is always holomorphic. This
+it as a two variable function `f(z, z ∗)` which is always holomorphic. This
 is because real and imaginary of the components of `z` can be expressed in
-terms of `z` and `z^*` as:
+terms of `z` and `z^∗` as:
 
-\begin{aligned} \mathrm{Re}(z) &= \frac {z + z^*}{2} \\ \mathrm{Im}(z) &= \frac {z - z^*}{2j} \end{aligned}
-Wirtinger calculus suggests to study `f(z, z^*)` instead, which is
+>math
+             z + z^∗
+    Re(z) = ─────────
+                2
+             z − z^∗
+    Im(z) = ─────────
+               2j
+<
+
+Wirtinger calculus suggests to study `f(z, z^∗)` instead, which is
 guaranteed to be holomorphic if `f` was real differentiable (another way to
 think of it is as a change of coordinate system, from `f(x, y)` to
-`f(z, z^*)`.) This function has partial derivatives
-`\frac{\partial }{\partial z}` and `\frac{\partial}{\partial z^{*}}`. We can
-use the chain rule to establish a relationship between these partial
-derivatives and the partial derivatives w.r.t., the real and imaginary
-components of `z`.
+`f(z, z^∗)`.) This function has partial derivatives `(∂ / (∂z))` and
+`(∂ / (∂z^∗))`. We can use the chain rule to establish a relationship
+between these partial derivatives and the partial derivatives w.r.t., the
+real and imaginary components of `z`.
 
-\begin{aligned} \frac{\partial }{\partial x} &= \frac{\partial z}{\partial x} * \frac{\partial }{\partial z} + \frac{\partial z^*}{\partial x} * \frac{\partial }{\partial z^*} \\ &= \frac{\partial }{\partial z} + \frac{\partial }{\partial z^*} \\ \\ \frac{\partial }{\partial y} &= \frac{\partial z}{\partial y} * \frac{\partial }{\partial z} + \frac{\partial z^*}{\partial y} * \frac{\partial }{\partial z^*} \\ &= 1j * \left(\frac{\partial }{\partial z} - \frac{\partial }{\partial z^*}\right) \end{aligned}
+>math
+     ∂      ∂z     ∂      ∂z^∗      ∂
+    ──── = ──── ∗ ──── + ────── ∗ ──────
+     ∂x     ∂x     ∂z      ∂x      ∂z^∗
+            ∂       ∂
+         = ──── + ──────
+            ∂z     ∂z^∗
+     ∂      ∂z     ∂      ∂z^∗      ∂
+    ──── = ──── ∗ ──── + ────── ∗ ──────
+     ∂y     ∂y     ∂z      ∂y      ∂z^∗
+                ⎛ ∂       ∂   ⎞
+         = 1j ∗ ⎜──── − ──────⎟
+                ⎝ ∂z     ∂z^∗ ⎠
+<
+
 From the above equations, we get:
 
-\begin{aligned} \frac{\partial }{\partial z} &= 1/2 * \left(\frac{\partial }{\partial x} - 1j * \frac{\partial }{\partial y}\right) \\ \frac{\partial }{\partial z^*} &= 1/2 * \left(\frac{\partial }{\partial x} + 1j * \frac{\partial }{\partial y}\right) \end{aligned}
+>math
+       ∂           ⎛ ∂           ∂  ⎞
+      ──── = 1/2 ∗ ⎜──── − 1j ∗ ────⎟
+       ∂z          ⎝ ∂x          ∂y ⎠
+      ∂            ⎛ ∂           ∂  ⎞
+    ────── = 1/2 ∗ ⎜──── + 1j ∗ ────⎟
+     ∂z^∗          ⎝ ∂x          ∂y ⎠
+<
+
 which is the classic definition of Wirtinger calculus that you would find on
 Wikipedia https://en.wikipedia.org/wiki/Wirtinger_derivatives.
 
 There are a lot of beautiful consequences of this change.
 
 - For one, the Cauchy-Riemann equations translate into simply saying that
-  `\frac{\partial f}{\partial z^*} = 0` (that is to say, the function `f`
-  can be written entirely in terms of `z`, without making reference to
-  `z^*`).
+  `((∂f) / (∂z^∗)) = 0` (that is to say, the function `f` can be written
+  entirely in terms of `z`, without making reference to `z^∗`).
 - Another important (and somewhat counterintuitive) result, as we'll see
   later, is that when we do optimization on a real-valued loss, the step we
-  should take while making variable update is given by
-  `\frac{\partial Loss}{\partial z^*}` (not
-  `\frac{\partial Loss}{\partial z}`).
+  should take while making variable update is given by `((∂Loss) / (∂z^∗))`
+  (not `((∂Loss) / (∂z))`).
 
 For more reading, check out: https://arxiv.org/pdf/0906.4835.pdf
 
@@ -1033,17 +1068,36 @@ How is Wirtinger Calculus useful in optimization?
 Researchers in audio and other fields, more commonly, use gradient descent
 to optimize real valued loss functions with complex variables. Typically,
 these people treat the real and imaginary values as separate channels that
-can be updated. For a step size `\alpha/2` and loss `L`, we can write the
-following equations in `ℝ^2`:
+can be updated. For a step size `α/2` and loss `L`, we can write the
+following equations in `ℝ²`:
 
-\begin{aligned} x_{n+1} &= x_n - (\alpha/2) * \frac{\partial L}{\partial x} \\ y_{n+1} &= y_n - (\alpha/2) * \frac{\partial L}{\partial y} \end{aligned}
+>math
+                         ∂L
+    xₙ₊₁ = xₙ − (α/2) ∗ ────
+                         ∂x
+                         ∂L
+    yₙ₊₁ = yₙ − (α/2) ∗ ────
+                         ∂y
+<
+
 How do these equations translate into complex space `ℂ`?
 
-\begin{aligned} z_{n+1} &= x_n - (\alpha/2) * \frac{\partial L}{\partial x} + 1j * (y_n - (\alpha/2) * \frac{\partial L}{\partial y}) \\ &= z_n - \alpha * 1/2 * \left(\frac{\partial L}{\partial x} + j \frac{\partial L}{\partial y}\right) \\ &= z_n - \alpha * \frac{\partial L}{\partial z^*} \end{aligned}
+>math
+                         ∂L         ⎛              ∂L ⎞
+    zₙ₊₁ = xₙ − (α/2) ∗ ──── + 1j ∗ ⎜yₙ − (α/2) ∗ ────⎟
+                         ∂x         ⎝              ∂y ⎠
+                          ⎛ ∂L       ∂L ⎞
+         = zₙ − α ∗ 1/2 ∗ ⎜──── + j ────⎟
+                          ⎝ ∂x       ∂y ⎠
+                      ∂L
+         = zₙ − α ∗ ──────
+                     ∂z^∗
+<
+
 Something very interesting has happened: Wirtinger calculus tells us that we
 can simplify the complex variable update formula above to only refer to the
-conjugate Wirtinger derivative `\frac{\partial L}{\partial z^*}`, giving us
-exactly the step we take in optimization.
+conjugate Wirtinger derivative `((∂L) / (∂z^∗))`, giving us exactly the step
+we take in optimization.
 
 Because the conjugate Wirtinger derivative gives us exactly the correct step
 for a real valued loss function, PyTorch gives you this derivative when you
@@ -1054,44 +1108,86 @@ How does PyTorch compute the conjugate Wirtinger derivative?
 
 Typically, our derivative formulas take in `grad_output` as an input,
 representing the incoming Vector-Jacobian product that we've already
-computed, aka, `\frac{\partial L}{\partial s^*}`, where `L` is the loss of
-the entire computation (producing a real loss) and `s` is the output of our
-function. The goal here is to compute `\frac{\partial L}{\partial z^*}`,
-where `z` is the input of the function. It turns out that in the case of
-real loss, we can get away with only calculating
-`\frac{\partial L}{\partial s^*}`, even though the chain rule implies that
-we also need to have access to `\frac{\partial L}{\partial s}`. If you want
-to skip this derivation, look at the last equation in this section and then
-skip to the next section.
+computed, aka, `((∂L) / (∂s^∗))`, where `L` is the loss of the entire
+computation (producing a real loss) and `s` is the output of our function.
+The goal here is to compute `((∂L) / (∂z^∗))`, where `z` is the input of the
+function. It turns out that in the case of real loss, we can get away with
+only calculating `((∂L) / (∂s^∗))`, even though the chain rule implies that
+we also need to have access to `((∂L) / (∂s))`. If you want to skip this
+derivation, look at the last equation in this section and then skip to the
+next section.
 
-Let's continue working with `f: ℂ → ℂ` defined as
-`f(z) = f(x+yj) = u(x, y) + v(x, y)j`. As discussed above, autograd's
+Let's continue working with `f:ℂ → ℂ` defined as
+`f(z) = f(x + yj) = u(x, y) + v(x, y)j`. As discussed above, autograd's
 gradient convention is centered around optimization for real valued loss
 functions, so let's assume `f` is a part of larger real valued loss function
 `g`. Using chain rule, we can write:
 
-\frac{\partial L}{\partial z^*} = \frac{\partial L}{\partial u} * \frac{\partial u}{\partial z^*} + \frac{\partial L}{\partial v} * \frac{\partial v}{\partial z^*}
+>math
+      ∂L      ∂L      ∂u      ∂L      ∂v
+    ────── = ──── ∗ ────── + ──── ∗ ──────
+     ∂z^∗     ∂u     ∂z^∗     ∂v     ∂z^∗
+<
+
 Now using Wirtinger derivative definition, we can write:
 
-\begin{aligned} \frac{\partial L}{\partial s} = 1/2 * \left(\frac{\partial L}{\partial u} - \frac{\partial L}{\partial v} j\right) \\ \frac{\partial L}{\partial s^*} = 1/2 * \left(\frac{\partial L}{\partial u} + \frac{\partial L}{\partial v} j\right) \end{aligned}
+>math
+       ∂L          ⎛ ∂L     ∂L   ⎞
+      ──── = 1/2 ∗ ⎜──── − ──── j⎟
+       ∂s          ⎝ ∂u     ∂v   ⎠
+      ∂L           ⎛ ∂L     ∂L   ⎞
+    ────── = 1/2 ∗ ⎜──── + ──── j⎟
+     ∂s^∗          ⎝ ∂u     ∂v   ⎠
+<
+
 It should be noted here that since `u` and `v` are real functions, and `L`
 is real by our assumption that `f` is a part of a real valued function, we
 have:
 
-\left( \frac{\partial L}{\partial s} \right)^* = \frac{\partial L}{\partial s^*}
-i.e., `\frac{\partial L}{\partial s}` equals to `grad\_output^*`.
+>math
+    ⎛ ∂L ⎞       ∂L
+    ⎜────⎟^∗ = ──────
+    ⎝ ∂s ⎠      ∂s^∗
+<
 
-Solving the above equations for `\frac{\partial L}{\partial u}` and
-`\frac{\partial L}{\partial v}`, we get:
+i.e., `((∂L) / (∂s))` equals to `grad_output^∗`.
 
-\begin{aligned} \frac{\partial L}{\partial u} = \frac{\partial L}{\partial s} + \frac{\partial L}{\partial s^*} \\ \frac{\partial L}{\partial v} = 1j * \left(\frac{\partial L}{\partial s} - \frac{\partial L}{\partial s^*}\right) \end{aligned}
+Solving the above equations for `((∂L) / (∂u))` and `((∂L) / (∂v))`, we get:
+
+>math
+            ∂L     ∂L      ∂L
+           ──── = ──── + ──────
+            ∂u     ∂s     ∂s^∗
+     ∂L         ⎛ ∂L      ∂L  ⎞
+    ──── = 1j ∗ ⎜──── − ──────⎟
+     ∂v         ⎝ ∂s     ∂s^∗ ⎠
+<
+
 Substituting |2.15-notes-autograd-equation-eq3| in
 |2.15-notes-autograd-equation-eq1|, we get:
 
-\begin{aligned} \frac{\partial L}{\partial z^*} &= \left(\frac{\partial L}{\partial s} + \frac{\partial L}{\partial s^*}\right) * \frac{\partial u}{\partial z^*} + 1j * \left(\frac{\partial L}{\partial s} - \frac{\partial L}{\partial s^*}\right) * \frac{\partial v}{\partial z^*} \\ &= \frac{\partial L}{\partial s} * \left(\frac{\partial u}{\partial z^*} + \frac{\partial v}{\partial z^*} j\right) + \frac{\partial L}{\partial s^*} * \left(\frac{\partial u}{\partial z^*} - \frac{\partial v}{\partial z^*} j\right) \\ &= \frac{\partial L}{\partial s} * \frac{\partial (u + vj)}{\partial z^*} + \frac{\partial L}{\partial s^*} * \frac{\partial (u + vj)^*}{\partial z^*} \\ &= \frac{\partial L}{\partial s} * \frac{\partial s}{\partial z^*} + \frac{\partial L}{\partial s^*} * \frac{\partial s^*}{\partial z^*} \\ \end{aligned}
+>math
+    ∂L/∂z^(∗) = (∂L/∂s + ∂L/∂s^(∗)) ∗ ∂u/∂z^(∗)
+                + 1j ∗ (∂L/∂s − ∂L/∂s^(∗)) ∗ ∂v/∂z^(∗)
+              = ∂L/∂s ∗ (∂u/∂z^(∗) + ∂v/∂z^(∗) j)
+                + ∂L/∂s^(∗) ∗ (∂u/∂z^(∗) − ∂v/∂z^(∗) j)
+              = ∂L/∂s ∗ ∂(u + vj)/∂z^(∗)
+                + ∂L/∂s^(∗) ∗ ∂(u + vj)^(∗)/∂z^(∗)
+              = ∂L/∂s ∗ ∂s/∂z^(∗)
+                + ∂L/∂s^(∗) ∗ ∂s^(∗)/∂z^(∗)
+<
+
 Using |2.15-notes-autograd-equation-eq2|, we get:
 
-\begin{aligned} \frac{\partial L}{\partial z^*} &= \left(\frac{\partial L}{\partial s^*}\right)^* * \frac{\partial s}{\partial z^*} + \frac{\partial L}{\partial s^*} * \left(\frac{\partial s}{\partial z}\right)^* \\ &= \boxed{ (grad\_output)^* * \frac{\partial s}{\partial z^*} + grad\_output * \left(\frac{\partial s}{\partial z}\right)^* } \\ \end{aligned}
+>math
+    ∂L/∂z^(∗) = (∂L/∂s^(∗))^(∗) ∗ ∂s/∂z^(∗)
+                + ∂L/∂s^(∗) ∗ (∂s/∂z)^(∗)
+                ┌───────────────────────────────┐
+              = │ (grad_output)^(∗) ∗ ∂s/∂z^(∗) │
+                │ + grad_output ∗ (∂s/∂z)^(∗)   │
+                └───────────────────────────────┘
+<
+
 This last equation is the important one for writing your own gradients, as
 it decomposes our derivative formula into a simpler one that is easy to
 compute by hand.
@@ -1100,40 +1196,63 @@ compute by hand.
 How can I write my own derivative formula for a complex function?
 
 The above boxed equation gives us the general formula for all derivatives on
-complex functions. However, we still need to compute
-`\frac{\partial s}{\partial z}` and `\frac{\partial s}{\partial z^*}`. There
-are two ways you could do this:
+complex functions. However, we still need to compute `((∂s) / (∂z))` and
+`((∂s) / (∂z^∗))`. There are two ways you could do this:
 
 - The first way is to just use the definition of Wirtinger derivatives
-  directly and calculate `\frac{\partial s}{\partial z}` and
-  `\frac{\partial s}{\partial z^*}` by using `\frac{\partial s}{\partial x}`
-  and `\frac{\partial s}{\partial y}` (which you can compute in the normal
+  directly and calculate `((∂s) / (∂z))` and `((∂s) / (∂z^∗))` by using
+  `((∂s) / (∂x))` and `((∂s) / (∂y))` (which you can compute in the normal
   way).
 - The second way is to use the change of variables trick and rewrite `f(z)`
-  as a two variable function `f(z, z^*)`, and compute the conjugate
-  Wirtinger derivatives by treating `z` and `z^*` as independent variables.
+  as a two variable function `f(z, z^∗)`, and compute the conjugate
+  Wirtinger derivatives by treating `z` and `z^∗` as independent variables.
   This is often easier; for example, if the function in question is
-  holomorphic, only `z` will be used (and `\frac{\partial s}{\partial z^*}`
-  will be zero).
+  holomorphic, only `z` will be used (and `((∂s) / (∂z^∗))` will be zero).
 
-Let's consider the function `f(z = x + yj) = c * z = c * (x+yj)` as an
-example, where `c \in ℝ`.
+Let's consider the function `f(z = x + yj) = c ∗ z = c ∗ (x + yj)` as an
+example, where `c ∈ ℝ`.
 
 Using the first way to compute the Wirtinger derivatives, we have.
 
-\begin{aligned} \frac{\partial s}{\partial z} &= 1/2 * \left(\frac{\partial s}{\partial x} - \frac{\partial s}{\partial y} j\right) \\ &= 1/2 * (c - (c * 1j) * 1j) \\ &= c \\ \\ \\ \frac{\partial s}{\partial z^*} &= 1/2 * \left(\frac{\partial s}{\partial x} + \frac{\partial s}{\partial y} j\right) \\ &= 1/2 * (c + (c * 1j) * 1j) \\ &= 0 \\ \end{aligned}
+>math
+       ∂s          ⎛ ∂s     ∂s   ⎞
+      ──── = 1/2 ∗ ⎜──── − ──── j⎟
+       ∂z          ⎝ ∂x     ∂y   ⎠
+           = 1/2 ∗ (c − (c ∗ 1j) ∗ 1j)
+           = c
+      ∂s           ⎛ ∂s     ∂s   ⎞
+    ────── = 1/2 ∗ ⎜──── + ──── j⎟
+     ∂z^∗          ⎝ ∂x     ∂y   ⎠
+           = 1/2 ∗ (c + (c ∗ 1j) ∗ 1j)
+           = 0
+<
+
 Using |2.15-notes-autograd-equation-eq4|, and `grad\_output = 1.0` (which is
 the default grad output value used when `backward()` is called on a scalar
 output in PyTorch), we get:
 
-\frac{\partial L}{\partial z^*} = 1 * 0 + 1 * c = c
+>math
+      ∂L
+    ────── = 1 ∗ 0 + 1 ∗ c = c
+     ∂z^∗
+<
+
 Using the second way to compute Wirtinger derivatives, we directly get:
 
-\begin{aligned} \frac{\partial s}{\partial z} &= \frac{\partial (c*z)}{\partial z} \\ &= c \\ \frac{\partial s}{\partial z^*} &= \frac{\partial (c*z)}{\partial z^*} \\ &= 0 \end{aligned}
+>math
+       ∂s     ∂(c ∗ z)
+      ──── = ──────────
+       ∂z        ∂z
+           = c
+      ∂s      ∂(c ∗ z)
+    ────── = ──────────
+     ∂z^∗       ∂z^∗
+           = 0
+<
+
 And using |2.15-notes-autograd-equation-eq4| again, we get
-`\frac{\partial L}{\partial z^*} = c`. As you can see, the second way
-involves lesser calculations, and comes in more handy for faster
-calculations.
+`((∂L) / (∂z^∗)) = c`. As you can see, the second way involves lesser
+calculations, and comes in more handy for faster calculations.
 
                             *notes-autograd-what-about-cross-domain-functions*
 What about cross-domain functions?
@@ -1142,12 +1261,21 @@ Some functions map from complex inputs to real outputs, or vice versa. These
 functions form a special case of |2.15-notes-autograd-equation-eq4|, which
 we can derive using the chain rule:
 
-- For `f: ℂ → ℝ`, we get:
+- For `f:ℂ → ℝ`, we get:
 
-  \frac{\partial L}{\partial z^*} = 2 * grad\_output * \frac{\partial s}{\partial z^{*}}
-- For `f: ℝ → ℂ`, we get:
+  >math
+        ∂L                         ∂s
+      ────── = 2 ∗ grad_output ∗ ──────
+       ∂z^∗                       ∂z^∗
+<
 
-  \frac{\partial L}{\partial z^*} = 2 * \mathrm{Re}(grad\_output^* * \frac{\partial s}{\partial z^{*}})
+- For `f:ℝ → ℂ`, we get:
+
+  >math
+        ∂L           ⎛                  ∂s  ⎞
+      ────── = 2 ∗ Re⎜grad_output^∗ ∗ ──────⎟
+       ∂z^∗          ⎝                 ∂z^∗ ⎠
+<
 
 HOOKS FOR SAVED TENSORS               *notes-autograd-hooks-for-saved-tensors*
 
@@ -4839,21 +4967,18 @@ Throughout this note, we will use the following convention:
 
 1. `x`, `y`, `a`, `b`, `v`, `u`, `ur` and `ui` are real-valued vectors and
    `z` is a complex-valued vector that can be rewritten in terms of two
-   real-valued vectors as `z = a + i b`.
+   real-valued vectors as `z = a + ib`.
 2. `N` and `M` are two integers that we will use for the dimension of the
    input and output space respectively.
-3. `f: \mathcal{R}^N \to \mathcal{R}^M` is our basic real-to-real function
-   such that `y = f(x)`.
-4. `g: \mathcal{C}^N \to \mathcal{R}^M` is our basic complex-to-real
-   function such that `y = g(z)`.
+3. `f:ℛᴺ → ℛᴹ` is our basic real-to-real function such that `y = f(x)`.
+4. `g:𝒞ᴺ → ℛᴹ` is our basic complex-to-real function such that `y = g(z)`.
 
 For the simple real-to-real case, we write as `J_f` the Jacobian matrix
-associated with `f` of size `M \times N`. This matrix contains all the
-partial derivatives such that the entry at position `(i, j)` contains
-`\frac{\partial y_i}{\partial x_j}`. Backward mode AD is then computing, for
-a given vector `v` of size `M`, the quantity `v^T J_f`. Forward mode AD on
-the other hand is computing, for a given vector `u` of size `N`, the
-quantity `J_f u`.
+associated with `f` of size `M × N`. This matrix contains all the partial
+derivatives such that the entry at position `(i, j)` contains
+`((∂yᵢ) / (∂xⱼ))`. Backward mode AD is then computing, for a given vector
+`v` of size `M`, the quantity `vᵀJ_f`. Forward mode AD on the other hand is
+computing, for a given vector `u` of size `N`, the quantity `J_fu`.
 
 For functions that contain complex values, the story is a lot more complex.
 We only provide the gist here and the full description can be found at
@@ -4877,35 +5002,35 @@ doing optimization as such problem require real-valued objectives (as there
 is no natural ordering of the complex numbers).
 
 Under this assumption, using `W` and `CW` definitions, we can show that
-`W = CW^*` (we use `*` to denote complex conjugation here) and so only one
+`W = CW^∗` (we use `∗` to denote complex conjugation here) and so only one
 of the two values actually need to be “backwarded through the graph” as the
 other one can easily be recovered. To simplify internal computations,
-PyTorch uses `2 * CW` as the value it backwards and returns when the user
+PyTorch uses `2 ∗ CW` as the value it backwards and returns when the user
 asks for gradients. Similarly to the real case, when the output is actually
-in `\mathcal{R}^M`, backward mode AD does not compute `2 * CW` but only
-`v^T (2 * CW)` for a given vector `v \in \mathcal{R}^M`.
+in `ℛᴹ`, backward mode AD does not compute `2 ∗ CW` but only `vᵀ(2 ∗ CW)`
+for a given vector `v ∈ ℛᴹ`.
 
 For forward mode AD, we use a similar logic, in this case, assuming that the
-function is part of a larger function whose input is in `\mathcal{R}`. Under
-this assumption, we can make a similar claim that every intermediary result
-corresponds to a function whose input is in `\mathcal{R}` and in this case,
-using `W` and `CW` definitions, we can show that `W = CW` for the
-intermediary functions. To make sure the forward and backward mode compute
-the same quantities in the elementary case of a one dimensional function,
-the forward mode also computes `2 * CW`. Similarly to the real case, when
-the input is actually in `\mathcal{R}^N`, forward mode AD does not compute
-`2 * CW` but only `(2 * CW) u` for a given vector `u \in \mathcal{R}^N`.
+function is part of a larger function whose input is in `ℛ`. Under this
+assumption, we can make a similar claim that every intermediary result
+corresponds to a function whose input is in `ℛ` and in this case, using `W`
+and `CW` definitions, we can show that `W = CW` for the intermediary
+functions. To make sure the forward and backward mode compute the same
+quantities in the elementary case of a one dimensional function, the forward
+mode also computes `2 ∗ CW`. Similarly to the real case, when the input is
+actually in `ℛᴺ`, forward mode AD does not compute `2 ∗ CW` but only
+`(2 ∗ CW)u` for a given vector `u ∈ ℛᴺ`.
 
                     *notes-gradcheck-default-backward-mode-gradcheck-behavior*
 DEFAULT BACKWARD MODE GRADCHECK BEHAVIOR
 
 Real-to-real functions                *notes-gradcheck-real-to-real-functions*
 
-To test a function `f: \mathcal{R}^N \to \mathcal{R}^M, x \to y`, we
-reconstruct the full Jacobian matrix `J_f` of size `M \times N` in two ways:
-analytically and numerically. The analytical version uses our backward mode
-AD while the numerical version uses finite difference. The two reconstructed
-Jacobian matrices are then compared elementwise for equality.
+To test a function `f:ℛᴺ → ℛᴹ, x → y`, we reconstruct the full Jacobian
+matrix `J_f` of size `M × N` in two ways: analytically and numerically. The
+analytical version uses our backward mode AD while the numerical version
+uses finite difference. The two reconstructed Jacobian matrices are then
+compared elementwise for equality.
 
                      *notes-gradcheck-default-real-input-numerical-evaluation*
 Default real input numerical evaluation
@@ -4915,23 +5040,28 @@ If we consider the elementary case of a one-dimensional function
 the wikipedia article https://en.wikipedia.org/wiki/Finite_difference. We
 use the “central difference” for better numerical properties:
 
-\frac{\partial y}{\partial x} \approx \frac{f(x + eps) - f(x - eps)}{2 * eps}
-This formula easily generalizes for multiple outputs (`M \gt 1`) by having
-`\frac{\partial y}{\partial x}` be a column vector of size `M \times 1` like
-`f(x + eps)`. In that case, the above formula can be reused as-is and
-approximates the full Jacobian matrix with only two evaluations of the user
-function (namely `f(x + eps)` and `f(x - eps)`).
+>math
+     ∂y     f(x + eps) − f(x − eps)
+    ──── ≈ ─────────────────────────
+     ∂x             2 ∗ eps
+<
+
+This formula easily generalizes for multiple outputs (`M > 1`) by having
+`((∂y) / (∂x))` be a column vector of size `M × 1` like `f(x + eps)`. In
+that case, the above formula can be reused as-is and approximates the full
+Jacobian matrix with only two evaluations of the user function (namely
+`f(x + eps)` and `f(x − eps)`).
 
 It is more computationally expensive to handle the case with multiple inputs
-(`N \gt 1`). In this scenario, we loop over all the inputs one after the
-other and apply the `eps` perturbation for each element of `x` one after the
+(`N > 1`). In this scenario, we loop over all the inputs one after the other
+and apply the `eps` perturbation for each element of `x` one after the
 other. This allows us to reconstruct the `J_f` matrix column by column.
 
                     *notes-gradcheck-default-real-input-analytical-evaluation*
 Default real input analytical evaluation
 
 For the analytical evaluation, we use the fact, as described above, that
-backward mode AD computes `v^T J_f`. For functions with a single output, we
+backward mode AD computes `vᵀJ_f`. For functions with a single output, we
 simply use `v = 1` to recover the full Jacobian matrix with a single
 backward pass.
 
@@ -4942,9 +5072,8 @@ matrix row by row.
 
 Complex-to-real functions          *notes-gradcheck-complex-to-real-functions*
 
-To test a function `g: \mathcal{C}^N \to \mathcal{R}^M, z \to y` with
-`z = a + i b`, we reconstruct the (complex-valued) matrix that contains
-`2 * CW`.
+To test a function `g:𝒞ᴺ → ℛᴹ, z → y` with `z = a + ib`, we reconstruct the
+(complex-valued) matrix that contains `2 ∗ CW`.
 
                   *notes-gradcheck-default-complex-input-numerical-evaluation*
 Default complex input numerical evaluation
@@ -4952,12 +5081,16 @@ Default complex input numerical evaluation
 Consider the elementary case where `N = M = 1` first. We know from (chapter
 3 of) this research paper https://arxiv.org/pdf/1701.00392.pdf that:
 
-CW := \frac{\partial y}{\partial z^*} = \frac{1}{2} * (\frac{\partial y}{\partial a} + i \frac{\partial y}{\partial b})
-Note that `\frac{\partial y}{\partial a}` and
-`\frac{\partial y}{\partial b}`, in the above equation, are
-`\mathcal{R} \to \mathcal{R}` derivatives. To evaluate these numerically, we
-use the method described above for the real-to-real case. This allows us to
-compute the `CW` matrix and then multiply it by `2`.
+>math
+            ∂y      1    ⎛ ∂y       ∂y ⎞
+    CW := ────── = ─── ∗ ⎜──── + i ────⎟
+           ∂z^∗     2    ⎝ ∂a       ∂b ⎠
+<
+
+Note that `((∂y) / (∂a))` and `((∂y) / (∂b))`, in the above equation, are
+`ℛ → ℛ` derivatives. To evaluate these numerically, we use the method
+described above for the real-to-real case. This allows us to compute the
+`CW` matrix and then multiply it by `2`.
 
 Note that the code, as of time of writing, computes this value in a slightly
 convoluted way:
@@ -4992,21 +5125,24 @@ Functions with complex outputs
 In this case, the user-provided function does not follow the assumption from
 the autograd that the function we compute backward AD for is real-valued.
 This means that using autograd directly on this function is not well
-defined. To solve this, we will replace the test of the function
-`h: \mathcal{P}^N \to \mathcal{C}^M` (where `\mathcal{P}` can be either
-`\mathcal{R}` or `\mathcal{C}`), with two functions: `hr` and `hi` such
+defined. To solve this, we will replace the test of the function `h:𝒫ᴺ → 𝒞ᴹ`
+(where `𝒫` can be either `ℛ` or `𝒞`), with two functions: `hr` and `hi` such
 that:
 
-\begin{aligned} hr(q) &:= real(f(q)) \\ hi(q) &:= imag(f(q)) \end{aligned}
-where `q \in \mathcal{P}`. We then do a basic gradcheck for both `hr` and
-`hi` using either the real-to-real or complex-to-real case described above,
-depending on `\mathcal{P}`.
+>math
+    hr(q) := real(f(q))
+    hi(q) := imag(f(q))
+<
+
+where `q ∈ 𝒫`. We then do a basic gradcheck for both `hr` and `hi` using
+either the real-to-real or complex-to-real case described above, depending
+on `𝒫`.
 
 Note that, the code, as of time of writing, does not create these functions
 explicitly but perform the chain rule with the `real` or `imag` functions
-manually by passing the `\text{grad\_out}` arguments to the different
-functions. When `\text{grad\_out} = 1`, then we are considering `hr`. When
-`\text{grad\_out} = 1j`, then we are considering `hi`.
+manually by passing the `grad_out` arguments to the different functions.
+When `grad_out = 1`, then we are considering `hr`. When `grad_out = 1j`,
+then we are considering `hi`.
 
 FAST BACKWARD MODE GRADCHECK    *notes-gradcheck-fast-backward-mode-gradcheck*
 
@@ -5026,17 +5162,19 @@ ensure that it will catch any discrepancy in the Jacobians.
                    *notes-gradcheck-fast-gradcheck-for-real-to-real-functions*
 Fast gradcheck for real-to-real functions
 
-The scalar quantity that we want to compute here is `v^T J_f u` for a given
-random vector `v \in \mathcal{R}^M` and a random unit norm vector
-`u \in \mathcal{R}^N`.
+The scalar quantity that we want to compute here is `vᵀJ_fu` for a given
+random vector `v ∈ ℛᴹ` and a random unit norm vector `u ∈ ℛᴺ`.
 
 For the numerical evaluation, we can efficiently compute
 
-J_f u \approx \frac{f(x + u * eps) - f(x - u * eps)}{2 * eps}.
+>math
+    J_f u ≈ (f(x + u ∗ eps) − f(x − u ∗ eps)) / (2 ∗ eps).
+<
+
 We then perform the dot product between this vector and `v` to get the
 scalar value of interest.
 
-For the analytical version, we can use backward mode AD to compute `v^T J_f`
+For the analytical version, we can use backward mode AD to compute `vᵀJ_f`
 directly. We then perform the dot product with `u` to get the expected
 value.
 
@@ -5044,53 +5182,79 @@ value.
 Fast gradcheck for complex-to-real functions
 
 Similar to the real-to-real case, we want to perform a reduction of the full
-matrix. But the `2 * CW` matrix is complex-valued and so in this case, we
+matrix. But the `2 ∗ CW` matrix is complex-valued and so in this case, we
 will compare to complex scalars.
 
 Due to some constraints on what we can compute efficiently in the numerical
 case and to keep the number of numerical evaluations to a minimum, we
 compute the following (albeit surprising) scalar value:
 
-s := 2 * v^T (real(CW) ur + i * imag(CW) ui)
-where `v \in \mathcal{R}^M`, `ur \in \mathcal{R}^N` and
-`ui \in \mathcal{R}^N`.
+>math
+    s := 2 ∗ vᵀ(real(CW)ur + i ∗ imag(CW)ui)
+<
+
+where `v ∈ ℛᴹ`, `ur ∈ ℛᴺ` and `ui ∈ ℛᴺ`.
 
                      *notes-gradcheck-fast-complex-input-numerical-evaluation*
 Fast complex input numerical evaluation
 
 We first consider how to compute `s` with a numerical method. To do so,
-keeping in mind that we're considering
-`g: \mathcal{C}^N \to \mathcal{R}^M, z \to y` with `z = a + i b`, and that
-`CW = \frac{1}{2} * (\frac{\partial y}{\partial a} + i \frac{\partial y}{\partial b})`,
-we rewrite it as follows:
+keeping in mind that we're considering `g:𝒞ᴺ → ℛᴹ, z → y` with `z = a + ib`,
+and that `CW = (1 / 2) ∗ (((∂y) / (∂a)) + i((∂y) / (∂b)))`, we rewrite it as
+follows:
 
-\begin{aligned} s &= 2 * v^T (real(CW) ur + i * imag(CW) ui) \\ &= 2 * v^T (\frac{1}{2} * \frac{\partial y}{\partial a} ur + i * \frac{1}{2} * \frac{\partial y}{\partial b} ui) \\ &= v^T (\frac{\partial y}{\partial a} ur + i * \frac{\partial y}{\partial b} ui) \\ &= v^T ((\frac{\partial y}{\partial a} ur) + i * (\frac{\partial y}{\partial b} ui)) \end{aligned}
-In this formula, we can see that `\frac{\partial y}{\partial a} ur` and
-`\frac{\partial y}{\partial b} ui` can be evaluated the same way as the fast
-version for the real-to-real case. Once these real-valued quantities have
-been computed, we can reconstruct the complex vector on the right side and
-do a dot product with the real-valued `v` vector.
+>math
+    s = 2 ∗ vᵀ(real(CW)ur + i ∗ imag(CW)ui)
+              ⎛ 1     ∂y            1     ∂y    ⎞
+      = 2 ∗ vᵀ⎜─── ∗ ──── ur + i ∗ ─── ∗ ──── ui⎟
+              ⎝ 2     ∂a            2     ∂b    ⎠
+          ⎛ ∂y            ∂y    ⎞
+      = vᵀ⎜──── ur + i ∗ ──── ui⎟
+          ⎝ ∂a            ∂b    ⎠
+          ⎛⎛ ∂y    ⎞       ⎛ ∂y    ⎞⎞
+      = vᵀ⎜⎜──── ur⎟ + i ∗ ⎜──── ui⎟⎟
+          ⎝⎝ ∂a    ⎠       ⎝ ∂b    ⎠⎠
+<
+
+In this formula, we can see that `((∂y) / (∂a))ur` and `((∂y) / (∂b))ui` can
+be evaluated the same way as the fast version for the real-to-real case.
+Once these real-valued quantities have been computed, we can reconstruct the
+complex vector on the right side and do a dot product with the real-valued
+`v` vector.
 
                     *notes-gradcheck-fast-complex-input-analytical-evaluation*
 Fast complex input analytical evaluation
 
 For the analytical case, things are simpler and we rewrite the formula as:
 
-\begin{aligned} s &= 2 * v^T (real(CW) ur + i * imag(CW) ui) \\ &= v^T real(2 * CW) ur + i * v^T imag(2 * CW) ui) \\ &= real(v^T (2 * CW)) ur + i * imag(v^T (2 * CW)) ui \end{aligned}
+>math
+    s = 2 ∗ vᵀ(real(CW)ur + i ∗ imag(CW)ui)
+      = vᵀreal(2 ∗ CW)ur + i ∗ vᵀimag(2 ∗ CW)ui)
+      = real(vᵀ(2 ∗ CW))ur + i ∗ imag(vᵀ(2 ∗ CW))ui
+<
+
 We can thus use the fact that the backward mode AD provides us with an
-efficient way to compute `v^T (2 * CW)` and then perform a dot product of
-the real part with `ur` and the imaginary part with `ui` before
-reconstructing the final complex scalar `s`.
+efficient way to compute `vᵀ(2 ∗ CW)` and then perform a dot product of the
+real part with `ur` and the imaginary part with `ui` before reconstructing
+the final complex scalar `s`.
 
 Why not use a complex `u`            *notes-gradcheck-why-not-use-a-complex-u*
 
 At this point, you might be wondering why we did not select a complex `u`
-and just performed the reduction `2 * v^T CW u'`. To dive into this, in this
-paragraph, we will use the complex version of `u` noted `u' = ur' + i ui'`.
-Using such complex `u'`, the problem is that when doing the numerical
+and just performed the reduction `2 ∗ vᵀCWu′`. To dive into this, in this
+paragraph, we will use the complex version of `u` noted `u′ = ur′ + iui′`.
+Using such complex `u′`, the problem is that when doing the numerical
 evaluation, we would need to compute:
 
-\begin{aligned} 2*CW u' &= (\frac{\partial y}{\partial a} + i \frac{\partial y}{\partial b})(ur' + i ui') \\ &= \frac{\partial y}{\partial a} ur' + i \frac{\partial y}{\partial a} ui' + i \frac{\partial y}{\partial b} ur' - \frac{\partial y}{\partial b} ui' \end{aligned}
+>math
+               ⎛ ∂y       ∂y ⎞
+    2 ∗ CWu′ = ⎜──── + i ────⎟(ur′ + iui′)
+               ⎝ ∂a       ∂b ⎠
+                ∂y           ∂y           ∂y         ∂y
+             = ──── ur′ + i ──── ui′ + i ──── ur′ − ──── ui′
+                ∂a           ∂a           ∂b         ∂b
+<
+
 Which would require four evaluations of real-to-real finite difference
 (twice as much compared to the approached proposed above). Since this
 approach does not have more degrees of freedom (same number of real valued
@@ -5109,10 +5273,9 @@ PyTorch also provide a utility to verify second order gradients. The goal
 here is to make sure that the backward implementation is also properly
 differentiable and computes the right thing.
 
-This feature is implemented by considering the function
-`F: x, v \to v^T J_f` and use the gradcheck defined above on this function.
-Note that `v` in this case is just a random vector with the same type as
-`f(x)`.
+This feature is implemented by considering the function `F:x, v → vᵀJ_f` and
+use the gradcheck defined above on this function. Note that `v` in this case
+is just a random vector with the same type as `f(x)`.
 
 The fast version of gradgradcheck is implemented by using the fast version
 of gradcheck on that same function `F`.

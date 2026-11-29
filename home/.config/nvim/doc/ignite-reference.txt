@@ -3201,12 +3201,13 @@ class ignite.handlers.EMAHandler(model, momentum=0.0002,
     Exponential moving average (EMA) handler can be used to compute a
     smoothed version of model. The EMA model is updated as follows:
 
-    \theta_{\text{EMA}, t+1} = (1 - \lambda) \cdot \theta_{\text{EMA}, t} + \lambda \cdot \theta_{t}
+    >math
+        θ_(EMA, t + 1) = (1 − λ) ⋅ θ_(EMA, t) + λ ⋅ θₜ
+<
 
-    where `\theta_{\text{EMA}, t}` and `\theta_{t}` are the EMA weights and
-    online model weights at `t`-th iteration, respectively; `\lambda` is the
-    update momentum. Current momentum can be retrieved from
-    `Engine.state.ema_momentum`.
+    where `θ_(EMA, t)` and `θₜ` are the EMA weights and online model weights
+    at `t`-th iteration, respectively; `λ` is the update momentum. Current
+    momentum can be retrieved from `Engine.state.ema_momentum`.
 
     Parameters: ~
         - model (Module
@@ -3215,7 +3216,7 @@ class ignite.handlers.EMAHandler(model, momentum=0.0002,
           `model` is `DataParallel` or `DistributedDataParallel`, the EMA
           smoothing will be applied to `model.module` .
         - momentum (float) -- the update momentum after warmup phase, should
-          be float in range `\left(0, 1 \right)`.
+          be float in range `(0, 1)`.
         - momentum_warmup (float | None) -- the initial update momentum
           during warmup phase.
         - warmup_iters (int | None) -- iterations of warmup.
@@ -11208,10 +11209,14 @@ class ignite.metrics.Accuracy(output_transform=<function Accuracy.<lambda>>,
     is_multilabel=False, device=device(type='cpu'), skip_unrolling=False)
     Calculates the accuracy for binary, multiclass and multilabel data.
 
-    \text{Accuracy} = \frac{ TP + TN }{ TP + TN + FP + FN }
+    >math
+                         TP + TN
+        Accuracy = ───────────────────
+                    TP + TN + FP + FN
+<
 
-    where `\text{TP}` is true positives, `\text{TN}` is true negatives,
-    `\text{FP}` is false positives and `\text{FN}` is false negatives.
+    where `TP` is true positives, `TN` is true negatives, `FP` is false
+    positives and `FN` is false negatives.
 
     - `update` must receive output of the form `(y_pred, y)`.
     - y_pred must be in the following shape (batch_size, num_categories,
@@ -11703,11 +11708,15 @@ class ignite.metrics.Bleu(ngram=4, smooth='no_smooth',
     average='macro')
     Calculates the BLEU score https://en.wikipedia.org/wiki/BLEU.
 
-    \text{BLEU} = b_{p} \cdot \exp \left( \sum_{n=1}^{N} w_{n} \: \log p_{n} \right)
+    >math
+                        ⎛  N           ⎞
+        BLEU = bₚ ⋅ exp ⎜  ∑  wₙ log pₙ⎟
+                        ⎝n = 1         ⎠
+<
 
-    where `N` is the order of n-grams, `b_{p}` is a sentence brevety
-    penalty, `w_{n}` are positive weights summing to one and `p_{n}` are
-    modified n-gram precisions.
+    where `N` is the order of n-grams, `bₚ` is a sentence brevety penalty,
+    `wₙ` are positive weights summing to one and `pₙ` are modified n-gram
+    precisions.
 
     More details can be found in Papineni et al. 2002
     https://aclanthology.org/P02-1040/.
@@ -11838,7 +11847,11 @@ class ignite.metrics.CharacterErrorRate(output_transform=<function
     and insertions) at the character level divided by the total number of
     characters in the reference sequence.
 
-    \text{CER} = \frac{S + D + I}{N} = \frac{S + D + I}{S + D + C}
+    >math
+               S + D + I     S + D + I
+        CER = ─────────── = ───────────
+                   N         S + D + C
+<
 
     where `S` is the number of substitutions, `D` is the number of
     deletions, `I` is the number of insertions, `C` is the number of correct
@@ -12565,10 +12578,13 @@ class ignite.metrics.CosineSimilarity(eps=1e-08, output_transform=<function
     Calculates the mean of the cosine similarity
     https://en.wikipedia.org/wiki/Cosine_similarity.
 
-    \text{cosine\_similarity} = \frac{1}{N} \sum_{i=1}^N \frac{x_i \cdot y_i}{\max ( \| x_i \|_2 \| y_i \|_2 , \epsilon)}
+    >math
+                             1   N        xᵢ ⋅ yᵢ
+        cosine_similarity = ───  ∑  ────────────────────
+                             N i = 1 max(∥xᵢ∥₂∥yᵢ∥₂, ϵ)
+<
 
-    where `y_{i}` is the prediction tensor and `x_{i}` is ground true
-    tensor.
+    where `yᵢ` is the prediction tensor and `xᵢ` is ground true tensor.
 
     - `update` must receive output of the form `(y_pred, y)`.
 
@@ -12822,15 +12838,23 @@ class ignite.metrics.Entropy(output_transform=<function Metric.<lambda>>,
     Calculates the mean of entropy
     https://en.wikipedia.org/wiki/Entropy_(information_theory).
 
-    H = \frac{1}{N} \sum_{i=1}^N \sum_{c=1}^C -p_{i,c} \log p_{i,c}, \quad p_{i,c} = \frac{\exp(z_{i,c})}{\sum_{c'=1}^C \exp(z_{i,c'})}
+    >math
+             1    N      C
+        H = ───   ∑      ∑   −p_(i, c) log p_(i, c),
+             N  i = 1  c = 1
 
-    where `p_{i,c}` is the prediction probability of `i`-th data belonging
+                                     C
+        p_(i, c) = exp(z_(i, c)) / [ ∑   exp(z_(i, c′)) ]
+                                   c′ = 1
+<
+
+    where `p_(i, c)` is the prediction probability of `i`-th data belonging
     to the class `c`.
 
     - `update` must receive output of the form `(y_pred, y)` while `y` is
       not used in this metric.
     - `y_pred` is expected to be the unnormalized logits for each class.
-      `(B, C)` (classification) or `(B, C, ...)` (e.g., image segmentation)
+      `(B, C)` (classification) or `(B, C,...)` (e.g., image segmentation)
       shapes are allowed.
 
     Parameters: ~
@@ -13161,11 +13185,12 @@ class ignite.metrics.FID(num_features=None, feature_extractor=None,
     output_transform=<function FID.<lambda>>, device=device(type='cpu'))
     Calculates Frechet Inception Distance.
 
-    \text{FID} = |\mu_{1} - \mu_{2}| + \text{Tr}(\sigma_{1} + \sigma_{2} - {2}\sqrt{\sigma_1*\sigma_2})
+    >math
+        FID = ∣μ₁ − μ₂∣ + Tr(σ₁ + σ₂ − 2√(σ₁ ∗ σ₂))
+<
 
-    where `\mu_1` and `\sigma_1` refer to the mean and covariance of the
-    train data and `\mu_2` and `\sigma_2` refer to the mean and covariance
-    of the test data.
+    where `μ₁` and `σ₁` refer to the mean and covariance of the train data
+    and `μ₂` and `σ₂` refer to the mean and covariance of the test data.
 
     More details can be found in Heusel et al. 2017
     https://arxiv.org/abs/1706.08500
@@ -13373,9 +13398,13 @@ ignite.metrics.Fbeta(beta, average=True, precision=None, recall=None,
     output_transform=None, device=None)
     Calculates F-beta score.
 
-    F_\beta = \left( 1 + \beta^2 \right) * \frac{ \text{precision} * \text{recall} } { \left( \beta^2 * \text{precision} \right) + \text{recall} }
+    >math
+                            precision ∗ recall
+        Fᵦ = (1 + β²) ∗ ───────────────────────────
+                         (β² ∗ precision) + recall
+<
 
-    where `\beta` is a positive real factor.
+    where `β` is a positive real factor.
 
     - `update` must receive output of the form `(y_pred, y)`.
     - y_pred must be in the following shape (batch_size, num_categories,
@@ -14022,11 +14051,14 @@ class ignite.metrics.HSIC(sigma_x=-1, sigma_y=-1, ignore_invalid_batch=True,
     Calculates the Hilbert-Schmidt Independence Criterion (HSIC)
     https://papers.nips.cc/paper_files/paper/2007/hash/d5cfead94f5350c12c322b5b664544c1-Abstract.html.
 
-    \text{HSIC}(X,Y) = \frac{1}{B(B-3)}\left[ \text{tr}(\tilde{\mathbf{K}}\tilde{\mathbf{L}}) + \frac{\mathbf{1}^\top \tilde{\mathbf{K}} \mathbf{11}^\top \tilde{\mathbf{L}} \mathbf{1}}{(B-1)(B-2)} -\frac{2}{B-2}\mathbf{1}^\top \tilde{\mathbf{K}}\tilde{\mathbf{L}} \mathbf{1} \right]
+    >math
+        HSIC(X, Y) = 1/(B(B − 3)) [ tr(𝑲̃𝑳̃)
+          + (𝟏ᵀ𝑲̃𝟏 𝟏ᵀ𝑳̃𝟏)/((B − 1)(B − 2))
+          − (2/(B − 2))𝟏ᵀ𝑲̃𝑳̃𝟏 ]
+<
 
-    where `B` is the batch size, and `\tilde{\mathbf{K}}` and
-    `\tilde{\mathbf{L}}` are the Gram matrices of the Gaussian RBF kernel
-    with their diagonal entries being set to zero.
+    where `B` is the batch size, and `𝑲̃` and `𝑳̃` are the Gram matrices of
+    the Gaussian RBF kernel with their diagonal entries being set to zero.
 
     HSIC measures non-linear statistical independence between features `X`
     and `Y`. HSIC becomes zero if and only if `X` and `Y` are independent.
@@ -14207,11 +14239,15 @@ class ignite.metrics.InceptionScore(num_features=None,
     device=device(type='cpu'))
     Calculates Inception Score.
 
-    \text{IS(G)} = \exp(\frac{1}{N}\sum_{i=1}^{N} D_{KL} (p(y|x^{(i)} \parallel \hat{p}(y))))
+    >math
+                     1   N
+        IS(G) = exp(───  ∑  D_(KL)(p(y∣x⁽ⁱ⁾∥p̂(y))))
+                     N i = 1
+<
 
-    where `p(y|x)` is the conditional probability of image being the given
+    where `p(y∣x)` is the conditional probability of image being the given
     object and `p(y)` is the marginal probability that the given image is
-    real, G refers to the generated image and `D_{KL}` refers to KL
+    real, G refers to the generated image and `D_(KL)` refers to KL
     Divergence of the above mentioned probabilities.
 
     More details can be found in Barratt et al. 2018
@@ -14373,7 +14409,11 @@ ignite.metrics.IoU(cm, ignore_index=None)
     Calculates Intersection over Union using
     |ignite.metrics.ConfusionMatrix| metric.
 
-    \text{J}(A, B) = \frac{ \lvert A \cap B \rvert }{ \lvert A \cup B \rvert }
+    >math
+                   ∣A ∩ B∣
+        J(A, B) = ─────────
+                   ∣A ∪ B∣
+<
 
     Parameters: ~
         - cm (|ignite.metrics.ConfusionMatrix|) -- instance of confusion
@@ -14467,14 +14507,24 @@ class ignite.metrics.JSDivergence(output_transform=<function
     Calculates the mean of Jensen-Shannon (JS) divergence
     https://en.wikipedia.org/wiki/Jensen%E2%80%93Shannon_divergence.
 
-    \begin{align*} D_\text{JS}(\mathbf{p}_i \| \mathbf{q}_i) &= \frac{1}{2} D_\text{KL}(\mathbf{p}_i \| \mathbf{m}_i) + \frac{1}{2} D_\text{KL}(\mathbf{q}_i \| \mathbf{m}_i), \\ \mathbf{m}_i &= \frac{1}{2}(\mathbf{p}_i + \mathbf{q}_i), \\ D_\text{KL}(\mathbf{p}_i \| \mathbf{q}_i) &= \sum_{c=1}^C p_{i,c} \log \frac{p_{i,c}}{q_{i,c}}. \end{align*}
+    >math
+                         1                   1
+        D_(JS)(𝒑ᵢ∥𝒒ᵢ) = ─── D_(KL)(𝒑ᵢ∥𝒎ᵢ) + ─── D_(KL)(𝒒ᵢ∥𝒎ᵢ),
+                         2                   2
+                         1
+                   𝒎ᵢ = ─── (𝒑ᵢ + 𝒒ᵢ),
+                         2
+                          C                p_(i, c)
+        D_(KL)(𝒑ᵢ∥𝒒ᵢ) =   ∑  p_(i, c) log ──────────.
+                        c = 1              q_(i, c)
+<
 
-    where `\mathbf{p}_i` and `\mathbf{q}_i` are the ground truth and
-    prediction probability tensors, and `D_\text{KL}` is the KL-divergence.
+    where `𝒑ᵢ` and `𝒒ᵢ` are the ground truth and prediction probability
+    tensors, and `D_(KL)` is the KL-divergence.
 
     - `update` must receive output of the form `(y_pred, y)`.
     - `y_pred` and `y` are expected to be the unnormalized logits for each
-      class. `(B, C)` (classification) or `(B, C, ...)` (e.g., image
+      class. `(B, C)` (classification) or `(B, C,...)` (e.g., image
       segmentation) shapes are allowed.
 
     Parameters: ~
@@ -14611,7 +14661,11 @@ ignite.metrics.JaccardIndex(cm, ignore_index=None)
     Calculates the Jaccard Index using |ignite.metrics.ConfusionMatrix|
     metric. Implementation is based on |ignite.metrics.IoU|.
 
-    \text{J}(A, B) = \frac{ \lvert A \cap B \rvert }{ \lvert A \cup B \rvert }
+    >math
+                   ∣A ∩ B∣
+        J(A, B) = ─────────
+                   ∣A ∪ B∣
+<
 
     Parameters: ~
         - cm (|ignite.metrics.ConfusionMatrix|) -- instance of confusion
@@ -14705,14 +14759,18 @@ class ignite.metrics.KLDivergence(output_transform=<function
     Calculates the mean of Kullback-Leibler (KL) divergence
     https://en.wikipedia.org/wiki/Kullback%E2%80%93Leibler_divergence.
 
-    D_\text{KL}(\mathbf{p}_i \| \mathbf{q}_i) = \sum_{c=1}^C p_{i,c} \log \frac{p_{i,c}}{q_{i,c}}
+    >math
+                          C                p_(i, c)
+        D_(KL)(𝒑ᵢ∥𝒒ᵢ) =   ∑  p_(i, c) log ──────────
+                        c = 1              q_(i, c)
+<
 
-    where `\mathbf{p}_i` and `\mathbf{q}_i` are the ground truth and
-    prediction probability tensors.
+    where `𝒑ᵢ` and `𝒒ᵢ` are the ground truth and prediction probability
+    tensors.
 
     - `update` must receive output of the form `(y_pred, y)`.
     - `y_pred` and `y` are expected to be the unnormalized logits for each
-      class. `(B, C)` (classification) or `(B, C, ...)` (e.g., image
+      class. `(B, C)` (classification) or `(B, C,...)` (e.g., image
       segmentation) shapes are allowed.
 
     Parameters: ~
@@ -15169,11 +15227,16 @@ class ignite.metrics.MaximumMeanDiscrepancy(var=1.0,
     Calculates the mean of maximum mean discrepancy (MMD)
     https://www.onurtunali.com/ml/2019/03/08/maximum-mean-discrepancy-in-machine-learning.html.
 
-    \begin{align*} \text{MMD}^2 (P,Q) &= \underset{\| f \| \leq 1}{\text{sup}} | \mathbb{E}_{X\sim P}[f(X)] - \mathbb{E}_{Y\sim Q}[f(Y)] |^2 \\ &\approx \frac{1}{B(B-1)} \sum_{i=1}^B \sum_{\substack{j=1 \\ j\neq i}}^B k(\mathbf{x}_i,\mathbf{x}_j) -\frac{2}{B^2}\sum_{i=1}^B \sum_{j=1}^B k(\mathbf{x}_i,\mathbf{y}_j) + \frac{1}{B(B-1)} \sum_{i=1}^B \sum_{\substack{j=1 \\ j\neq i}}^B k(\mathbf{y}_i,\mathbf{y}_j) \end{align*}
+    >math
+        MMD²(P, Q) = sup_(∥f∥ ≤ 1) ∣𝔼_(X ∼ P)[f(X)]
+                     − 𝔼_(Y ∼ Q)[f(Y)]∣²
+                   ≈ 1/(B(B − 1))∑_(i = 1)ᴮ∑_(j = 1, j ≠ i)ᴮk(𝒙ᵢ, 𝒙_j)
+                     − 2/B²∑_(i = 1)ᴮ∑_(j = 1)ᴮk(𝒙ᵢ, 𝒚_j)
+                     + 1/(B(B − 1))∑_(i = 1)ᴮ∑_(j = 1, j ≠ i)ᴮk(𝒚ᵢ, 𝒚_j)
+<
 
-    where `B` is the batch size, and `\mathbf{x}_i` and `\mathbf{y}_j` are
-    feature vectors sampled from `P` and `Q`, respectively.
-    `k(\mathbf{x},\mathbf{y})=\exp(-\| \mathbf{x}-\mathbf{y} \|^2/ 2\sigma^2)`
+    where `B` is the batch size, and `𝒙ᵢ` and `𝒚ⱼ` are feature vectors
+    sampled from `P` and `Q`, respectively. `k(𝒙, 𝒚) = exp(−∥𝒙 − 𝒚∥²/2σ²)`
     is the Gaussian RBF kernel.
 
     This metric computes the MMD for each batch and takes the average.
@@ -15182,11 +15245,10 @@ class ignite.metrics.MaximumMeanDiscrepancy(var=1.0,
     https://www.jmlr.org/papers/volume13/gretton12a/gretton12a.pdf.
 
     - `update` must receive output of the form `(x, y)`.
-    - `x` and `y` are expected to be in the same shape `(B, \ldots)`.
+    - `x` and `y` are expected to be in the same shape `(B, …)`.
 
     Parameters: ~
-        - var (float) -- the bandwidth `\sigma^2` of the kernel. Default:
-          1.0
+        - var (float) -- the bandwidth `σ²` of the kernel. Default: 1.0
         - output_transform (Callable) -- a callable that is used to
           transform the |ignite.engine.engine.Engine|'s `process_function`'s
           output into the form expected by the metric. This can be useful
@@ -15342,10 +15404,13 @@ class ignite.metrics.MeanAbsoluteError(output_transform=<function
     Calculates the mean absolute error
     https://en.wikipedia.org/wiki/Mean_absolute_error.
 
-    \text{MAE} = \frac{1}{N} \sum_{i=1}^N \lvert y_{i} - x_{i} \rvert
+    >math
+               1   N
+        MAE = ───  ∑  ∣yᵢ − xᵢ∣
+               N i = 1
+<
 
-    where `y_{i}` is the prediction tensor and `x_{i}` is ground true
-    tensor.
+    where `yᵢ` is the prediction tensor and `xᵢ` is ground true tensor.
 
     - `update` must receive output of the form `(y_pred, y)`.
 
@@ -15510,7 +15575,11 @@ class ignite.metrics.MeanAveragePrecision(rec_thresholds=None,
     Calculate the mean average precision metric i.e. mean of the
     averaged-over-recall precision for classification task:
 
-    \text{Average Precision} = \sum_{k=1}^{\#rec\_thresholds} (r_k - r_{k-1}) P_k
+    >math
+                            #rec_thresholds
+        Average Precision =        ∑       (rₖ − rₖ₋₁)Pₖ
+                                 k = 1
+<
 
     Mean average precision attempts to give a measure of detector or
     classifier precision at various sensivity levels a.k.a recall
@@ -15553,7 +15622,15 @@ class ignite.metrics.MeanAveragePrecision(rec_thresholds=None,
               altogether. This option incorporates class in the very
               precision measurement.
 
-              \text{Micro P} = \frac{\sum_{c=1}^C TP_c}{\sum_{c=1}^C TP_c+FP_c}
+              >math
+                                  C
+                                  ∑  TP_c
+                                c = 1
+                  Micro P = ──────────────────
+                               C
+                               ∑  TP_c + FP_c
+                             c = 1
+<
 
               where `C` is the number of classes/labels. `c` in `TP_c` and
               `FP_c` means that the terms are computed for class/label `c`
@@ -15573,6 +15650,7 @@ class ignite.metrics.MeanAveragePrecision(rec_thresholds=None,
           'macro'
               computes macro precision which is unweighted mean of AP
               computed across classes/labels. Default.
+
         - is_multilabel (bool) -- determines if the data is multilabel or
           not. Default False.
         - output_transform (Callable) -- a callable that is used to
@@ -15811,10 +15889,13 @@ class ignite.metrics.MeanSquaredError(output_transform=<function
     Calculates the mean squared error
     https://en.wikipedia.org/wiki/Mean_squared_error.
 
-    \text{MSE} = \frac{1}{N} \sum_{i=1}^N \|y_{i} - x_{i}\|^2
+    >math
+               1   N
+        MSE = ───  ∑  ∥yᵢ − xᵢ∥²
+               N i = 1
+<
 
-    where `y_{i}` is the prediction tensor and `x_{i}` is ground true
-    tensor.
+    where `yᵢ` is the prediction tensor and `xᵢ` is ground true tensor.
 
     - `update` must receive output of the form `(y_pred, y)`.
 
@@ -16951,10 +17032,17 @@ class ignite.metrics.MutualInformation(output_transform=<function
     https://en.wikipedia.org/wiki/Mutual_information between input `X` and
     prediction `Y`.
 
-    \begin{align*} I(X;Y) &= H(Y) - H(Y|X) = H \left( \frac{1}{N}\sum_{i=1}^N \hat{\mathbf{p}}_i \right) - \frac{1}{N}\sum_{i=1}^N H(\hat{\mathbf{p}}_i), \\ H(\mathbf{p}) &= -\sum_{c=1}^C p_c \log p_c. \end{align*}
+    >math
+                                    ⎛ 1   N    ⎞    1   N
+        I(X; Y) = H(Y) − H(Y∣X) = H ⎜───  ∑  𝒑̂ᵢ⎟ − ───  ∑  H(𝒑̂ᵢ),
+                                    ⎝ N i = 1  ⎠    N i = 1
+                     C
+           H(𝒑) = −  ∑  p_c log p_c.
+                   c = 1
+<
 
-    where `\hat{\mathbf{p}}_i` is the prediction probability vector for
-    `i`-th input, and `H(\mathbf{p})` is the entropy of `\mathbf{p}`.
+    where `𝒑̂ᵢ` is the prediction probability vector for `i`-th input, and
+    `H(𝒑)` is the entropy of `𝒑`.
 
     Intuitively, this metric measures how well input data are clustered by
     classes in the feature space [1].
@@ -16964,7 +17052,7 @@ class ignite.metrics.MutualInformation(output_transform=<function
     - `update` must receive output of the form `(y_pred, y)` while `y` is
       not used in this metric.
     - `y_pred` is expected to be the unnormalized logits for each class.
-      `(B, C)` (classification) or `(B, C, ...)` (e.g., image segmentation)
+      `(B, C)` (classification) or `(B, C,...)` (e.g., image segmentation)
       shapes are allowed.
 
     Parameters: ~
@@ -17118,7 +17206,11 @@ class ignite.metrics.ObjectDetectionAvgPrecisionRecall(iou_thresholds=None,
     average summation operand; In other words, the precision peek across
     lower or equal sensivity levels is used for a recall threshold:
 
-    \text{Average Precision} = \sum_{k=1}^{\#rec\_thresholds} (r_k - r_{k-1}) max(P_{k:})
+    >math
+                            #rec_thresholds
+        Average Precision =        ∑       (rₖ − rₖ₋₁)max(P_(k:))
+                                 k = 1
+<
 
     Average recall is the detector's maximum recall, considering all matched
     detections as TP, averaged over classes.
@@ -17251,9 +17343,13 @@ class ignite.metrics.PSNR(data_range, output_transform=<function
     Computes average Peak signal-to-noise ratio (PSNR)
     https://en.wikipedia.org/wiki/Peak_signal-to-noise_ratio.
 
-    \text{PSNR}(I, J) = 10 * \log_{10}\left(\frac{ MAX_{I}^2 }{ \text{ MSE } }\right)
+    >math
+                                ⎛ MAX_I²  ⎞
+        PSNR(I, J) = 10 ∗ log₁₀ ⎜─────────⎟
+                                ⎝   MSE   ⎠
+<
 
-    where `\text{MSE}` is mean squared error
+    where `MSE` is mean squared error
     https://en.wikipedia.org/wiki/Mean_squared_error.
 
     - `update` must receive output of the form `(y_pred, y)`.
@@ -17432,15 +17528,18 @@ class ignite.metrics.Perplexity(output_transform=<function
     Calculates the Perplexity https://en.wikipedia.org/wiki/Perplexity of a
     language model.
 
-    \text{PPL}(W) = \exp \left( -\frac{1}{N} \sum_{i=1}^{N} \log P(w_i | w_1, \ldots, w_{i-1}) \right)
+    >math
+                    ⎛   1    N                           ⎞
+        PPL(W) = exp⎜− ───   ∑   log P(wᵢ ∣ w₁, …, wᵢ₋₁) ⎟
+                    ⎝   N  i = 1                         ⎠
+<
 
-    where `N` is the total number of tokens and
-    `P(w_i | w_1, \ldots, w_{i-1})` is the conditional probability of token
-    `w_i` given the preceding tokens.
+    where `N` is the total number of tokens and `P(wᵢ∣w₁, …, wᵢ₋₁)` is the
+    conditional probability of token `wᵢ` given the preceding tokens.
 
-    Perplexity is computed as `\exp(\text{NLL})` where NLL is the mean
-    negative log-likelihood over all tokens. Lower perplexity indicates a
-    better language model.
+    Perplexity is computed as `exp(NLL)` where NLL is the mean negative
+    log-likelihood over all tokens. Lower perplexity indicates a better
+    language model.
 
     - `update` must receive output of the form `(y_pred, y)` or
       `{'y_pred': y_pred, 'y': y}`.
@@ -17554,9 +17653,13 @@ class ignite.metrics.Precision(output_transform=<function
     device=device(type='cpu'), skip_unrolling=False)
     Calculates precision for binary, multiclass and multilabel data.
 
-    \text{Precision} = \frac{ TP }{ TP + FP }
+    >math
+                       TP
+        Precision = ─────────
+                     TP + FP
+<
 
-    where `\text{TP}` is true positives and `\text{FP}` is false positives.
+    where `TP` is true positives and `FP` is false positives.
 
     - `update` must receive output of the form `(y_pred, y)`.
     - y_pred must be in the following shape (batch_size, num_categories,
@@ -17585,10 +17688,18 @@ class ignite.metrics.Precision(output_transform=<function
               Metric is computed counting stats of classes/labels
               altogether.
 
-              \text{Micro Precision} = \frac{\sum_{k=1}^C TP_k}{\sum_{k=1}^C TP_k+FP_k}
+              >math
+                                          C
+                                          ∑  TPₖ
+                                        k = 1
+                  Micro Precision = ────────────────
+                                       C
+                                       ∑  TPₖ + FPₖ
+                                     k = 1
+<
 
               where `C` is the number of classes/labels (2 in binary case).
-              `k` in `TP_k` and `FP_k` means that the measures are computed
+              `k` in `TPₖ` and `FPₖ` means that the measures are computed
               for class/label `k` (in a one-vs-rest sense in multiclass
               case).
 
@@ -17599,9 +17710,15 @@ class ignite.metrics.Precision(output_transform=<function
               for multilabel input, at first, precision is computed on a per
               sample basis and then average across samples is returned.
 
-              \text{Sample-averaged Precision} = \frac{\sum_{n=1}^N \frac{TP_n}{TP_n+FP_n}}{N}
+              >math
+                                                 N      TPₙ
+                                                 ∑  ───────────
+                                               n = 1 TPₙ + FPₙ
+                  Sample-averaged Precision = ──────────────────
+                                                      N
+<
 
-              where `N` is the number of samples. `n` in `TP_n` and `FP_n`
+              where `N` is the number of samples. `n` in `TPₙ` and `FPₙ`
               means that the measures are computed for sample `n`, across
               labels.
 
@@ -17616,12 +17733,22 @@ class ignite.metrics.Precision(output_transform=<function
               average of them weighted by support of labels (number of
               actual positive samples in each label).
 
-              Precision_k = \frac{TP_k}{TP_k+FP_k}
+              >math
+                                   TPₖ
+                  Precisionₖ = ───────────
+                                TPₖ + FPₖ
+<
 
-              \text{Weighted Precision} = \frac{\sum_{k=1}^C P_k * Precision_k}{N}
+              >math
+                                          C
+                                          ∑  Pₖ ∗ Precisionₖ
+                                        k = 1
+                  Weighted Precision = ──────────────────────
+                                                 N
+<
 
-              where `C` is the number of classes (2 in binary case). `P_k`
-              is the number of samples belonged to class `k` in binary and
+              where `C` is the number of classes (2 in binary case). `Pₖ` is
+              the number of samples belonged to class `k` in binary and
               multiclass case, and the number of positive samples belonged
               to label `k` in multilabel case.
 
@@ -17629,12 +17756,19 @@ class ignite.metrics.Precision(output_transform=<function
               computes macro precision which is unweighted average of metric
               computed across classes/labels.
 
-              \text{Macro Precision} = \frac{\sum_{k=1}^C Precision_k}{C}
+              >math
+                                       C
+                                       ∑  Precisionₖ
+                                     k = 1
+                  Macro Precision = ─────────────────
+                                            C
+<
 
               where `C` is the number of classes (2 in binary case).
 
           True
               like macro option. For backward compatibility.
+
         - is_multilabel (bool) -- flag to use in multilabel case. By
           default, value is False.
         - device (str | device
@@ -18107,9 +18241,13 @@ class ignite.metrics.Recall(output_transform=<function
     device=device(type='cpu'), skip_unrolling=False)
     Calculates recall for binary, multiclass and multilabel data.
 
-    \text{Recall} = \frac{ TP }{ TP + FN }
+    >math
+                    TP
+        Recall = ─────────
+                  TP + FN
+<
 
-    where `\text{TP}` is true positives and `\text{FN}` is false negatives.
+    where `TP` is true positives and `FN` is false negatives.
 
     - `update` must receive output of the form `(y_pred, y)`.
     - y_pred must be in the following shape (batch_size, num_categories,
@@ -18138,10 +18276,18 @@ class ignite.metrics.Recall(output_transform=<function
               Metric is computed counting stats of classes/labels
               altogether.
 
-              \text{Micro Recall} = \frac{\sum_{k=1}^C TP_k}{\sum_{k=1}^C TP_k+FN_k}
+              >math
+                                       C
+                                       ∑  TPₖ
+                                     k = 1
+                  Micro Recall = ────────────────
+                                    C
+                                    ∑  TPₖ + FNₖ
+                                  k = 1
+<
 
               where `C` is the number of classes/labels (2 in binary case).
-              `k` in `TP_k` and `FN_k` means that the measures are computed
+              `k` in `TPₖ` and `FNₖ` means that the measures are computed
               for class/label `k` (in a one-vs-rest sense in multiclass
               case).
 
@@ -18152,9 +18298,15 @@ class ignite.metrics.Recall(output_transform=<function
               for multilabel input, at first, recall is computed on a per
               sample basis and then average across samples is returned.
 
-              \text{Sample-averaged Recall} = \frac{\sum_{n=1}^N \frac{TP_n}{TP_n+FN_n}}{N}
+              >math
+                                              N      TPₙ
+                                              ∑  ───────────
+                                            n = 1 TPₙ + FNₙ
+                  Sample-averaged Recall = ──────────────────
+                                                   N
+<
 
-              where `N` is the number of samples. `n` in `TP_n` and `FN_n`
+              where `N` is the number of samples. `n` in `TPₙ` and `FNₙ`
               means that the measures are computed for sample `n`, across
               labels.
 
@@ -18169,12 +18321,22 @@ class ignite.metrics.Recall(output_transform=<function
               of them weighted by support of labels (number of actual
               positive samples in each label).
 
-              Recall_k = \frac{TP_k}{TP_k+FN_k}
+              >math
+                                TPₖ
+                  Recallₖ = ───────────
+                             TPₖ + FNₖ
+<
 
-              \text{Weighted Recall} = \frac{\sum_{k=1}^C P_k * Recall_k}{N}
+              >math
+                                       C
+                                       ∑  Pₖ ∗ Recallₖ
+                                     k = 1
+                  Weighted Recall = ───────────────────
+                                             N
+<
 
-              where `C` is the number of classes (2 in binary case). `P_k`
-              is the number of samples belonged to class `k` in binary and
+              where `C` is the number of classes (2 in binary case). `Pₖ` is
+              the number of samples belonged to class `k` in binary and
               multiclass case, and the number of positive samples belonged
               to label `k` in multilabel case.
 
@@ -18185,12 +18347,19 @@ class ignite.metrics.Recall(output_transform=<function
               computes macro recall which is unweighted average of metric
               computed across classes or labels.
 
-              \text{Macro Recall} = \frac{\sum_{k=1}^C Recall_k}{C}
+              >math
+                                    C
+                                    ∑  Recallₖ
+                                  k = 1
+                  Macro Recall = ──────────────
+                                       C
+<
 
               where `C` is the number of classes (2 in binary case).
 
           True
               like macro option. For backward compatibility.
+
         - is_multilabel (bool) -- flag to use in multilabel case. By
           default, value is False.
         - device (str | device
@@ -18534,10 +18703,11 @@ class ignite.metrics.RootMeanSquaredError(output_transform=<function
     Calculates the root mean squared error
     https://en.wikipedia.org/wiki/Root-mean-square_deviation.
 
-    \text{RMSE} = \sqrt{ \frac{1}{N} \sum_{i=1}^N \|y_{i} - x_{i} \|^2 }
+    >math
+        RMSE = √((1 / N)∑ᵢ₌₁ᴺ∥yᵢ − xᵢ∥²)
+<
 
-    where `y_{i}` is the prediction tensor and `x_{i}` is ground true
-    tensor.
+    where `yᵢ` is the prediction tensor and `xᵢ` is ground true tensor.
 
     - `update` must receive output of the form `(y_pred, y)`.
 
@@ -19916,7 +20086,11 @@ class ignite.metrics.clustering.SilhouetteScore(output_transform=<function
 
     The silhouette score evaluates the quality of clustering results.
 
-    s = \frac{b-a}{\max(a,b)}
+    >math
+               b − a
+        s = ───────────
+             max(a, b)
+<
 
     where:
 
@@ -20651,18 +20825,19 @@ class ignite.metrics.rec_sys.HitRate(top_k=1, ignore_zero_hits=True,
     either 0 or 1, irrespective of how many correct recommendations the
     model was able to predict for that user.
 
-    \text{HR}@K = \frac{1}{N} \sum_{i=1}^{N} \mathbb{1}(\text{rank}_i \leq K)
+    >math
+        HR@K = (1/N) ∑_(i = 1)ᴺ 𝟙(rankᵢ ≤ K)
+<
 
-    where `\text{rank}_i` is rank of the first relevant item in the
-    predicted tensor `\mathbf{q}_i` that exists in the ground truth tensor
-    `\mathbf{p}_i`.
+    where `rankᵢ` is rank of the first relevant item in the predicted tensor
+    `𝒒ᵢ` that exists in the ground truth tensor `𝒑ᵢ`.
 
     - `update` must receive output of the form `(y_pred, y)`.
     - `y_pred` is expected to be raw logits or probability score for each
       item in the catalog.
     - `y` is expected to be binary (only 0s and 1s) values where 1 indicates
       relevant item.
-    - `y_pred` and `y` are only allowed shape `(batch, num_items)`.
+    - `y_pred` and `y` are only allowed shape `(batch, numᵢtems)`.
     - returns a list of HitRate ordered by the sorted values of `top_k`.
 
     Parameters: ~
@@ -20878,14 +21053,22 @@ class ignite.metrics.rec_sys.NDCG(top_k, ignore_zero_hits=True,
     achieved DCG against the ideal DCG (IDCG) obtained by sorting items by
     their true relevance.
 
-    \text{NDCG}@K = \frac{\text{DCG}@K}{\text{IDCG}@K}
+    >math
+                   DCG@K
+        NDCG@K = ─────────
+                  IDCG@K
+<
 
     where:
 
-    \text{DCG}@K = \sum_{i=1}^{K} \frac{2^{\text{rel}_i} - 1}{\log_2(i + 1)}
+    >math
+                    K   2^(relᵢ) − 1
+        DCG @ K =   ∑  ──────────────
+                  i = 1 log₂(i + 1)
+<
 
-    and `\text{rel}_i` is the relevance score of the item at position `i` in
-    the ranked list (1-indexed).
+    and `relᵢ` is the relevance score of the item at position `i` in the
+    ranked list (1-indexed).
 
     - `update` must receive output of the form `(y_pred, y)`.
     - `y_pred` is expected to be raw logits or probability score for each
@@ -20902,7 +21085,7 @@ class ignite.metrics.rec_sys.NDCG(top_k, ignore_zero_hits=True,
       The NDCG formula handles both types through the gain function:
       2^relevance - 1. Higher relevance scores contribute more to the
       metric.
-    - `y_pred` and `y` are only allowed shape `(batch, num\_items)`.
+    - `y_pred` and `y` are only allowed shape `(batch, num_items)`.
     - returns a list of NDCG ordered by the sorted values of `top_k`.
 
     Parameters: ~
@@ -21092,9 +21275,13 @@ class ignite.metrics.regression.CanberraMetric(output_transform=<function
     metrics_result_mode='both')
     Calculates the Canberra Metric.
 
-    \text{CM} = \sum_{j=1}^n\frac{|A_j - P_j|}{|A_j| + |P_j|}
+    >math
+               n    ∣Aⱼ − Pⱼ∣
+        CM =   ∑  ─────────────
+             j = 1 ∣Aⱼ∣ + ∣Pⱼ∣
+<
 
-    where, `A_j` is the ground truth and `P_j` is the predicted value.
+    where, `Aⱼ` is the ground truth and `Pⱼ` is the predicted value.
 
     More details can be found in Botchkarev 2018
     https://arxiv.org/abs/1809.03006 or scikit-learn distance metrics
@@ -21236,9 +21423,13 @@ ignite.metrics.regression.FractionalAbsoluteError(output_transform=<function
     metrics_result_mode='both')
     Calculates the Fractional Absolute Error.
 
-    \text{FAE} = \frac{1}{n}\sum_{j=1}^n\frac{2 |A_j - P_j|}{|A_j| + |P_j|}
+    >math
+               1   n   2∣Aⱼ − Pⱼ∣
+        FAE = ───  ∑  ─────────────
+               n j = 1 ∣Aⱼ∣ + ∣Pⱼ∣
+<
 
-    where, `A_j` is the ground truth and `P_j` is the predicted value.
+    where, `Aⱼ` is the ground truth and `Pⱼ` is the predicted value.
 
     More details can be found in Botchkarev 2018
     https://arxiv.org/abs/1809.03006.
@@ -21375,9 +21566,13 @@ class ignite.metrics.regression.FractionalBias(output_transform=<function
     metrics_result_mode='both')
     Calculates the Fractional Bias.
 
-    \text{FB} = \frac{1}{n}\sum_{j=1}^n\frac{2 (A_j - P_j)}{A_j + P_j}
+    >math
+              1   n   2(Aⱼ − Pⱼ)
+        FB = ───  ∑  ────────────
+              n j = 1  Aⱼ + Pⱼ
+<
 
-    where `A_j` is the ground truth and `P_j` is the predicted value.
+    where `Aⱼ` is the ground truth and `Pⱼ` is the predicted value.
 
     More details can be found in Botchkarev 2018
     https://arxiv.org/abs/1809.03006.
@@ -21516,9 +21711,13 @@ ignite.metrics.regression.GeometricMeanAbsoluteError(output_transform=<function
     metrics_result_mode='both')
     Calculates the Geometric Mean Absolute Error.
 
-    \text{GMAE} = \exp(\frac{1}{n}\sum_{j=1}^n\ln(|A_j - P_j|))
+    >math
+                  ⎛ 1   n               ⎞
+        GMAE = exp⎜───  ∑  ln(∣Aⱼ − Pⱼ∣)⎟
+                  ⎝ n j = 1             ⎠
+<
 
-    where, `A_j` is the ground truth and `P_j` is the predicted value.
+    where, `Aⱼ` is the ground truth and `Pⱼ` is the predicted value.
 
     More details can be found in Botchkarev 2018
     https://arxiv.org/abs/1809.03006.
@@ -21657,10 +21856,14 @@ ignite.metrics.regression.GeometricMeanRelativeAbsoluteError(output_transform=<f
     metrics_result_mode='both')
     Calculates the Geometric Mean Relative Absolute Error.
 
-    \text{GMRAE} = \exp(\frac{1}{n}\sum_{j=1}^n \ln\frac{|A_j - P_j|}{|A_j - \bar{A}|})
+    >math
+                      1   n        ∣A_j − P_j∣
+        GMRAE = exp (───  ∑  ln ────────────────)
+                      n j = 1      ∣A_j − Ā∣
+<
 
-    where `A_j` is the ground truth, `P_j` is the predicted value and :math:
-    bar{A} is the mean of the ground truth.
+    where `Aⱼ` is the ground truth, `Pⱼ` is the predicted value and `Ā` is
+    the mean of the ground truth.
 
     More details can be found in Botchkarev 2018
     https://arxiv.org/abs/1809.03006.
@@ -21809,11 +22012,16 @@ class ignite.metrics.regression.KendallRankCorrelation(variant='b',
     Calculates the Kendall rank correlation coefficient
     https://en.wikipedia.org/wiki/Kendall_rank_correlation_coefficient.
 
-    \tau = 1-\frac{2(\text{number of discordant pairs})}{\left( \begin{array}{c}n\\2\end{array} \right)}
+    >math
+                 2(number of discordant pairs)
+        τ = 1 − ───────────────────────────────
+                              ⎛n⎞
+                              ⎝2⎠
+<
 
-    Two prediction-target pairs `(P_i, A_i)` and `(P_j, A_j)`, where `i<j`,
-    are said to be concordant when both `P_i<P_j` and `A_i<A_j` holds or
-    both `P_i>P_j` and `A_i>A_j`.
+    Two prediction-target pairs `(Pᵢ, Aᵢ)` and `(Pⱼ, Aⱼ)`, where `i < j`,
+    are said to be concordant when both `Pᵢ < Pⱼ` and `Aᵢ < Aⱼ` holds or
+    both `Pᵢ > Pⱼ` and `Aᵢ > Aⱼ`.
 
     The number of discordant pairs counts the number of pairs that are not
     concordant.
@@ -21970,9 +22178,13 @@ class ignite.metrics.regression.ManhattanDistance(output_transform=<function
     metrics_result_mode='both')
     Calculates the Manhattan Distance.
 
-    \text{MD} = \sum_{j=1}^n |A_j - P_j|
+    >math
+               n
+        MD =   ∑  ∣Aⱼ − Pⱼ∣
+             j = 1
+<
 
-    where `A_j` is the ground truth and `P_j` is the predicted value.
+    where `Aⱼ` is the ground truth and `Pⱼ` is the predicted value.
 
     More details can be found in scikit-learn distance metrics
     https://scikit-learn.org/stable/modules/generated/sklearn.metrics.DistanceMetric.html.
@@ -22113,9 +22325,12 @@ ignite.metrics.regression.MaximumAbsoluteError(output_transform=<function
     metrics_result_mode='both')
     Calculates the Maximum Absolute Error.
 
-    \text{MaxAE} = \max_{j=1,n} \left( \lvert A_j-P_j \rvert \right)
+    >math
+        MaxAE =   max   (∣Aⱼ − Pⱼ∣)
+                j = 1, n
+<
 
-    where `A_j` is the ground truth and `P_j` is the predicted value.
+    where `Aⱼ` is the ground truth and `Pⱼ` is the predicted value.
 
     More details can be found in Botchkarev 2018
     https://arxiv.org/abs/1809.03006.
@@ -22255,9 +22470,13 @@ ignite.metrics.regression.MeanAbsoluteRelativeError(output_transform=<function
     Calculate Mean Absolute Relative Error (MARE), also known as Mean
     Absolute Percentage Error (MAPE).
 
-    \text{MARE} = \frac{1}{n}\sum_{j=1}^n\frac{\left|A_j-P_j\right|}{\left|A_j\right|}
+    >math
+                1   n   ∣Aⱼ − Pⱼ∣
+        MARE = ───  ∑  ───────────
+                n j = 1   ∣Aⱼ∣
+<
 
-    where `A_j` is the ground truth and `P_j` is the predicted value.
+    where `Aⱼ` is the ground truth and `Pⱼ` is the predicted value.
 
     More details can be found in the reference Botchkarev 2018
     https://arxiv.org/abs/1809.03006.
@@ -22394,9 +22613,13 @@ class ignite.metrics.regression.MeanError(output_transform=<function
     metrics_result_mode='both')
     Calculates the Mean Error.
 
-    \text{ME} = \frac{1}{n}\sum_{j=1}^n (A_j - P_j)
+    >math
+              1   n
+        ME = ───  ∑  (Aⱼ − Pⱼ)
+              n j = 1
+<
 
-    where `A_j` is the ground truth and `P_j` is the predicted value.
+    where `Aⱼ` is the ground truth and `Pⱼ` is the predicted value.
 
     More details can be found in the reference Botchkarev 2018
     https://arxiv.org/abs/1809.03006.
@@ -22532,9 +22755,13 @@ ignite.metrics.regression.MeanNormalizedBias(output_transform=<function
     metrics_result_mode='both')
     Calculates the Mean Normalized Bias.
 
-    \text{MNB} = \frac{1}{n}\sum_{j=1}^n\frac{A_j - P_j}{A_j}
+    >math
+               1   n   Aⱼ − Pⱼ
+        MNB = ───  ∑  ─────────
+               n j = 1   Aⱼ
+<
 
-    where `A_j` is the ground truth and `P_j` is the predicted value.
+    where `Aⱼ` is the ground truth and `Pⱼ` is the predicted value.
 
     More details can be found in the reference Botchkarev 2018
     https://arxiv.org/abs/1809.03006.
@@ -22671,9 +22898,11 @@ ignite.metrics.regression.MedianAbsoluteError(output_transform=<function
     MedianAbsoluteError.<lambda>>, device=device(type='cpu'))
     Calculates the Median Absolute Error.
 
-    \text{MdAE} = \text{MD}_{j=1,n} \left( |A_j - P_j| \right)
+    >math
+        MdAE = MD_(j = 1, n)(∣Aⱼ − Pⱼ∣)
+<
 
-    where `A_j` is the ground truth and `P_j` is the predicted value.
+    where `Aⱼ` is the ground truth and `Pⱼ` is the predicted value.
 
     More details can be found in Botchkarev 2018
     https://arxiv.org/abs/1809.03006.
@@ -22776,9 +23005,13 @@ ignite.metrics.regression.MedianAbsolutePercentageError(output_transform=<functi
     MedianAbsolutePercentageError.<lambda>>, device=device(type='cpu'))
     Calculates the Median Absolute Percentage Error.
 
-    \text{MdAPE} = 100 \cdot \text{MD}_{j=1,n} \left( \frac{|A_j - P_j|}{|A_j|} \right)
+    >math
+                                    ⎛ ∣Aⱼ − Pⱼ∣ ⎞
+        MdAPE = 100 ⋅ MD_(j = 1, n) ⎜───────────⎟
+                                    ⎝   ∣Aⱼ∣    ⎠
+<
 
-    where `A_j` is the ground truth and `P_j` is the predicted value.
+    where `Aⱼ` is the ground truth and `Pⱼ` is the predicted value.
 
     More details can be found in Botchkarev 2018
     https://arxiv.org/abs/1809.03006.
@@ -22881,9 +23114,13 @@ ignite.metrics.regression.MedianRelativeAbsoluteError(output_transform=<function
     MedianRelativeAbsoluteError.<lambda>>, device=device(type='cpu'))
     Calculates the Median Relative Absolute Error.
 
-    \text{MdRAE} = \text{MD}_{j=1,n} \left( \frac{|A_j - P_j|}{|A_j - \bar{A}|} \right)
+    >math
+                             ⎛  ∣A_j − P_j∣  ⎞
+        MdRAE = MD_(j = 1, n)⎜───────────────⎟
+                             ⎝  ∣A_j − Ā∣    ⎠
+<
 
-    where `A_j` is the ground truth and `P_j` is the predicted value.
+    where `Aⱼ` is the ground truth and `Pⱼ` is the predicted value.
 
     More details can be found in Botchkarev 2018
     https://arxiv.org/abs/1809.03006.
@@ -22986,9 +23223,17 @@ class ignite.metrics.regression.PearsonCorrelation(eps=1e-08,
     Calculates the Pearson correlation coefficient
     https://en.wikipedia.org/wiki/Pearson_correlation_coefficient.
 
-    r = \frac{\sum_{j=1}^n (P_j-\bar{P})(A_j-\bar{A})} {\max (\sqrt{\sum_{j=1}^n (P_j-\bar{P})^2 \sum_{j=1}^n (A_j-\bar{A})^2}, \epsilon)}, \quad \bar{P}=\frac{1}{n}\sum_{j=1}^n P_j, \quad \bar{A}=\frac{1}{n}\sum_{j=1}^n A_j
+    >math
+                              n
+                              ∑   (Pⱼ − P̄)(Aⱼ − Ā)
+                            j = 1
+        r = ─────────────────────────────────────────────────────────
+            max(√(∑_(j = 1)ⁿ (Pⱼ − P̄)² ∑_(j = 1)ⁿ (Aⱼ − Ā)²), ϵ),
 
-    where `A_j` is the ground truth and `P_j` is the predicted value.
+            P̄ = (1/n)∑_(j = 1)ⁿ Pⱼ,   Ā = (1/n)∑_(j = 1)ⁿ Aⱼ
+<
+
+    where `Aⱼ` is the ground truth and `Pⱼ` is the predicted value.
 
     - `update` must receive output of the form `(y_pred, y)` or
       `{'y_pred': y_pred, 'y': y}`.
@@ -23119,10 +23364,18 @@ class ignite.metrics.regression.R2Score(output_transform=<function
     Calculates the R-Squared, the coefficient of determination
     https://en.wikipedia.org/wiki/Coefficient_of_determination.
 
-    R^2 = 1 - \frac{\sum_{j=1}^n(A_j - P_j)^2}{\sum_{j=1}^n(A_j - \bar{A})^2}
+    >math
+                   n
+                   ∑  (A_j − P_j)²
+                 j = 1
+        R² = 1 − ───────────────────
+                    n
+                    ∑  (A_j − Ā)²
+                  j = 1
+<
 
-    where `A_j` is the ground truth, `P_j` is the predicted value and
-    `\bar{A}` is the mean of the ground truth.
+    where `Aⱼ` is the ground truth, `Pⱼ` is the predicted value and `Ā` is
+    the mean of the ground truth.
 
     - `update` must receive output of the form `(y_pred, y)` or
       `{'y_pred': y_pred, 'y': y}`.
@@ -23259,7 +23512,11 @@ ignite.metrics.regression.SpearmanRankCorrelation(output_transform=<function
     Calculates the Spearman's rank correlation coefficient
     https://en.wikipedia.org/wiki/Spearman%27s_rank_correlation_coefficient.
 
-    r_\text{s} = \text{Corr}[R[P], R[A]] = \frac{\text{Cov}[R[P], R[A]]}{\sigma_{R[P]} \sigma_{R[A]}}
+    >math
+                                 Cov[R[P], R[A]]
+        rₛ = Corr[R[P], R[A]] = ──────────────────
+                                 σ_(R[P])σ_(R[A])
+<
 
     where `A` and `P` are the ground truth and predicted value, and `R[X]`
     is the ranking value of `X`.
@@ -23412,9 +23669,13 @@ ignite.metrics.regression.WaveHedgesDistance(output_transform=<function
     metrics_result_mode='both')
     Calculates the Wave Hedges Distance.
 
-    \text{WHD} = \sum_{j=1}^n\frac{|A_j - P_j|}{max(A_j, P_j)}
+    >math
+                n    ∣Aⱼ − Pⱼ∣
+        WHD =   ∑  ─────────────
+              j = 1 max(Aⱼ, Pⱼ)
+<
 
-    where, `A_j` is the ground truth and `P_j` is the predicted value.
+    where, `Aⱼ` is the ground truth and `Pⱼ` is the predicted value.
 
     More details can be found in Botchkarev 2018
     https://arxiv.org/abs/1809.03006.

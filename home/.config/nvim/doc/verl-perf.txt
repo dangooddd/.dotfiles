@@ -31,77 +31,101 @@ OPTIMIZATION OBJECTIVES          *perf-best_practices-optimization-objectives*
 
 DAPO objective                            *perf-best_practices-dapo-objective*
 
-\[\begin{split}\begin{aligned} \mathcal{J}_{\mathrm{DAPO}}(\theta)= & \mathbb{E}_{(q, a) \sim \mathcal{D},\left\{o_i\right\}_{i=1}^G \sim \pi_{\theta_{\text {old }}}(\cdot \mid q)} \ {\left[\frac{1}{\sum_{i=1}^G\left|o_i\right|} \sum_{i=1}^G \sum_{t=1}^{\left|o_i\right|} \min \left(r_{i, t}(\theta) \hat{A}_{i, t}, \operatorname{clip}\left(r_{i, t}(\theta), 1-\varepsilon_{\text {low }}, 1+\varepsilon_{\text {high }}\right) \hat{A}_{i, t}\right)\right] } \\ \end{aligned}\end{split}\]
-\[\text { s.t. } \quad 0<\mid\left\{o_i \mid \text { is_equivalent }\left(a, o_i\right)\right\} \mid<G,\]
-\[\text {where} \quad r_{i, t}(\theta)=\frac{\pi_\theta\left(o_{i, t} \mid q, o_{i,<t}\right)}{\pi_{\theta_{\text {old }}}\left(o_{i, t} \mid q, o_{i,<t}\right)}, \quad \hat{A}_{i, t}=\frac{R_i-\operatorname{mean}\left(\left\{R_i\right\}_{i=1}^G\right)}{\operatorname{std}\left(\left\{R_i\right\}_{i=1}^G\right)}\]
+>math
+    𝒥_(DAPO)(θ) = 𝔼_((q, a) ∼ 𝒟, {oᵢ}_(i = 1)ᴳ ∼ π_(θ_(old))(⋅∣q))
+      [ 1/(∑_(i = 1)ᴳ∣oᵢ∣) ∑_(i = 1)ᴳ ∑_(t = 1)^(∣oᵢ∣)
+        min(r_(i, t)(θ)Â_(i, t),
+            clip(r_(i, t)(θ), 1 − ε_(low), 1 + ε_(high))Â_(i, t)) ]
+<
+
+>math
+    s.t.  0 < ∣{oᵢ ∣ is_equivalent(a, oᵢ)}∣ < G,
+<
+
+>math
+    where  r_(i, t)(θ)
+                  π_θ(o_(i, t)∣q, o_(i, < t))
+           = ─────────────────────────────────────,
+              π_(θ_(old))(o_(i, t)∣q, o_(i, < t))
+           Â_(i, t)
+              Rᵢ − mean({Rᵢ}_(i = 1)ᴳ)
+           = ──────────────────────────
+                 std({Rᵢ}_(i = 1)ᴳ)
+<
 
 GRPO objective                            *perf-best_practices-grpo-objective*
 
-\[\begin{aligned} \mathcal{J}_{G R P O}(\theta) & =\mathbb{E}_{q \sim P(Q),\left\{o_i\right\}_{i=1}^G \sim \pi_{\theta_{\text {old }}}(O \mid q)} \ \frac{1}{G} \sum_{i=1}^G \frac{1}{\left|o_i\right|} \sum_{t=1}^{\left|o_i\right|}\left\{\min \left[\frac{\pi_\theta\left(o_{i, t} \mid q, o_{i,<t}\right)}{\pi_{\theta_{\text {old }}}\left(o_{i, t} \mid q, o_{i,<t}\right)} \hat{A}_{i, t}, \operatorname{clip}\left(\frac{\pi_\theta\left(o_{i, t} \mid q, o_{i,<t}\right)}{\pi_{\theta_{\text {old }}}\left(o_{i, t} \mid q, o_{i,<t}\right)}, 1-\varepsilon, 1+\varepsilon\right) \hat{A}_{i, t}\right]-\beta \mathbb{D}_{K L}\left[\pi_\theta \| \pi_{r e f}\right]\right\}, \end{aligned}\]
+>math
+    𝒥_(GRPO)(θ) = 𝔼_(q ∼ P(Q), {oᵢ}_(i = 1)ᴳ ∼ π_(θ_(old))(O∣q))
+      (1/G) ∑_(i = 1)ᴳ (1/∣oᵢ∣) ∑_(t = 1)^(∣oᵢ∣) {
+        min[ (π_θ(o_(i, t)∣q, o_(i, < t))
+              / π_(θ_(old))(o_(i, t)∣q, o_(i, < t))) Â_(i, t),
+             clip((π_θ(o_(i, t)∣q, o_(i, < t))
+                   / π_(θ_(old))(o_(i, t)∣q, o_(i, < t))),
+                  1 − ε, 1 + ε) Â_(i, t) ]
+        − β𝔻_(KL)[π_θ ∥ π_(ref)] },
+<
 
 NOTATION OVERVIEW                      *perf-best_practices-notation-overview*
 
-`\((q,a)\sim D\)`
-    - `\(D\)` denotes the training dataset. For each sample, `\(q\)` is the
-      input prompt (for math tasks, the question) and `\(a\)` is the target
+`(q, a) ∼ D`
+    - `D` denotes the training dataset. For each sample, `q` is the input
+      prompt (for math tasks, the question) and `a` is the target
       output---typically the final answer without intermediate reasoning
       steps.
 
-`\(G\)`
-    - Group size. For every prompt we sample `\(G\)` independent responses.
+`G`
+    - Group size. For every prompt we sample `G` independent responses.
 
-`\(\theta\)`
+`θ`
     - Actor model parameters.
 
-`\(\pi\)`
+`π`
     - Sampling strategy that bundles the rollout backend (vLLM, sglang,
       etc.) and all generation hyperparameters. Because LLMs generate tokens
       autoregressively, rollout dominates runtime, so backend-specific
       tuning is critical.
 
-`\(\pi_\theta\)`
-    - Actor policy obtained by instantiating `\(\pi\)` with parameters
-      `\(\theta\)`.
+`π_θ`
+    - Actor policy obtained by instantiating `π` with parameters `θ`.
 
-`\(\hat{A}_{i,t}\)`
-    - Advantage of the `\(i\)`-th sample within the group at timestep
-      `\(t\)`.
+`Â_(i, t)`
+    - Advantage of the `i`-th sample within the group at timestep `t`.
 
-`\(R_i\)`
-    - Reward assigned to the `\(i\)`-th sample in the group.
+`Rᵢ`
+    - Reward assigned to the `i`-th sample in the group.
 
-`\(\mathbb{D}_{KL}\)`
+`𝔻_(KL)`
     - KL divergence between two policies.
 
-`\(\beta\)`
+`β`
     - Coefficient that weights the KL term.
 
-`\(\pi_{old}\)`
-    - Frozen “old” policy, updated after every
-      `\(\texttt{train_batch_size}\)` samples.
+`π_(old)`
+    - Frozen “old” policy, updated after every `train_batch_size` samples.
 
-`\(\pi_{ref}\)`
+`π_(ref)`
     - Reference policy used to compute the KL divergence.
 
-`\(o_i, |o_i|\)`
-    - `\(o_i\)` is the generated output sequence for the `\(i\)`-th prompt;
-      `\(|o_i|\)` is its token length.
+`oᵢ, ∣oᵢ∣`
+    - `oᵢ` is the generated output sequence for the `i`-th prompt; `∣oᵢ∣` is
+      its token length.
 
-`\(\pi_\theta(o_{i,t} \mid q_i, o_{i,<t})\)`
-    - Probability of emitting token `\(o_{i,t}\)` at timestep `\(t\)` given
-      prompt `\(q_i\)` and the previously generated prefix under parameters
-      `\(\theta\)`. In practice, the rollout engine first generates full
-      responses, then concatenates prompts and outputs for each model; with
-      attention masks we can compute all token probabilities in one pass.
+`π_θ(o_(i, t) ∣ qᵢ, o_(i,<t))`
+    - Probability of emitting token `o_(i, t)` at timestep `t` given prompt
+      `qᵢ` and the previously generated prefix under parameters `θ`. In
+      practice, the rollout engine first generates full responses, then
+      concatenates prompts and outputs for each model; with attention masks
+      we can compute all token probabilities in one pass.
 
-`\(\varepsilon_{low}\)` and `\(\varepsilon_{high}\)`
+`ε_(low)` and `ε_(high)`
     - Lower and upper clipping bounds for importance sampling. DAPO adopts a
       clip-higher strategy, so the upper bound is different from the lower
       bound to prevent overly large policy updates.
 
 PARAMETER REFERENCE                  *perf-best_practices-parameter-reference*
 
-`\((q,a)\sim D\)`
+`(q, a) ∼ D`
     - `data.train_files` / `data.val_files`: Training and validation
       datasets. They must be stored as `.parquet`. Use the conversion
       scripts under `examples/data_preprocess` and make sure your
@@ -117,11 +141,11 @@ PARAMETER REFERENCE                  *perf-best_practices-parameter-reference*
       `clip_ratio` and poor metrics, increase `data.max_prompt_length` or
       clean the data. Set to `error` when strict validation is required.
 
-`\(G\)`
+`G`
     - `actor_rollout_ref.rollout.n`: Number of generations per prompt.
       Typical values: GRPO 64, DAPO 16.
 
-`\(\theta\)`
+`θ`
     - `actor_rollout_ref.model.path`: Path to the actor checkpoint in
       HuggingFace-compatible format.
     - `actor_rollout_ref.actor.megatron.use_mbridge`: Keep this option
@@ -132,7 +156,7 @@ PARAMETER REFERENCE                  *perf-best_practices-parameter-reference*
       RNG states always use distributed checkpointing. See
       |advance-checkpoint-checkpoint-page|.
 
-`\(\pi\)`
+`π`
     - `actor_rollout_ref.rollout.name`: Rollout backend. Verl currently
       supports `vllm` and `sglang`---benchmark and tune according to your
       infrastructure.
@@ -168,7 +192,7 @@ PARAMETER REFERENCE                  *perf-best_practices-parameter-reference*
       (`actor_rollout_ref.rollout.expert_parallel_size`) can even slow down
       DeepSeek-V3 rollout, so benchmark carefully.
 
-`\(\pi_\theta\)`
+`π_θ`
     - `data.train_batch_size`: Total batch size per training iteration. Each
       rollout produces `train_batch_size * n` samples. Larger values reduce
       the number of rollouts but increase off-policy drift.
@@ -201,32 +225,32 @@ PARAMETER REFERENCE                  *perf-best_practices-parameter-reference*
     - `actor_rollout_ref.model.use_fused_kernels`: Enable Verl's fused
       kernels for supported models to squeeze out additional performance.
 
-`\(\hat{A}_{i,t}\)`
+`Â_(i, t)`
     - `algorithm.adv_estimator`: Advantage estimator. Set to `grpo` for
       DAPO/GRPO.
 
-`\(R_i\)`
+`Rᵢ`
     - `reward_model.reward_manager`: Reward aggregation strategy. Use `dapo`
       for DAPO and `naive` for GRPO.
 
-`\(D_{KL}\)`
+`D_(KL)`
     - `algorithm.use_kl_in_reward`: Whether to add a KL term to the reward.
       `True` for PPO, `False` for GRPO and DAPO.
     - `actor_rollout_ref.actor.use_kl_loss`: Whether to include a KL loss
       term. `False` for PPO, `True` for GRPO, `False` for DAPO.
 
-`\(\beta\)`
+`β`
     - `actor_rollout_ref.actor.kl_loss_coef`: Weight of the KL loss. Start
       around 0.001. Larger values curb reward hacking but reduce
       exploration.
     - `algorithm.kl_ctrl.kl_coef`: KL coefficient applied within the reward.
       Adjust to match your tolerance for divergence.
 
-`\(\pi_{old}\)`
+`π_(old)`
     - `actor_rollout_ref.rollout.log_prob_use_dynamic_bsz`: Enable dynamic
       batching when the old policy computes log-probabilities. Recommended.
 
-`\(\pi_{ref}\)`
+`π_(ref)`
     - `actor_rollout_ref.ref.log_prob_use_dynamic_bsz`: Enable dynamic
       batching for the reference policy. Recommended.
     - Reference Megatron parallelism: Keep `pipeline_model_parallel_size`,
@@ -237,20 +261,20 @@ PARAMETER REFERENCE                  *perf-best_practices-parameter-reference*
       parameters to CPU when the actor does so. Even without gradients or
       optimizer states, parity helps with capacity planning.
 
-`\(o_i\)` / `\(|o_i|\)`
+`oᵢ` / `∣oᵢ∣`
     - `actor_rollout_ref.actor.loss_agg_mode`: Loss aggregation mode.
       Token-level `token-mean` matches the recommendations from Dr.GRPO and
       DAPO; use `seq-mean-token-mean` to reproduce the original GRPO
       behavior.
 
-`\(\pi_\theta(o_{i,t} \mid q_i,o_{i,<t})\)`
+`π_θ(o_(i, t) ∣ qᵢ, o_(i,<t))`
     - `actor_rollout_ref.rollout.log_prob_micro_batch_size_per_gpu` /
       `actor_rollout_ref.ref.log_prob_micro_batch_size_per_gpu`: Batch size
       while computing token probabilities. Rollout engines generate outputs
       and then concatenate inputs for each model, so balance memory against
       throughput.
 
-`\(\epsilon_{low}\)` / `\(\epsilon_{high}\)`
+`ϵ_(low)` / `ϵ_(high)`
     - `actor_rollout_ref.actor.clip_ratio_low` /
       `actor_rollout_ref.actor.clip_ratio_high`: Importance sampling
       clipping bounds. For DAPO, use `clip_ratio_low=0.2` and
@@ -1235,11 +1259,11 @@ gradient synchronization on the non-final micro-batches and synchronizes
 only before the final backward. This applies to both the actor and the
 critic.
 
-With `\(M\)` micro-batches per mini-batch, this reduces gradient
-synchronization from `\(M\)` rounds to one round. It does not remove
-parameter all-gathers. The optimization is implemented for both FSDP1 (using
-`no_sync`) and FSDP2 (using `set_requires_gradient_sync`), and the optimizer
-update is numerically identical to synchronizing every micro-batch.
+With `M` micro-batches per mini-batch, this reduces gradient synchronization
+from `M` rounds to one round. It does not remove parameter all-gathers. The
+optimization is implemented for both FSDP1 (using `no_sync`) and FSDP2
+(using `set_requires_gradient_sync`), and the optimizer update is
+numerically identical to synchronizing every micro-batch.
 
   Note: ~
 

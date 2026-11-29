@@ -6,6 +6,111 @@ REFERENCE (PART 3)                            *numpy-section-reference-part-3*
 
 
 ----------------------------------------------------------------------------
+                                                       *numpy.ufunc.signature*
+
+attribute
+
+ufunc.signature
+    Definition of the core elements a generalized ufunc operates on.
+
+    The signature determines how the dimensions of each input/output array
+    are split into core and loop dimensions:
+
+    1. Each dimension in the signature is matched to a dimension of the
+       corresponding passed-in array, starting from the end of the shape
+       tuple.
+    2. Core dimensions assigned to the same label in the signature must have
+       exactly matching sizes, no broadcasting is performed.
+    3. The core dimensions are removed from all inputs and the remaining
+       dimensions are broadcast together, defining the loop dimensions.
+
+    Notes: ~
+
+    Generalized ufuncs are used internally in many linalg functions, and in
+    the testing suite; the examples below are taken from these. For ufuncs
+    that operate on scalars, the signature is None, which is equivalent to
+    ‘()' for every argument.
+
+    Examples: ~
+
+    >python
+        >>> import numpy as np
+        >>> np.linalg._umath_linalg.det.signature
+        '(m,m)->()'
+        >>> np.matmul.signature
+        '(n?,k),(k,m?)->(n?,m?)'
+        >>> np.add.signature is None
+        True  # equivalent to '(),()->()'
+<
+
+----------------------------------------------------------------------------
+                                                           *numpy.ufunc.types*
+
+attribute
+
+ufunc.types
+    Returns a list with types grouped input->output.
+
+    Data attribute listing the data-type “Domain-Range” groupings the ufunc
+    can deliver. The data-types are given using the character codes.
+
+      See also: ~
+
+      |numpy.ufunc.ntypes|
+
+    Examples: ~
+
+    >python
+        >>> import numpy as np
+        >>> np.add.types
+        ['??->?', 'bb->b', 'BB->B', 'hh->h', 'HH->H', 'ii->i', 'II->I', ...
+<
+    >python
+        >>> np.power.types
+        ['bb->b', 'BB->B', 'hh->h', 'HH->H', 'ii->i', 'II->I', 'll->l', ...
+<
+    >python
+        >>> np.exp.types
+        ['e->e', 'f->f', 'd->d', 'f->f', 'd->d', 'g->g', 'F->F', 'D->D', 'G->G', 'O->O']
+<
+    >python
+        >>> np.remainder.types
+        ['bb->b', 'BB->B', 'hh->h', 'HH->H', 'ii->i', 'II->I', 'll->l', ...
+<
+
+----------------------------------------------------------------------------
+                                                               *numpy.union1d*
+
+numpy.union1d(ar1, ar2)
+    Find the union of two arrays.
+
+    Return the unique, sorted array of values that are in either of the two
+    input arrays.
+
+    Parameters: ~
+        ar1, ar2 array_like
+            Input arrays. They are flattened if they are not already 1D.
+
+    Returns: ~
+        union1d ndarray
+            Unique, sorted union of the input arrays.
+
+    Examples: ~
+
+    >python
+        >>> import numpy as np
+        >>> np.union1d([-1, 0, 1], [-2, 0, 2])
+        array([-2, -1,  0,  1,  2])
+<
+    To find the union of more than two arrays, use functools.reduce:
+
+    >python
+        >>> from functools import reduce
+        >>> reduce(np.union1d, ([1, 3, 4, 3], [3, 1, 2, 1], [6, 3, 4, 2]))
+        array([1, 2, 3, 4, 6])
+<
+
+----------------------------------------------------------------------------
                                                                 *numpy.unique*
 
 numpy.unique(ar, return_index=False, return_inverse=False,
@@ -548,10 +653,9 @@ numpy.unwrap(p, discont=None, axis=-1, *, period=6.283185307179586)
     difference from their predecessor of more than `max(discont, period/2)`
     to their period-complementary values.
 
-    For the default case where period is `\(2\pi\)` and discont is
-    `\(\pi\)`, this unwraps a radian phase p such that adjacent differences
-    are never greater than `\(\pi\)` by adding `\(2k\pi\)` for some integer
-    `\(k\)`.
+    For the default case where period is `2π` and discont is `π`, this
+    unwraps a radian phase p such that adjacent differences are never
+    greater than `π` by adding `2kπ` for some integer `k`.
 
     Parameters: ~
         p array_like
@@ -816,7 +920,11 @@ numpy.var(a, axis=None, dtype=None, out=None, ddof=0, keepdims=<no value>,
     Different values of the argument ddof are useful in different contexts.
     NumPy's default `ddof=0` corresponds with the expression:
 
-    \[\frac{\sum_i{|a_i - \bar{a}|^2 }}{N}\]
+    >math
+         ∑ᵢ∣aᵢ − ā∣²
+        ──────────────
+              N
+<
 
     which is sometimes called the “population variance” in the field of
     statistics because it applies the definition of variance to a as if a
@@ -824,12 +932,16 @@ numpy.var(a, axis=None, dtype=None, out=None, ddof=0, keepdims=<no value>,
 
     Many other libraries define the variance of an array differently, e.g.:
 
-    \[\frac{\sum_i{|a_i - \bar{a}|^2}}{N - 1}\]
+    >math
+         ∑ᵢ∣aᵢ − ā∣²
+        ──────────────
+            N − 1
+<
 
     In statistics, the resulting quantity is sometimes called the “sample
     variance” because if a is a random sample from a larger population, this
     calculation provides an unbiased estimate of the variance of the
-    population. The use of `\(N-1\)` in the denominator is often called
+    population. The use of `N − 1` in the denominator is often called
     “Bessel's correction” because it corrects for bias (toward lower values)
     in the variance estimate introduced when the sample mean of a is used in
     place of the true mean of the population. For this quantity, use
@@ -969,14 +1081,18 @@ numpy.vecdot(x1, x2, /, out=None, *, casting='same_kind', order='K',
     dtype=None, subok=True[, signature, axes, axis]) = <ufunc 'vecdot'>
     Vector dot product of two arrays.
 
-    Let `\(\mathbf{a}\)` be a vector in x1 and `\(\mathbf{b}\)` be a
-    corresponding vector in x2. The dot product is defined as:
+    Let `𝒂` be a vector in x1 and `𝒃` be a corresponding vector in x2. The
+    dot product is defined as:
 
-    \[\mathbf{a} \cdot \mathbf{b} = \sum_{i=0}^{n-1} \overline{a_i}b_i\]
+    >math
+                n − 1
+        𝒂 ⋅ 𝒃 =   ∑  āᵢbᵢ
+                i = 0
+<
 
     where the sum is over the last dimension (unless axis is specified) and
-    where `\(\overline{a_i}\)` denotes the complex conjugate if `\(a_i\)` is
-    complex and the identity otherwise.
+    where `overline(aᵢ)` denotes the complex conjugate if `aᵢ` is complex
+    and the identity otherwise.
 
       New in version 2.0.0.: ~
 
@@ -1044,17 +1160,20 @@ numpy.vecmat(x1, x2, /, out=None, *, casting='same_kind', order='K',
     dtype=None, subok=True[, signature, axes, axis]) = <ufunc 'vecmat'>
     Vector-matrix dot product of two arrays.
 
-    Given a vector (or stack of vector) `\(\mathbf{v}\)` in `x1` and a
-    matrix (or stack of matrices) `\(\mathbf{A}\)` in `x2`, the
-    vector-matrix product is defined as:
+    Given a vector (or stack of vector) `𝒗` in `x1` and a matrix (or stack
+    of matrices) `𝑨` in `x2`, the vector-matrix product is defined as:
 
-    \[\mathbf{v} \cdot \mathbf{A} = \sum_{i=0}^{n-1} \overline{v_i}A_{ij}\]
+    >math
+                n − 1
+        𝒗 ⋅ 𝑨 =   ∑  v̅ᵢA_(ij)
+                i = 0
+<
 
     where the sum is over the last dimension of `x1` and the one-but-last
-    dimensions in `x2` (unless axes is specified) and where
-    `\(\overline{v_i}\)` denotes the complex conjugate if `\(v\)` is complex
-    and the identity otherwise. (For a non-conjugated vector-matrix product,
-    use `np.matvec(x2.mT, x1)`.)
+    dimensions in `x2` (unless axes is specified) and where `overline(vᵢ)`
+    denotes the complex conjugate if `v` is complex and the identity
+    otherwise. (For a non-conjugated vector-matrix product, use
+    `np.matvec(x2.mT, x1)`.)
 
       New in version 2.2.0.: ~
 
@@ -3568,7 +3687,7 @@ The included BitGenerators are:
 
 - PCG-64 - The default. A fast generator that can be advanced by an
   arbitrary amount. See the documentation for |numpy.random.PCG64.advance|.
-  PCG-64 has a period of `\(2^{128}\)`. See the PCG author's page
+  PCG-64 has a period of `2¹²⁸`. See the PCG author's page
   https://www.pcg-random.org/ for more details about this class of PRNG.
 - PCG-64 DXSM - An upgraded version of PCG-64 with better statistical
   properties in parallel contexts. See
@@ -3576,7 +3695,7 @@ The included BitGenerators are:
   these improvements.
 - MT19937 - The standard Python BitGenerator. Adds a
   |numpy.random.MT19937.jumped| function that returns a new generator with
-  state as-if `\(2^{128}\)` draws have been made.
+  state as-if `2¹²⁸` draws have been made.
 - Philox - A counter-based generator capable of being advanced an arbitrary
   number of steps or generating independent streams. See the Random123
   https://www.deshawresearch.com/resources_random123.html page for more
@@ -3751,7 +3870,7 @@ class numpy.random.MT19937(seed=None)
         >>> rg = [Generator(MT19937(s)) for s in sg.spawn(10)]
 <
     Another method is to use |numpy.random.MT19937.jumped| which advances
-    the state as-if `\(2^{128}\)` random numbers have been generated
+    the state as-if `2¹²⁸` random numbers have been generated
     (|random-bit_generators-mt19937-r312276d80bfa-1|,
     |random-bit_generators-mt19937-r312276d80bfa-2|). This allows the
     original sequence to be split so that distinct segments can be used in
@@ -3820,9 +3939,9 @@ class numpy.random.PCG64(seed=None)
     PCG-64 is a 128-bit implementation of O'Neill's permutation congruential
     generator (|random-bit_generators-pcg64-r4523891264fe-1|,
     |random-bit_generators-pcg64-r4523891264fe-2|). PCG-64 has a period of
-    `\(2^{128}\)` and supports advancing an arbitrary number of steps as
-    well as `\(2^{127}\)` streams. The specific member of the PCG family
-    that we use is PCG XSL RR 128/64 as described in the paper
+    `2¹²⁸` and supports advancing an arbitrary number of steps as well as
+    `2¹²⁷` streams. The specific member of the PCG family that we use is PCG
+    XSL RR 128/64 as described in the paper
     (|random-bit_generators-pcg64-r4523891264fe-2|).
 
     |numpy.random.PCG64| provides a capsule containing function pointers
@@ -3908,12 +4027,12 @@ class numpy.random.PCG64DXSM(seed=None)
     congruential generator
     (|random-bit_generators-pcg64dxsm-rad26d0f7d970-1|,
     |random-bit_generators-pcg64dxsm-rad26d0f7d970-2|). PCG-64 DXSM has a
-    period of `\(2^{128}\)` and supports advancing an arbitrary number of
-    steps as well as `\(2^{127}\)` streams. The specific member of the PCG
-    family that we use is PCG CM DXSM 128/64. It differs from
-    |numpy.random.PCG64| in that it uses the stronger DXSM output function,
-    a 64-bit “cheap multiplier” in the LCG, and outputs from the state
-    before advancing it rather than advance-then-output.
+    period of `2¹²⁸` and supports advancing an arbitrary number of steps as
+    well as `2¹²⁷` streams. The specific member of the PCG family that we
+    use is PCG CM DXSM 128/64. It differs from |numpy.random.PCG64| in that
+    it uses the stronger DXSM output function, a 64-bit “cheap multiplier”
+    in the LCG, and outputs from the state before advancing it rather than
+    advance-then-output.
 
     |numpy.random.PCG64DXSM| provides a capsule containing function pointers
     that produce doubles, and unsigned 32 and 64- bit integers. These are
@@ -4014,9 +4133,9 @@ class numpy.random.Philox(seed=None, counter=None, key=None)
     (and faster) versions of cryptographic functions
     |random-bit_generators-philox-r40f8e2ad755a-1|. Instances using
     different values of the key produce independent sequences. Philox has a
-    period of `\(2^{256} - 1\)` and supports arbitrary advancing and jumping
-    the sequence in increments of `\(2^{128}\)`. These features allow
-    multiple non-overlapping sequences to be generated.
+    period of `2²⁵⁶ − 1` and supports arbitrary advancing and jumping the
+    sequence in increments of `2¹²⁸`. These features allow multiple
+    non-overlapping sequences to be generated.
 
     |numpy.random.Philox| provides a capsule containing function pointers
     that produce doubles, and unsigned 32 and 64- bit integers. These are
@@ -4052,7 +4171,7 @@ class numpy.random.Philox(seed=None, counter=None, key=None)
 <
     |numpy.random.Philox| can be used in parallel applications by calling
     the |numpy.random.Philox.jumped| method to advance the state as-if
-    `\(2^{128}\)` random numbers have been generated. Alternatively,
+    `2¹²⁸` random numbers have been generated. Alternatively,
     |numpy.random.Philox.advance| can be used to advance the counter for any
     positive step in [0, 2**256). When using |numpy.random.Philox.jumped|,
     all generators should be chained to ensure that the segments come from
@@ -4131,11 +4250,11 @@ class numpy.random.SFC64(seed=None)
     Doty-Humphrey's Small Fast Chaotic PRNG
     (|random-bit_generators-sfc64-r50352647a6aa-1|). |numpy.random.SFC64|
     has a few different cycles that one might be on, depending on the seed;
-    the expected period will be about `\(2^{255}\)`
+    the expected period will be about `2²⁵⁵`
     (|random-bit_generators-sfc64-r50352647a6aa-2|). |numpy.random.SFC64|
     incorporates a 64-bit counter which means that the absolute minimum
-    cycle length is `\(2^{64}\)` and that distinct seeds will not run into
-    each other for at least `\(2^{64}\)` iterations.
+    cycle length is `2⁶⁴` and that distinct seeds will not run into each
+    other for at least `2⁶⁴` iterations.
 
     |numpy.random.SFC64| provides a capsule containing function pointers
     that produce doubles, and unsigned 32 and 64- bit integers. These are
@@ -4282,11 +4401,17 @@ random.Generator.beta(a, b, size=None)
     and is related to the Gamma distribution. It has the probability
     distribution function
 
-    \[f(x; a,b) = \frac{1}{B(\alpha, \beta)} x^{\alpha - 1} (1 - x)^{\beta - 1},\]
+    >math
+                         1
+        f(x; a, b) = ───────── x^(α − 1)(1 − x)ᵝ⁻¹,
+                      B(α, β)
+<
 
     where the normalization, B, is the beta function,
 
-    \[B(\alpha, \beta) = \int_0^1 t^{\alpha - 1} (1 - t)^{\beta - 1} dt.\]
+    >math
+        B(α, β) = ∫₀¹t^(α − 1)(1 − t)ᵝ⁻¹dt.
+<
 
     It is often seen in Bayesian inference and order statistics.
 
@@ -4405,10 +4530,14 @@ random.Generator.binomial(n, p, size=None)
 
     The probability mass function (PMF) for the binomial distribution is
 
-    \[P(N) = \binom{n}{N}p^N(1-p)^{n-N},\]
+    >math
+               ⎛ n ⎞
+        P(N) = ⎜   ⎟ pᴺ(1 − p)ⁿ⁻ᴺ,
+               ⎝ N ⎠
+<
 
-    where `\(n\)` is the number of trials, `\(p\)` is the probability of
-    success, and `\(N\)` is the number of successes.
+    where `n` is the number of trials, `p` is the probability of success,
+    and `N` is the number of successes.
 
     When estimating the standard error of a proportion in a population by
     using a random sample, the normal distribution works well unless the
@@ -4564,19 +4693,31 @@ random.Generator.chisquare(df, size=None)
     The variable obtained by summing the squares of df independent, standard
     normally distributed random variables:
 
-    \[Q = \sum_{i=1}^{\mathtt{df}} X^2_i\]
+    >math
+             df
+        Q =   ∑  Xᵢ²
+            i = 1
+<
 
     is chi-square distributed, denoted
 
-    \[Q \sim \chi^2_k.\]
+    >math
+        Q ∼ χₖ².
+<
 
     The probability density function of the chi-squared distribution is
 
-    \[p(x) = \frac{(1/2)^{k/2}}{\Gamma(k/2)} x^{k/2 - 1} e^{-x/2},\]
+    >math
+                (1/2)^(k/2)
+        p(x) = ───────────── x^(k/2 − 1)e^(−x/2),
+                  Γ(k/2)
+<
 
-    where `\(\Gamma\)` is the gamma function,
+    where `Γ` is the gamma function,
 
-    \[\Gamma(x) = \int_0^{-\infty} t^{x - 1} e^{-t} dt.\]
+    >math
+        Γ(x) = ∫₀^∞ t^(x−1) e⁻ᵗ dt.
+<
 
     References: ~
 
@@ -4768,21 +4909,23 @@ random.Generator.dirichlet(alpha, size=None)
 
     Notes: ~
 
-    The Dirichlet distribution is a distribution over vectors `\(x\)` that
-    fulfil the conditions `\(x_i>0\)` and `\(\sum_{i=1}^k x_i = 1\)`.
+    The Dirichlet distribution is a distribution over vectors `x` that
+    fulfil the conditions `xᵢ > 0` and `∑ᵢ₌₁ᵏxᵢ = 1`.
 
-    The probability density function `\(p\)` of a Dirichlet-distributed
-    random vector `\(X\)` is proportional to
+    The probability density function `p` of a Dirichlet-distributed random
+    vector `X` is proportional to
 
-    \[p(x) \propto \prod_{i=1}^{k}{x^{\alpha_i-1}_i},\]
+    >math
+                 k
+        p(x) ∝   ∏  xᵢ^(αᵢ − 1),
+               i = 1
+<
 
-    where `\(\alpha\)` is a vector containing the positive concentration
-    parameters.
+    where `α` is a vector containing the positive concentration parameters.
 
-    The method uses the following property for computation: let `\(Y\)` be a
+    The method uses the following property for computation: let `Y` be a
     random vector which has components that follow a standard gamma
-    distribution, then `\(X = \frac{1}{\sum_{i=1}^k{Y_i}} Y\)` is
-    Dirichlet-distributed
+    distribution, then `X = (1 / (∑ᵢ₌₁ᵏYᵢ))Y` is Dirichlet-distributed
 
     References: ~
 
@@ -4838,12 +4981,16 @@ random.Generator.exponential(scale=1.0, size=None)
 
     Its probability density function is
 
-    \[f(x; \frac{1}{\beta}) = \frac{1}{\beta} \exp(-\frac{x}{\beta}),\]
+    >math
+         ⎛    1 ⎞    1     ⎛  x ⎞
+        f⎜x; ───⎟ = ─── exp⎜−───⎟,
+         ⎝    β ⎠    β     ⎝  β ⎠
+<
 
-    for `x > 0` and 0 elsewhere. `\(\beta\)` is the scale parameter, which
-    is the inverse of the rate parameter `\(\lambda = 1/\beta\)`. The rate
-    parameter is an alternative, widely used parameterization of the
-    exponential distribution
+    for `x > 0` and 0 elsewhere. `β` is the scale parameter, which is the
+    inverse of the rate parameter `λ = 1/β`. The rate parameter is an
+    alternative, widely used parameterization of the exponential
+    distribution
     |random-reference-numpy.random.Generator.exponential-r0dbb9b01ef9c-3|.
 
     The exponential distribution is a continuous analogue of the geometric
@@ -4855,8 +5002,7 @@ random.Generator.exponential(scale=1.0, size=None)
 
     Parameters: ~
         scale float or array_like of floats
-            The scale parameter, `\(\beta = 1/\lambda\)`. Must be
-            non-negative.
+            The scale parameter, `β = 1/λ`. Must be non-negative.
 
         size int or tuple of ints, optional
             Output shape. If the given shape is, e.g., `(m, n, k)`, then
@@ -5079,10 +5225,13 @@ random.Generator.gamma(shape, scale=1.0, size=None)
 
     The probability density for the Gamma distribution is
 
-    \[p(x) = x^{k-1}\frac{e^{-x/\theta}}{\theta^k\Gamma(k)},\]
+    >math
+                     e^(−x/θ)
+        p(x) = xᵏ⁻¹ ──────────,
+                      θᵏΓ(k)
+<
 
-    where `\(k\)` is the shape and `\(\theta\)` the scale, and `\(\Gamma\)`
-    is the Gamma function.
+    where `k` is the shape and `θ` the scale, and `Γ` is the Gamma function.
 
     The Gamma distribution is often used to model the times to failure of
     electronic components, and arises naturally in processes for which the
@@ -5145,7 +5294,9 @@ random.Generator.geometric(p, size=None)
 
     The probability mass function of the geometric distribution is
 
-    \[f(k) = (1 - p)^{k - 1} p\]
+    >math
+        f(k) = (1 − p)ᵏ⁻¹p
+<
 
     where p is the probability of success of an individual trial.
 
@@ -5254,10 +5405,14 @@ random.Generator.gumbel(loc=0.0, scale=1.0, size=None)
 
     The probability density for the Gumbel distribution is
 
-    \[p(x) = \frac{e^{-(x - \mu)/ \beta}}{\beta} e^{ -e^{-(x - \mu)/ \beta}},\]
+    >math
+                e^(−(x − μ)/β)
+        p(x) = ──────────────── e^(−e^(−(x − μ)/β)),
+                      β
+<
 
-    where `\(\mu\)` is the mode, a location parameter, and `\(\beta\)` is
-    the scale parameter.
+    where `μ` is the mode, a location parameter, and `β` is the scale
+    parameter.
 
     The Gumbel (named for German mathematician Emil Julius Gumbel) was used
     very early in the hydrology literature, for modeling the occurrence of
@@ -5272,8 +5427,8 @@ random.Generator.gumbel(loc=0.0, scale=1.0, size=None)
     Extreme Value (GEV) distributions, which also includes the Weibull and
     Frechet.
 
-    The function has a mean of `\(\mu + 0.57721\beta\)` and a variance of
-    `\(\frac{\pi^2}{6}\beta^2\)`.
+    The function has a mean of `μ + 0.57721β` and a variance of
+    `(π² / 6)β²`.
 
     References: ~
 
@@ -5401,9 +5556,17 @@ random.Generator.hypergeometric(ngood, nbad, nsample, size=None)
     The probability mass function (PMF) for the Hypergeometric distribution
     is
 
-    \[P(x) = \frac{\binom{g}{x}\binom{b}{n-x}}{\binom{g+b}{n}},\]
+    >math
+                ⎛ g ⎞ ⎛   b   ⎞
+                ⎜   ⎟ ⎜       ⎟
+                ⎝ x ⎠ ⎝ n − x ⎠
+        P(x) = ─────────────────,
+                   ⎛ g + b ⎞
+                   ⎜       ⎟
+                   ⎝   n   ⎠
+<
 
-    where `\(0 \le x \le n\)` and `\(n-b \le x \le g\)`
+    where `0 ≤ x ≤ n` and `n − b ≤ x ≤ g`
 
     for P(x) the probability of `x` good results in the drawn sample, g =
     ngood, b = nbad, and n = nsample.
@@ -5581,11 +5744,10 @@ random.Generator.laplace(loc=0.0, scale=1.0, size=None)
 
     Parameters: ~
         loc float or array_like of floats, optional
-            The position, `\(\mu\)`, of the distribution peak. Default is 0.
+            The position, `μ`, of the distribution peak. Default is 0.
 
         scale float or array_like of floats, optional
-            `\(\lambda\)`, the exponential decay. Default is 1. Must be non-
-            negative.
+            `λ`, the exponential decay. Default is 1. Must be non- negative.
 
         size int or tuple of ints, optional
             Output shape. If the given shape is, e.g., `(m, n, k)`, then
@@ -5601,7 +5763,11 @@ random.Generator.laplace(loc=0.0, scale=1.0, size=None)
 
     It has the probability density function
 
-    \[f(x; \mu, \lambda) = \frac{1}{2\lambda} \exp\left(-\frac{|x - \mu|}{\lambda}\right).\]
+    >math
+                      1       ⎛  ∣x − μ∣ ⎞
+        f(x; μ, λ) = ──── exp ⎜−─────────⎟.
+                      2λ      ⎝     λ    ⎠
+<
 
     The first law of Laplace, from 1774, states that the frequency of an
     error can be expressed as an exponential function of the absolute
@@ -5704,9 +5870,13 @@ random.Generator.logistic(loc=0.0, scale=1.0, size=None)
 
     The probability density for the Logistic distribution is
 
-    \[P(x) = \frac{e^{-(x-\mu)/s}}{s(1+e^{-(x-\mu)/s})^2},\]
+    >math
+                    e^(−(x − μ)/s)
+        P(x) = ────────────────────────,
+                s(1 + e^(−(x − μ)/s))²
+<
 
-    where `\(\mu\)` = location and `\(s\)` = scale.
+    where `μ` = location and `s` = scale.
 
     The Logistic distribution is used in Extreme Value problems where it can
     act as a mixture of Gumbel distributions, in Epidemiology, and by the
@@ -5811,14 +5981,18 @@ random.Generator.lognormal(mean=0.0, sigma=1.0, size=None)
     distributed. The probability density function for the log-normal
     distribution is:
 
-    \[p(x) = \frac{1}{\sigma x \sqrt{2\pi}} e^{(-\frac{(ln(x)-\mu)^2}{2\sigma^2})}\]
+    >math
+                   1
+        p(x) = ───────── e^(−(ln(x) − μ)² / (2σ²))
+                σx√(2π)
+<
 
-    where `\(\mu\)` is the mean and `\(\sigma\)` is the standard deviation
-    of the normally distributed logarithm of the variable. A log-normal
-    distribution results if a random variable is the product of a large
-    number of independent, identically-distributed variables in the same way
-    that a normal distribution results if the variable is the sum of a large
-    number of independent, identically-distributed variables.
+    where `μ` is the mean and `σ` is the standard deviation of the normally
+    distributed logarithm of the variable. A log-normal distribution results
+    if a random variable is the product of a large number of independent,
+    identically-distributed variables in the same way that a normal
+    distribution results if the variable is the sum of a large number of
+    independent, identically-distributed variables.
 
     References: ~
 
@@ -5944,7 +6118,11 @@ random.Generator.logseries(p, size=None)
 
     The probability mass function for the Log Series distribution is
 
-    \[P(k) = \frac{-p^k}{k \ln(1-p)},\]
+    >math
+                    −pᵏ
+        P(k) = ─────────────,
+                k ln(1 − p)
+<
 
     where p = probability.
 
@@ -6334,9 +6512,9 @@ random.Generator.multivariate_normal(mean, cov, size=None,
 
     Covariance indicates the level to which two variables vary together.
     From the multivariate normal distribution, we draw N-dimensional
-    samples, `\(X = [x_1, x_2, ..., x_N]\)`. The covariance matrix element
-    `\(C_{ij}\)` is the covariance of `\(x_i\)` and `\(x_j\)`. The element
-    `\(C_{ii}\)` is the variance of `\(x_i\)` (i.e. its “spread”).
+    samples, `X = [x₁, x₂,..., x_N]`. The covariance matrix element `Cᵢⱼ` is
+    the covariance of `xᵢ` and `xⱼ`. The element `Cᵢᵢ` is the variance of
+    `xᵢ` (i.e. its “spread”).
 
     Instead of specifying the full covariance matrix, popular approximations
     include:
@@ -6487,13 +6665,16 @@ random.Generator.negative_binomial(n, p, size=None)
 
     The probability mass function of the negative binomial distribution is
 
-    \[P(N;n,p) = \frac{\Gamma(N+n)}{N!\Gamma(n)}p^{n}(1-p)^{N},\]
+    >math
+                      Γ(N + n)
+        P(N; n, p) = ────────── pⁿ(1 − p)ᴺ,
+                       N!Γ(n)
+<
 
-    where `\(n\)` is the number of successes, `\(p\)` is the probability of
-    success, `\(N+n\)` is the number of trials, and `\(\Gamma\)` is the
-    gamma function. When `\(n\)` is an integer,
-    `\(\frac{\Gamma(N+n)}{N!\Gamma(n)} = \binom{N+n-1}{N}\)`, which is the
-    more common form of this term in the pmf. The negative binomial
+    where `n` is the number of successes, `p` is the probability of success,
+    `N + n` is the number of trials, and `Γ` is the gamma function. When `n`
+    is an integer, `((Γ(N + n)) / (N!Γ(n))) = ((N + n − 1 choose N))`, which
+    is the more common form of this term in the pmf. The negative binomial
     distribution gives the probability of N failures given n successes, with
     a success on the last trial.
 
@@ -6502,20 +6683,24 @@ random.Generator.negative_binomial(n, p, size=None)
     before the third “1” is a negative binomial distribution.
 
     Because this method internally calls `Generator.poisson` with an
-    intermediate random value, a ValueError is raised when the choice of
-    `\(n\)` and `\(p\)` would result in the mean + 10 sigma of the sampled
-    intermediate distribution exceeding the max acceptable value of the
-    `Generator.poisson` method. This happens when `\(p\)` is too low (a lot
-    of failures happen for every success) and `\(n\)` is too big ( a lot of
-    successes are allowed). Therefore, the `\(n\)` and `\(p\)` values must
-    satisfy the constraint:
+    intermediate random value, a ValueError is raised when the choice of `n`
+    and `p` would result in the mean + 10 sigma of the sampled intermediate
+    distribution exceeding the max acceptable value of the
+    `Generator.poisson` method. This happens when `p` is too low (a lot of
+    failures happen for every success) and `n` is too big ( a lot of
+    successes are allowed). Therefore, the `n` and `p` values must satisfy
+    the constraint:
 
-    \[n\frac{1-p}{p}+10n\sqrt{n}\frac{1-p}{p}<2^{63}-1-10\sqrt{2^{63}-1},\]
+    >math
+           1 − p             1 − p
+        n ─────── + 10n√(n) ─────── < 2⁶³ − 1 − 10√(2⁶³ − 1),
+             p                 p
+<
 
     Where the left side of the equation is the derived mean + 10 sigma of a
-    sample from the gamma distribution internally used as the `\(lam\)`
+    sample from the gamma distribution internally used as the `lam`
     parameter of a poisson sample, and the right side of the equation is the
-    constraint for maximum value of `\(lam\)` in `Generator.poisson`.
+    constraint for maximum value of `lam` in `Generator.poisson`.
 
     References: ~
 
@@ -6554,8 +6739,8 @@ method
 random.Generator.noncentral_chisquare(df, nonc, size=None)
     Draw samples from a noncentral chi-square distribution.
 
-    The noncentral `\(\chi^2\)` distribution is a generalization of the
-    `\(\chi^2\)` distribution.
+    The noncentral `χ²` distribution is a generalization of the `χ²`
+    distribution.
 
     Parameters: ~
         df float or array_like of floats
@@ -6580,9 +6765,13 @@ random.Generator.noncentral_chisquare(df, nonc, size=None)
     The probability density function for the noncentral Chi-square
     distribution is
 
-    \[P(x;df,nonc) = \sum^{\infty}_{i=0} \frac{e^{-nonc/2}(nonc/2)^{i}}{i!} P_{Y_{df+2i}}(x),\]
+    >math
+                           ∞   e^(−nonc/2)(nonc/2)ⁱ
+        P(x; df, nonc) =   ∑  ────────────────────── P_(Y_(df + 2i))(x),
+                         i = 0          i!
+<
 
-    where `\(Y_{q}\)` is the Chi-square with q degrees of freedom.
+    where `Y_q` is the Chi-square with q degrees of freedom.
 
     References: ~
 
@@ -6803,15 +6992,18 @@ random.Generator.normal(loc=0.0, scale=1.0, size=None)
 
     The probability density for the Gaussian distribution is
 
-    \[p(x) = \frac{1}{\sqrt{ 2 \pi \sigma^2 }} e^{ - \frac{ (x - \mu)^2 } {2 \sigma^2} },\]
+    >math
+                   1
+        p(x) = ───────── e^(−(x − μ)² / (2σ²)),
+                √(2πσ²)
+<
 
-    where `\(\mu\)` is the mean and `\(\sigma\)` the standard deviation. The
-    square of the standard deviation, `\(\sigma^2\)`, is called the
-    variance.
+    where `μ` is the mean and `σ` the standard deviation. The square of the
+    standard deviation, `σ²`, is called the variance.
 
     The function has its peak at the mean, and its “spread” increases with
     the standard deviation (the function reaches 0.607 times its maximum at
-    `\(x + \sigma\)` and `\(x - \sigma\)`
+    `x + σ` and `x − σ`
     |random-reference-numpy.random.Generator.normal-r1536f9c044a3-2|). This
     implies that |numpy.random.Generator.normal| is more likely to return
     samples lying close to the mean, rather than those far away.
@@ -6915,9 +7107,13 @@ random.Generator.pareto(a, size=None)
 
     The probability density for the Pareto II distribution is
 
-    \[p(x) = \frac{a}{(x+1)^{a+1}} , x \ge 0\]
+    >math
+                    a
+        p(x) = ────────────, x ≥ 0
+                (x + 1)ᵃ⁺¹
+<
 
-    where `\(a > 0\)` is the shape.
+    where `a > 0` is the shape.
 
     The Pareto II distribution is a shifted and scaled version of the Pareto
     I distribution, which can be found in `scipy.stats.pareto`
@@ -7149,11 +7345,15 @@ random.Generator.poisson(lam=1.0, size=None)
 
     The probability mass function (PMF) of Poisson distribution is
 
-    \[f(k; \lambda)=\frac{\lambda^k e^{-\lambda}}{k!}\]
+    >math
+                   λᵏe^(−λ)
+        f(k; λ) = ──────────
+                      k!
+<
 
-    For events with an expected separation `\(\lambda\)` the Poisson
-    distribution `\(f(k; \lambda)\)` describes the probability of `\(k\)`
-    events occurring within the observed interval `\(\lambda\)`.
+    For events with an expected separation `λ` the Poisson distribution
+    `f(k; λ)` describes the probability of `k` events occurring within the
+    observed interval `λ`.
 
     Because the output is limited to the range of the C int64 type, a
     ValueError is raised when lam is within 10 sigma of the maximum
@@ -7242,7 +7442,9 @@ random.Generator.power(a, size=None)
 
     The probability density function is
 
-    \[P(x; a) = ax^{a-1}, 0 \le x \le 1, a>0.\]
+    >math
+        P(x; a) = axᵃ⁻¹, 0 ≤ x ≤ 1, a > 0.
+<
 
     The power function distribution is just the inverse of the Pareto
     distribution. It may also be seen as a special case of the Beta
@@ -7364,7 +7566,7 @@ random.Generator.random(size=None, dtype=np.float64, out=None)
     Return random floats in the half-open interval [0.0, 1.0).
 
     Results are from the “continuous uniform” distribution over the stated
-    interval. To sample `\(Unif[a, b), b > a\)` use
+    interval. To sample `Unif[a, b), b > a` use
     |numpy.random.Generator.uniform| or multiply the output of
     |reference-random-index-module-numpy.random| by `(b - a)` and add `a`:
 
@@ -7425,8 +7627,7 @@ method
 random.Generator.rayleigh(scale=1.0, size=None)
     Draw samples from a Rayleigh distribution.
 
-    The `\(\chi\)` and Weibull distributions are generalizations of the
-    Rayleigh.
+    The `χ` and Weibull distributions are generalizations of the Rayleigh.
 
     Parameters: ~
         scale float or array_like of floats, optional
@@ -7446,7 +7647,11 @@ random.Generator.rayleigh(scale=1.0, size=None)
 
     The probability density function for the Rayleigh distribution is
 
-    \[P(x;scale) = \frac{x}{scale^2}e^{\frac{-x^2}{2 \cdotp scale^2}}\]
+    >math
+                         x
+        P(x; scale) = ──────── e^(−x² / (2 · scale²))
+                       scale²
+<
 
     The Rayleigh distribution would arise, for example, if the East and
     North components of the wind velocity had identical zero-mean Gaussian
@@ -7639,10 +7844,13 @@ random.Generator.standard_cauchy(size=None)
 
     The probability density function for the full Cauchy distribution is
 
-    \[P(x; x_0, \gamma) = \frac{1}{\pi \gamma \bigl[ 1+ (\frac{x-x_0}{\gamma})^2 \bigr] }\]
+    >math
+                                 1
+        P(x; x₀, γ) = ───────────────────────
+                        πγ[1 + ((x − x₀)/γ)²]
+<
 
-    and the Standard Cauchy distribution just sets `\(x_0=0\)` and
-    `\(\gamma=1\)`
+    and the Standard Cauchy distribution just sets `x₀ = 0` and `γ = 1`
 
     The Cauchy distribution arises in the solution to the driven harmonic
     oscillator problem, and also describes spectral line broadening. It also
@@ -7791,10 +7999,13 @@ random.Generator.standard_gamma(shape, size=None, dtype=np.float64,
 
     The probability density for the Gamma distribution is
 
-    \[p(x) = x^{k-1}\frac{e^{-x/\theta}}{\theta^k\Gamma(k)},\]
+    >math
+                     e^(−x/θ)
+        p(x) = xᵏ⁻¹ ──────────,
+                      θᵏΓ(k)
+<
 
-    where `\(k\)` is the shape and `\(\theta\)` the scale, and `\(\Gamma\)`
-    is the Gamma function.
+    where `k` is the shape and `θ` the scale, and `Γ` is the Gamma function.
 
     The Gamma distribution is often used to model the times to failure of
     electronic components, and arises naturally in processes for which the
@@ -7945,7 +8156,11 @@ random.Generator.standard_t(df, size=None)
 
     The probability density function for the t distribution is
 
-    \[P(x, df) = \frac{\Gamma(\frac{df+1}{2})}{\sqrt{\pi df} \Gamma(\frac{df}{2})}\Bigl( 1+\frac{x^2}{df} \Bigr)^{-(df+1)/2}\]
+    >math
+                      Γ((df + 1) / 2)
+        P(x, df) = ─────────────────── (1 + x²/df)^(−(df + 1)/2)
+                    √(π df) Γ(df / 2)
+<
 
     The t test is based on an assumption that the data come from a Normal
     distribution. The t test provides a way to test whether the sample mean
@@ -8077,7 +8292,15 @@ random.Generator.triangular(left, mode, right, size=None)
 
     The probability density function for the triangular distribution is
 
-    \[\begin{split}P(x;l, m, r) = \begin{cases} \frac{2(x-l)}{(r-l)(m-l)}& \text{for $l \leq x \leq m$},\\ \frac{2(r-x)}{(r-l)(r-m)}& \text{for $m \leq x \leq r$},\\ 0& \text{otherwise}. \end{cases}\end{split}\]
+    >math
+                        ⎧    2(x − l)
+                        ⎪────────────────  for  l ≤ x ≤ m,
+                        ⎪ (r − l)(m − l)
+        P(x; l, m, r) = ⎨    2(r − x)
+                        ⎪────────────────  for  m ≤ x ≤ r,
+                        ⎪ (r − l)(r − m)
+                        ⎩0                 otherwise.
+<
 
     The triangular distribution is often used in ill-defined problems where
     the underlying distribution is not known, but some knowledge of the
@@ -8158,7 +8381,11 @@ random.Generator.uniform(low=0.0, high=1.0, size=None)
 
     The probability density function of the uniform distribution is
 
-    \[p(x) = \frac{1}{b - a}\]
+    >math
+                  1
+        p(x) = ───────
+                b − a
+<
 
     anywhere within the interval `[a, b)`, and zero elsewhere.
 
@@ -8242,10 +8469,14 @@ random.Generator.vonmises(mu, kappa, size=None)
 
     The probability density for the von Mises distribution is
 
-    \[p(x) = \frac{e^{\kappa cos(x-\mu)}}{2\pi I_0(\kappa)},\]
+    >math
+                e^(κcos(x − μ))
+        p(x) = ─────────────────,
+                    2πI₀(κ)
+<
 
-    where `\(\mu\)` is the mode and `\(\kappa\)` the concentration, and
-    `\(I_0(\kappa)\)` is the modified Bessel function of order 0.
+    where `μ` is the mode and `κ` the concentration, and `I₀(κ)` is the
+    modified Bessel function of order 0.
 
     The von Mises is named for Richard Edler von Mises, who was born in
     Austria-Hungary, in what is now the Ukraine. He fled to the United
@@ -8331,7 +8562,10 @@ random.Generator.wald(mean, scale, size=None)
 
     The probability density function for the Wald distribution is
 
-    \[P(x;mean,scale) = \sqrt{\frac{scale}{2\pi x^3}}e^ \frac{-scale(x-mean)^2}{2\cdotp mean^2x}\]
+    >math
+        P(x; mean, scale) = √(scale / (2πx³))
+                            e^(−scale(x − mean)² / (2 · mean²x))
+<
 
     As noted above the inverse Gaussian distribution first arise from
     attempts to model Brownian motion. It is also a competitor to the
@@ -8385,12 +8619,14 @@ random.Generator.weibull(a, size=None)
     Draw samples from a 1-parameter Weibull distribution with the given
     shape parameter a.
 
-    \[X = (-ln(U))^{1/a}\]
+    >math
+        X = (−ln(U))^(1/a)
+<
 
     Here, U is drawn from the uniform distribution over (0,1].
 
-    The more common 2-parameter Weibull, including a scale parameter
-    `\(\lambda\)` is just `\(X = \lambda(-ln(U))^{1/a}\)`.
+    The more common 2-parameter Weibull, including a scale parameter `λ` is
+    just `X = λ(−ln(U))^(1/a)`.
 
     Parameters: ~
         a float or array_like of floats
@@ -8426,12 +8662,15 @@ random.Generator.weibull(a, size=None)
 
     The probability density for the Weibull distribution is
 
-    \[p(x) = \frac{a} {\lambda}(\frac{x}{\lambda})^{a-1}e^{-(x/\lambda)^a},\]
+    >math
+                a    x
+        p(x) = ─── (─── )ᵃ⁻¹e^(−(x/λ)ᵃ),
+                λ    λ
+<
 
-    where `\(a\)` is the shape and `\(\lambda\)` the scale.
+    where `a` is the shape and `λ` the scale.
 
-    The function has its peak (the mode) at
-    `\(\lambda(\frac{a-1}{a})^{1/a}\)`.
+    The function has its peak (the mode) at `λ(((a − 1) / a))^(1/a)`.
 
     When `a = 1`, the Weibull distribution reduces to the exponential
     distribution.
@@ -8529,10 +8768,13 @@ random.Generator.zipf(a, size=None)
 
     The probability mass function (PMF) for the Zipf distribution is
 
-    \[p(k) = \frac{k^{-a}}{\zeta(a)},\]
+    >math
+                k⁻ᵃ
+        p(k) = ──────,
+                ζ(a)
+<
 
-    for integers `\(k \geq 1\)`, where `\(\zeta\)` is the Riemann Zeta
-    function.
+    for integers `k ≥ 1`, where `ζ` is the Riemann Zeta function.
 
     It is named for the American linguist George Kingsley Zipf, who noted
     that the frequency of any word in a sample of a language is inversely
@@ -8597,11 +8839,17 @@ random.beta(a, b, size=None)
     and is related to the Gamma distribution. It has the probability
     distribution function
 
-    \[f(x; a,b) = \frac{1}{B(\alpha, \beta)} x^{\alpha - 1} (1 - x)^{\beta - 1},\]
+    >math
+                         1
+        f(x; a, b) = ───────── x^(α − 1)(1 − x)ᵝ⁻¹,
+                      B(α, β)
+<
 
     where the normalization, B, is the beta function,
 
-    \[B(\alpha, \beta) = \int_0^1 t^{\alpha - 1} (1 - t)^{\beta - 1} dt.\]
+    >math
+        B(α, β) = ∫₀¹t^(α − 1)(1 − t)ᵝ⁻¹dt.
+<
 
     It is often seen in Bayesian inference and order statistics.
 
@@ -8684,10 +8932,14 @@ random.binomial(n, p, size=None)
 
     The probability mass function (PMF) for the binomial distribution is
 
-    \[P(N) = \binom{n}{N}p^N(1-p)^{n-N},\]
+    >math
+               ⎛ n ⎞
+        P(N) = ⎜   ⎟ pᴺ(1 − p)ⁿ⁻ᴺ,
+               ⎝ N ⎠
+<
 
-    where `\(n\)` is the number of trials, `\(p\)` is the probability of
-    success, and `\(N\)` is the number of successes.
+    where `n` is the number of trials, `p` is the probability of success,
+    and `N` is the number of successes.
 
     When estimating the standard error of a proportion in a population by
     using a random sample, the normal distribution works well unless the
@@ -8818,19 +9070,31 @@ random.chisquare(df, size=None)
     The variable obtained by summing the squares of df independent, standard
     normally distributed random variables:
 
-    \[Q = \sum_{i=1}^{\mathtt{df}} X^2_i\]
+    >math
+             df
+        Q =   ∑  Xᵢ²
+            i = 1
+<
 
     is chi-square distributed, denoted
 
-    \[Q \sim \chi^2_k.\]
+    >math
+        Q ∼ χₖ².
+<
 
     The probability density function of the chi-squared distribution is
 
-    \[p(x) = \frac{(1/2)^{k/2}}{\Gamma(k/2)} x^{k/2 - 1} e^{-x/2},\]
+    >math
+                (1/2)^(k/2)
+        p(x) = ───────────── x^(k/2 − 1)e^(−x/2),
+                  Γ(k/2)
+<
 
-    where `\(\Gamma\)` is the gamma function,
+    where `Γ` is the gamma function,
 
-    \[\Gamma(x) = \int_0^{-\infty} t^{x - 1} e^{-t} dt.\]
+    >math
+        Γ(x) = ∫₀^∞ t^(x−1) e⁻ᵗ dt.
+<
 
     References: ~
 
@@ -8998,21 +9262,23 @@ random.dirichlet(alpha, size=None)
 
     Notes: ~
 
-    The Dirichlet distribution is a distribution over vectors `\(x\)` that
-    fulfil the conditions `\(x_i>0\)` and `\(\sum_{i=1}^k x_i = 1\)`.
+    The Dirichlet distribution is a distribution over vectors `x` that
+    fulfil the conditions `xᵢ > 0` and `∑ᵢ₌₁ᵏxᵢ = 1`.
 
-    The probability density function `\(p\)` of a Dirichlet-distributed
-    random vector `\(X\)` is proportional to
+    The probability density function `p` of a Dirichlet-distributed random
+    vector `X` is proportional to
 
-    \[p(x) \propto \prod_{i=1}^{k}{x^{\alpha_i-1}_i},\]
+    >math
+                 k
+        p(x) ∝   ∏  xᵢ^(αᵢ − 1),
+               i = 1
+<
 
-    where `\(\alpha\)` is a vector containing the positive concentration
-    parameters.
+    where `α` is a vector containing the positive concentration parameters.
 
-    The method uses the following property for computation: let `\(Y\)` be a
+    The method uses the following property for computation: let `Y` be a
     random vector which has components that follow a standard gamma
-    distribution, then `\(X = \frac{1}{\sum_{i=1}^k{Y_i}} Y\)` is
-    Dirichlet-distributed
+    distribution, then `X = (1 / (∑ᵢ₌₁ᵏYᵢ))Y` is Dirichlet-distributed
 
     References: ~
 
@@ -9066,12 +9332,16 @@ random.exponential(scale=1.0, size=None)
 
     Its probability density function is
 
-    \[f(x; \frac{1}{\beta}) = \frac{1}{\beta} \exp(-\frac{x}{\beta}),\]
+    >math
+         ⎛    1 ⎞    1     ⎛  x ⎞
+        f⎜x; ───⎟ = ─── exp⎜−───⎟,
+         ⎝    β ⎠    β     ⎝  β ⎠
+<
 
-    for `x > 0` and 0 elsewhere. `\(\beta\)` is the scale parameter, which
-    is the inverse of the rate parameter `\(\lambda = 1/\beta\)`. The rate
-    parameter is an alternative, widely used parameterization of the
-    exponential distribution
+    for `x > 0` and 0 elsewhere. `β` is the scale parameter, which is the
+    inverse of the rate parameter `λ = 1/β`. The rate parameter is an
+    alternative, widely used parameterization of the exponential
+    distribution
     |random-reference-numpy.random.exponential-r3cbd6af2d0d3-3|.
 
     The exponential distribution is a continuous analogue of the geometric
@@ -9089,8 +9359,7 @@ random.exponential(scale=1.0, size=None)
 
     Parameters: ~
         scale float or array_like of floats
-            The scale parameter, `\(\beta = 1/\lambda\)`. Must be
-            non-negative.
+            The scale parameter, `β = 1/λ`. Must be non-negative.
 
         size int or tuple of ints, optional
             Output shape. If the given shape is, e.g., `(m, n, k)`, then
@@ -9286,10 +9555,13 @@ random.gamma(shape, scale=1.0, size=None)
 
     The probability density for the Gamma distribution is
 
-    \[p(x) = x^{k-1}\frac{e^{-x/\theta}}{\theta^k\Gamma(k)},\]
+    >math
+                     e^(−x/θ)
+        p(x) = xᵏ⁻¹ ──────────,
+                      θᵏΓ(k)
+<
 
-    where `\(k\)` is the shape and `\(\theta\)` the scale, and `\(\Gamma\)`
-    is the Gamma function.
+    where `k` is the shape and `θ` the scale, and `Γ` is the Gamma function.
 
     The Gamma distribution is often used to model the times to failure of
     electronic components, and arises naturally in processes for which the
@@ -9352,7 +9624,9 @@ random.geometric(p, size=None)
 
     The probability mass function of the geometric distribution is
 
-    \[f(k) = (1 - p)^{k - 1} p\]
+    >math
+        f(k) = (1 − p)ᵏ⁻¹p
+<
 
     where p is the probability of success of an individual trial.
 
@@ -9494,10 +9768,14 @@ random.gumbel(loc=0.0, scale=1.0, size=None)
 
     The probability density for the Gumbel distribution is
 
-    \[p(x) = \frac{e^{-(x - \mu)/ \beta}}{\beta} e^{ -e^{-(x - \mu)/ \beta}},\]
+    >math
+                e^(−(x − μ)/β)
+        p(x) = ──────────────── e^(−e^(−(x − μ)/β)),
+                      β
+<
 
-    where `\(\mu\)` is the mode, a location parameter, and `\(\beta\)` is
-    the scale parameter.
+    where `μ` is the mode, a location parameter, and `β` is the scale
+    parameter.
 
     The Gumbel (named for German mathematician Emil Julius Gumbel) was used
     very early in the hydrology literature, for modeling the occurrence of
@@ -9512,8 +9790,8 @@ random.gumbel(loc=0.0, scale=1.0, size=None)
     Extreme Value (GEV) distributions, which also includes the Weibull and
     Frechet.
 
-    The function has a mean of `\(\mu + 0.57721\beta\)` and a variance of
-    `\(\frac{\pi^2}{6}\beta^2\)`.
+    The function has a mean of `μ + 0.57721β` and a variance of
+    `(π² / 6)β²`.
 
     References: ~
 
@@ -9648,9 +9926,17 @@ random.hypergeometric(ngood, nbad, nsample, size=None)
     The probability mass function (PMF) for the Hypergeometric distribution
     is
 
-    \[P(x) = \frac{\binom{g}{x}\binom{b}{n-x}}{\binom{g+b}{n}},\]
+    >math
+                ⎛ g ⎞ ⎛   b   ⎞
+                ⎜   ⎟ ⎜       ⎟
+                ⎝ x ⎠ ⎝ n − x ⎠
+        P(x) = ─────────────────,
+                   ⎛ g + b ⎞
+                   ⎜       ⎟
+                   ⎝   n   ⎠
+<
 
-    where `\(0 \le x \le n\)` and `\(n-b \le x \le g\)`
+    where `0 ≤ x ≤ n` and `n − b ≤ x ≤ g`
 
     for P(x) the probability of `x` good results in the drawn sample, g =
     ngood, b = nbad, and n = nsample.
@@ -9723,11 +10009,10 @@ random.laplace(loc=0.0, scale=1.0, size=None)
 
     Parameters: ~
         loc float or array_like of floats, optional
-            The position, `\(\mu\)`, of the distribution peak. Default is 0.
+            The position, `μ`, of the distribution peak. Default is 0.
 
         scale float or array_like of floats, optional
-            `\(\lambda\)`, the exponential decay. Default is 1. Must be non-
-            negative.
+            `λ`, the exponential decay. Default is 1. Must be non- negative.
 
         size int or tuple of ints, optional
             Output shape. If the given shape is, e.g., `(m, n, k)`, then
@@ -9748,7 +10033,11 @@ random.laplace(loc=0.0, scale=1.0, size=None)
 
     It has the probability density function
 
-    \[f(x; \mu, \lambda) = \frac{1}{2\lambda} \exp\left(-\frac{|x - \mu|}{\lambda}\right).\]
+    >math
+                      1       ⎛  ∣x − μ∣ ⎞
+        f(x; μ, λ) = ──── exp ⎜−─────────⎟.
+                      2λ      ⎝     λ    ⎠
+<
 
     The first law of Laplace, from 1774, states that the frequency of an
     error can be expressed as an exponential function of the absolute
@@ -9857,9 +10146,13 @@ random.logistic(loc=0.0, scale=1.0, size=None)
 
     The probability density for the Logistic distribution is
 
-    \[P(x) = P(x) = \frac{e^{-(x-\mu)/s}}{s(1+e^{-(x-\mu)/s})^2},\]
+    >math
+                      e^(−(x − μ)/s)
+        P(x) = ───────────────────────────,
+                s(1 + e^(−(x − μ)/s))²
+<
 
-    where `\(\mu\)` = location and `\(s\)` = scale.
+    where `μ` = location and `s` = scale.
 
     The Logistic distribution is used in Extreme Value problems where it can
     act as a mixture of Gumbel distributions, in Epidemiology, and by the
@@ -9968,14 +10261,18 @@ random.lognormal(mean=0.0, sigma=1.0, size=None)
     distributed. The probability density function for the log-normal
     distribution is:
 
-    \[p(x) = \frac{1}{\sigma x \sqrt{2\pi}} e^{(-\frac{(ln(x)-\mu)^2}{2\sigma^2})}\]
+    >math
+                   1
+        p(x) = ───────── e^(−(ln(x) − μ)² / (2σ²))
+                σx√(2π)
+<
 
-    where `\(\mu\)` is the mean and `\(\sigma\)` is the standard deviation
-    of the normally distributed logarithm of the variable. A log-normal
-    distribution results if a random variable is the product of a large
-    number of independent, identically-distributed variables in the same way
-    that a normal distribution results if the variable is the sum of a large
-    number of independent, identically-distributed variables.
+    where `μ` is the mean and `σ` is the standard deviation of the normally
+    distributed logarithm of the variable. A log-normal distribution results
+    if a random variable is the product of a large number of independent,
+    identically-distributed variables in the same way that a normal
+    distribution results if the variable is the sum of a large number of
+    independent, identically-distributed variables.
 
     References: ~
 
@@ -10110,7 +10407,11 @@ random.logseries(p, size=None)
 
     The probability density for the Log Series distribution is
 
-    \[P(k) = \frac{-p^k}{k \ln(1-p)},\]
+    >math
+                    −pᵏ
+        P(k) = ─────────────,
+                k ln(1 − p)
+<
 
     where p = probability.
 
@@ -10333,9 +10634,9 @@ random.multivariate_normal(mean, cov, size=None, check_valid='warn',
 
     Covariance indicates the level to which two variables vary together.
     From the multivariate normal distribution, we draw N-dimensional
-    samples, `\(X = [x_1, x_2, ... x_N]\)`. The covariance matrix element
-    `\(C_{ij}\)` is the covariance of `\(x_i\)` and `\(x_j\)`. The element
-    `\(C_{ii}\)` is the variance of `\(x_i\)` (i.e. its “spread”).
+    samples, `X = [x₁, x₂,...x_N]`. The covariance matrix element `Cᵢⱼ` is
+    the covariance of `xᵢ` and `xⱼ`. The element `Cᵢᵢ` is the variance of
+    `xᵢ` (i.e. its “spread”).
 
     Instead of specifying the full covariance matrix, popular approximations
     include:
@@ -10489,13 +10790,16 @@ random.negative_binomial(n, p, size=None)
 
     The probability mass function of the negative binomial distribution is
 
-    \[P(N;n,p) = \frac{\Gamma(N+n)}{N!\Gamma(n)}p^{n}(1-p)^{N},\]
+    >math
+                      Γ(N + n)
+        P(N; n, p) = ────────── pⁿ(1 − p)ᴺ,
+                       N!Γ(n)
+<
 
-    where `\(n\)` is the number of successes, `\(p\)` is the probability of
-    success, `\(N+n\)` is the number of trials, and `\(\Gamma\)` is the
-    gamma function. When `\(n\)` is an integer,
-    `\(\frac{\Gamma(N+n)}{N!\Gamma(n)} = \binom{N+n-1}{N}\)`, which is the
-    more common form of this term in the pmf. The negative binomial
+    where `n` is the number of successes, `p` is the probability of success,
+    `N + n` is the number of trials, and `Γ` is the gamma function. When `n`
+    is an integer, `((Γ(N + n)) / (N!Γ(n))) = ((N + n − 1 choose N))`, which
+    is the more common form of this term in the pmf. The negative binomial
     distribution gives the probability of N failures given n successes, with
     a success on the last trial.
 
@@ -10537,8 +10841,8 @@ random.negative_binomial(n, p, size=None)
 random.noncentral_chisquare(df, nonc, size=None)
     Draw samples from a noncentral chi-square distribution.
 
-    The noncentral `\(\chi^2\)` distribution is a generalization of the
-    `\(\chi^2\)` distribution.
+    The noncentral `χ²` distribution is a generalization of the `χ²`
+    distribution.
 
       Note: ~
 
@@ -10574,9 +10878,13 @@ random.noncentral_chisquare(df, nonc, size=None)
     The probability density function for the noncentral Chi-square
     distribution is
 
-    \[P(x;df,nonc) = \sum^{\infty}_{i=0} \frac{e^{-nonc/2}(nonc/2)^{i}}{i!} P_{Y_{df+2i}}(x),\]
+    >math
+                           ∞   e^(−nonc/2)(nonc/2)ⁱ
+        P(x; df, nonc) =   ∑  ────────────────────── P_(Y_(df + 2i))(x),
+                         i = 0          i!
+<
 
-    where `\(Y_{q}\)` is the Chi-square with q degrees of freedom.
+    where `Y_q` is the Chi-square with q degrees of freedom.
 
     References: ~
 
@@ -10809,15 +11117,18 @@ random.normal(loc=0.0, scale=1.0, size=None)
 
     The probability density for the Gaussian distribution is
 
-    \[p(x) = \frac{1}{\sqrt{ 2 \pi \sigma^2 }} e^{ - \frac{ (x - \mu)^2 } {2 \sigma^2} },\]
+    >math
+                   1
+        p(x) = ───────── e^(−(x − μ)² / (2σ²)),
+                √(2πσ²)
+<
 
-    where `\(\mu\)` is the mean and `\(\sigma\)` the standard deviation. The
-    square of the standard deviation, `\(\sigma^2\)`, is called the
-    variance.
+    where `μ` is the mean and `σ` the standard deviation. The square of the
+    standard deviation, `σ²`, is called the variance.
 
     The function has its peak at the mean, and its “spread” increases with
     the standard deviation (the function reaches 0.607 times its maximum at
-    `\(x + \sigma\)` and `\(x - \sigma\)`
+    `x + σ` and `x − σ`
     |random-reference-numpy.random.normal-rf578abb8fba2-2|). This implies
     that normal is more likely to return samples lying close to the mean,
     rather than those far away.
@@ -10939,9 +11250,13 @@ random.pareto(a, size=None)
 
     The probability density for the Pareto II distribution is
 
-    \[p(x) = \frac{a}{(x+1)^{a+1}} , x \ge 0\]
+    >math
+                    a
+        p(x) = ────────────, x ≥ 0
+                (x + 1)ᵃ⁺¹
+<
 
-    where `\(a > 0\)` is the shape.
+    where `a > 0` is the shape.
 
     The Pareto II distribution is a shifted and scaled version of the Pareto
     I distribution, which can be found in `scipy.stats.pareto`
@@ -11094,11 +11409,15 @@ random.poisson(lam=1.0, size=None)
 
     The probability mass function (PMF) of Poisson distribution is
 
-    \[f(k; \lambda)=\frac{\lambda^k e^{-\lambda}}{k!}\]
+    >math
+                   λᵏe^(−λ)
+        f(k; λ) = ──────────
+                      k!
+<
 
-    For events with an expected separation `\(\lambda\)` the Poisson
-    distribution `\(f(k; \lambda)\)` describes the probability of `\(k\)`
-    events occurring within the observed interval `\(\lambda\)`.
+    For events with an expected separation `λ` the Poisson distribution
+    `f(k; λ)` describes the probability of `k` events occurring within the
+    observed interval `λ`.
 
     Because the output is limited to the range of the C int64 type, a
     ValueError is raised when lam is within 10 sigma of the maximum
@@ -11190,7 +11509,9 @@ random.power(a, size=None)
 
     The probability density function is
 
-    \[P(x; a) = ax^{a-1}, 0 \le x \le 1, a>0.\]
+    >math
+        P(x; a) = axᵃ⁻¹, 0 ≤ x ≤ 1, a > 0.
+<
 
     The power function distribution is just the inverse of the Pareto
     distribution. It may also be seen as a special case of the Beta
@@ -11581,7 +11902,7 @@ random.random_integers(low, high=None, size=None)
 <
     Choose five random numbers from the set of five evenly-spaced numbers
     between 0 and 2.5, inclusive (i.e., from the set
-    `\({0, 5/8, 10/8, 15/8, 20/8}\)`):
+    `0, 5/8, 10/8, 15/8, 20/8`):
 
     >python
         >>> 2.5 * (np.random.random_integers(5, size=(5,)) - 1) / 4.
@@ -11621,7 +11942,7 @@ random.random_sample(size=None)
     Return random floats in the half-open interval [0.0, 1.0).
 
     Results are from the “continuous uniform” distribution over the stated
-    interval. To sample `\(Unif[a, b), b > a\)` multiply the output of
+    interval. To sample `Unif[a, b), b > a` multiply the output of
     |numpy.random.random_sample| by (b-a) and add a:
 
     >text
@@ -11681,8 +12002,7 @@ random.ranf(*args, **kwargs)
 random.rayleigh(scale=1.0, size=None)
     Draw samples from a Rayleigh distribution.
 
-    The `\(\chi\)` and Weibull distributions are generalizations of the
-    Rayleigh.
+    The `χ` and Weibull distributions are generalizations of the Rayleigh.
 
       Note: ~
 
@@ -11713,7 +12033,11 @@ random.rayleigh(scale=1.0, size=None)
 
     The probability density function for the Rayleigh distribution is
 
-    \[P(x;scale) = \frac{x}{scale^2}e^{\frac{-x^2}{2 \cdotp scale^2}}\]
+    >math
+                         x
+        P(x; scale) = ──────── e^(−x² / (2 · scale²))
+                       scale²
+<
 
     The Rayleigh distribution would arise, for example, if the East and
     North components of the wind velocity had identical zero-mean Gaussian
@@ -11909,10 +12233,13 @@ random.standard_cauchy(size=None)
 
     The probability density function for the full Cauchy distribution is
 
-    \[P(x; x_0, \gamma) = \frac{1}{\pi \gamma \bigl[ 1+ (\frac{x-x_0}{\gamma})^2 \bigr] }\]
+    >math
+                                 1
+        P(x; x₀, γ) = ───────────────────────
+                        πγ[1 + ((x − x₀)/γ)²]
+<
 
-    and the Standard Cauchy distribution just sets `\(x_0=0\)` and
-    `\(\gamma=1\)`
+    and the Standard Cauchy distribution just sets `x₀ = 0` and `γ = 1`
 
     The Cauchy distribution arises in the solution to the driven harmonic
     oscillator problem, and also describes spectral line broadening. It also
@@ -12040,10 +12367,13 @@ random.standard_gamma(shape, size=None)
 
     The probability density for the Gamma distribution is
 
-    \[p(x) = x^{k-1}\frac{e^{-x/\theta}}{\theta^k\Gamma(k)},\]
+    >math
+                     e^(−x/θ)
+        p(x) = xᵏ⁻¹ ──────────,
+                      θᵏΓ(k)
+<
 
-    where `\(k\)` is the shape and `\(\theta\)` the scale, and `\(\Gamma\)`
-    is the Gamma function.
+    where `k` is the shape and `θ` the scale, and `Γ` is the Gamma function.
 
     The Gamma distribution is often used to model the times to failure of
     electronic components, and arises naturally in processes for which the
@@ -12199,7 +12529,11 @@ random.standard_t(df, size=None)
 
     The probability density function for the t distribution is
 
-    \[P(x, df) = \frac{\Gamma(\frac{df+1}{2})}{\sqrt{\pi df} \Gamma(\frac{df}{2})}\Bigl( 1+\frac{x^2}{df} \Bigr)^{-(df+1)/2}\]
+    >math
+                      Γ((df + 1) / 2)
+        P(x, df) = ─────────────────── (1 + x²/df)^(−(df + 1)/2)
+                    √(π df) Γ(df / 2)
+<
 
     The t test is based on an assumption that the data come from a Normal
     distribution. The t test provides a way to test whether the sample mean
@@ -12339,7 +12673,15 @@ random.triangular(left, mode, right, size=None)
 
     The probability density function for the triangular distribution is
 
-    \[\begin{split}P(x;l, m, r) = \begin{cases} \frac{2(x-l)}{(r-l)(m-l)}& \text{for $l \leq x \leq m$},\\ \frac{2(r-x)}{(r-l)(r-m)}& \text{for $m \leq x \leq r$},\\ 0& \text{otherwise}. \end{cases}\end{split}\]
+    >math
+                        ⎧    2(x − l)
+                        ⎪────────────────  for  l ≤ x ≤ m,
+                        ⎪ (r − l)(m − l)
+        P(x; l, m, r) = ⎨    2(r − x)
+                        ⎪────────────────  for  m ≤ x ≤ r,
+                        ⎪ (r − l)(r − m)
+                        ⎩0                 otherwise.
+<
 
     The triangular distribution is often used in ill-defined problems where
     the underlying distribution is not known, but some knowledge of the
@@ -12439,7 +12781,11 @@ random.uniform(low=0.0, high=1.0, size=None)
 
     The probability density function of the uniform distribution is
 
-    \[p(x) = \frac{1}{b - a}\]
+    >math
+                  1
+        p(x) = ───────
+                b − a
+<
 
     anywhere within the interval `[a, b)`, and zero elsewhere.
 
@@ -12542,10 +12888,14 @@ random.vonmises(mu, kappa, size=None)
 
     The probability density for the von Mises distribution is
 
-    \[p(x) = \frac{e^{\kappa cos(x-\mu)}}{2\pi I_0(\kappa)},\]
+    >math
+                e^(κcos(x − μ))
+        p(x) = ─────────────────,
+                    2πI₀(κ)
+<
 
-    where `\(\mu\)` is the mode and `\(\kappa\)` the concentration, and
-    `\(I_0(\kappa)\)` is the modified Bessel function of order 0.
+    where `μ` is the mode and `κ` the concentration, and `I₀(κ)` is the
+    modified Bessel function of order 0.
 
     The von Mises is named for Richard Edler von Mises, who was born in
     Austria-Hungary, in what is now the Ukraine. He fled to the United
@@ -12648,7 +12998,10 @@ random.wald(mean, scale, size=None)
 
     The probability density function for the Wald distribution is
 
-    \[P(x;mean,scale) = \sqrt{\frac{scale}{2\pi x^3}}e^ \frac{-scale(x-mean)^2}{2\cdotp mean^2x}\]
+    >math
+        P(x; mean, scale) = √(scale / (2πx³))
+                            e^(−scale(x − mean)² / (2 · mean²x))
+<
 
     As noted above the inverse Gaussian distribution first arise from
     attempts to model Brownian motion. It is also a competitor to the
@@ -12700,12 +13053,14 @@ random.weibull(a, size=None)
     Draw samples from a 1-parameter Weibull distribution with the given
     shape parameter a.
 
-    \[X = (-ln(U))^{1/a}\]
+    >math
+        X = (−ln(U))^(1/a)
+<
 
     Here, U is drawn from the uniform distribution over (0,1].
 
-    The more common 2-parameter Weibull, including a scale parameter
-    `\(\lambda\)` is just `\(X = \lambda(-ln(U))^{1/a}\)`.
+    The more common 2-parameter Weibull, including a scale parameter `λ` is
+    just `X = λ(−ln(U))^(1/a)`.
 
       Note: ~
 
@@ -12753,12 +13108,15 @@ random.weibull(a, size=None)
 
     The probability density for the Weibull distribution is
 
-    \[p(x) = \frac{a} {\lambda}(\frac{x}{\lambda})^{a-1}e^{-(x/\lambda)^a},\]
+    >math
+                a    x
+        p(x) = ─── (─── )ᵃ⁻¹e^(−(x/λ)ᵃ),
+                λ    λ
+<
 
-    where `\(a\)` is the shape and `\(\lambda\)` the scale.
+    where `a` is the shape and `λ` the scale.
 
-    The function has its peak (the mode) at
-    `\(\lambda(\frac{a-1}{a})^{1/a}\)`.
+    The function has its peak (the mode) at `λ(((a − 1) / a))^(1/a)`.
 
     When `a = 1`, the Weibull distribution reduces to the exponential
     distribution.
@@ -12863,10 +13221,13 @@ random.zipf(a, size=None)
 
     The probability mass function (PMF) for the Zipf distribution is
 
-    \[p(k) = \frac{k^{-a}}{\zeta(a)},\]
+    >math
+                k⁻ᵃ
+        p(k) = ──────,
+                ζ(a)
+<
 
-    for integers `\(k \geq 1\)`, where `\(\zeta\)` is the Riemann Zeta
-    function.
+    for integers `k ≥ 1`, where `ζ` is the Riemann Zeta function.
 
     It is named for the American linguist George Kingsley Zipf, who noted
     that the frequency of any word in a sample of a language is inversely
@@ -13300,7 +13661,7 @@ samples from different distributions.
     >>> import numpy as np
     >>> rng = np.random.default_rng()
 <
-Generate one random float uniformly distributed over the range `\([0, 1)\)`:
+Generate one random float uniformly distributed over the range `[0, 1)`:
 
 >python
     >>> rng.random()
@@ -13313,7 +13674,7 @@ Generate an array of 10 numbers according to a unit Gaussian distribution:
     array([-0.31018314, -1.8922078 , -0.3628523 , -0.63526532,  0.43181166,  # may vary
             0.51640373,  1.25693945,  0.07779185,  0.84090247, -2.13406828])
 <
-Generate an array of 5 integers uniformly over the range `\([0, 10)\)`:
+Generate an array of 5 integers uniformly over the range `[0, 10)`:
 
 >python
     >>> rng.integers(low=0, high=10, size=5)
@@ -14144,11 +14505,11 @@ estimated if one knows the number of streams that you derive.
 |numpy.random.SeedSequence| hashes its inputs, both the seed and the
 spawn-tree-path, down to a 128-bit pool by default. The probability that
 there is a collision in that pool, pessimistically-estimated
-(|reference-random-parallel-id3|), will be about `\(n^2*2^{-128}\)` where n
-is the number of streams spawned. If a program uses an aggressive million
-streams, about `\(2^{20}\)`, then the probability that at least one pair of
-them are identical is about `\(2^{-88}\)`, which is in solidly-ignorable
-territory (|reference-random-parallel-id4|).
+(|reference-random-parallel-id3|), will be about `n² ∗ 2⁻¹²⁸` where n is the
+number of streams spawned. If a program uses an aggressive million streams,
+about `2²⁰`, then the probability that at least one pair of them are
+identical is about `2⁻⁸⁸`, which is in solidly-ignorable territory
+(|reference-random-parallel-id4|).
 
 [|reference-random-parallel-id1|]
 The algorithm is carefully designed to eliminate a number of possible ways
@@ -14163,15 +14524,15 @@ each stream. See |reference-random-upgrading-pcg64-upgrading-pcg64| for the
 technical details about |numpy.random.PCG64|. The other PRNGs we provide
 have some extra protection built in that avoids overlaps if the
 |numpy.random.SeedSequence| pools differ in the slightest bit.
-|numpy.random.PCG64DXSM| has `\(2^{127}\)` separate cycles determined by the
-seed in addition to the position in the `\(2^{128}\)` long period for each
-cycle, so one has to both get on or near the same cycle and seed a nearby
-position in the cycle. |numpy.random.Philox| has completely independent
-cycles determined by the seed. |numpy.random.SFC64| incorporates a 64-bit
-counter so every unique seed is at least `\(2^{64}\)` iterations away from
-any other seed. And finally, |numpy.random.MT19937| has just an unimaginably
-huge period. Getting a collision internal to |numpy.random.SeedSequence| is
-the way a failure would be observed.
+|numpy.random.PCG64DXSM| has `2¹²⁷` separate cycles determined by the seed
+in addition to the position in the `2¹²⁸` long period for each cycle, so one
+has to both get on or near the same cycle and seed a nearby position in the
+cycle. |numpy.random.Philox| has completely independent cycles determined by
+the seed. |numpy.random.SFC64| incorporates a 64-bit counter so every unique
+seed is at least `2⁶⁴` iterations away from any other seed. And finally,
+|numpy.random.MT19937| has just an unimaginably huge period. Getting a
+collision internal to |numpy.random.SeedSequence| is the way a failure would
+be observed.
 
                          *reference-random-parallel-sequence-of-integer-seeds*
 SEQUENCE OF INTEGER SEEDS
@@ -14279,28 +14640,28 @@ JUMPING THE BITGENERATOR STATE
 
 `jumped` advances the state of the BitGenerator as-if a large number of
 random numbers have been drawn, and returns a new instance with this state.
-The specific number of draws varies by BitGenerator, and ranges from
-`\(2^{64}\)` to `\(2^{128}\)`. Additionally, the as-if draws also depend on
-the size of the default random number produced by the specific BitGenerator.
-The BitGenerators that support `jumped`, along with the period of the
+The specific number of draws varies by BitGenerator, and ranges from `2⁶⁴`
+to `2¹²⁸`. Additionally, the as-if draws also depend on the size of the
+default random number produced by the specific BitGenerator. The
+BitGenerators that support `jumped`, along with the period of the
 BitGenerator, the size of the jump and the bits in the default unsigned
 random are listed below.
 
-BitGenerator    Period              Jump Size                 Bits per Draw
---------------  ------------------  ------------------------  ----------------
-MT19937         \(2^{19937}-1\)     \(2^{128}\)               32
-PCG64           \(2^{128}\)         \(~2^{127}\) ([3])        64
-PCG64DXSM       \(2^{128}\)         \(~2^{127}\) ([3])        64
-Philox          \(2^{256}\)         \(2^{128}\)               64
+BitGenerator              Period      Jump Size   Bits per Draw
+------------------------  ----------  ----------  ----------------------------
+MT19937                   2¹⁹⁹³⁷ − 1  2¹²⁸        32
+PCG64                     2¹²⁸        2¹²⁷ ([3])  64
+PCG64DXSM                 2¹²⁸        2¹²⁷ ([3])  64
+Philox                    2²⁵⁶        2¹²⁸        64
 
 [3] (|reference-random-parallel-id6|,|reference-random-parallel-id7|)
-The jump size is `\((\phi-1)*2^{128}\)` where `\(\phi\)` is the golden
-ratio. As the jumps wrap around the period, the actual distances between
-neighboring streams will slowly grow smaller than the jump size, but using
-the golden ratio this way is a classic method of constructing a
-low-discrepancy sequence that spreads out the states around the period
-optimally. You will not be able to jump enough to make those distances small
-enough to overlap in your lifetime.
+The jump size is `(ϕ − 1) ∗ 2¹²⁸` where `ϕ` is the golden ratio. As the
+jumps wrap around the period, the actual distances between neighboring
+streams will slowly grow smaller than the jump size, but using the golden
+ratio this way is a classic method of constructing a low-discrepancy
+sequence that spreads out the states around the period optimally. You will
+not be able to jump enough to make those distances small enough to overlap
+in your lifetime.
 
 `jumped` can be used to produce long blocks which should be long enough to
 not overlap.
@@ -14536,7 +14897,7 @@ computational cost.
 One of these known weaknesses is that advancing the state of the LCG by
 steps numbering a power of two (`bg.advance(2**N)`) will leave the lower `N`
 bits identical to the state that was just left. For a single stream drawn
-from sequentially, this is of little consequence. The remaining `\(128-N\)`
+from sequentially, this is of little consequence. The remaining `128 − N`
 bits provide plenty of pseudorandomness that will be mixed in for any
 practical `N` that can be observed in a single stream, which is why one does
 not need to worry about this if you only use a single stream in your
@@ -14553,14 +14914,14 @@ of streams, when interleaved, will fail PractRand
 https://pracrand.sourceforge.net/ in a reasonable amount of time, after
 drawing a few gigabytes of data. Following the standard Birthday Paradox
 calculations for a collision of 58 bits, we can see that we can create
-`\(2^{29}\)`, or about half a billion, streams which is when the probability
-of such a collision becomes high. Half a billion streams is quite high, and
-the amount of data each stream needs to draw before the statistical
-correlations become apparent to even the strict `PractRand` tests is in the
-gigabytes. But this is on the horizon for very large applications like
-distributed reinforcement learning. There are reasons to expect that even in
-these applications a collision probably will not have a practical effect in
-the total result, since the statistical problem is constrained to just the
+`2²⁹`, or about half a billion, streams which is when the probability of
+such a collision becomes high. Half a billion streams is quite high, and the
+amount of data each stream needs to draw before the statistical correlations
+become apparent to even the strict `PractRand` tests is in the gigabytes.
+But this is on the horizon for very large applications like distributed
+reinforcement learning. There are reasons to expect that even in these
+applications a collision probably will not have a practical effect in the
+total result, since the statistical problem is constrained to just the
 colliding pair.
 
 Now, let us consider the case when the increment is not constrained to be
@@ -14577,9 +14938,9 @@ collisions would be the 128-bit entropy pool size inside of
 
 One of the known properties of an LCG is that different increments create
 distinct streams, but with a known relationship. Each LCG has an orbit that
-traverses all `\(2^{128}\)` different 128-bit states. Two LCGs with
-different increments are related in that one can “rotate” the orbit of the
-first LCG (advance it by a number of steps that we can compute from the two
+traverses all `2¹²⁸` different 128-bit states. Two LCGs with different
+increments are related in that one can “rotate” the orbit of the first LCG
+(advance it by a number of steps that we can compute from the two
 increments) such that then both LCGs will always then have the same state,
 up to an additive constant and maybe an inversion of the bits. If you then
 iterate both streams in lockstep, then the states will always remain related
@@ -15643,11 +16004,16 @@ IMPLEMENTATION DETAILS         *reference-routines.fft-implementation-details*
 There are many ways to define the DFT, varying in the sign of the exponent,
 normalization, etc. In this implementation, the DFT is defined as
 
-\[A_k = \sum_{m=0}^{n-1} a_m \exp\left\{-2\pi i{mk \over n}\right\} \qquad k = 0,\ldots,n-1.\]
+>math
+         n − 1       ⎧      mk ⎫
+    Aₖ =   ∑  aₘ exp ⎨−2πi ────⎬    k = 0, …, n − 1.
+         m = 0       ⎩      n  ⎭
+<
+
 The DFT is in general defined for complex inputs and outputs, and a
-single-frequency component at linear frequency `\(f\)` is represented by a
-complex exponential `\(a_m = \exp\{2\pi i\,f m\Delta t\}\)`, where
-`\(\Delta t\)` is the sampling interval.
+single-frequency component at linear frequency `f` is represented by a
+complex exponential `aₘ = exp{2πi fmΔt}`, where `Δt` is the sampling
+interval.
 
 The values in the result follow so-called “standard” order: If
 `A = fft(a, n)`, then `A[0]` contains the zero-frequency term (the sum of
@@ -15669,9 +16035,14 @@ spectrum is obtained by `np.angle(A)`.
 
 The inverse DFT is defined as
 
-\[a_m = \frac{1}{n}\sum_{k=0}^{n-1}A_k\exp\left\{2\pi i{mk\over n}\right\} \qquad m = 0,\ldots,n-1.\]
+>math
+          1 n − 1       ⎧     mk ⎫
+    aₘ = ───  ∑  Aₖ exp ⎨2πi ────⎬    m = 0, …, n − 1.
+          n k = 0       ⎩     n  ⎭
+<
+
 It differs from the forward transform by the sign of the exponential
-argument and the default normalization by `\(1/n\)`.
+argument and the default normalization by `1/n`.
 
 TYPE PROMOTION                         *reference-routines.fft-type-promotion*
 
@@ -15685,29 +16056,27 @@ NORMALIZATION                           *reference-routines.fft-normalization*
 The argument `norm` indicates which direction of the pair of direct/inverse
 transforms is scaled and with what normalization factor. The default
 normalization (`"backward"`) has the direct (forward) transforms unscaled
-and the inverse (backward) transforms scaled by `\(1/n\)`. It is possible to
+and the inverse (backward) transforms scaled by `1/n`. It is possible to
 obtain unitary transforms by setting the keyword argument `norm` to
-`"ortho"` so that both direct and inverse transforms are scaled by
-`\(1/\sqrt{n}\)`. Finally, setting the keyword argument `norm` to
-`"forward"` has the direct transforms scaled by `\(1/n\)` and the inverse
-transforms unscaled (i.e. exactly opposite to the default `"backward"`).
-None is an alias of the default option `"backward"` for backward
-compatibility.
+`"ortho"` so that both direct and inverse transforms are scaled by `1/√(n)`.
+Finally, setting the keyword argument `norm` to `"forward"` has the direct
+transforms scaled by `1/n` and the inverse transforms unscaled (i.e. exactly
+opposite to the default `"backward"`). None is an alias of the default
+option `"backward"` for backward compatibility.
 
                         *reference-routines.fft-real-and-hermitian-transforms*
 REAL AND HERMITIAN TRANSFORMS
 
 When the input is purely real, its transform is Hermitian, i.e., the
-component at frequency `\(f_k\)` is the complex conjugate of the component
-at frequency `\(-f_k\)`, which means that for real inputs there is no
-information in the negative frequency components that is not already
-available from the positive frequency components. The family of
-|numpy.fft.rfft| functions is designed to operate on real inputs, and
-exploits this symmetry by computing only the positive frequency components,
-up to and including the Nyquist frequency. Thus, `n` input points produce
-`n/2+1` complex output points. The inverses of this family assumes the same
-symmetry of its input, and for an output of `n` points uses `n/2+1` input
-points.
+component at frequency `fₖ` is the complex conjugate of the component at
+frequency `−fₖ`, which means that for real inputs there is no information in
+the negative frequency components that is not already available from the
+positive frequency components. The family of |numpy.fft.rfft| functions is
+designed to operate on real inputs, and exploits this symmetry by computing
+only the positive frequency components, up to and including the Nyquist
+frequency. Thus, `n` input points produce `n/2+1` complex output points. The
+inverses of this family assumes the same symmetry of its input, and for an
+output of `n` points uses `n/2+1` input points.
 
 Correspondingly, when the spectrum is purely real, the signal is Hermitian.
 The |numpy.fft.hfft| family of functions exploits this symmetry by using
@@ -15724,7 +16093,12 @@ HIGHER DIMENSIONS                   *reference-routines.fft-higher-dimensions*
 
 In two dimensions, the DFT is defined as
 
-\[A_{kl} = \sum_{m=0}^{M-1} \sum_{n=0}^{N-1} a_{mn}\exp\left\{-2\pi i \left({mk\over M}+{nl\over N}\right)\right\} \qquad k = 0, \ldots, M-1;\quad l = 0, \ldots, N-1,\]
+>math
+    Aₖₗ = ∑_(m = 0)^(M − 1) ∑_(n = 0)^(N − 1) aₘₙ
+          exp{−2πi(mk/M + nl/N)},
+          k = 0, …, M − 1;  l = 0, …, N − 1,
+<
+
 which extends in the obvious way to higher dimensions, and the inverses in
 higher dimensions also extend in the same way.
 
@@ -17324,10 +17698,23 @@ The implementations of multiplication, division, integration, and
 differentiation use the algebraic identities
 |reference-routines.polynomials.chebyshev-r3f3efff98d00-1|:
 
-\[\begin{split}T_n(x) = \frac{z^n + z^{-n}}{2} \\ z\frac{dx}{dz} = \frac{z - z^{-1}}{2}.\end{split}\]
+>math
+              zⁿ + z⁻ⁿ
+     Tₙ(x) = ──────────
+                 2
+       dx     z − z⁻¹
+    z ──── = ─────────.
+       dz        2
+<
+
 where: ~
 
-\[x = \frac{z + z^{-1}}{2}.\]
+>math
+         z + z⁻¹
+    x = ─────────.
+            2
+<
+
 These identities allow a Chebyshev series to be expressed as a finite,
 symmetric Laurent series. In this module, this sort of Laurent series is
 referred to as a “z-series.”
@@ -17358,18 +17745,29 @@ The series in this context are finite sums of the corresponding polynomial
 basis functions multiplied by coefficients. For instance, a power series
 looks like
 
-\[p(x) = 1 + 2x + 3x^2\]
-and has coefficients `\([1, 2, 3]\)`. The Chebyshev series with the same
+>math
+    p(x) = 1 + 2x + 3x²
+<
+
+and has coefficients `[1, 2, 3]`. The Chebyshev series with the same
 coefficients looks like
 
-\[p(x) = 1 T_0(x) + 2 T_1(x) + 3 T_2(x)\]
+>math
+    p(x) = 1T₀(x) + 2T₁(x) + 3T₂(x)
+<
+
 and more generally
 
-\[p(x) = \sum_{i=0}^n c_i T_i(x)\]
-where in this case the `\(T_n\)` are the Chebyshev functions of degree
-`\(n\)`, but could just as easily be the basis functions of any of the other
-classes. The convention for all the classes is that the coefficient
-`\(c[i]\)` goes with the basis function of degree i.
+>math
+             n
+    p(x) =   ∑  cᵢTᵢ(x)
+           i = 0
+<
+
+where in this case the `Tₙ` are the Chebyshev functions of degree `n`, but
+could just as easily be the basis functions of any of the other classes. The
+convention for all the classes is that the coefficient `c[i]` goes with the
+basis function of degree i.
 
 All of the classes are immutable and have the same methods, and especially
 they implement the Python numeric operators +, -, *, //, %, divmod, **, ==,
@@ -17547,9 +17945,9 @@ and window casting:
     Chebyshev([2.5, 2. , 1.5], domain=[-1.,  1.], window=[-1.,  1.], symbol='x')
 <
 Which gives the polynomial p in Chebyshev form. This works because
-`\(T_1(x) = x\)` and substituting `\(x\)` for `\(x\)` doesn't change the
-original polynomial. However, all the multiplications and divisions will be
-done using Chebyshev series, hence the type of the result.
+`T₁(x) = x` and substituting `x` for `x` doesn't change the original
+polynomial. However, all the multiplications and divisions will be done
+using Chebyshev series, hence the type of the result.
 
 It is intended that all polynomial instances are immutable, therefore
 augmented operations (`+=`, `-=`, etc.) and any other functionality that
@@ -17994,7 +18392,7 @@ term of degree i.
 Though the difference in convention may be confusing, it is straightforward
 to convert from the legacy polynomial API to the new. For example, the
 following demonstrates how you would convert a |numpy.poly1d| instance
-representing the expression `\(x^{2} + 2x + 3\)` to a
+representing the expression `x² + 2x + 3` to a
 |numpy.polynomial.polynomial.Polynomial| instance representing the same
 expression:
 
@@ -19757,7 +20155,7 @@ add(x1, x2, /[, out, where,         Add arguments element-wise.
 Trigonometric functions             *reference-ufuncs-trigonometric-functions*
 
 All trigonometric functions use radians when an angle is called for. The
-ratio of degrees to radians is `\(180^{\circ}/\pi.\)`
+ratio of degrees to radians is `180^∘/π.`
 
 sin(x, /[, out, where, casting,     Trigonometric sine, element-wise.
     order, ...])

@@ -1803,7 +1803,9 @@ DEFINITIONS                 *design-hybrid_kv_cache_manager-index-definitions*
 3. block size: number of tokens inside a block
 4. page size: the physical memory size of a block, defined as:
 
-   \[ \text{num_layers} \times \text{block_size} \times \text{kv_hidden_size} \]
+   >math
+       num_layers × block_size × kv_hidden_size
+<
 
    `num_layers` doesn't mean the total number of layers in the model.
    The exact number depends on the context in this doc.
@@ -1813,7 +1815,9 @@ DEFINITIONS                 *design-hybrid_kv_cache_manager-index-definitions*
      This is different from `KVCacheSpec.page_size_bytes` in the code,
      which is defined as:
 
-     \[ \text{block_size} \times \text{kv_hidden_size} \]
+     >math
+         block_size × kv_hidden_size
+<
 
 ALLOCATION                   *design-hybrid_kv_cache_manager-index-allocation*
 
@@ -1828,7 +1832,9 @@ The core challenge is ensuring every layer type uses the same page size.
 For full-attention-only models, the page size is straightforward,
 defined as:
 
-\[ \text{page_size} = \text{block_size} \times \text{num_hidden_layers} \times \text{kv_hidden_size} \]
+>math
+    page_size = block_size × num_hidden_layers × kv_hidden_size
+<
 
 However, in hybrid models, `num_hidden_layers` varies by attention type,
 which would normally produce mismatched page sizes. The cases below show
@@ -1842,7 +1848,9 @@ sliding window attention layers. All layers have the same
 
 We let each block to hold `block_size` tokens for one layer, so:
 
-\[ \text{page_size} = \text{kv_hidden_size} \times \text{block_size} \]
+>math
+    page_size = kv_hidden_size × block_size
+<
 
 |vllm.v1.core.kv_cache_manager.KVCacheManager| allocates a different
 number of blocks to each layer.
@@ -1870,7 +1878,9 @@ if there are 2 sw and 1 full in the model, and repeat the result by 10
 times to generate the `block_ids` for the 30 layers. The page size
 becomes:
 
-\[ 10 \times \text{kv_hidden_size} \times \text{block_size} \]
+>math
+    10 × kv_hidden_size × block_size
+<
 
 Assume `block_size` 16, sliding window size 32, request length 112, then
 for the above example model, we need to allocate 11 blocks (0-6 for
@@ -1897,7 +1907,9 @@ Our example model is divided into 3 KV cache groups:
 
 Obviously, it satisfies rule 1. For rule 2, all 3 groups have
 
-\[ 10 \times \text{kv_hidden_size} \times \text{block_size} \]
+>math
+    10 × kv_hidden_size × block_size
+<
 
 as their page size.
 
@@ -1946,10 +1958,16 @@ The current algorithm is:
 
 1. Increase the `block_size` of attention layers until
 
-   \[ \text{block_size} \times \text{kv_hidden_size}_{\text{att}} \ge \text{state_size}_{\text{mamba}} \]
+   >math
+       block_size × kv_hidden_sizeₐₜₜ ≥ state_size_(mamba)
+<
+
 2. Pad the mamba state per layer to
 
-   \[ \text{block_size} \times \text{kv_hidden_size}_{\text{att}} \]
+   >math
+       block_size × kv_hidden_sizeₐₜₜ
+<
+
 3. Apply the grouping strategy in case 3.
 
   Note: ~
@@ -1958,7 +1976,10 @@ The current algorithm is:
   which is too large. Another padding strategy is to increase
   `block_size` until
 
-  \[ \text{block_size} \times \text{kv_hidden_size}_{\text{att}} \times \text{num_attn_layers} \ge \text{state_size}_{\text{mamba}} \]
+  >math
+      block_size × kv_hidden_sizeₐₜₜ × num_attn_layers
+        ≥ state_size_(mamba)
+<
 
   This padding strategy is still a work in progress.
 
@@ -4085,13 +4106,18 @@ simplicity, I will not cover it in this document.
 SOFTMAX                                 *design-paged_attention-index-softmax*
 
 Next, we need to calculate the normalized softmax for all `qk`s, as
-shown above, where each `\(x\)` represents a `qk`. To do this, we must
-obtain the reduced value of `qk_max`(`\(m(x)\)`) and the
-`exp_sum`(`\(\ell(x)\)`) of all `qk`s. The reduction should be performed
-across the entire thread block, encompassing results between the query
-token and all context key tokens.
+shown above, where each `x` represents a `qk`. To do this, we must
+obtain the reduced value of `qk_max`(`m(x)`) and the `exp_sum`(`ℓ(x)`)
+of all `qk`s. The reduction should be performed across the entire thread
+block, encompassing results between the query token and all context key
+tokens.
 
-\[ \begin{gather*} m(x):=\max _i \quad x_i \\ \quad f(x):=\left[\begin{array}{lll}e^{x_1-m(x)} & \ldots & e^{x_B-m(x)}\end{array}\right]\\ \quad \ell(x):=\sum_i f(x)_i \\ \quad \operatorname{softmax}(x):=\frac{f(x)}{\ell(x)} \end{gather*} \]
+>math
+    m(x) := maxᵢ xᵢ
+    f(x) := [e^(x₁ − m(x)), …, e^(x_B − m(x))]
+    ℓ(x) := ∑ᵢ f(x)ᵢ
+    softmax(x) := f(x) / ℓ(x)
+<
 
 `qk_max` and `logits`         *design-paged_attention-index-qk_max-and-logits*
 

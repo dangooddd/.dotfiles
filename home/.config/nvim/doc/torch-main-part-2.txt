@@ -1830,8 +1830,8 @@ being intentional about their decisions with masked semantics.
 The available binary operators are:
 
 add                  Adds other, scaled by alpha, to input.
-atan2                Element-wise arctangent of \text{input}_{i} /
-                     \text{other}_{i} with consideration of the quadrant.
+atan2                Element-wise arctangent of inputᵢ/otherᵢ with
+                     consideration of the quadrant.
 arctan2              Alias for torch.atan2().
 bitwise_and          Computes the bitwise AND of input and other.
 bitwise_or           Computes the bitwise OR of input and other.
@@ -1857,14 +1857,14 @@ sub                  Subtracts other, scaled by alpha, from input.
 subtract             Alias for torch.sub().
 true_divide          Alias for torch.div() with rounding_mode=None.
 eq                   Computes element-wise equality
-ne                   Computes \text{input} \neq \text{other} element-wise.
-le                   Computes \text{input} \leq \text{other} element-wise.
-ge                   Computes \text{input} \geq \text{other} element-wise.
+ne                   Computes input ≠ other element-wise.
+le                   Computes input ≤ other element-wise.
+ge                   Computes input ≥ other element-wise.
 greater              Alias for torch.gt().
 greater_equal        Alias for torch.ge().
-gt                   Computes \text{input} > \text{other} element-wise.
+gt                   Computes input > other element-wise.
 less_equal           Alias for torch.le().
-lt                   Computes \text{input} < \text{other} element-wise.
+lt                   Computes input < other element-wise.
 less                 Alias for torch.lt().
 maximum              Computes the element-wise maximum of input and other.
 minimum              Computes the element-wise minimum of input and other.
@@ -1954,8 +1954,8 @@ hsplit                Splits input, a tensor with one or more dimensions, into
                       multiple tensors horizontally according to
                       indices_or_sections.
 hstack                Stack tensors in sequence horizontally (column wise).
-kron                  Computes the Kronecker product, denoted by \otimes, of
-                      input and other.
+kron                  Computes the Kronecker product, denoted by ⊗, of input
+                      and other.
 meshgrid              Creates grids of coordinates specified by the 1D inputs
                       in attr:tensors.
 narrow                Returns a new tensor that is a narrowed version of input
@@ -3795,7 +3795,7 @@ Parameters: ~
       -- BlockMask object that controls the blocksparsity pattern of the
       attention.
     - scale (Optional[float]) -- Scaling factor applied prior to softmax. If
-      none, the default value is set to `\frac{1}{\sqrt{E}}`.
+      none, the default value is set to `(1 / √(E))`.
     - enable_gqa (bool) -- If set to True, enables Grouped Query Attention
       (GQA) and broadcasts key/value heads to query heads.
     - return_lse (bool) -- Whether to return the logsumexp of the attention
@@ -3824,11 +3824,11 @@ Return type: ~
 
 Shape legend: ~
 
-- `N: \text{Batch size} ... : \text{Any number of other batch dimensions (optional)}`
-- `S: \text{Source sequence length}`
-- `L: \text{Target sequence length}`
-- `E: \text{Embedding dimension of the query and key}`
-- `Ev: \text{Embedding dimension of the value}`
+- `N:Batch size...:Any number of other batch dimensions (optional)`
+- `S:Source sequence length`
+- `L:Target sequence length`
+- `E:Embedding dimension of the query and key`
+- `Ev:Embedding dimension of the value`
 
   Warning: ~
 
@@ -4455,16 +4455,14 @@ torch.nn.attention.varlen.varlen_attn(query, key, value, cu_seq_q, cu_seq_k,
 
     Parameters: ~
         - query (|torch.Tensor|) -- Query tensor; shape `(T_q, H_q, D)`
-        - key (|torch.Tensor|) -- Key tensor; shape `(T_k, H_{kv}, D)`, or
-          `(\text{total\_pages}, \text{page\_size}, H_{kv}, D)` when
-          `block_table` is provided.
-        - value (|torch.Tensor|) -- Value tensor; shape `(T_k, H_{kv}, D)`,
-          or `(\text{total\_pages}, \text{page\_size}, H_{kv}, D)` when
-          `block_table` is provided.
+        - key (|torch.Tensor|) -- Key tensor; shape `(Tₖ, Hₖᵥ, D)`, or
+          `(total_pages, page_size, Hₖᵥ, D)` when `block_table` is provided.
+        - value (|torch.Tensor|) -- Value tensor; shape `(Tₖ, Hₖᵥ, D)`, or
+          `(total_pages, page_size, Hₖᵥ, D)` when `block_table` is provided.
         - cu_seq_q (|torch.Tensor|) -- Cumulative sequence positions for
-          queries; shape `(N+1,)`
+          queries; shape `(N + 1,)`
         - cu_seq_k (|torch.Tensor|) -- Cumulative sequence positions for
-          keys/values; shape `(N+1,)`
+          keys/values; shape `(N + 1,)`
         - max_q (int) -- Maximum query sequence length in the batch.
         - max_k (int) -- Maximum key/value sequence length in the batch.
         - return_aux (Optional[|torch.nn.attention.varlen.AuxRequest|]) --
@@ -4478,8 +4476,8 @@ torch.nn.attention.varlen.varlen_attn(query, key, value, cu_seq_q, cu_seq_k,
           attention with sliding window of size W.
         - enable_gqa (bool) -- If set to True, enables Grouped Query
           Attention (GQA) and allows key/value to have fewer heads than
-          query. Each KV head is shared by a group of `H_q / H_{kv}` query
-          heads, so `H_q` must be divisible by `H_{kv}`. Default is False.
+          query. Each KV head is shared by a group of `H_q/Hₖᵥ` query heads,
+          so `H_q` must be divisible by `Hₖᵥ`. Default is False.
         - seqused_k (|torch.Tensor|, optional) -- Number of valid KV tokens
           per batch element; shape `(N,)`. When set, only the first
           `seqused_k[i]` tokens in the key/value sequence for batch element
@@ -4488,9 +4486,9 @@ torch.nn.attention.varlen.varlen_attn(query, key, value, cu_seq_q, cu_seq_k,
           supported in backward).
         - block_table (|torch.Tensor|, optional) --
 
-          Block table for paged KV cache; shape
-          `(N, \text{max\_pages\_per\_seq})`, dtype `int32`. Requires
-          `seqused_k`. Inference-only (not supported in backward).
+          Block table for paged KV cache; shape `(N, max_pages_per_seq)`,
+          dtype `int32`. Requires `seqused_k`. Inference-only (not supported
+          in backward).
 
           When `block_table` is provided, `key` and `value` are a “pool” of
           pages of tokens of KV data and the pages belong to any
@@ -4527,11 +4525,11 @@ Shape legend: ~
 - `N`: Batch size
 - `T_q`: Total number of query tokens in the batch (sum of all query
   sequence lengths)
-- `T_k`: Total number of key/value tokens in the batch (sum of all key/value
+- `Tₖ`: Total number of key/value tokens in the batch (sum of all key/value
   sequence lengths)
 - `H_q`: Number of query attention heads
-- `H_{kv}`: Number of key/value attention heads (equal to `H_q` unless GQA
-  is enabled)
+- `Hₖᵥ`: Number of key/value attention heads (equal to `H_q` unless GQA is
+  enabled)
 - `D`: Head dimension
 
 Example: ~
@@ -4619,11 +4617,10 @@ POOLING FUNCTIONS                            *nn.functional-pooling-functions*
 
 avg_pool1d             Applies a 1D average pooling over an input signal
                        composed of several input planes.
-avg_pool2d             Applies 2D average-pooling operation in kH \times kW
-                       regions by step size sH \times sW steps.
-avg_pool3d             Applies 3D average-pooling operation in kT \times kH
-                       \times kW regions by step size sT \times sH \times sW
-                       steps.
+avg_pool2d             Applies 2D average-pooling operation in kH × kW regions
+                       by step size sH × sW steps.
+avg_pool3d             Applies 3D average-pooling operation in kT × kH × kW
+                       regions by step size sT × sH × sW steps.
 max_pool1d             Applies a 1D max pooling over an input signal composed
                        of several input planes.
 max_pool2d             Applies a 2D max pooling over an input signal composed
@@ -4675,47 +4672,45 @@ relu_                In-place version of relu().
 hardtanh             Applies the HardTanh function element-wise.
 hardtanh_            In-place version of hardtanh().
 hardswish            Apply hardswish function, element-wise.
-relu6                Applies the element-wise function \text{ReLU6}(x) =
-                     \min(\max(0,x), 6).
+relu6                Applies the element-wise function ReLU6(x) = min(max(0,
+                     x), 6).
 elu                  Apply the Exponential Linear Unit (ELU) function
                      element-wise.
 elu_                 In-place version of elu().
-selu                 Applies element-wise, \text{SELU}(x) = scale * (\max(0,x)
-                     + \min(0, \alpha * (\exp(x) - 1))), with
-                     \alpha=1.6732632423543772848170429916717 and
-                     scale=1.0507009873554804934193349852946.
-celu                 Applies element-wise, \text{CELU}(x) = \max(0,x) +
-                     \min(0, \alpha * (\exp(x/\alpha) - 1)).
-leaky_relu           Applies element-wise, \text{LeakyReLU}(x) = \max(0, x) +
-                     \text{negative\_slope} * \min(0, x)
+selu                 Applies element-wise, SELU(x) = scale ∗ (max(0, x) +
+                     min(0, α ∗ (exp(x) − 1))), with α =
+                     1.6732632423543772848170429916717 and scale =
+                     1.0507009873554804934193349852946.
+celu                 Applies element-wise, CELU(x) = max(0, x) + min(0, α ∗
+                     (exp(x/α) − 1)).
+leaky_relu           Applies element-wise, LeakyReLU(x) = max(0, x) +
+                     negative_slope ∗ min(0, x)
 leaky_relu_          In-place version of leaky_relu().
-prelu                Applies element-wise the function \text{PReLU}(x) =
-                     \max(0,x) + \text{weight} * \min(0,x) where weight is a
-                     learnable parameter.
+prelu                Applies element-wise the function PReLU(x) = max(0, x) +
+                     weight ∗ min(0, x) where weight is a learnable parameter.
 rrelu                Randomized leaky ReLU.
 rrelu_               In-place version of rrelu().
 glu                  The gated linear unit.
 gelu                 When the approximate argument is 'none', it applies
-                     element-wise the function \text{GELU}(x) = x * \Phi(x)
-logsigmoid           Applies element-wise \text{LogSigmoid}(x_i) = \log
-                     \left(\frac{1}{1 + \exp(-x_i)}\right)
+                     element-wise the function GELU(x) = x ∗ Φ(x)
+logsigmoid           Applies element-wise LogSigmoid(xᵢ) = log((1 / (1 +
+                     exp(−xᵢ))))
 hardshrink           Applies the hard shrinkage function element-wise
-tanhshrink           Applies element-wise, \text{Tanhshrink}(x) = x -
-                     \text{Tanh}(x)
-softsign             Applies element-wise, the function \text{SoftSign}(x) =
-                     \frac{x}{1 + |x|}
-softplus             Applies element-wise, the function \text{Softplus}(x) =
-                     \frac{1}{\beta} * \log(1 + \exp(\beta * x)).
+tanhshrink           Applies element-wise, Tanhshrink(x) = x − Tanh(x)
+softsign             Applies element-wise, the function SoftSign(x) = (x / (1
+                     + ∣x∣))
+softplus             Applies element-wise, the function Softplus(x) = (1 / β)
+                     ∗ log(1 + exp(β ∗ x)).
 softmin              Apply a softmin function.
 softmax              Apply a softmax function.
 softshrink           Applies the soft shrinkage function elementwise
 gumbel_softmax       Sample from the Gumbel-Softmax distribution (Link 1 Link
                      2) and optionally discretize.
 log_softmax          Apply a softmax followed by a logarithm.
-tanh                 Applies element-wise, \text{Tanh}(x) = \tanh(x) =
-                     \frac{\exp(x) - \exp(-x)}{\exp(x) + \exp(-x)}
-sigmoid              Applies the element-wise function \text{Sigmoid}(x) =
-                     \frac{1}{1 + \exp(-x)}
+tanh                 Applies element-wise, Tanh(x) = tanh(x) = ((exp(x) −
+                     exp(−x)) / (exp(x) + exp(−x)))
+sigmoid              Applies the element-wise function Sigmoid(x) = (1 / (1 +
+                     exp(−x)))
 hardsigmoid          Apply the Hardsigmoid function element-wise.
 silu                 Apply the Sigmoid Linear Unit (SiLU) function,
                      element-wise.
@@ -4730,14 +4725,14 @@ layer_norm           Apply Layer Normalization for last certain number of
                      dimensions.
 local_response_norm  Apply local response normalization over an input signal.
 rms_norm             Apply Root Mean Square Layer Normalization.
-normalize            Perform L_p normalization of inputs over specified
+normalize            Perform Lₚ normalization of inputs over specified
                      dimension.
 
 LINEAR FUNCTIONS                              *nn.functional-linear-functions*
 
-linear    Applies a linear transformation to the incoming data: y = xA^T + b.
-bilinear  Applies a bilinear transformation to the incoming data: y = x_1^T A
-          x_2 + b
+linear    Applies a linear transformation to the incoming data: y = xAᵀ + b.
+bilinear  Applies a bilinear transformation to the incoming data: y = x₁ᵀAx₂ +
+          b
 
 DROPOUT FUNCTIONS                            *nn.functional-dropout-functions*
 
@@ -4812,13 +4807,12 @@ triplet_margin_with_distance_loss  Compute the triplet margin loss for input
 
 VISION FUNCTIONS                              *nn.functional-vision-functions*
 
-pixel_shuffle      Rearranges elements in a tensor of shape (*, C \times r^2,
-                   H, W) to a tensor of shape (*, C, H \times r, W \times r),
-                   where r is the upscale_factor.
+pixel_shuffle      Rearranges elements in a tensor of shape (∗, C × r², H, W)
+                   to a tensor of shape (∗, C, H × r, W × r), where r is the
+                   upscale_factor.
 pixel_unshuffle    Reverses the PixelShuffle operation by rearranging elements
-                   in a tensor of shape (*, C, H \times r, W \times r) to a
-                   tensor of shape (*, C \times r^2, H, W), where r is the
-                   downscale_factor.
+                   in a tensor of shape (∗, C, H × r, W × r) to a tensor of
+                   shape (∗, C × r², H, W), where r is the downscale_factor.
 pad                Pads tensor.
 interpolate        Down/up samples the input.
 upsample           Upsample input.
@@ -5035,8 +5029,8 @@ nn.Softmax                     Applies the Softmax function to an
                                n-dimensional input Tensor.
 nn.Softmax2d                   Applies SoftMax over features to each spatial
                                location.
-nn.LogSoftmax                  Applies the \log(\text{Softmax}(x)) function to
-                               an n-dimensional input Tensor.
+nn.LogSoftmax                  Applies the log(Softmax(x)) function to an
+                               n-dimensional input Tensor.
 nn.AdaptiveLogSoftmaxWithLoss  Efficient softmax approximation.
 
 NORMALIZATION LAYERS                                 *nn-normalization-layers*
@@ -5069,8 +5063,8 @@ nn.RMSNorm             Applies Root Mean Square Layer Normalization over a
 RECURRENT LAYERS                                         *nn-recurrent-layers*
 
 nn.RNNBase   Base class for RNN modules (RNN, LSTM, GRU).
-nn.RNN       Apply a multi-layer Elman RNN with \tanh or \text{ReLU}
-             non-linearity to an input sequence.
+nn.RNN       Apply a multi-layer Elman RNN with tanh or ReLU non-linearity to
+             an input sequence.
 nn.LSTM      Apply a multi-layer long short-term memory (LSTM) RNN to an input
              sequence.
 nn.GRU       Apply a multi-layer gated recurrent unit (GRU) RNN to an input
@@ -5093,9 +5087,9 @@ LINEAR LAYERS                                               *nn-linear-layers*
 
 nn.Identity    A placeholder identity operator that is argument-insensitive.
 nn.Linear      Applies an affine linear transformation to the incoming data: y
-               = xA^T + b.
+               = xAᵀ + b.
 nn.Bilinear    Applies a bilinear transformation to the incoming data: y =
-               x_1^T A x_2 + b.
+               x₁ᵀAx₂ + b.
 nn.LazyLinear  A torch.nn.Linear module where in_features is inferred.
 
 DROPOUT LAYERS                                             *nn-dropout-layers*
@@ -5117,7 +5111,7 @@ nn.EmbeddingBag  Compute sums or means of 'bags' of embeddings, without
 
 DISTANCE FUNCTIONS                                     *nn-distance-functions*
 
-nn.CosineSimilarity  Returns cosine similarity between x_1 and x_2, computed
+nn.CosineSimilarity  Returns cosine similarity between x₁ and x₂, computed
                      along dim.
 nn.PairwiseDistance  Computes the pairwise distance between input vectors, or
                      between columns of input matrices.
@@ -5176,14 +5170,14 @@ nn.MultiLabelSoftMarginLoss       Creates a criterion that optimizes a
                                   max-entropy, between input x and target y of
                                   size (N, C).
 nn.CosineEmbeddingLoss            Creates a criterion that measures the loss
-                                  given input tensors x_1, x_2 and a Tensor
+                                  given input tensors x₁, x₂ and a Tensor
                                   label y with values 1 or -1.
 nn.MultiMarginLoss                Creates a criterion that optimizes a
                                   multi-class classification hinge loss
                                   (margin-based loss) between input x (a 2D
                                   mini-batch Tensor) and output y (which is a
-                                  1D tensor of target class indices, 0 \leq y
-                                  \leq \text{x.size}(1)-1):
+                                  1D tensor of target class indices, 0 ≤ y ≤
+                                  x.size(1) − 1):
 nn.TripletMarginLoss              Creates a criterion that measures the
                                   triplet loss given an input tensors x1, x2,
                                   x3 and a margin with a value greater than 0.
@@ -5422,15 +5416,15 @@ torch.nn.init.calculate_gain(nonlinearity, param=None)
 
     The values are as follows:
 
-    nonlinearity         gain
-    -------------------  -----------------------------------------------------
-    Linear / Identity    1
-    Conv{1,2,3}D         1
-    Sigmoid              1
-    Tanh                 \frac{5}{3}
-    ReLU                 \sqrt{2}
-    Leaky Relu           \sqrt{\frac{2}{1 + \text{negative\_slope}^2}}
-    SELU                 \frac{3}{4}
+    nonlinearity                 gain
+    ---------------------------  ---------------------------------------------
+    Linear / Identity            1
+    Conv{1,2,3}D                 1
+    Sigmoid                      1
+    Tanh                         (5 / 3)
+    ReLU                         √(2)
+    Leaky Relu                   √(2 / (1 + negative_slope²))
+    SELU                         (3 / 4)
 
       Warning: ~
 
@@ -5469,7 +5463,7 @@ torch.nn.init.calculate_gain(nonlinearity, param=None)
 torch.nn.init.uniform_(tensor, a=0.0, b=1.0, generator=None)
     Fill the input Tensor with values drawn from the uniform distribution.
 
-    `\mathcal{U}(a, b)`.
+    `𝒰(a, b)`.
 
     Parameters: ~
         - tensor (|torch.Tensor|) -- an n-dimensional torch.Tensor
@@ -5493,7 +5487,7 @@ torch.nn.init.uniform_(tensor, a=0.0, b=1.0, generator=None)
 torch.nn.init.normal_(tensor, mean=0.0, std=1.0, generator=None)
     Fill the input Tensor with values drawn from the normal distribution.
 
-    `\mathcal{N}(\text{mean}, \text{std}^2)`.
+    `𝒩(mean, std²)`.
 
     Parameters: ~
         - tensor (|torch.Tensor|) -- an n-dimensional torch.Tensor
@@ -5515,7 +5509,7 @@ torch.nn.init.normal_(tensor, mean=0.0, std=1.0, generator=None)
                                                      *torch.nn.init.constant_*
 
 torch.nn.init.constant_(tensor, val)
-    Fill the input Tensor with the value `\text{val}`.
+    Fill the input Tensor with the value `val`.
 
     Parameters: ~
         - tensor (|torch.Tensor|) -- an n-dimensional torch.Tensor
@@ -5622,10 +5616,11 @@ torch.nn.init.xavier_uniform_(tensor, gain=1.0, generator=None)
 
     The method is described in Understanding the difficulty of training deep
     feedforward neural networks - Glorot, X. & Bengio, Y. (2010). The
-    resulting tensor will have values sampled from `\mathcal{U}(-a, a)`
-    where
+    resulting tensor will have values sampled from `𝒰(−a, a)` where
 
-    a = \text{gain} \times \sqrt{\frac{6}{\text{fan\_in} + \text{fan\_out}}}
+    >math
+        a = gain × √(6 / (fan_in + fan_out))
+<
 
     Also known as Glorot initialization.
 
@@ -5652,10 +5647,11 @@ torch.nn.init.xavier_normal_(tensor, gain=1.0, generator=None)
 
     The method is described in Understanding the difficulty of training deep
     feedforward neural networks - Glorot, X. & Bengio, Y. (2010). The
-    resulting tensor will have values sampled from
-    `\mathcal{N}(0, \text{std}^2)` where
+    resulting tensor will have values sampled from `𝒩(0, std²)` where
 
-    \text{std} = \text{gain} \times \sqrt{\frac{2}{\text{fan\_in} + \text{fan\_out}}}
+    >math
+        std = gain × √(2 / (fan_in + fan_out))
+<
 
     Also known as Glorot initialization.
 
@@ -5683,9 +5679,11 @@ torch.nn.init.kaiming_uniform_(tensor, a=0, mode='fan_in',
     The method is described in Delving deep into rectifiers: Surpassing
     human-level performance on ImageNet classification - He, K. et al.
     (2015). The resulting tensor will have values sampled from
-    `\mathcal{U}(-\text{bound}, \text{bound})` where
+    `𝒰(−bound, bound)` where
 
-    \text{bound} = \text{gain} \times \sqrt{\frac{3}{\text{fan\_mode}}}
+    >math
+        bound = gain × √(3 / fan_mode)
+<
 
     Also known as He initialization.
 
@@ -5734,10 +5732,14 @@ torch.nn.init.kaiming_normal_(tensor, a=0, mode='fan_in',
 
     The method is described in Delving deep into rectifiers: Surpassing
     human-level performance on ImageNet classification - He, K. et al.
-    (2015). The resulting tensor will have values sampled from
-    `\mathcal{N}(0, \text{std}^2)` where
+    (2015). The resulting tensor will have values sampled from `𝒩(0, std²)`
+    where
 
-    \text{std} = \frac{\text{gain}}{\sqrt{\text{fan\_mode}}}
+    >math
+                  gain
+        std = ─────────────
+               √(fan_mode)
+<
 
     Also known as He initialization.
 
@@ -5786,9 +5788,9 @@ torch.nn.init.trunc_normal_(tensor, mean=0.0, std=1.0, a=-2.0, b=2.0,
     distribution.
 
     The values are effectively drawn from the normal distribution
-    `\mathcal{N}(\text{mean}, \text{std}^2)` with values outside `[a, b]`
-    redrawn until they are within the bounds. The method used for generating
-    the random values works best when `a \leq \text{mean} \leq b`.
+    `𝒩(mean, std²)` with values outside `[a, b]` redrawn until they are
+    within the bounds. The method used for generating the random values
+    works best when `a ≤ mean ≤ b`.
 
     For reduced-precision types (`torch.float16` and `torch.bfloat16`),
     sampling quality depends on the underlying `normal_()` and `uniform_()`
@@ -5826,7 +5828,7 @@ torch.nn.init.orthogonal_(tensor, gain=1, generator=None)
 
     Parameters: ~
         - tensor (|torch.Tensor|) -- an n-dimensional torch.Tensor, where
-          `n \geq 2`
+          `n ≥ 2`
         - gain (float) -- optional scaling factor
         - generator (|torch.Generator| | None) -- the torch Generator to
           sample from (default: None)
@@ -5847,7 +5849,7 @@ torch.nn.init.sparse_(tensor, sparsity, std=0.01, generator=None)
     Fill the 2D input Tensor as a sparse matrix.
 
     The non-zero elements will be drawn from the normal distribution
-    `\mathcal{N}(0, 0.01)`, as described in Deep learning via Hessian-free
+    `𝒩(0, 0.01)`, as described in Deep learning via Hessian-free
     optimization - Martens, J. (2010).
 
     Parameters: ~
@@ -8857,11 +8859,16 @@ convergence issues.
 |torch.optim.swa_utils.get_ema_multi_avg_fn| returns a function that applies
 the following EMA equation to the weights:
 
-W_0^{\text{EMA}} = W_0^{\text{model}}
-W_{t+1}^{\text{EMA}} = \text{decay} \times W_t^{\text{EMA}} + (1 - \text{decay}) \times W_{t+1}^{\text{model}}
-where `W_t^{\text{EMA}}` is the EMA parameter at step `t`,
-`W_t^{\text{model}}` is the model parameter at step `t`, and decay is the
-EMA decay rate (default: 0.999).
+>math
+    W₀ᴱᴹᴬ = W₀ᵐᵒᵈᵉˡ
+<
+
+>math
+    Wₜ₊₁ᴱᴹᴬ = decay × Wₜᴱᴹᴬ + (1 − decay) × Wₜ₊₁ᵐᵒᵈᵉˡ
+<
+
+where `Wₜᴱᴹᴬ` is the EMA parameter at step `t`, `Wₜᵐᵒᵈᵉˡ` is the model
+parameter at step `t`, and decay is the EMA decay rate (default: 0.999).
 
 Here the model `model` can be an arbitrary |torch.nn.Module| object.
 `averaged_model` will keep track of the running averages of the parameters
@@ -9017,13 +9024,16 @@ torch.optim.swa_utils.get_ema_multi_avg_fn(decay=0.999)
 
     The EMA is computed as:
 
-    W_0^{\text{EMA}} = W_0^{\text{model}}
+    >math
+        W₀ᴱᴹᴬ = W₀ᵐᵒᵈᵉˡ
+<
 
-    W_{t+1}^{\text{EMA}} = \text{decay} \times W_t^{\text{EMA}} + (1 - \text{decay}) \times W_{t+1}^{\text{model}}
+    >math
+        Wₜ₊₁ᴱᴹᴬ = decay × Wₜᴱᴹᴬ + (1 − decay) × Wₜ₊₁ᵐᵒᵈᵉˡ
+<
 
-    where `W_t^{\text{EMA}}` is the EMA parameter at step `t`,
-    `W_t^{\text{model}}` is the model parameter at step `t`, and
-    `\text{decay}` is the decay rate (default: 0.999).
+    where `Wₜᴱᴹᴬ` is the EMA parameter at step `t`, `Wₜᵐᵒᵈᵉˡ` is the model
+    parameter at step `t`, and `decay` is the decay rate (default: 0.999).
 
     Parameters: ~
         decay (float) -- Decay rate for EMA. Must be in the range [0, 1].
@@ -12050,13 +12060,12 @@ Functional interface (quantized).
 
 This module implements the quantized versions of the functional layers such
 as ~torch.nn.functional.conv2d and torch.nn.functional.relu. Note:
-`~torch.nn.functional.relu` supports quantized inputs.
+`torch.nn.functional.relu` supports quantized inputs.
 
-avg_pool2d           Applies 2D average-pooling operation in kH \times kW
-                     regions by step size sH \times sW steps.
-avg_pool3d           Applies 3D average-pooling operation in kD \times kH
-                     \times kW regions by step size sD \times sH \times sW
-                     steps.
+avg_pool2d           Applies 2D average-pooling operation in kH × kW regions
+                     by step size sH × sW steps.
+avg_pool3d           Applies 3D average-pooling operation in kD × kH × kW
+                     regions by step size sD × sH × sW steps.
 adaptive_avg_pool2d  Applies a 2D adaptive average pooling over a quantized
                      input signal composed of several quantized input planes.
 adaptive_avg_pool3d  Applies a 3D adaptive average pooling over a quantized
@@ -12070,7 +12079,7 @@ conv3d               Applies a 3D convolution over a quantized 3D input
 interpolate          Down/up samples the input to either the given size or the
                      given scale_factor
 linear               Applies a linear transformation to the incoming quantized
-                     data: y = xA^T + b.
+                     data: y = xAᵀ + b.
 max_pool1d           Applies a 1D max pooling over a quantized input signal
                      composed of several quantized input planes.
 max_pool2d           Applies a 2D max pooling over a quantized input signal
@@ -12126,21 +12135,34 @@ quantization for weights of the conv and linear operators. Furthermore, the
 input data is mapped linearly to the quantized data and vice versa as
 follows:
 
-  \begin{aligned} \text{Quantization:}&\\ &Q_\text{out} = \text{clamp}(x_\text{input}/s+z, Q_\text{min}, Q_\text{max})\\ \text{Dequantization:}&\\ &x_\text{out} = (Q_\text{input}-z)*s \end{aligned}
+  >math
+        Quantization:
+                      Qₒᵤₜ = clamp(xᵢₙₚᵤₜ/s + z, Qₘᵢₙ, Qₘₐₓ)
+      Dequantization:
+                      xₒᵤₜ = (Qᵢₙₚᵤₜ − z) ∗ s
+<
 
-where `\text{clamp}(.)` is the same as |torch.clamp| while the scale `s` and
-zero point `z` are then computed as described in
+where `clamp(.)` is the same as |torch.clamp| while the scale `s` and zero
+point `z` are then computed as described in
 |torch.ao.quantization.observer.MinMaxObserver|, specifically:
 
-  \begin{aligned} \text{if Symmetric:}&\\ &s = 2 \max(|x_\text{min}|, x_\text{max}) / \left( Q_\text{max} - Q_\text{min} \right) \\ &z = \begin{cases} 0 & \text{if dtype is qint8} \\ 128 & \text{otherwise} \end{cases}\\ \text{Otherwise:}&\\ &s = \left( x_\text{max} - x_\text{min} \right ) / \left( Q_\text{max} - Q_\text{min} \right ) \\ &z = Q_\text{min} - \text{round}(x_\text{min} / s) \end{aligned}
+  >math
+      if Symmetric:
+                    s = 2 max(∣xₘᵢₙ∣, xₘₐₓ)/(Qₘₐₓ − Qₘᵢₙ)
+                    z = ⎧0    if dtype is qint8
+                        ⎩128  otherwise
+         Otherwise:
+                    s = (xₘₐₓ − xₘᵢₙ)/(Qₘₐₓ − Qₘᵢₙ)
+                    z = Qₘᵢₙ − round(xₘᵢₙ/s)
+<
 
-where :math:`[x_\text{min}, x_\text{max}]` denotes the range of the input
-data while :math:`Q_\text{min}` and :math:`Q_\text{max}` are respectively
-the minimum and maximum values of the quantized dtype.
+where `[xₘᵢₙ, xₘₐₓ]` denotes the range of the input data while `Qₘᵢₙ` and
+`Qₘₐₓ` are respectively the minimum and maximum values of the quantized
+dtype.
 
-Note that the choice of :math:`s` and :math:`z` implies that zero is
-represented with no quantization error whenever zero is within the range of
-the input data or symmetric quantization is being used.
+Note that the choice of `s` and `z` implies that zero is represented with no
+quantization error whenever zero is within the range of the input data or
+symmetric quantization is being used.
 
 Additional data types and quantization schemes can be implemented through
 the
@@ -14167,14 +14189,25 @@ size sparse) of a 2:4 sparse tensor.
 Let `(r, c) = tensor.shape` and `e = bitwidth(tensor.dtype)`, so `e = 16`
 for `torch.float16` and `torch.bfloat16` and `e = 8` for `torch.int8`.
 
-M_{dense} = r \times c \times e \\ M_{sparse} = M_{specified} + M_{metadata} = r \times \frac{c}{2} \times e + r \times \frac{c}{2} \times 2 = \frac{rce}{2} + rc =rce(\frac{1}{2} +\frac{1}{e})
+>math
+    M_dense = r × c × e
+    M_sparse = M_specified + M_metadata
+      = r × (c / 2) × e + r × (c / 2) × 2
+      = rce / 2 + rc = rce (1 / 2 + 1 / e)
+<
+
 Using these calculations, we can determine the total memory footprint for
 both the original dense and the new sparse representation.
 
 This gives us a simple formula for the compression ratio, which is dependent
 only on the bitwidth of the tensor datatype.
 
-C = \frac{M_{sparse}}{M_{dense}} = \frac{1}{2} + \frac{1}{e}
+>math
+          Mₛₚₐᵣₛₑ      1     1
+    C = ─────────── = ─── + ───
+         M_(dense)     2     e
+<
+
 By using this formula, we find that the compression ratio is 56.25% for
 `torch.float16` or `torch.bfloat16`, and 62.5% for `torch.int8`.
 
@@ -15348,7 +15381,7 @@ FUNCTIONS                                                  *special-functions*
 *special-module-torch.special*
 
 torch.special.airy_ai(input, *, out=None) → |torch.Tensor|
-    Airy function `\text{Ai}\left(\text{input}\right)`.
+    Airy function `Ai(input)`.
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -15403,16 +15436,20 @@ torch.special.bessel_y1(input, *, out=None) → |torch.Tensor|
                                         *torch.special.chebyshev_polynomial_t*
 
 torch.special.chebyshev_polynomial_t(input, n, *, out=None) → |torch.Tensor|
-    Chebyshev polynomial of the first kind `T_{n}(\text{input})`.
+    Chebyshev polynomial of the first kind `Tₙ(input)`.
 
-    If `n = 0`, `1` is returned. If `n = 1`, `\text{input}` is returned. If
-    `n < 6` or `|\text{input}| > 1` the recursion:
+    If `n = 0`, `1` is returned. If `n = 1`, `input` is returned. If `n < 6`
+    or `∣input∣ > 1` the recursion:
 
-    T_{n + 1}(\text{input}) = 2 \times \text{input} \times T_{n}(\text{input}) - T_{n - 1}(\text{input})
+    >math
+        Tₙ₊₁(input) = 2 × input × Tₙ(input) − Tₙ₋₁(input)
+<
 
     is evaluated. Otherwise, the explicit trigonometric formula:
 
-    T_{n}(\text{input}) = \text{cos}(n \times \text{arccos}(x))
+    >math
+        Tₙ(input) = cos(n × arccos(x))
+<
 
     is evaluated.
 
@@ -15426,16 +15463,22 @@ torch.special.chebyshev_polynomial_t(input, n, *, out=None) → |torch.Tensor|
                                         *torch.special.chebyshev_polynomial_u*
 
 torch.special.chebyshev_polynomial_u(input, n, *, out=None) → |torch.Tensor|
-    Chebyshev polynomial of the second kind `U_{n}(\text{input})`.
+    Chebyshev polynomial of the second kind `Uₙ(input)`.
 
-    If `n = 0`, `1` is returned. If `n = 1`, `2 \times \text{input}` is
-    returned. If `n < 6` or `|\text{input}| > 1`, the recursion:
+    If `n = 0`, `1` is returned. If `n = 1`, `2 × input` is returned. If
+    `n < 6` or `∣input∣ > 1`, the recursion:
 
-    U_{n + 1}(\text{input}) = 2 \times \text{input} \times U_{n}(\text{input}) - U_{n - 1}(\text{input})
+    >math
+        Uₙ₊₁(input) = 2 × input × Uₙ(input) − Uₙ₋₁(input)
+<
 
     is evaluated. Otherwise, the explicit trigonometric formula:
 
-    \frac{\text{sin}((n + 1) \times \text{arccos}(\text{input}))}{\text{sin}(\text{arccos}(\text{input}))}
+    >math
+         sin((n + 1) × arccos(input))
+        ──────────────────────────────
+              sin(arccos(input))
+<
 
     is evaluated.
 
@@ -15449,7 +15492,7 @@ torch.special.chebyshev_polynomial_u(input, n, *, out=None) → |torch.Tensor|
                                         *torch.special.chebyshev_polynomial_v*
 
 torch.special.chebyshev_polynomial_v(input, n, *, out=None) → |torch.Tensor|
-    Chebyshev polynomial of the third kind `V_{n}^{\ast}(\text{input})`.
+    Chebyshev polynomial of the third kind `Vₙ^∗(input)`.
 
     Parameters: ~
         - input (|torch.Tensor|) -- the input tensor.
@@ -15461,7 +15504,7 @@ torch.special.chebyshev_polynomial_v(input, n, *, out=None) → |torch.Tensor|
                                         *torch.special.chebyshev_polynomial_w*
 
 torch.special.chebyshev_polynomial_w(input, n, *, out=None) → |torch.Tensor|
-    Chebyshev polynomial of the fourth kind `W_{n}^{\ast}(\text{input})`.
+    Chebyshev polynomial of the fourth kind `Wₙ^∗(input)`.
 
     Parameters: ~
         - input (|torch.Tensor|) -- the input tensor.
@@ -15475,7 +15518,11 @@ torch.special.chebyshev_polynomial_w(input, n, *, out=None) → |torch.Tensor|
 torch.special.digamma(input, *, out=None) → |torch.Tensor|
     Computes the logarithmic derivative of the gamma function on input.
 
-    \digamma(x) = \frac{d}{dx} \ln\left(\Gamma\left(x\right)\right) = \frac{\Gamma'(x)}{\Gamma(x)}
+    >math
+                d               Γ′(x)
+        ϝ(x) = ──── ln(Γ(x)) = ───────
+                dx              Γ(x)
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the tensor to compute the digamma function
@@ -15506,7 +15553,11 @@ torch.special.digamma(input, *, out=None) → |torch.Tensor|
 torch.special.entr(input, *, out=None) → |torch.Tensor|
     Computes the entropy on `input` (as defined below), elementwise.
 
-    \begin{align} \text{entr(x)} = \begin{cases} -x * \ln(x) & x > 0 \\ 0 & x = 0.0 \\ -\infty & x < 0 \end{cases} \end{align}
+    >math
+                  ⎧−x ∗ ln(x)  x > 0
+        entr(x) = ⎨0           x = 0.0
+                  ⎩−∞          x < 0
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -15530,7 +15581,11 @@ torch.special.erf(input, *, out=None) → |torch.Tensor|
     Computes the error function of `input`. The error function is defined as
     follows:
 
-    \mathrm{erf}(x) = \frac{2}{\sqrt{\pi}} \int_{0}^{x} e^{-t^2} dt
+    >math
+                   2
+        erf(x) = ────── ∫₀ˣe^(−t²)dt
+                  √(π)
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -15551,7 +15606,11 @@ torch.special.erfc(input, *, out=None) → |torch.Tensor|
     Computes the complementary error function of `input`. The complementary
     error function is defined as follows:
 
-    \mathrm{erfc}(x) = 1 - \frac{2}{\sqrt{\pi}} \int_{0}^{x} e^{-t^2} dt
+    >math
+                        2
+        erfc(x) = 1 − ────── ∫₀ˣe^(−t²)dt
+                       √(π)
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -15572,7 +15631,9 @@ torch.special.erfcx(input, *, out=None) → |torch.Tensor|
     Computes the scaled complementary error function for each element of
     `input`. The scaled complementary error function is defined as follows:
 
-    \mathrm{erfcx}(x) = e^{x^2} \mathrm{erfc}(x)
+    >math
+        erfcx(x) = e^(x²)erfc(x)
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -15591,9 +15652,11 @@ torch.special.erfcx(input, *, out=None) → |torch.Tensor|
 
 torch.special.erfinv(input, *, out=None) → |torch.Tensor|
     Computes the inverse error function of `input`. The inverse error
-    function is defined in the range `(-1, 1)` as:
+    function is defined in the range `(−1, 1)` as:
 
-    \mathrm{erfinv}(\mathrm{erf}(x)) = x
+    >math
+        erfinv(erf(x)) = x
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -15613,7 +15676,9 @@ torch.special.erfinv(input, *, out=None) → |torch.Tensor|
 torch.special.exp2(input, *, out=None) → |torch.Tensor|
     Computes the base two exponential function of `input`.
 
-    y_{i} = 2^{x_{i}}
+    >math
+        yᵢ = 2^(xᵢ)
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -15634,7 +15699,11 @@ torch.special.expit(input, *, out=None) → |torch.Tensor|
     Computes the expit (also known as the logistic sigmoid function) of the
     elements of `input`.
 
-    \text{out}_{i} = \frac{1}{1 + e^{-\text{input}_{i}}}
+    >math
+                       1
+        outᵢ = ─────────────────
+                1 + e^(−inputᵢ)
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -15657,7 +15726,9 @@ torch.special.expit(input, *, out=None) → |torch.Tensor|
 torch.special.expm1(input, *, out=None) → |torch.Tensor|
     Computes the exponential of the elements minus 1 of `input`.
 
-    y_{i} = e^{x_{i}} - 1
+    >math
+        yᵢ = e^(xᵢ) − 1
+<
 
       Note: ~
 
@@ -15682,14 +15753,19 @@ torch.special.expm1(input, *, out=None) → |torch.Tensor|
 torch.special.gammainc(input, other, *, out=None) → |torch.Tensor|
     Computes the regularized lower incomplete gamma function:
 
-    \text{out}_{i} = \frac{1}{\Gamma(\text{input}_i)} \int_0^{\text{other}_i} t^{\text{input}_i-1} e^{-t} dt
+    >math
+                    1
+        outᵢ = ─────────── ∫₀^(otherᵢ)t^(inputᵢ − 1)e⁻ᵗdt
+                Γ(inputᵢ)
+<
 
-    where both `\text{input}_i` and `\text{other}_i` are weakly positive and
-    at least one is strictly positive. If both are zero or either is
-    negative then `\text{out}_i=\text{nan}`. `\Gamma(\cdot)` in the equation
-    above is the gamma function,
+    where both `inputᵢ` and `otherᵢ` are weakly positive and at least one is
+    strictly positive. If both are zero or either is negative then
+    `outᵢ = nan`. `Γ(⋅)` in the equation above is the gamma function,
 
-    \Gamma(\text{input}_i) = \int_0^\infty t^{(\text{input}_i-1)} e^{-t} dt.
+    >math
+        Γ(inputᵢ) = ∫₀^∞t^((inputᵢ − 1))e⁻ᵗdt.
+<
 
     See |torch.special.gammaincc| and |torch.special.gammaln| for related
     functions.
@@ -15725,14 +15801,19 @@ torch.special.gammainc(input, other, *, out=None) → |torch.Tensor|
 torch.special.gammaincc(input, other, *, out=None) → |torch.Tensor|
     Computes the regularized upper incomplete gamma function:
 
-    \text{out}_{i} = \frac{1}{\Gamma(\text{input}_i)} \int_{\text{other}_i}^{\infty} t^{\text{input}_i-1} e^{-t} dt
+    >math
+                    1
+        outᵢ = ─────────── ∫_(otherᵢ)^∞t^(inputᵢ − 1)e⁻ᵗdt
+                Γ(inputᵢ)
+<
 
-    where both `\text{input}_i` and `\text{other}_i` are weakly positive and
-    at least one is strictly positive. If both are zero or either is
-    negative then `\text{out}_i=\text{nan}`. `\Gamma(\cdot)` in the equation
-    above is the gamma function,
+    where both `inputᵢ` and `otherᵢ` are weakly positive and at least one is
+    strictly positive. If both are zero or either is negative then
+    `outᵢ = nan`. `Γ(⋅)` in the equation above is the gamma function,
 
-    \Gamma(\text{input}_i) = \int_0^\infty t^{(\text{input}_i-1)} e^{-t} dt.
+    >math
+        Γ(inputᵢ) = ∫₀^∞t^((inputᵢ − 1))e⁻ᵗdt.
+<
 
     See |torch.special.gammainc| and |torch.special.gammaln| for related
     functions.
@@ -15768,7 +15849,9 @@ torch.special.gammaln(input, *, out=None) → |torch.Tensor|
     Computes the natural logarithm of the absolute value of the gamma
     function on `input`.
 
-    \text{out}_{i} = \ln \Gamma(|\text{input}_{i}|)
+    >math
+        outᵢ = ln Γ(∣inputᵢ∣)
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -15787,12 +15870,14 @@ torch.special.gammaln(input, *, out=None) → |torch.Tensor|
                                           *torch.special.hermite_polynomial_h*
 
 torch.special.hermite_polynomial_h(input, n, *, out=None) → |torch.Tensor|
-    Physicist's Hermite polynomial `H_{n}(\text{input})`.
+    Physicist's Hermite polynomial `Hₙ(input)`.
 
-    If `n = 0`, `1` is returned. If `n = 1`, `\text{input}` is returned.
-    Otherwise, the recursion:
+    If `n = 0`, `1` is returned. If `n = 1`, `input` is returned. Otherwise,
+    the recursion:
 
-    H_{n + 1}(\text{input}) = 2 \times \text{input} \times H_{n}(\text{input}) - H_{n - 1}(\text{input})
+    >math
+        Hₙ₊₁(input) = 2 × input × Hₙ(input) − Hₙ₋₁(input)
+<
 
     is evaluated.
 
@@ -15806,12 +15891,14 @@ torch.special.hermite_polynomial_h(input, n, *, out=None) → |torch.Tensor|
                                          *torch.special.hermite_polynomial_he*
 
 torch.special.hermite_polynomial_he(input, n, *, out=None) → |torch.Tensor|
-    Probabilist's Hermite polynomial `He_{n}(\text{input})`.
+    Probabilist's Hermite polynomial `Heₙ(input)`.
 
-    If `n = 0`, `1` is returned. If `n = 1`, `\text{input}` is returned.
-    Otherwise, the recursion:
+    If `n = 0`, `1` is returned. If `n = 1`, `input` is returned. Otherwise,
+    the recursion:
 
-    He_{n + 1}(\text{input}) = 2 \times \text{input} \times He_{n}(\text{input}) - He_{n - 1}(\text{input})
+    >math
+        Heₙ₊₁(input) = 2 × input × Heₙ(input) − Heₙ₋₁(input)
+<
 
     is evaluated.
 
@@ -15828,7 +15915,11 @@ torch.special.i0(input, *, out=None) → |torch.Tensor|
     Computes the zeroth order modified Bessel function of the first kind for
     each element of `input`.
 
-    \text{out}_{i} = I_0(\text{input}_{i}) = \sum_{k=0}^{\infty} \frac{(\text{input}_{i}^2/4)^k}{(k!)^2}
+    >math
+                              ∞   (inputᵢ²/4)ᵏ
+        outᵢ = I₀(inputᵢ) =   ∑  ──────────────
+                            k = 0    (k!)²
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor
@@ -15849,7 +15940,11 @@ torch.special.i0e(input, *, out=None) → |torch.Tensor|
     Computes the exponentially scaled zeroth order modified Bessel function
     of the first kind (as defined below) for each element of `input`.
 
-    \text{out}_{i} = \exp(-|x|) * i0(x) = \exp(-|x|) * \sum_{k=0}^{\infty} \frac{(\text{input}_{i}^2/4)^k}{(k!)^2}
+    >math
+                                                 ∞   (inputᵢ²/4)ᵏ
+        outᵢ = exp(−∣x∣) ∗ i0(x) = exp(−∣x∣) ∗   ∑  ──────────────
+                                               k = 0    (k!)²
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -15870,7 +15965,11 @@ torch.special.i1(input, *, out=None) → |torch.Tensor|
     Computes the first order modified Bessel function of the first kind (as
     defined below) for each element of `input`.
 
-    \text{out}_{i} = \frac{(\text{input}_{i})}{2} * \sum_{k=0}^{\infty} \frac{(\text{input}_{i}^2/4)^k}{(k!) * (k+1)!}
+    >math
+                (inputᵢ)      ∞    (inputᵢ²/4)ᵏ
+        outᵢ = ────────── ∗   ∑  ─────────────────
+                   2        k = 0 (k!) ∗ (k + 1)!
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -15891,7 +15990,13 @@ torch.special.i1e(input, *, out=None) → |torch.Tensor|
     Computes the exponentially scaled first order modified Bessel function
     of the first kind (as defined below) for each element of `input`.
 
-    \text{out}_{i} = \exp(-|x|) * i1(x) = \exp(-|x|) * \frac{(\text{input}_{i})}{2} * \sum_{k=0}^{\infty} \frac{(\text{input}_{i}^2/4)^k}{(k!) * (k+1)!}
+    >math
+        outᵢ = exp (−∣x∣) ∗ i1(x)
+          = exp (−∣x∣) ∗ (inputᵢ / 2) ∗
+                ∞    (inputᵢ²/4)ᵏ
+                ∑  ─────────────────
+              k = 0 (k!) ∗ (k + 1)!
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -15909,12 +16014,14 @@ torch.special.i1e(input, *, out=None) → |torch.Tensor|
                                          *torch.special.laguerre_polynomial_l*
 
 torch.special.laguerre_polynomial_l(input, n, *, out=None) → |torch.Tensor|
-    Laguerre polynomial `L_{n}(\text{input})`.
+    Laguerre polynomial `Lₙ(input)`.
 
-    If `n = 0`, `1` is returned. If `n = 1`, `\text{input}` is returned.
-    Otherwise, the recursion:
+    If `n = 0`, `1` is returned. If `n = 1`, `input` is returned. Otherwise,
+    the recursion:
 
-    L_{n + 1}(\text{input}) = 2 \times \text{input} \times L_{n}(\text{input}) - L_{n - 1}(\text{input})
+    >math
+        Lₙ₊₁(input) = 2 × input × Lₙ(input) − Lₙ₋₁(input)
+<
 
     is evaluated.
 
@@ -15928,12 +16035,14 @@ torch.special.laguerre_polynomial_l(input, n, *, out=None) → |torch.Tensor|
                                          *torch.special.legendre_polynomial_p*
 
 torch.special.legendre_polynomial_p(input, n, *, out=None) → |torch.Tensor|
-    Legendre polynomial `P_{n}(\text{input})`.
+    Legendre polynomial `Pₙ(input)`.
 
-    If `n = 0`, `1` is returned. If `n = 1`, `\text{input}` is returned.
-    Otherwise, the recursion:
+    If `n = 0`, `1` is returned. If `n = 1`, `input` is returned. Otherwise,
+    the recursion:
 
-    P_{n + 1}(\text{input}) = 2 \times \text{input} \times P_{n}(\text{input}) - P_{n - 1}(\text{input})
+    >math
+        Pₙ₊₁(input) = 2 × input × Pₙ(input) − Pₙ₋₁(input)
+<
 
     is evaluated.
 
@@ -15956,7 +16065,9 @@ torch.special.log_ndtr(input, *, out=None) → |torch.Tensor|
     density function, integrated from minus infinity to `input`,
     elementwise.
 
-    \text{log\_ndtr}(x) = \log\left(\frac{1}{\sqrt{2 \pi}}\int_{-\infty}^{x} e^{-\frac{1}{2}t^2} dt \right)
+    >math
+        log_ndtr(x) = log((1 / √(2π)) ∫₋∞ˣ e^(−(1/2)t²) dt)
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -15980,7 +16091,12 @@ torch.special.log_softmax(input, dim, *, dtype=None) → |torch.Tensor|
     operations separately is slower and numerically unstable. This function
     is computed as:
 
-    \text{log\_softmax}(x_{i}) = \log\left(\frac{\exp(x_i) }{ \sum_j \exp(x_j)} \right)
+    >math
+                              ⎛  exp(xᵢ)  ⎞
+        log_softmax(xᵢ) = log ⎜───────────⎟
+                              ⎜ ∑ exp(xⱼ) ⎟
+                              ⎝ j         ⎠
+<
 
     Parameters: ~
         - input (|torch.Tensor|) -- input
@@ -16006,7 +16122,15 @@ torch.special.logit(input, eps=None, *, out=None) → |torch.Tensor|
     is clamped to [eps, 1 - eps] when eps is not None. When eps is None and
     `input` < 0 or `input` > 1, the function will yield NaN.
 
-    \begin{align} y_{i} &= \ln(\frac{z_{i}}{1 - z_{i}}) \\ z_{i} &= \begin{cases} x_{i} & \text{if eps is None} \\ \text{eps} & \text{if } x_{i} < \text{eps} \\ x_{i} & \text{if } \text{eps} \leq x_{i} \leq 1 - \text{eps} \\ 1 - \text{eps} & \text{if } x_{i} > 1 - \text{eps} \end{cases} \end{align}
+    >math
+               ⎛   zᵢ   ⎞
+        yᵢ = ln⎜────────⎟
+               ⎝ 1 − zᵢ ⎠
+             ⎧xᵢ       if eps is None
+        zᵢ = ⎪eps      if  xᵢ < eps
+             ⎨xᵢ       if  eps ≤ xᵢ ≤ 1 − eps
+             ⎩1 − eps  if  xᵢ > 1 − eps
+<
 
     Parameters: ~
         - input (|torch.Tensor|) -- the input tensor.
@@ -16082,12 +16206,15 @@ torch.special.multigammaln(input, p, *, out=None) → |torch.Tensor|
     https://en.wikipedia.org/wiki/Multivariate_gamma_function with dimension
     `p` element-wise, given by
 
-    \log(\Gamma_{p}(a)) = C + \displaystyle \sum_{i=1}^{p} \log\left(\Gamma\left(a - \frac{i - 1}{2}\right)\right)
+    >math
+                           p      ⎛  ⎛     i − 1 ⎞⎞
+        log(Γₚ(a)) = C +   ∑  log ⎜Γ ⎜a − ───────⎟⎟
+                         i = 1    ⎝  ⎝       2   ⎠⎠
+<
 
-    where `C = \log(\pi) \cdot \frac{p (p - 1)}{4}` and `\Gamma(-)` is the
-    Gamma function.
+    where `C = log(π) ⋅ ((p(p − 1)) / 4)` and `Γ(−)` is the Gamma function.
 
-    All elements must be greater than `\frac{p - 1}{2}`, otherwise the
+    All elements must be greater than `((p − 1) / 2)`, otherwise the
     behavior is undefined.
 
     Parameters: ~
@@ -16116,7 +16243,9 @@ torch.special.ndtr(input, *, out=None) → |torch.Tensor|
     Computes the area under the standard Gaussian probability density
     function, integrated from minus infinity to `input`, elementwise.
 
-    \text{ndtr}(x) = \frac{1}{\sqrt{2 \pi}}\int_{-\infty}^{x} e^{-\frac{1}{2}t^2} dt
+    >math
+        ndtr(x) = (1 / √(2π)) ∫₋∞ˣ e^(−(1/2)t²) dt
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -16138,7 +16267,9 @@ torch.special.ndtri(input, *, out=None) → |torch.Tensor|
     probability density function (integrated from minus infinity to x) is
     equal to `input`, elementwise.
 
-    \text{ndtri}(p) = \sqrt{2}\text{erf}^{-1}(2p - 1)
+    >math
+        ndtri(p) = √(2)erf⁻¹(2p − 1)
+<
 
       Note: ~
 
@@ -16160,14 +16291,18 @@ torch.special.ndtri(input, *, out=None) → |torch.Tensor|
                                                      *torch.special.polygamma*
 
 torch.special.polygamma(n, input, *, out=None) → |torch.Tensor|
-    Computes the `n^{th}` derivative of the digamma function on `input`.
-    `n \geq 0` is called the order of the polygamma function.
+    Computes the `nᵗʰ` derivative of the digamma function on `input`.
+    `n ≥ 0` is called the order of the polygamma function.
 
-    \psi^{(n)}(x) = \frac{d^{(n)}}{dx^{(n)}} \psi(x)
+    >math
+                   d⁽ⁿ⁾
+        ψ⁽ⁿ⁾(x) = ─────── ψ(x)
+                   dx⁽ⁿ⁾
+<
 
       Note: ~
 
-      This function is implemented only for nonnegative integers `n \geq 0`.
+      This function is implemented only for nonnegative integers `n ≥ 0`.
 
     Parameters: ~
         - n (int) -- the order of the polygamma function
@@ -16225,7 +16360,7 @@ torch.special.scaled_modified_bessel_k1(input, *, out=None) → |torch.Tensor|
                                 *torch.special.shifted_chebyshev_polynomial_t*
 torch.special.shifted_chebyshev_polynomial_t(input, n, *, out=None) →
     |torch.Tensor|
-    Chebyshev polynomial of the first kind `T_{n}^{\ast}(\text{input})`.
+    Chebyshev polynomial of the first kind `Tₙ^∗(input)`.
 
     Parameters: ~
         - input (|torch.Tensor|) -- the input tensor.
@@ -16237,7 +16372,7 @@ torch.special.shifted_chebyshev_polynomial_t(input, n, *, out=None) →
                                 *torch.special.shifted_chebyshev_polynomial_u*
 torch.special.shifted_chebyshev_polynomial_u(input, n, *, out=None) →
     |torch.Tensor|
-    Chebyshev polynomial of the second kind `U_{n}^{\ast}(\text{input})`.
+    Chebyshev polynomial of the second kind `Uₙ^∗(input)`.
 
     Parameters: ~
         - input (|torch.Tensor|) -- the input tensor.
@@ -16249,7 +16384,7 @@ torch.special.shifted_chebyshev_polynomial_u(input, n, *, out=None) →
                                 *torch.special.shifted_chebyshev_polynomial_v*
 torch.special.shifted_chebyshev_polynomial_v(input, n, *, out=None) →
     |torch.Tensor|
-    Chebyshev polynomial of the third kind `V_{n}^{\ast}(\text{input})`.
+    Chebyshev polynomial of the third kind `Vₙ^∗(input)`.
 
     Parameters: ~
         - input (|torch.Tensor|) -- the input tensor.
@@ -16261,7 +16396,7 @@ torch.special.shifted_chebyshev_polynomial_v(input, n, *, out=None) →
                                 *torch.special.shifted_chebyshev_polynomial_w*
 torch.special.shifted_chebyshev_polynomial_w(input, n, *, out=None) →
     |torch.Tensor|
-    Chebyshev polynomial of the fourth kind `W_{n}^{\ast}(\text{input})`.
+    Chebyshev polynomial of the fourth kind `Wₙ^∗(input)`.
 
     Parameters: ~
         - input (|torch.Tensor|) -- the input tensor.
@@ -16275,7 +16410,10 @@ torch.special.shifted_chebyshev_polynomial_w(input, n, *, out=None) →
 torch.special.sinc(input, *, out=None) → |torch.Tensor|
     Computes the normalized sinc of `input.`
 
-    \text{out}_{i} = \begin{cases} 1, & \text{if}\ \text{input}_{i}=0 \\ \sin(\pi \text{input}_{i}) / (\pi \text{input}_{i}), & \text{otherwise} \end{cases}
+    >math
+        outᵢ = ⎧1,                            if inputᵢ = 0
+               ⎩sin (π inputᵢ) / (π inputᵢ),  otherwise
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -16300,7 +16438,7 @@ torch.special.softmax(input, dim, *, dtype=None) → |torch.Tensor|
 
     Softmax is defined as:
 
-    `\text{Softmax}(x_{i}) = \frac{\exp(x_i)}{\sum_j \exp(x_j)}`
+    `Softmax(xᵢ) = ((exp(xᵢ)) / (∑ⱼ exp(xⱼ)))`
 
     It is applied to all slices along dim, and will re-scale them so that
     the elements lie in the range [0, 1] and sum to 1.
@@ -16338,7 +16476,12 @@ torch.special.spherical_bessel_j0(input, *, out=None) → |torch.Tensor|
 torch.special.xlog1py(input, other, *, out=None) → |torch.Tensor|
     Computes `input * log1p(other)` with the following cases.
 
-    \text{out}_{i} = \begin{cases} \text{NaN} & \text{if } \text{other}_{i} = \text{NaN} \\ 0 & \text{if } \text{input}_{i} = 0.0 \text{ and } \text{other}_{i} != \text{NaN} \\ \text{input}_{i} * \text{log1p}(\text{other}_{i})& \text{otherwise} \end{cases}
+    >math
+               ⎧NaN                     if otherᵢ = NaN
+        outᵢ = ⎨0                       if inputᵢ = 0.0 and
+               ⎪                           otherᵢ ≠ NaN
+               ⎩inputᵢ ∗ log1p(otherᵢ)  otherwise
+<
 
     Similar to SciPy's scipy.special.xlog1py.
 
@@ -16375,7 +16518,11 @@ torch.special.xlog1py(input, other, *, out=None) → |torch.Tensor|
 torch.special.xlogy(input, other, *, out=None) → |torch.Tensor|
     Computes `input * log(other)` with the following cases.
 
-    \text{out}_{i} = \begin{cases} \text{NaN} & \text{if } \text{other}_{i} = \text{NaN} \\ 0 & \text{if } \text{input}_{i} = 0.0 \\ \text{input}_{i} * \log{(\text{other}_{i})} & \text{otherwise} \end{cases}
+    >math
+               ⎧NaN                   if  otherᵢ = NaN
+        outᵢ = ⎨0                     if  inputᵢ = 0.0
+               ⎩inputᵢ ∗ log(otherᵢ)  otherwise
+<
 
     Similar to SciPy's scipy.special.xlogy.
 
@@ -16412,7 +16559,11 @@ torch.special.xlogy(input, other, *, out=None) → |torch.Tensor|
 torch.special.zeta(input, other, *, out=None) → |torch.Tensor|
     Computes the Hurwitz zeta function, elementwise.
 
-    \zeta(x, q) = \sum_{k=0}^{\infty} \frac{1}{(k + q)^x}
+    >math
+                    ∞      1
+        ζ(x, q) =   ∑  ──────────
+                  k = 0 (k + q)ˣ
+<
 
     Parameters: ~
         - input (|torch.Tensor|) -- the input tensor corresponding to x.
@@ -19185,7 +19336,7 @@ __init__(log_dir=None, comment='', purge_step=None, max_queue=10,
           compare across them.
         - comment (str) -- Comment log_dir suffix appended to the default
           `log_dir`. If `log_dir` is assigned, this argument has no effect.
-        - purge_step (int) -- When logging crashes at step `T+X` and
+        - purge_step (int) -- When logging crashes at step `T + X` and
           restarts at step `T`, any events whose global_step larger or equal
           to `T` will be purged and hidden from TensorBoard. Note that
           crashed and resumed experiments should have the same `log_dir`.
@@ -19990,12 +20141,10 @@ Tensor.backward                     Computes the gradient of current tensor
 Tensor.baddbmm                      See torch.baddbmm()
 Tensor.baddbmm_                     In-place version of baddbmm()
 Tensor.bernoulli                    Returns a result tensor where each
-                                    \texttt{result[i]} is independently
-                                    sampled from
-                                    \text{Bernoulli}(\texttt{self[i]}).
+                                    result[i] is independently sampled from
+                                    Bernoulli(self[i]).
 Tensor.bernoulli_                   Fills each location of self with an
-                                    independent sample from
-                                    \text{Bernoulli}(\texttt{p}).
+                                    independent sample from Bernoulli(p).
 Tensor.bfloat16                     self.bfloat16() is equivalent to
                                     self.to(torch.bfloat16).
 Tensor.bincount                     See torch.bincount()
@@ -20280,8 +20429,8 @@ Tensor.log2                         See torch.log2()
 Tensor.log2_                        In-place version of log2()
 Tensor.log_normal_                  Fills self tensor with numbers samples
                                     from the log-normal distribution
-                                    parameterized by the given mean \mu and
-                                    standard deviation \sigma.
+                                    parameterized by the given mean μ and
+                                    standard deviation σ.
 Tensor.logaddexp                    See torch.logaddexp()
 Tensor.logaddexp2                   See torch.logaddexp2()
 Tensor.logsumexp                    See torch.logsumexp()
@@ -20625,7 +20774,9 @@ torch.testing.assert_close(actual, expected, *, allow_subclasses=True,
     If `actual` and `expected` are strided, non-quantized, real-valued, and
     finite, they are considered close if
 
-    \lvert \text{actual} - \text{expected} \rvert \le \texttt{atol} + \texttt{rtol} \cdot \lvert \text{expected} \rvert
+    >math
+        ∣actual − expected∣ ≤ atol + rtol ⋅ ∣expected∣
+<
 
     Non-finite values (`-inf` and `inf`) are only considered close if and
     only if they are equal. `NaN`'s are only considered equal to each other
@@ -21595,23 +21746,20 @@ ones                         Returns a tensor filled with the scalar value 1,
                              size.
 ones_like                    Returns a tensor filled with the scalar value 1,
                              with the same size as input.
-arange                       Returns a 1-D tensor of size \left\lceil
-                             \frac{\text{end} - \text{start}}{\text{step}}
-                             \right\rceil with values from the interval
-                             [start, end) taken with common difference step
-                             beginning from start.
-range                        Returns a 1-D tensor of size \left\lfloor
-                             \frac{\text{end} - \text{start}}{\text{step}}
-                             \right\rfloor + 1 with values from start to end
-                             with step step.
+arange                       Returns a 1-D tensor of size ⌈((end − start) /
+                             step)⌉ with values from the interval [start, end)
+                             taken with common difference step beginning from
+                             start.
+range                        Returns a 1-D tensor of size ⌊((end − start) /
+                             step)⌋ + 1 with values from start to end with
+                             step step.
 linspace                     Creates a one-dimensional tensor of size steps
                              whose values are evenly spaced from start to end,
                              inclusive.
 logspace                     Creates a one-dimensional tensor of size steps
-                             whose values are evenly spaced from
-                             {{\text{{base}}}}^{{\text{{start}}}} to
-                             {{\text{{base}}}}^{{\text{{end}}}}, inclusive, on
-                             a logarithmic scale with base base.
+                             whose values are evenly spaced from baseˢᵗᵃʳᵗ to
+                             baseᵉⁿᵈ, inclusive, on a logarithmic scale with
+                             base base.
 eye                          Returns a 2-D tensor with ones on the diagonal
                              and zeros elsewhere.
 empty                        Returns a tensor filled with uninitialized data.
@@ -22120,9 +22268,8 @@ atanh                             Returns a new tensor with the inverse
 atanh_                            In-place version of torch.atanh()
 arctanh                           Alias for torch.atanh().
 arctanh_                          In-place version of torch.arctanh()
-atan2                             Element-wise arctangent of \text{input}_{i}
-                                  / \text{other}_{i} with consideration of the
-                                  quadrant.
+atan2                             Element-wise arctangent of inputᵢ/otherᵢ
+                                  with consideration of the quadrant.
 arctan2                           Alias for torch.atan2().
 bitwise_not                       Computes the bitwise NOT of the given input
                                   tensor.
@@ -22198,14 +22345,13 @@ frac                              Computes the fractional portion of each
                                   element in input.
 frac_                             In-place version of torch.frac()
 frexp                             Decomposes input into mantissa and exponent
-                                  tensors such that \text{input} =
-                                  \text{mantissa} \times 2^{\text{exponent}}.
-gradient                          Estimates the gradient of a function g :
-                                  \mathbb{R}^n \rightarrow \mathbb{R} in one
-                                  or more dimensions using the second-order
-                                  accurate central differences method and
-                                  either first or second order estimates at
-                                  the boundaries.
+                                  tensors such that input = mantissa ×
+                                  2ᵉˣᵖᵒⁿᵉⁿᵗ.
+gradient                          Estimates the gradient of a function g:ℝⁿ →
+                                  ℝ in one or more dimensions using the
+                                  second-order accurate central differences
+                                  method and either first or second order
+                                  estimates at the boundaries.
 imag                              Returns a new tensor containing imaginary
                                   values of the self tensor.
 ldexp                             Multiplies input by 2 ** other.
@@ -22405,9 +22551,9 @@ argsort        Returns the indices that sort a tensor along a given dimension
 eq             Computes element-wise equality
 equal          True if two tensors have the same size and elements, False
                otherwise.
-ge             Computes \text{input} \geq \text{other} element-wise.
+ge             Computes input ≥ other element-wise.
 greater_equal  Alias for torch.ge().
-gt             Computes \text{input} > \text{other} element-wise.
+gt             Computes input > other element-wise.
 greater        Alias for torch.gt().
 isclose        Returns a new tensor with boolean elements representing if each
                element of input is "close" to the corresponding element of
@@ -22426,15 +22572,15 @@ isreal         Returns a new tensor with boolean elements representing if each
 kthvalue       Returns a namedtuple (values, indices) where values is the k th
                smallest element of each row of the input tensor in the given
                dimension dim.
-le             Computes \text{input} \leq \text{other} element-wise.
+le             Computes input ≤ other element-wise.
 less_equal     Alias for torch.le().
-lt             Computes \text{input} < \text{other} element-wise.
+lt             Computes input < other element-wise.
 less           Alias for torch.lt().
 maximum        Computes the element-wise maximum of input and other.
 minimum        Computes the element-wise minimum of input and other.
 fmax           Computes the element-wise maximum of input and other.
 fmin           Computes the element-wise minimum of input and other.
-ne             Computes \text{input} \neq \text{other} element-wise.
+ne             Computes input ≠ other element-wise.
 not_equal      Alias for torch.ne().
 sort           Sorts the elements of the input tensor along a given dimension
                in ascending order by value.
@@ -22481,7 +22627,7 @@ counts
 batch_norm_stats
 batch_norm_update_stats
 bilinear                            Applies a bilinear transformation to the
-                                    incoming data: y = x_1^T A x_2 + b
+                                    incoming data: y = x₁ᵀAx₂ + b
 bincount                            Count the frequency of each value in an
                                     array of non-negative ints.
 binomial
@@ -22503,9 +22649,9 @@ cdist                               Computes the batched p-norm distance
                                     of row vectors.
 celu_                               In-place version of celu().
 channel_shuffle                     Divide the channels in a tensor of shape
-                                    (*, C , H, W) into g groups and rearrange
-                                    them as (*, C \frac g, g, H, W), while
-                                    keeping the original tensor shape.
+                                    (∗, C, H, W) into g groups and rearrange
+                                    them as (∗, C/g, g, H, W), while keeping
+                                    the original tensor shape.
 choose_qparams_optimized
 clone                               Returns a copy of input.
 combinations                        Compute combinations of length r of the
@@ -22627,7 +22773,7 @@ instance_norm
 int_repr
 kl_div
 kron                                Computes the Kronecker product, denoted by
-                                    \otimes, of input and other.
+                                    ⊗, of input and other.
 lcm                                 Computes the element-wise least common
                                     multiple (LCM) of input and other.
 lcm_                                In-place version of torch.lcm()
@@ -22666,14 +22812,13 @@ pdist                               Computes the p-norm distance between every
                                     pair of row vectors in the input.
 pixel_unshuffle                     Reverses the PixelShuffle operation by
                                     rearranging elements in a tensor of shape
-                                    (*, C, H \times r, W \times r) to a tensor
-                                    of shape (*, C \times r^2, H, W), where r
-                                    is the downscale_factor.
+                                    (∗, C, H × r, W × r) to a tensor of shape
+                                    (∗, C × r², H, W), where r is the
+                                    downscale_factor.
 poisson_nll_loss
-prelu                               Applies element-wise the function
-                                    \text{PReLU}(x) = \max(0,x) +
-                                    \text{weight} * \min(0,x) where weight is
-                                    a learnable parameter.
+prelu                               Applies element-wise the function PReLU(x)
+                                    = max(0, x) + weight ∗ min(0, x) where
+                                    weight is a learnable parameter.
 q_per_channel_axis
 q_per_channel_scales
 q_per_channel_zero_points
@@ -22815,7 +22960,7 @@ svd                   Computes the singular value decomposition of either a
                       matrix or batch of matrices input.
 svd_lowrank           Return the singular value decomposition (U, S, V) of a
                       matrix, batches of matrices, or a sparse matrix A such
-                      that A \approx U \operatorname{diag}(S) V^{\text{H}}.
+                      that A ≈ U diag(S)Vᴴ.
 pca_lowrank           Performs linear Principal Component Analysis (PCA) on a
                       low-rank matrix, batches of such matrices, or sparse
                       matrix.

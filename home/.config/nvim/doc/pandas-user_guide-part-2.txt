@@ -6508,9 +6508,9 @@ and then perform a windowing operation per group.
   Some windowing aggregation methods (`mean`, `sum`, `var`, and `std`) may
   suffer from numerical imprecision due to the underlying windowing
   algorithms accumulating sums. When values differ with magnitude
-  `1/np.finfo(np.double).eps` (approximately `\(4.5 \times 10^{15}\)`), this
-  results in truncation. It must be noted, that large values may have an
-  impact on windows, which do not include these values. Kahan summation
+  `1/np.finfo(np.double).eps` (approximately `4.5 × 10¹⁵`), this results in
+  truncation. It must be noted, that large values may have an impact on
+  windows, which do not include these values. Kahan summation
   https://en.wikipedia.org/wiki/Kahan_summation_algorithm is used to compute
   the rolling sums to preserve accuracy as much as possible.
 
@@ -7237,57 +7237,96 @@ point.
 
 In general, a weighted moving average is calculated as
 
-\[y_t = \frac{\sum_{i=0}^t w_i x_{t-i}}{\sum_{i=0}^t w_i},\]
-where `\(x_t\)` is the input, `\(y_t\)` is the result and the `\(w_i\)` are
-the weights.
+>math
+            t
+            ∑  wᵢxₜ₋ᵢ
+          i = 0
+    yₜ = ─────────────,
+              t
+              ∑  wᵢ
+            i = 0
+<
+
+where `xₜ` is the input, `yₜ` is the result and the `wᵢ` are the weights.
 
 For all supported aggregation functions, see
 |reference-window-api-functions-ewm|.
 
 The EW functions support two variants of exponential weights. The default,
-`adjust=True`, uses the weights `\(w_i = (1 - \alpha)^i\)` which gives
+`adjust=True`, uses the weights `wᵢ = (1 − α)ⁱ` which gives
 
-\[y_t = \frac{x_t + (1 - \alpha)x_{t-1} + (1 - \alpha)^2 x_{t-2} + ... + (1 - \alpha)^t x_{0}}{1 + (1 - \alpha) + (1 - \alpha)^2 + ... + (1 - \alpha)^t}\]
+>math
+          xₜ + (1 − α)xₜ₋₁ + (1 − α)²xₜ₋₂ +... + (1 − α)ᵗx₀
+    yₜ = ───────────────────────────────────────────────────
+               1 + (1 − α) + (1 − α)² +... + (1 − α)ᵗ
+<
+
 When `adjust=False` is specified, moving averages are calculated as
 
-\[\begin{split}y_0 &= x_0 \\ y_t &= (1 - \alpha) y_{t-1} + \alpha x_t,\end{split}\]
+>math
+    y₀ = x₀
+    yₜ = (1 − α)yₜ₋₁ + αxₜ,
+<
+
 which is equivalent to using weights
 
-\[\begin{split}w_i = \begin{cases} \alpha (1 - \alpha)^i & \text{if } i < t \\ (1 - \alpha)^i & \text{if } i = t. \end{cases}\end{split}\]
+>math
+    wᵢ = ⎧α(1 − α)ⁱ  if  i < t
+         ⎩(1 − α)ⁱ   if  i = t.
+<
+
   Note: ~
 
-  These equations are sometimes written in terms of
-  `\(\alpha' = 1 - \alpha\)`, e.g.
+  These equations are sometimes written in terms of `α′ = 1 − α`, e.g.
 
-  \[y_t = \alpha' y_{t-1} + (1 - \alpha') x_t.\]
+  >math
+      yₜ = α′y_(t − 1) + (1 − α′)xₜ.
+<
 
 The difference between the above two variants arises because we are dealing
 with series which have finite history. Consider a series of infinite
 history, with `adjust=True`:
 
-\[y_t = \frac{x_t + (1 - \alpha)x_{t-1} + (1 - \alpha)^2 x_{t-2} + ...} {1 + (1 - \alpha) + (1 - \alpha)^2 + ...}\]
-Noting that the denominator is a geometric series with initial term equal to
-1 and a ratio of `\(1 - \alpha\)` we have
+>math
+          xₜ + (1 − α)xₜ₋₁ + (1 − α)²xₜ₋₂ +...
+    yₜ = ──────────────────────────────────────
+              1 + (1 − α) + (1 − α)² +...
+<
 
-\[\begin{split}y_t &= \frac{x_t + (1 - \alpha)x_{t-1} + (1 - \alpha)^2 x_{t-2} + ...} {\frac{1}{1 - (1 - \alpha)}}\\ &= [x_t + (1 - \alpha)x_{t-1} + (1 - \alpha)^2 x_{t-2} + ...] \alpha \\ &= \alpha x_t + [(1-\alpha)x_{t-1} + (1 - \alpha)^2 x_{t-2} + ...]\alpha \\ &= \alpha x_t + (1 - \alpha)[x_{t-1} + (1 - \alpha) x_{t-2} + ...]\alpha\\ &= \alpha x_t + (1 - \alpha) y_{t-1}\end{split}\]
+Noting that the denominator is a geometric series with initial term equal to
+1 and a ratio of `1 − α` we have
+
+>math
+    yₜ = (xₜ + (1 − α)x_(t − 1) + (1 − α)²x_(t − 2) + ...)
+         / (1/(1 − (1 − α)))
+       = [xₜ + (1 − α)x_(t − 1) + (1 − α)²x_(t − 2) + ...]α
+       = αxₜ + [(1 − α)x_(t − 1) + (1 − α)²x_(t − 2) + ...]α
+       = αxₜ + (1 − α)[x_(t − 1) + (1 − α)x_(t − 2) + ...]α
+       = αxₜ + (1 − α)y_(t − 1)
+<
+
 which is the same expression as `adjust=False` above and therefore shows the
 equivalence of the two variants for infinite series. When `adjust=False`, we
-have `\(y_0 = x_0\)` and `\(y_t = \alpha x_t + (1 - \alpha) y_{t-1}\)`.
-Therefore, there is an assumption that `\(x_0\)` is not an ordinary value
-but rather an exponentially weighted moment of the infinite series up to
-that point.
+have `y₀ = x₀` and `yₜ = αxₜ + (1 − α)yₜ₋₁`. Therefore, there is an
+assumption that `x₀` is not an ordinary value but rather an exponentially
+weighted moment of the infinite series up to that point.
 
-One must have `\(0 < \alpha \leq 1\)`, and while it is possible to pass
-`\(\alpha\)` directly, it's often easier to think about either the span,
-center of mass (com) or half-life of an EW moment:
+One must have `0 < α ≤ 1`, and while it is possible to pass `α` directly,
+it's often easier to think about either the span, center of mass (com) or
+half-life of an EW moment:
 
-\[\begin{split}\alpha = \begin{cases} \frac{2}{s + 1}, & \text{for span}\ s \geq 1\\ \frac{1}{1 + c}, & \text{for center of mass}\ c \geq 0\\ 1 - e^{\frac{\log 0.5}{h}}, & \text{for half-life}\ h > 0 \end{cases}\end{split}\]
+>math
+        ⎧ 2/(s + 1),            for span s ≥ 1
+    α = ⎨ 1/(1 + c),            for center of mass c ≥ 0
+        ⎩ 1 − e^(log 0.5 / h),  for half-life h > 0
+<
+
 One must specify precisely one of span, center of mass, half-life and alpha
 to the EW functions:
 
 - Span corresponds to what is commonly called an “N-day EW moving average”.
 - Center of mass has a more physical interpretation and can be thought of in
-  terms of span: `\(c = (s - 1) / 2\)`.
+  terms of span: `c = (s − 1)/2`.
 - Half-life is the period of time for the exponential weight to reduce to
   one half.
 - Alpha specifies the smoothing factor directly.
@@ -7322,7 +7361,16 @@ value when also specifying a sequence of `times`.
 The following formula is used to compute exponentially weighted mean with an
 input vector of times:
 
-\[y_t = \frac{\sum_{i=0}^t 0.5^\frac{t_{t} - t_{i}}{\lambda} x_{i}}{\sum_{i=0}^t 0.5^\frac{t_{t} - t_{i}}{\lambda}},\]
+>math
+             t
+             ∑  0.5^((tₜ − tᵢ) / λ) xᵢ
+           i = 0
+    yₜ = ──────────────────────────────,
+             t
+             ∑  0.5^((tₜ − tᵢ) / λ)
+           i = 0
+<
+
 ExponentialMovingWindow also has an `ignore_na` argument, which determines
 how intermediate null values affect the calculation of the weights. When
 `ignore_na=False` (the default), weights are calculated based on absolute
@@ -7331,26 +7379,46 @@ positions, so that intermediate null values affect the result. When
 values. For example, assuming `adjust=True`, if `ignore_na=False`, the
 weighted average of `3, NaN, 5` would be calculated as
 
-\[\frac{(1-\alpha)^2 \cdot 3 + 1 \cdot 5}{(1-\alpha)^2 + 1}.\]
+>math
+     (1 − α)² ⋅ 3 + 1 ⋅ 5
+    ──────────────────────.
+         (1 − α)² + 1
+<
+
 Whereas if `ignore_na=True`, the weighted average would be calculated as
 
-\[\frac{(1-\alpha) \cdot 3 + 1 \cdot 5}{(1-\alpha) + 1}.\]
+>math
+     (1 − α) ⋅ 3 + 1 ⋅ 5
+    ─────────────────────.
+         (1 − α) + 1
+<
+
 The same applies when `adjust=False`, using the `adjust=False` weights given
 above. Assuming `adjust=False`, if `ignore_na=False`, the weighted average
 of `3, NaN, 5` would be calculated as
 
-\[\frac{(1-\alpha)^2 \cdot 3 + \alpha \cdot 5}{(1-\alpha)^2 + \alpha},\]
+>math
+     (1 − α)² ⋅ 3 + α ⋅ 5
+    ──────────────────────,
+         (1 − α)² + α
+<
+
 whereas if `ignore_na=True` it would be calculated as
 
-\[\frac{(1-\alpha) \cdot 3 + \alpha \cdot 5}{(1-\alpha) + \alpha}.\]
+>math
+     (1 − α) ⋅ 3 + α ⋅ 5
+    ─────────────────────.
+         (1 − α) + α
+<
+
   Note: ~
 
-  The recursion `\(y_t = (1 - \alpha) y_{t-1} + \alpha x_t\)` given above
-  for `adjust=False` assumes that no values are missing; it holds because
-  those weights sum to exactly 1. When a value is missing, the weights of
-  the remaining observations no longer sum to 1 and are renormalized, so
-  applying that recursion directly to the values on either side of a missing
-  entry does not reproduce the result.
+  The recursion `yₜ = (1 − α)yₜ₋₁ + αxₜ` given above for `adjust=False`
+  assumes that no values are missing; it holds because those weights sum to
+  exactly 1. When a value is missing, the weights of the remaining
+  observations no longer sum to 1 and are renormalized, so applying that
+  recursion directly to the values on either side of a missing entry does
+  not reproduce the result.
 
 >python
     In [81]: ser = pd.Series([3, np.nan, 5])
@@ -7375,9 +7443,18 @@ For example, if `bias=True`, `ewmvar(x)` is calculated as
 `ewmvar(x) = ewma(x**2) - ewma(x)**2`; whereas if `bias=False` (the
 default), the biased variance statistics are scaled by debiasing factors
 
-\[\frac{\left(\sum_{i=0}^t w_i\right)^2}{\left(\sum_{i=0}^t w_i\right)^2 - \sum_{i=0}^t w_i^2}.\]
-(For `\(w_i = 1\)`, this reduces to the usual `\(N / (N - 1)\)` factor, with
-`\(N = t + 1\)`.) See Weighted Sample Variance
+>math
+          ⎛  t    ⎞
+          ⎜  ∑  wᵢ⎟²
+          ⎝i = 0  ⎠
+    ───────────────────────.
+     ⎛  t    ⎞      t
+     ⎜  ∑  wᵢ⎟² −   ∑  wᵢ²
+     ⎝i = 0  ⎠    i = 0
+<
+
+(For `wᵢ = 1`, this reduces to the usual `N/(N − 1)` factor, with
+`N = t + 1`.) See Weighted Sample Variance
 https://en.wikipedia.org/wiki/Weighted_arithmetic_mean#Weighted_sample_variance
 on Wikipedia for further details.
 

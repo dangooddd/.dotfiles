@@ -6,12 +6,28 @@ REFERENCE (PART 3)                            *torch-section-reference-part-3*
 
 
 ----------------------------------------------------------------------------
+                                         *torch.nn.utils.vector_to_parameters*
+
+torch.nn.utils.vector_to_parameters(vec, parameters)
+    Copy slices of a vector into an iterable of parameters.
+
+    Parameters: ~
+        - vec (|torch.Tensor|) -- a single vector representing the
+          parameters of a model.
+        - parameters (Iterable[|torch.Tensor|]) -- an iterable of Tensors
+          that are the parameters of a model.
+
+----------------------------------------------------------------------------
                                                   *torch.nn.utils.weight_norm*
 
 torch.nn.utils.weight_norm(module, name='weight', dim=0)
     Apply weight normalization to a parameter in the given module.
 
-    \mathbf{w} = g \dfrac{\mathbf{v}}{\|\mathbf{v}\|}
+    >math
+                𝒗
+        𝒘 = g ─────
+               ∥𝒗∥
+<
 
     Weight normalization is a reparameterization that decouples the
     magnitude of a weight tensor from its direction. This replaces the
@@ -100,7 +116,11 @@ torch.nn.utils.weight_norm.remove_weight_norm(module, name='weight')
 torch.nn.utils.weight_norm.weight_norm(module, name='weight', dim=0)
     Apply weight normalization to a parameter in the given module.
 
-    \mathbf{w} = g \dfrac{\mathbf{v}}{\|\mathbf{v}\|}
+    >math
+                𝒗
+        𝒘 = g ─────
+               ∥𝒗∥
+<
 
     Weight normalization is a reparameterization that decouples the
     magnitude of a weight tensor from its direction. This replaces the
@@ -250,8 +270,8 @@ torch.nonzero(input, *, out=None, as_tuple=False) → LongTensor or tuple of
     last index changing the fastest (C-style).
 
     If `input` has `n` dimensions, then the resulting indices tensor `out`
-    is of size `(z \times n)`, where `z` is the total number of non-zero
-    elements in the `input` tensor.
+    is of size `(z × n)`, where `z` is the total number of non-zero elements
+    in the `input` tensor.
 
     When `as_tuple` is `True`:
 
@@ -1025,7 +1045,24 @@ class torch.optim.Adadelta(params, lr=1.0, rho=0.9, eps=1e-06,
     differentiable=False)
     Implements Adadelta algorithm.
 
-    \begin{aligned} &\rule{110mm}{0.4pt} \\ &\textbf{input} : \gamma \text{ (lr)}, \: \theta_0 \text{ (params)}, \: f(\theta) \text{ (objective)}, \: \rho \text{ (decay)}, \: \lambda \text{ (weight decay)} \\ &\textbf{initialize} : v_0 \leftarrow 0 \: \text{ (square avg)}, \: u_0 \leftarrow 0 \: \text{ (accumulate variables)} \\[-1.ex] &\rule{110mm}{0.4pt} \\ &\textbf{for} \: t=1 \: \textbf{to} \: \ldots \: \textbf{do} \\ &\hspace{5mm}g_t \leftarrow \nabla_{\theta} f_t (\theta_{t-1}) \\ &\hspace{5mm}if \: \lambda \neq 0 \\ &\hspace{10mm} g_t \leftarrow g_t + \lambda \theta_{t-1} \\ &\hspace{5mm} v_t \leftarrow v_{t-1} \rho + g^2_t (1 - \rho) \\ &\hspace{5mm}\Delta x_t \leftarrow \frac{\sqrt{u_{t-1} + \epsilon }}{ \sqrt{v_t + \epsilon} }g_t \hspace{21mm} \\ &\hspace{5mm} u_t \leftarrow u_{t-1} \rho + \Delta x^2_t (1 - \rho) \\ &\hspace{5mm}\theta_t \leftarrow \theta_{t-1} - \gamma \Delta x_t \\ &\rule{110mm}{0.4pt} \\[-1.ex] &\bf{return} \: \theta_t \\[-1.ex] &\rule{110mm}{0.4pt} \\[-1.ex] \end{aligned}
+    >math
+        ───────────────────────────────────────────────────
+        input      : γ (lr), θ₀ (params), f(θ) (objective),
+                     ρ (decay), λ (weight decay)
+        initialize : v₀ ← 0 (square avg), u₀ ← 0
+                     (accumulate variables)
+        for t = 1 to … do
+          gₜ ← ∇_θ fₜ(θ_(t - 1))
+          if λ ≠ 0
+            gₜ ← gₜ + λ θ_(t - 1)
+          vₜ ← v_(t - 1) ρ + gₜ²(1 − ρ)
+          Δxₜ ← (√(u_(t - 1) + ϵ) / √(vₜ + ϵ)) gₜ
+          uₜ ← u_(t - 1) ρ + Δxₜ²(1 − ρ)
+          θₜ ← θ_(t - 1) − γ Δxₜ
+        ───────────────────────────────────────────────────
+        return θₜ
+        ───────────────────────────────────────────────────
+<
 
     For further details regarding the algorithm we refer to
     ADADELTA: An Adaptive Learning Rate Method
@@ -1401,7 +1438,36 @@ class torch.optim.Adafactor(params, lr=0.01, beta2_decay=-0.8, eps=(None,
     0.001), d=1.0, weight_decay=0.0, *, foreach=None, maximize=False)
     Implements Adafactor algorithm.
 
-    \begin{aligned} &\rule{110mm}{0.4pt} \\ &\textbf{input} : \gamma \text{(lr)}, \: \tau \text{(}\beta_2\text{ decay)}, \: \theta_0 \text{(params)}, \: f(\theta) \text{(objective)}, \\ &\hspace{15mm} \: \epsilon_1, \epsilon_2 \text{ (epsilons)}, \: d \text{(clipping threshold)}, \\ &\hspace{15mm} \: \lambda \text{(weight decay)}, \: \textit{maximize} \\ &\textbf{initialize} : \: R_0 \leftarrow 0 \text{ (second moment row factor)}, \\ &\hspace{23mm} \: C_0 \leftarrow 0 \text{ (second moment col factor)}, \\ &\hspace{23mm} \: \widehat{V}_0 \leftarrow 0 \text{ (second moment for vectors)} \\[-1.ex] &\rule{110mm}{0.4pt} \\ &\textbf{for} \: t=1 \: \textbf{to} \: \ldots \: \textbf{do} \\ &\hspace{5mm}\textbf{if} \: \textit{maximize}: \\ &\hspace{10mm}G_t \leftarrow -\nabla_{\theta} f_t (\theta_{t-1}) \\ &\hspace{5mm}\textbf{else} \\ &\hspace{10mm}G_t \leftarrow \nabla_{\theta} f_t (\theta_{t-1}) \\ &\hspace{5mm}\widehat{\beta}_{2_t} \leftarrow 1 - t^{\tau} \\ &\hspace{5mm}\rho_t \leftarrow min(\gamma, \frac{1}{\sqrt{t}}) \\ &\hspace{5mm}\alpha_t \leftarrow max(\epsilon_2, \text{RMS}(\theta_{t-1}))\rho_t \\ &\hspace{5mm}\theta_t \leftarrow \theta_{t-1} - \gamma \lambda \theta_{t-1} \\ &\hspace{5mm}\textbf{if} \: \text{dim}(G_t) > 1: \\ &\hspace{10mm}R_t \leftarrow \widehat{\beta}_{2_t}R_{t-1}+ (1-\widehat{\beta}_{2_t})(G_t \odot G_t) \cdot 1_m \\ &\hspace{10mm}C_t \leftarrow \widehat{\beta}_{2_t}C_{t-1}+ (1-\widehat{\beta}_{2_t}) 1^\top_n \cdot (G_t \odot G_t) \\ &\hspace{10mm}\widehat{V}_t \leftarrow \frac{R_t \cdot C_t}{max(1^\top_n \cdot R_t, \epsilon_1)} \\ &\hspace{5mm}\textbf{else} \\ &\hspace{10mm}\widehat{V}_t \leftarrow \widehat{\beta}_{2_t}\widehat{V}_{t-1}+ (1-\widehat{\beta}_{2_t}) \cdot (G_t \odot G_t) \\ &\hspace{5mm}U_t \leftarrow \frac{G_t}{max(\sqrt{\widehat{V}_t}, \epsilon_1)} \\ &\hspace{5mm}\widehat{U}_t \leftarrow \frac{U_t}{max(1, \frac{\text{RMS}(U_t)}{d})} \\ &\hspace{5mm}\theta_t \leftarrow \theta_{t-1} - \alpha_t \widehat{U}_t \\ &\rule{110mm}{0.4pt} \\[-1.ex] &\bf{return} \: \theta_t \\[-1.ex] &\rule{110mm}{0.4pt} \\[-1.ex] \end{aligned}
+    >math
+        ─────────────────────────────────────────────────────────────────
+        input      : γ (lr), τ (β₂ decay), θ₀ (params), f(θ) (objective),
+                     ϵ₁, ϵ₂ (epsilons), d (clipping threshold),
+                     λ (weight decay), maximize
+        initialize : R₀ ← 0 (second moment row factor),
+                     C₀ ← 0 (second moment col factor),
+                     V̂₀ ← 0 (second moment for vectors)
+        for t = 1 to … do
+          if maximize:
+            Gₜ ← −∇_θ fₜ(θ_(t − 1))
+          else
+            Gₜ ← ∇_θ fₜ(θ_(t − 1))
+          β̂_(2ₜ) ← 1 − t^τ
+          ρₜ ← min(γ, 1 / √(t))
+          αₜ ← max(ϵ₂, RMS(θ_(t − 1)))ρₜ
+          θₜ ← θ_(t − 1) − γ λ θ_(t − 1)
+          if dim(Gₜ) > 1:
+            Rₜ ← β̂_(2ₜ) R_(t − 1) + (1 − β̂_(2ₜ))(Gₜ ⊙ Gₜ) ⋅ 1ₘ
+            Cₜ ← β̂_(2ₜ) C_(t − 1) + (1 − β̂_(2ₜ)) 1ₙᵀ ⋅ (Gₜ ⊙ Gₜ)
+            V̂ₜ ← (Rₜ ⋅ Cₜ) / max(1ₙᵀ ⋅ Rₜ, ϵ₁)
+          else
+            V̂ₜ ← β̂_(2ₜ) V̂_(t − 1) + (1 − β̂_(2ₜ)) ⋅ (Gₜ ⊙ Gₜ)
+          Uₜ ← Gₜ / max(√(V̂ₜ), ϵ₁)
+          Ûₜ ← Uₜ / max(1, RMS(Uₜ) / d)
+          θₜ ← θ_(t − 1) − αₜ Ûₜ
+        ─────────────────────────────────────────────────────────────────
+        return θₜ
+        ─────────────────────────────────────────────────────────────────
+<
 
     For further details regarding the algorithm we refer to
     Adafactor: Adaptive Learning Rates with Sublinear Memory Cost
@@ -1449,21 +1515,28 @@ class torch.optim.Adafactor(params, lr=0.01, beta2_decay=-0.8, eps=(None,
 
       The implementation of Adafactor subtly differs from Noam Shazeer and
       Mitchell Stern and implementations in some other frameworks with its
-      use of learning rate and `\epsilon_1`.
+      use of learning rate and `ϵ₁`.
 
       Regarding the learning rate hyperparameter: Noam Shazeer and Mitchell
-      Stern do not use lr at all, as the stated algorithm uses `\rho_t` and
+      Stern do not use lr at all, as the stated algorithm uses `ρₜ` and
       update clipping to affect the step size.
 
-      This implementation allows lr to influence the maximum value for
-      `\rho_t`:
+      This implementation allows lr to influence the maximum value for `ρₜ`:
 
-      \begin{aligned} &\hspace{5mm}\rho_t \leftarrow min(\gamma, \frac{1}{\sqrt{t}}) \end{aligned}
+      >math
+                        1
+          ρₜ ← min(γ, ──────)
+                       √(t)
+<
 
       This differs from Noam Shazeer and Mitchell Stern, who use a constant
-      of 0.01 as the maximum value of `\rho_t`
+      of 0.01 as the maximum value of `ρₜ`
 
-      \begin{aligned} &\hspace{5mm}\rho_t \leftarrow min(0.01, \frac{1}{\sqrt{t}}) \end{aligned}
+      >math
+                           1
+          ρₜ ← min(0.01, ──────)
+                          √(t)
+<
 
       Noam Shazeer and Mitchell Stern do not enforce an opinion on how
       weight decay should be computed, and so we use the learning rate as a
@@ -1471,24 +1544,37 @@ class torch.optim.Adafactor(params, lr=0.01, beta2_decay=-0.8, eps=(None,
       in Decoupled Weight Decay Regularization
       https://arxiv.org/abs/1711.05101.
 
-      Regarding the use of `\epsilon_1`: The implementation attempts to
-      replicate the presumed intention of Noam Shazeer and Mitchell Stern to
-      use `\epsilon_1` as a stabilizing term when the squared gradient
-      becomes small.
+      Regarding the use of `ϵ₁`: The implementation attempts to replicate
+      the presumed intention of Noam Shazeer and Mitchell Stern to use `ϵ₁`
+      as a stabilizing term when the squared gradient becomes small.
 
       This stabilization can be written as
 
-      \begin{aligned} &\hspace{5mm}R_t \leftarrow \widehat{\beta}_{2_t}R_{t-1}+ (1-\widehat{\beta}_{2_t})(G_t \odot G_t + 1_n \cdot 1^\top_m) \cdot 1_m \\ &\hspace{5mm}C_t \leftarrow \widehat{\beta}_{2_t}C_{t-1}+ (1-\widehat{\beta}_{2_t}) 1^\top_n \cdot (G_t \odot G_t + 1_n \cdot 1^\top_m) \\ &\hspace{5mm}\widehat{V}_t \leftarrow \frac{R_t \cdot C_t}{max(1^\top_n \cdot R_t, \epsilon_1)} \\ &\hspace{5mm}U_t \leftarrow \frac{G_t}{max(\sqrt{\widehat{V}_t}, \epsilon_1)} \\ \end{aligned}
+      >math
+          Rₜ ← β̂_(2ₜ) R_(t − 1)
+             + (1 − β̂_(2ₜ))(Gₜ ⊙ Gₜ + 1ₙ ⋅ 1ₘᵀ) ⋅ 1ₘ
+          Cₜ ← β̂_(2ₜ) C_(t − 1)
+             + (1 − β̂_(2ₜ)) 1ₙᵀ ⋅ (Gₜ ⊙ Gₜ + 1ₙ ⋅ 1ₘᵀ)
+          V̂ₜ ← (Rₜ ⋅ Cₜ) / max(1ₙᵀ ⋅ Rₜ, ϵ₁)
+          Uₜ ← Gₜ / max(√(V̂ₜ), ϵ₁)
+<
 
-      where the row and column factors of gradient squared `R_t` and `C_t`
-      are left alone, and we apply `\epsilon_1` at the final calculation of
-      the variance estimate `\widehat{V}_t` and for the update `U_t`.
+      where the row and column factors of gradient squared `Rₜ` and `Cₜ` are
+      left alone, and we apply `ϵ₁` at the final calculation of the variance
+      estimate `V̂ₜ` and for the update `Uₜ`.
 
       This is in contrast to Noam Shazeer and Mitchell Stern and other
-      frameworks which apply `\epsilon_1` to both row and column factors of
-      the squared gradient, but not in the calculations after:
+      frameworks which apply `ϵ₁` to both row and column factors of the
+      squared gradient, but not in the calculations after:
 
-      \begin{aligned} &\hspace{5mm}R_t \leftarrow \widehat{\beta}_{2_t}R_{t-1}+ (1-\widehat{\beta}_{2_t})(G_t \odot G_t + \epsilon_1 1_n \cdot 1^\top_m) \cdot 1_m \\ &\hspace{5mm}C_t \leftarrow \widehat{\beta}_{2_t}C_{t-1}+ (1-\widehat{\beta}_{2_t}) 1^\top_n \cdot (G_t \odot G_t + \epsilon_1 1_n \cdot 1^\top_m) \\ &\hspace{5mm}\widehat{V}_t \leftarrow \frac{R_t \cdot C_t}{1^\top_n \cdot R_t} \\ &\hspace{5mm}U_t \leftarrow \frac{G_t}{\sqrt{\widehat{V}_t}} \\ \end{aligned}
+      >math
+          Rₜ ← β̂_(2ₜ) R_(t − 1)
+             + (1 − β̂_(2ₜ))(Gₜ ⊙ Gₜ + ϵ₁ 1ₙ ⋅ 1ₘᵀ) ⋅ 1ₘ
+          Cₜ ← β̂_(2ₜ) C_(t − 1)
+             + (1 − β̂_(2ₜ)) 1ₙᵀ ⋅ (Gₜ ⊙ Gₜ + ϵ₁ 1ₙ ⋅ 1ₘᵀ)
+          V̂ₜ ← (Rₜ ⋅ Cₜ) / (1ₙᵀ ⋅ Rₜ)
+          Uₜ ← Gₜ / √(V̂ₜ)
+<
 
       You may note that Noam Shazeer and Mitchell Stern describe using the
       sum of squared gradients, while this implementation uses the mean
@@ -1828,7 +1914,23 @@ class torch.optim.Adagrad(params, lr=0.01, lr_decay=0, weight_decay=0,
     differentiable=False, fused=None)
     Implements Adagrad algorithm.
 
-    \begin{aligned} &\rule{110mm}{0.4pt} \\ &\textbf{input} : \gamma \text{ (lr)}, \: \theta_0 \text{ (params)}, \: f(\theta) \text{ (objective)}, \: \lambda \text{ (weight decay)}, \\ &\hspace{12mm} \tau \text{ (initial accumulator value)}, \: \eta\text{ (lr decay)}\\ &\textbf{initialize} : state\_sum_0 \leftarrow \tau \\[-1.ex] &\rule{110mm}{0.4pt} \\ &\textbf{for} \: t=1 \: \textbf{to} \: \ldots \: \textbf{do} \\ &\hspace{5mm}g_t \leftarrow \nabla_{\theta} f_t (\theta_{t-1}) \\ &\hspace{5mm} \tilde{\gamma} \leftarrow \gamma / (1 +(t-1) \eta) \\ &\hspace{5mm} \textbf{if} \: \lambda \neq 0 \\ &\hspace{10mm} g_t \leftarrow g_t + \lambda \theta_{t-1} \\ &\hspace{5mm}state\_sum_t \leftarrow state\_sum_{t-1} + g^2_t \\ &\hspace{5mm}\theta_t \leftarrow \theta_{t-1}- \tilde{\gamma} \frac{g_t}{\sqrt{state\_sum_t}+\epsilon} \\ &\rule{110mm}{0.4pt} \\[-1.ex] &\bf{return} \: \theta_t \\[-1.ex] &\rule{110mm}{0.4pt} \\[-1.ex] \end{aligned}
+    >math
+        ─────────────────────────────────────────────────────────────
+        input      : γ (lr), θ₀ (params), f(θ) (objective),
+                     λ (weight decay), τ (initial accumulator value),
+                     η (lr decay)
+        initialize : state_sum₀ ← τ
+        for t = 1 to … do
+          gₜ ← ∇_θ fₜ(θ_(t - 1))
+          γ̃ ← γ / (1 + (t − 1)η)
+          if λ ≠ 0
+            gₜ ← gₜ + λ θ_(t - 1)
+          state_sumₜ ← state_sum_(t - 1) + gₜ²
+          θₜ ← θ_(t - 1) − γ̃ gₜ / (√(state_sumₜ) + ϵ)
+        ─────────────────────────────────────────────────────────────
+        return θₜ
+        ─────────────────────────────────────────────────────────────
+<
 
     For further details regarding the algorithm we refer to
     Adaptive Subgradient Methods for Online Learning and Stochastic Optimization
@@ -2208,7 +2310,33 @@ class torch.optim.Adam(params, lr=0.001, betas=(0.9, 0.999), eps=1e-08,
     decoupled_weight_decay=False)
     Implements Adam algorithm.
 
-    \begin{aligned} &\rule{110mm}{0.4pt} \\ &\textbf{input} : \gamma \text{ (lr)}, \beta_1, \beta_2 \text{ (betas)},\theta_0 \text{ (params)},f(\theta) \text{ (objective)} \\ &\hspace{13mm} \lambda \text{ (weight decay)}, \: \textit{amsgrad}, \:\textit{maximize}, \: \epsilon \text{ (epsilon)} \\ &\textbf{initialize} : m_0 \leftarrow 0 \text{ ( first moment)}, v_0\leftarrow 0 \text{ (second moment)},\: v_0^{max}\leftarrow 0 \\[-1.ex] &\rule{110mm}{0.4pt} \\ &\textbf{for} \: t=1 \: \textbf{to} \: \ldots \: \textbf{do} \\ &\hspace{5mm}\textbf{if} \: \textit{maximize}: \\ &\hspace{10mm}g_t \leftarrow -\nabla_{\theta} f_t (\theta_{t-1}) \\ &\hspace{5mm}\textbf{else} \\ &\hspace{10mm}g_t \leftarrow \nabla_{\theta} f_t (\theta_{t-1}) \\ &\hspace{5mm}\textbf{if} \: \lambda \neq 0 \\ &\hspace{10mm} g_t \leftarrow g_t + \lambda \theta_{t-1} \\ &\hspace{5mm}m_t \leftarrow \beta_1 m_{t-1} + (1 - \beta_1) g_t \\ &\hspace{5mm}v_t \leftarrow \beta_2 v_{t-1} + (1-\beta_2) g^2_t \\ &\hspace{5mm}\widehat{m_t} \leftarrow m_t/\big(1-\beta_1^t \big) \\ &\hspace{5mm}\textbf{if} \: amsgrad \\ &\hspace{10mm} v_t^{max} \leftarrow \mathrm{max}(v_{t-1}^{max},v_t) \\ &\hspace{10mm}\widehat{v_t} \leftarrow v_t^{max}/\big(1-\beta_2^t \big) \\ &\hspace{5mm}\textbf{else} \\ &\hspace{10mm}\widehat{v_t} \leftarrow v_t/\big(1-\beta_2^t \big) \\ &\hspace{5mm}\theta_t \leftarrow \theta_{t-1} - \gamma \widehat{m_t}/ \big(\sqrt{\widehat{v_t}} + \epsilon \big) \\ &\rule{110mm}{0.4pt} \\[-1.ex] &\bf{return} \: \theta_t \\[-1.ex] &\rule{110mm}{0.4pt} \\[-1.ex] \end{aligned}
+    >math
+        ───────────────────────────────────────────────────────────
+        input      : γ (lr), β₁, β₂ (betas), θ₀ (params),
+                     f(θ) (objective), λ (weight decay), amsgrad,
+                     maximize, ϵ (epsilon)
+        initialize : m₀ ← 0 (first moment), v₀ ← 0 (second moment),
+                     v₀^(max) ← 0
+        for t = 1 to … do
+          if maximize:
+            gₜ ← −∇_θ fₜ(θ_(t - 1))
+          else
+            gₜ ← ∇_θ fₜ(θ_(t - 1))
+          if λ ≠ 0
+            gₜ ← gₜ + λ θ_(t - 1)
+          mₜ ← β₁ m_(t - 1) + (1 − β₁)gₜ
+          vₜ ← β₂ v_(t - 1) + (1 − β₂)gₜ²
+          m̂ₜ ← mₜ / (1 − β₁ᵗ)
+          if amsgrad
+            vₜ^(max) ← max(v_(t - 1)^(max), vₜ)
+            v̂ₜ ← vₜ^(max) / (1 − β₂ᵗ)
+          else
+            v̂ₜ ← vₜ / (1 − β₂ᵗ)
+          θₜ ← θ_(t - 1) − γ m̂ₜ / (√(v̂ₜ) + ϵ)
+        ───────────────────────────────────────────────────────────
+        return θₜ
+        ───────────────────────────────────────────────────────────
+<
 
     For further details regarding the algorithm we refer to
     Adam: A Method for Stochastic Optimization
@@ -2615,7 +2743,32 @@ class torch.optim.AdamW(params, lr=0.001, betas=(0.9, 0.999), eps=1e-08,
     Implements AdamW algorithm, where weight decay does not accumulate in
     the momentum nor variance.
 
-    \begin{aligned} &\rule{110mm}{0.4pt} \\ &\textbf{input} : \gamma \text{(lr)}, \: \beta_1, \beta_2 \text{(betas)}, \: \theta_0 \text{(params)}, \: f(\theta) \text{(objective)}, \: \epsilon \text{ (epsilon)} \\ &\hspace{13mm} \lambda \text{(weight decay)}, \: \textit{amsgrad}, \: \textit{maximize} \\ &\textbf{initialize} : m_0 \leftarrow 0 \text{ (first moment)}, v_0 \leftarrow 0 \text{ ( second moment)}, \: v_0^{max}\leftarrow 0 \\[-1.ex] &\rule{110mm}{0.4pt} \\ &\textbf{for} \: t=1 \: \textbf{to} \: \ldots \: \textbf{do} \\ &\hspace{5mm}\textbf{if} \: \textit{maximize}: \\ &\hspace{10mm}g_t \leftarrow -\nabla_{\theta} f_t (\theta_{t-1}) \\ &\hspace{5mm}\textbf{else} \\ &\hspace{10mm}g_t \leftarrow \nabla_{\theta} f_t (\theta_{t-1}) \\ &\hspace{5mm} \theta_t \leftarrow \theta_{t-1} - \gamma \lambda \theta_{t-1} \\ &\hspace{5mm}m_t \leftarrow \beta_1 m_{t-1} + (1 - \beta_1) g_t \\ &\hspace{5mm}v_t \leftarrow \beta_2 v_{t-1} + (1-\beta_2) g^2_t \\ &\hspace{5mm}\widehat{m_t} \leftarrow m_t/\big(1-\beta_1^t \big) \\ &\hspace{5mm}\textbf{if} \: amsgrad \\ &\hspace{10mm} v_t^{max} \leftarrow \mathrm{max}(v_{t-1}^{max},v_t) \\ &\hspace{10mm}\widehat{v_t} \leftarrow v_t^{max}/\big(1-\beta_2^t \big) \\ &\hspace{5mm}\textbf{else} \\ &\hspace{10mm}\widehat{v_t} \leftarrow v_t/\big(1-\beta_2^t \big) \\ &\hspace{5mm}\theta_t \leftarrow \theta_t - \gamma \widehat{m_t}/ \big(\sqrt{\widehat{v_t}} + \epsilon \big) \\ &\rule{110mm}{0.4pt} \\[-1.ex] &\bf{return} \: \theta_t \\[-1.ex] &\rule{110mm}{0.4pt} \\[-1.ex] \end{aligned}
+    >math
+        ─────────────────────────────────────────────────────────────
+        input      : γ (lr), β₁, β₂ (betas), θ₀ (params),
+                     f(θ) (objective), ϵ (epsilon), λ (weight decay),
+                     amsgrad, maximize
+        initialize : m₀ ← 0 (first moment), v₀ ← 0 (second moment),
+                     v₀^(max) ← 0
+        for t = 1 to … do
+          if maximize:
+            gₜ ← −∇_θ fₜ(θ_(t - 1))
+          else
+            gₜ ← ∇_θ fₜ(θ_(t - 1))
+          θₜ ← θ_(t - 1) − γ λ θ_(t - 1)
+          mₜ ← β₁ m_(t - 1) + (1 − β₁)gₜ
+          vₜ ← β₂ v_(t - 1) + (1 − β₂)gₜ²
+          m̂ₜ ← mₜ / (1 − β₁ᵗ)
+          if amsgrad
+            vₜ^(max) ← max(v_(t - 1)^(max), vₜ)
+            v̂ₜ ← vₜ^(max) / (1 − β₂ᵗ)
+          else
+            v̂ₜ ← vₜ / (1 − β₂ᵗ)
+          θₜ ← θₜ − γ m̂ₜ / (√(v̂ₜ) + ϵ)
+        ─────────────────────────────────────────────────────────────
+        return θₜ
+        ─────────────────────────────────────────────────────────────
+<
 
     For further details regarding the algorithm we refer to
     Decoupled Weight Decay Regularization https://arxiv.org/abs/1711.05101.
@@ -3017,7 +3170,22 @@ class torch.optim.Adamax(params, lr=0.002, betas=(0.9, 0.999), eps=1e-08,
     capturable=False)
     Implements Adamax algorithm (a variant of Adam based on infinity norm).
 
-    \begin{aligned} &\rule{110mm}{0.4pt} \\ &\textbf{input} : \gamma \text{ (lr)}, \beta_1, \beta_2 \text{ (betas)},\theta_0 \text{ (params)},f(\theta) \text{ (objective)}, \: \lambda \text{ (weight decay)}, \\ &\hspace{13mm} \epsilon \text{ (epsilon)} \\ &\textbf{initialize} : m_0 \leftarrow 0 \text{ ( first moment)}, u_0 \leftarrow 0 \text{ ( infinity norm)} \\[-1.ex] &\rule{110mm}{0.4pt} \\ &\textbf{for} \: t=1 \: \textbf{to} \: \ldots \: \textbf{do} \\ &\hspace{5mm}g_t \leftarrow \nabla_{\theta} f_t (\theta_{t-1}) \\ &\hspace{5mm}if \: \lambda \neq 0 \\ &\hspace{10mm} g_t \leftarrow g_t + \lambda \theta_{t-1} \\ &\hspace{5mm}m_t \leftarrow \beta_1 m_{t-1} + (1 - \beta_1) g_t \\ &\hspace{5mm}u_t \leftarrow \mathrm{max}(\beta_2 u_{t-1}, |g_{t}|+\epsilon) \\ &\hspace{5mm}\theta_t \leftarrow \theta_{t-1} - \frac{\gamma m_t}{(1-\beta^t_1) u_t} \\ &\rule{110mm}{0.4pt} \\[-1.ex] &\bf{return} \: \theta_t \\[-1.ex] &\rule{110mm}{0.4pt} \\[-1.ex] \end{aligned}
+    >math
+        ────────────────────────────────────────────────────────────
+        input      : γ (lr), β₁, β₂ (betas), θ₀ (params),
+                     f(θ) (objective), λ (weight decay), ϵ (epsilon)
+        initialize : m₀ ← 0 (first moment), u₀ ← 0 (infinity norm)
+        for t = 1 to … do
+          gₜ ← ∇_θ fₜ(θ_(t - 1))
+          if λ ≠ 0
+            gₜ ← gₜ + λ θ_(t - 1)
+          mₜ ← β₁ m_(t - 1) + (1 − β₁)gₜ
+          uₜ ← max(β₂ u_(t - 1), ∣gₜ∣ + ϵ)
+          θₜ ← θ_(t - 1) − γ mₜ / ((1 − β₁ᵗ)uₜ)
+        ────────────────────────────────────────────────────────────
+        return θₜ
+        ────────────────────────────────────────────────────────────
+<
 
     For further details regarding the algorithm we refer to
     Adam: A Method for Stochastic Optimization
@@ -3763,36 +3931,50 @@ class torch.optim.Muon(params, lr=0.001, weight_decay=0.1, momentum=0.95,
     ns_steps=5, adjust_lr_fn=None)
     Implements Muon algorithm.
 
-    \begin{aligned} &\rule{110mm}{0.4pt} \\ &\textbf{input} : \gamma \text{ (lr)},\ \lambda \text{ (weight decay)},\ \mu \text{ (momentum)},\ \textit{nesterov}\in\{True,False\},\\ &\hspace{13mm}(a,b,c)\ \text{ (NS coefficients)},\ \varepsilon \text{ (epsilon)},\ k \text{ (NS steps)},\ \theta_0 \text{ (params)},\ f(\theta) \text{ (objective)} \\ &\textbf{initialize} : B_0 \leftarrow 0 \text{ (momentum buffer)} \\[-1.ex] &\rule{110mm}{0.4pt} \\ &\textbf{for}\ t=1\ \textbf{to}\ \ldots\ \textbf{do} \\[0.25ex] &\hspace{5mm} g_t \leftarrow \nabla_{\theta} f_t(\theta_{t-1}) \\[0.25ex] &\hspace{5mm} B_t \leftarrow \mu B_{t-1} + g_t \\[0.25ex] &\hspace{5mm} \widetilde{B}_t \leftarrow \begin{cases} g_t + \mu B_t, & \text{if nesterov}=True \\ B_t, & \text{if nesterov}=False \end{cases} \\[1.0ex] &\hspace{5mm} O_t \leftarrow \mathrm{NS}^{(a,b,c)}_{k}\!\big(\widetilde{B}_t;\ \varepsilon\big) \\[0.5ex] &\hspace{5mm} \theta_t \leftarrow \theta_{t-1} - \gamma\,\lambda\,\theta_{t-1} \quad\text{(decoupled weight decay)} \\[0.25ex] &\hspace{5mm} \gamma \leftarrow \mathrm{AdjustLR}\!\big(\gamma;\ \mathrm{shape}\!\big(\theta_t \big) \big) \\[0.25ex] &\hspace{5mm} \theta_t \leftarrow \theta_t - \gamma\, O_t \\ &\rule{110mm}{0.4pt} \\[-1.ex] &\mathbf{return}\ \theta_t \\[-1.ex] &\rule{110mm}{0.4pt}s \end{aligned}
+    >math
+        ──────────────────────────────────────────────────────────
+        input      : γ (lr), λ (weight decay), μ (momentum),
+                     nesterov ∈ {True, False},
+                     (a, b, c) (NS coefficients), ε (epsilon),
+                     k (NS steps), θ₀ (params), f(θ) (objective)
+        initialize : B₀ ← 0 (momentum buffer)
+        for t = 1 to … do
+          gₜ ← ∇_θ fₜ(θ_(t - 1))
+          Bₜ ← μ B_(t - 1) + gₜ
+          B̃ₜ ← ⎧gₜ + μ Bₜ  if nesterov = True
+               ⎩Bₜ         if nesterov = False
+          Oₜ ← NSₖ^((a, b, c))(B̃ₜ; ε)
+          θₜ ← θ_(t - 1) − γ λ θ_(t - 1)  (decoupled weight decay)
+          γ ← AdjustLR(γ; shape(θₜ))
+          θₜ ← θₜ − γ Oₜ
+        ──────────────────────────────────────────────────────────
+        return θₜ
+        ──────────────────────────────────────────────────────────
+<
 
-    Here, `\mathrm{NS}^{(a,b,c)}_{k}(\cdot;\varepsilon)` denotes `k`
-    iterations of the Newton--Schulz orthogonalization operator
-    parameterized by coefficients `(a,b,c)` with numerical stabilization
-    `\varepsilon`.
+    Here, `NSₖ^((a, b, c))(⋅; ε)` denotes `k` iterations of the
+    Newton--Schulz orthogonalization operator parameterized by coefficients
+    `(a, b, c)` with numerical stabilization `ε`.
 
-    The purpose for
-    `\mathrm{AdjustLR}\!\big(\gamma;\ \mathrm{shape}\!\big(\theta_t \big) \big)`
-    is to make the orthogonalized update scale consistently across
-    rectangular matrices.
+    The purpose for `AdjustLR(γ; shape(θₜ))` is to make the orthogonalized
+    update scale consistently across rectangular matrices.
 
     Keller's original implementation scales the update by
-    `\sqrt{\max\!\left(1, \frac{A}{B}\right)}`, where `A` and `B` are
-    dimensions of the matrix being optimized, which represent fan-out and
-    fan-in for a Linear weight matrix.
+    `√(max(1, A / B))`, where `A` and `B` are dimensions of the matrix being
+    optimized, which represent fan-out and fan-in for a Linear weight
+    matrix.
 
     Moonshot's implementation focuses on matching `RMS` of AdamW. The
-    adjustment is computed as:
-    `\gamma \leftarrow {0.2}\gamma\,\sqrt{\max\!\left({A}, {B}\right)}` The
-    method is adopted from Muon is Scalable for LLM Training
-    https://arxiv.org/pdf/2502.16982. Research results show that with this
-    adjustment Muon can directly reuse the learning rate and weight decay
-    tuned for AdamW.
+    adjustment is computed as: `γ ← 0.2γ √(max(A, B))` The method is adopted
+    from Muon is Scalable for LLM Training https://arxiv.org/pdf/2502.16982.
+    Research results show that with this adjustment Muon can directly reuse
+    the learning rate and weight decay tuned for AdamW.
 
     Jeremy Bernstein in Deriving Muon
     https://jeremybernste.in/writing/deriving-muon proposes a scaling
-    condition on the spectral norm, which scales the update by
-    `\sqrt{\frac{A}{B}}`. This is similar to the Keller's “original”
-    implementation but removes clamping down to 1.
+    condition on the spectral norm, which scales the update by `√(A / B)`.
+    This is similar to the Keller's “original” implementation but removes
+    clamping down to 1.
 
     We provide these options for the learning rate adjustment: “original”,
     which follows Keller's implementation, “match_rms_adamw”, which refers
@@ -4184,7 +4366,36 @@ class torch.optim.NAdam(params, lr=0.002, betas=(0.9, 0.999), eps=1e-08,
     foreach=None, maximize=False, capturable=False, differentiable=False)
     Implements NAdam algorithm.
 
-    \begin{aligned} &\rule{110mm}{0.4pt} \\ &\textbf{input} : \gamma_t \text{ (lr)}, \: \beta_1,\beta_2 \text{ (betas)}, \: \theta_0 \text{ (params)}, \: f(\theta) \text{ (objective)} \\ &\hspace{13mm} \: \lambda \text{ (weight decay)}, \:\psi \text{ (momentum decay)} \\ &\hspace{13mm} \: \textit{decoupled\_weight\_decay}, \:\textit{maximize} \\ &\textbf{initialize} : m_0 \leftarrow 0 \text{ ( first moment)}, v_0 \leftarrow 0 \text{ ( second moment)} \\[-1.ex] &\rule{110mm}{0.4pt} \\ &\textbf{for} \: t=1 \: \textbf{to} \: \ldots \: \textbf{do} \\ &\hspace{5mm}\textbf{if} \: \textit{maximize}: \\ &\hspace{10mm}g_t \leftarrow -\nabla_{\theta} f_t (\theta_{t-1}) \\ &\hspace{5mm}\textbf{else} \\ &\hspace{10mm}g_t \leftarrow \nabla_{\theta} f_t (\theta_{t-1}) \\ &\hspace{5mm} \theta_t \leftarrow \theta_{t-1} \\ &\hspace{5mm} \textbf{if} \: \lambda \neq 0 \\ &\hspace{10mm}\textbf{if} \: \textit{decoupled\_weight\_decay} \\ &\hspace{15mm} \theta_t \leftarrow \theta_{t-1} - \gamma \lambda \theta_{t-1} \\ &\hspace{10mm}\textbf{else} \\ &\hspace{15mm} g_t \leftarrow g_t + \lambda \theta_{t-1} \\ &\hspace{5mm} \mu_t \leftarrow \beta_1 \big(1 - \frac{1}{2} 0.96^{t \psi} \big) \\ &\hspace{5mm} \mu_{t+1} \leftarrow \beta_1 \big(1 - \frac{1}{2} 0.96^{(t+1)\psi}\big)\\ &\hspace{5mm}m_t \leftarrow \beta_1 m_{t-1} + (1 - \beta_1) g_t \\ &\hspace{5mm}v_t \leftarrow \beta_2 v_{t-1} + (1-\beta_2) g^2_t \\ &\hspace{5mm}\widehat{m_t} \leftarrow \mu_{t+1} m_t/(1-\prod_{i=1}^{t+1}\mu_i)\\[-1.ex] & \hspace{11mm} + (1-\mu_t) g_t /(1-\prod_{i=1}^{t} \mu_{i}) \\ &\hspace{5mm}\widehat{v_t} \leftarrow v_t/\big(1-\beta_2^t \big) \\ &\hspace{5mm}\theta_t \leftarrow \theta_t - \gamma \widehat{m_t}/ \big(\sqrt{\widehat{v_t}} + \epsilon \big) \\ &\rule{110mm}{0.4pt} \\[-1.ex] &\bf{return} \: \theta_t \\[-1.ex] &\rule{110mm}{0.4pt} \\[-1.ex] \end{aligned}
+    >math
+        ──────────────────────────────────────────────────────────
+        input      : γₜ (lr), β₁, β₂ (betas), θ₀ (params),
+                     f(θ) (objective), λ (weight decay),
+                     ψ (momentum decay), decoupled_weight_decay,
+                     maximize
+        initialize : m₀ ← 0 (first moment), v₀ ← 0 (second moment)
+        for t = 1 to … do
+          if maximize:
+            gₜ ← −∇_θ fₜ(θ_(t - 1))
+          else
+            gₜ ← ∇_θ fₜ(θ_(t - 1))
+          θₜ ← θ_(t - 1)
+          if λ ≠ 0
+            if decoupled_weight_decay
+              θₜ ← θ_(t - 1) − γ λ θ_(t - 1)
+            else
+              gₜ ← gₜ + λ θ_(t - 1)
+          μₜ ← β₁(1 − ½ 0.96^(tψ))
+          μ_(t + 1) ← β₁(1 − ½ 0.96^((t + 1)ψ))
+          mₜ ← β₁ m_(t - 1) + (1 − β₁)gₜ
+          vₜ ← β₂ v_(t - 1) + (1 − β₂)gₜ²
+          m̂ₜ ← μ_(t + 1)mₜ / (1 − ∏_(i = 1)^(t + 1) μᵢ)
+                + (1 − μₜ)gₜ / (1 − ∏_(i = 1)^t μᵢ)
+          v̂ₜ ← vₜ / (1 − β₂ᵗ)
+          θₜ ← θₜ − γ m̂ₜ / (√(v̂ₜ) + ϵ)
+        ──────────────────────────────────────────────────────────
+        return θₜ
+        ──────────────────────────────────────────────────────────
+<
 
     For further details regarding the algorithm we refer to
     Incorporating Nesterov Momentum into Adam
@@ -4904,7 +5115,38 @@ class torch.optim.RAdam(params, lr=0.001, betas=(0.9, 0.999), eps=1e-08,
     maximize=False, capturable=False, differentiable=False)
     Implements RAdam algorithm.
 
-    \begin{aligned} &\rule{110mm}{0.4pt} \\ &\textbf{input} : \gamma \text{ (lr)}, \: \beta_1, \beta_2 \text{ (betas)}, \: \theta_0 \text{ (params)}, \:f(\theta) \text{ (objective)}, \: \lambda \text{ (weight decay)}, \:\textit{maximize} \\ &\hspace{13mm} \epsilon \text{ (epsilon)}, \textit{decoupled\_weight\_decay} \\ &\textbf{initialize} : m_0 \leftarrow 0 \text{ ( first moment)}, v_0 \leftarrow 0 \text{ ( second moment)}, \\ &\hspace{18mm} \rho_{\infty} \leftarrow 2/(1-\beta_2) -1 \\[-1.ex] &\rule{110mm}{0.4pt} \\ &\textbf{for} \: t=1 \: \textbf{to} \: \ldots \: \textbf{do} \\ &\hspace{6mm}\textbf{if} \: \textit{maximize}: \\ &\hspace{12mm}g_t \leftarrow -\nabla_{\theta} f_t (\theta_{t-1}) \\ &\hspace{6mm}\textbf{else} \\ &\hspace{12mm}g_t \leftarrow \nabla_{\theta} f_t (\theta_{t-1}) \\ &\hspace{6mm} \theta_t \leftarrow \theta_{t-1} \\ &\hspace{6mm} \textbf{if} \: \lambda \neq 0 \\ &\hspace{12mm}\textbf{if} \: \textit{decoupled\_weight\_decay} \\ &\hspace{18mm} \theta_t \leftarrow \theta_{t} - \gamma \lambda \theta_{t} \\ &\hspace{12mm}\textbf{else} \\ &\hspace{18mm} g_t \leftarrow g_t + \lambda \theta_{t} \\ &\hspace{6mm}m_t \leftarrow \beta_1 m_{t-1} + (1 - \beta_1) g_t \\ &\hspace{6mm}v_t \leftarrow \beta_2 v_{t-1} + (1-\beta_2) g^2_t \\ &\hspace{6mm}\widehat{m_t} \leftarrow m_t/\big(1-\beta_1^t \big) \\ &\hspace{6mm}\rho_t \leftarrow \rho_{\infty} - 2 t \beta^t_2 /\big(1-\beta_2^t \big) \\[0.1.ex] &\hspace{6mm}\textbf{if} \: \rho_t > 5 \\ &\hspace{12mm} l_t \leftarrow \frac{\sqrt{ (1-\beta^t_2) }}{ \sqrt{v_t} +\epsilon } \\ &\hspace{12mm} r_t \leftarrow \sqrt{\frac{(\rho_t-4)(\rho_t-2)\rho_{\infty}}{(\rho_{\infty}-4)(\rho_{\infty}-2) \rho_t}} \\ &\hspace{12mm}\theta_t \leftarrow \theta_t - \gamma \widehat{m_t} r_t l_t \\ &\hspace{6mm}\textbf{else} \\ &\hspace{12mm}\theta_t \leftarrow \theta_t - \gamma \widehat{m_t} \\ &\rule{110mm}{0.4pt} \\[-1.ex] &\bf{return} \: \theta_t \\[-1.ex] &\rule{110mm}{0.4pt} \\[-1.ex] \end{aligned}
+    >math
+        ───────────────────────────────────────────────────────────
+        input      : γ (lr), β₁, β₂ (betas), θ₀ (params),
+                     f(θ) (objective), λ (weight decay), maximize,
+                     ϵ (epsilon), decoupled_weight_decay
+        initialize : m₀ ← 0 (first moment), v₀ ← 0 (second moment),
+                     ρ∞ ← 2 / (1 − β₂) − 1
+        for t = 1 to … do
+          if maximize:
+            gₜ ← −∇_θ fₜ(θ_(t - 1))
+          else
+            gₜ ← ∇_θ fₜ(θ_(t - 1))
+          θₜ ← θ_(t - 1)
+          if λ ≠ 0
+            if decoupled_weight_decay
+              θₜ ← θₜ − γ λ θₜ
+            else
+              gₜ ← gₜ + λ θₜ
+          mₜ ← β₁ m_(t - 1) + (1 − β₁)gₜ
+          vₜ ← β₂ v_(t - 1) + (1 − β₂)gₜ²
+          m̂ₜ ← mₜ / (1 − β₁ᵗ)
+          ρₜ ← ρ∞ − 2tβ₂ᵗ / (1 − β₂ᵗ)
+          if ρₜ > 5
+            lₜ ← √(1 − β₂ᵗ) / (√(vₜ) + ϵ)
+            rₜ ← √(((ρₜ − 4)(ρₜ − 2)ρ∞) / ((ρ∞ − 4)(ρ∞ − 2)ρₜ))
+            θₜ ← θₜ − γ m̂ₜ rₜ lₜ
+          else
+            θₜ ← θₜ − γ m̂ₜ
+        ───────────────────────────────────────────────────────────
+        return θₜ
+        ───────────────────────────────────────────────────────────
+<
 
     For further details regarding the algorithm we refer to
     On the variance of the adaptive learning rate and beyond
@@ -5295,7 +5537,31 @@ class torch.optim.RMSprop(params, lr=0.01, alpha=0.99, eps=1e-08,
     maximize=False, differentiable=False)
     Implements RMSprop algorithm.
 
-    \begin{aligned} &\rule{110mm}{0.4pt} \\ &\textbf{input} : \alpha \text{ (alpha)}, \: \gamma \text{ (lr)}, \: \theta_0 \text{ (params)}, \: f(\theta) \text{ (objective)} \\ &\hspace{13mm} \lambda \text{ (weight decay)},\: \mu \text{ (momentum)}, \: centered, \: \epsilon \text{ (epsilon)} \\ &\textbf{initialize} : v_0 \leftarrow 0 \text{ (square average)}, \: \textbf{b}_0 \leftarrow 0 \text{ (buffer)}, \: g^{ave}_0 \leftarrow 0 \\[-1.ex] &\rule{110mm}{0.4pt} \\ &\textbf{for} \: t=1 \: \textbf{to} \: \ldots \: \textbf{do} \\ &\hspace{5mm}g_t \leftarrow \nabla_{\theta} f_t (\theta_{t-1}) \\ &\hspace{5mm}if \: \lambda \neq 0 \\ &\hspace{10mm} g_t \leftarrow g_t + \lambda \theta_{t-1} \\ &\hspace{5mm}v_t \leftarrow \alpha v_{t-1} + (1 - \alpha) g^2_t \hspace{8mm} \\ &\hspace{5mm} \tilde{v_t} \leftarrow v_t \\ &\hspace{5mm}if \: centered \\ &\hspace{10mm} g^{ave}_t \leftarrow g^{ave}_{t-1} \alpha + (1-\alpha) g_t \\ &\hspace{10mm} \tilde{v_t} \leftarrow \tilde{v_t} - \big(g^{ave}_{t} \big)^2 \\ &\hspace{5mm}if \: \mu > 0 \\ &\hspace{10mm} \textbf{b}_t\leftarrow \mu \textbf{b}_{t-1} + g_t/ \big(\sqrt{\tilde{v_t}} + \epsilon \big) \\ &\hspace{10mm} \theta_t \leftarrow \theta_{t-1} - \gamma \textbf{b}_t \\ &\hspace{5mm} else \\ &\hspace{10mm}\theta_t \leftarrow \theta_{t-1} - \gamma g_t/ \big(\sqrt{\tilde{v_t}} + \epsilon \big) \hspace{3mm} \\ &\rule{110mm}{0.4pt} \\[-1.ex] &\bf{return} \: \theta_t \\[-1.ex] &\rule{110mm}{0.4pt} \\[-1.ex] \end{aligned}
+    >math
+        ──────────────────────────────────────────────────────────────
+        input      : α (alpha), γ (lr), θ₀ (params), f(θ) (objective),
+                     λ (weight decay), μ (momentum), centered,
+                     ϵ (epsilon)
+        initialize : v₀ ← 0 (square average), b₀ ← 0 (buffer),
+                     g₀^(ave) ← 0
+        for t = 1 to … do
+          gₜ ← ∇_θ fₜ(θ_(t - 1))
+          if λ ≠ 0
+            gₜ ← gₜ + λ θ_(t - 1)
+          vₜ ← α v_(t - 1) + (1 − α)gₜ²
+          ṽₜ ← vₜ
+          if centered
+            gₜ^(ave) ← g_(t - 1)^(ave) α + (1 − α)gₜ
+            ṽₜ ← ṽₜ − (gₜ^(ave))²
+          if μ > 0
+            bₜ ← μ b_(t - 1) + gₜ / (√(ṽₜ) + ϵ)
+            θₜ ← θ_(t - 1) − γ bₜ
+          else
+            θₜ ← θ_(t - 1) − γ gₜ / (√(ṽₜ) + ϵ)
+        ──────────────────────────────────────────────────────────────
+        return θₜ
+        ──────────────────────────────────────────────────────────────
+<
 
     For further details regarding the algorithm we refer to lecture notes
     https://www.cs.toronto.edu/~tijmen/csc321/slides/lecture_slides_lec6.pdf
@@ -5304,9 +5570,8 @@ class torch.optim.RMSprop(params, lr=0.01, alpha=0.99, eps=1e-08,
     https://arxiv.org/pdf/1308.0850v5.pdf. The implementation here takes the
     square root of the gradient average before adding epsilon (note that
     TensorFlow interchanges these two operations). The effective learning
-    rate is thus `\gamma/(\sqrt{v} + \epsilon)` where `\gamma` is the
-    scheduled learning rate and `v` is the weighted moving average of the
-    squared gradient.
+    rate is thus `γ/(√(v) + ϵ)` where `γ` is the scheduled learning rate and
+    `v` is the weighted moving average of the squared gradient.
 
     Parameters: ~
         - params (iterable) -- iterable of parameters or named_parameters to
@@ -5680,7 +5945,28 @@ class torch.optim.Rprop(params, lr=0.01, etas=(0.5, 1.2), step_sizes=(1e-06,
     differentiable=False)
     Implements the resilient backpropagation algorithm.
 
-    \begin{aligned} &\rule{110mm}{0.4pt} \\ &\textbf{input} : \theta_0 \in \mathbf{R}^d \text{ (params)},f(\theta) \text{ (objective)}, \\ &\hspace{13mm} \eta_{+/-} \text{ (etaplus, etaminus)}, \Gamma_{max/min} \text{ (step sizes)} \\ &\textbf{initialize} : g^0_{prev} \leftarrow 0, \: \eta_0 \leftarrow \text{lr (learning rate)} \\ &\rule{110mm}{0.4pt} \\ &\textbf{for} \: t=1 \: \textbf{to} \: \ldots \: \textbf{do} \\ &\hspace{5mm}g_t \leftarrow \nabla_{\theta} f_t (\theta_{t-1}) \\ &\hspace{5mm} \textbf{for} \text{ } i = 0, 1, \ldots, d-1 \: \mathbf{do} \\ &\hspace{10mm} \textbf{if} \: g^i_{prev} g^i_t > 0 \\ &\hspace{15mm} \eta^i_t \leftarrow \mathrm{min}(\eta^i_{t-1} \eta_{+}, \Gamma_{max}) \\ &\hspace{10mm} \textbf{else if} \: g^i_{prev} g^i_t < 0 \\ &\hspace{15mm} \eta^i_t \leftarrow \mathrm{max}(\eta^i_{t-1} \eta_{-}, \Gamma_{min}) \\ &\hspace{15mm} g^i_t \leftarrow 0 \\ &\hspace{10mm} \textbf{else} \: \\ &\hspace{15mm} \eta^i_t \leftarrow \eta^i_{t-1} \\ &\hspace{5mm}\theta_t \leftarrow \theta_{t-1}- \eta_t \mathrm{sign}(g_t) \\ &\hspace{5mm}g_{prev} \leftarrow g_t \\ &\rule{110mm}{0.4pt} \\[-1.ex] &\bf{return} \: \theta_t \\[-1.ex] &\rule{110mm}{0.4pt} \\[-1.ex] \end{aligned}
+    >math
+        ───────────────────────────────────────────────────
+        input      : θ₀ ∈ ℝᵈ (params), f(θ) (objective),
+                     η_(+/-) (etaplus, etaminus),
+                     Γ_(max/min) (step sizes)
+        initialize : g_(prev)⁰ ← 0, η₀ ← lr (learning rate)
+        for t = 1 to … do
+          gₜ ← ∇_θ fₜ(θ_(t - 1))
+          for i = 0, 1, …, d − 1 do
+            if g_(prev)ⁱ gₜⁱ > 0
+              ηₜⁱ ← min(η_(t - 1)ⁱ η₊, Γ_(max))
+            else if g_(prev)ⁱ gₜⁱ < 0
+              ηₜⁱ ← max(η_(t - 1)ⁱ η₋, Γ_(min))
+              gₜⁱ ← 0
+            else
+              ηₜⁱ ← η_(t - 1)ⁱ
+          θₜ ← θ_(t - 1) − ηₜ sign(gₜ)
+          g_(prev) ← gₜ
+        ───────────────────────────────────────────────────
+        return θₜ
+        ───────────────────────────────────────────────────
+<
 
     For further details regarding the algorithm we refer to the paper
     A Direct Adaptive Method for Faster Backpropagation Learning: The RPROP Algorithm
@@ -6053,7 +6339,32 @@ class torch.optim.SGD(params, lr=0.001, momentum=0, dampening=0,
     differentiable=False, fused=None)
     Implements stochastic gradient descent (optionally with momentum).
 
-    \begin{aligned} &\rule{110mm}{0.4pt} \\ &\textbf{input} : \gamma \text{ (lr)}, \: \theta_0 \text{ (params)}, \: f(\theta) \text{ (objective)}, \: \lambda \text{ (weight decay)}, \\ &\hspace{13mm} \:\mu \text{ (momentum)}, \:\tau \text{ (dampening)}, \:\textit{ nesterov,}\:\textit{ maximize} \\[-1.ex] &\rule{110mm}{0.4pt} \\ &\textbf{for} \: t=1 \: \textbf{to} \: \ldots \: \textbf{do} \\ &\hspace{5mm}\textbf{if} \: \textit{maximize}: \\ &\hspace{10mm}g_t \leftarrow -\nabla_{\theta} f_t (\theta_{t-1}) \\ &\hspace{5mm}\textbf{else} \\ &\hspace{10mm}g_t \leftarrow \nabla_{\theta} f_t (\theta_{t-1}) \\ &\hspace{5mm}\textbf{if} \: \lambda \neq 0 \\ &\hspace{10mm} g_t \leftarrow g_t + \lambda \theta_{t-1} \\ &\hspace{5mm}\textbf{if} \: \mu \neq 0 \\ &\hspace{10mm}\textbf{if} \: t > 1 \\ &\hspace{15mm} \textbf{b}_t \leftarrow \mu \textbf{b}_{t-1} + (1-\tau) g_t \\ &\hspace{10mm}\textbf{else} \\ &\hspace{15mm} \textbf{b}_t \leftarrow g_t \\ &\hspace{10mm}\textbf{if} \: \textit{nesterov} \\ &\hspace{15mm} g_t \leftarrow g_{t} + \mu \textbf{b}_t \\ &\hspace{10mm}\textbf{else} \\[-1.ex] &\hspace{15mm} g_t \leftarrow \textbf{b}_t \\ &\hspace{5mm}\theta_t \leftarrow \theta_{t-1} - \gamma g_t \\[-1.ex] &\rule{110mm}{0.4pt} \\[-1.ex] &\bf{return} \: \theta_t \\[-1.ex] &\rule{110mm}{0.4pt} \\[-1.ex] \end{aligned}
+    >math
+        ───────────────────────────────────────────────────────────
+        input      : γ (lr), θ₀ (params), f(θ) (objective),
+                     λ (weight decay), μ (momentum), τ (dampening),
+                     nesterov, maximize
+        for t = 1 to … do
+          if maximize:
+            gₜ ← −∇_θ fₜ(θ_(t - 1))
+          else
+            gₜ ← ∇_θ fₜ(θ_(t - 1))
+          if λ ≠ 0
+            gₜ ← gₜ + λ θ_(t - 1)
+          if μ ≠ 0
+            if t > 1
+              bₜ ← μ b_(t - 1) + (1 − τ)gₜ
+            else
+              bₜ ← gₜ
+            if nesterov
+              gₜ ← gₜ + μ bₜ
+            else
+              gₜ ← bₜ
+          θₜ ← θ_(t - 1) − γ gₜ
+        ───────────────────────────────────────────────────────────
+        return θₜ
+        ───────────────────────────────────────────────────────────
+<
 
     Nesterov momentum is based on the formula from
     On the importance of initialization and momentum in deep learning
@@ -6120,15 +6431,21 @@ class torch.optim.SGD(params, lr=0.001, momentum=0, dampening=0,
       Considering the specific case of Momentum, the update can be written
       as
 
-      \begin{aligned} v_{t+1} & = \mu * v_{t} + g_{t+1}, \\ p_{t+1} & = p_{t} - \text{lr} * v_{t+1}, \end{aligned}
+      >math
+          vₜ₊₁ = μ ∗ vₜ + gₜ₊₁,
+          pₜ₊₁ = pₜ − lr ∗ vₜ₊₁,
+<
 
-      where `p`, `g`, `v` and `\mu` denote the parameters, gradient,
-      velocity, and momentum respectively.
+      where `p`, `g`, `v` and `μ` denote the parameters, gradient, velocity,
+      and momentum respectively.
 
       This is in contrast to Sutskever et al. and other frameworks which
       employ an update of the form
 
-      \begin{aligned} v_{t+1} & = \mu * v_{t} + \text{lr} * g_{t+1}, \\ p_{t+1} & = p_{t} - v_{t+1}. \end{aligned}
+      >math
+          vₜ₊₁ = μ ∗ vₜ + lr ∗ gₜ₊₁,
+          pₜ₊₁ = pₜ − vₜ₊₁.
+<
 
       The Nesterov version is analogously modified.
 
@@ -7337,24 +7654,36 @@ class torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max,
 
     The learning rate is updated recursively using:
 
-    \eta_{t+1} = \eta_{\min} + (\eta_t - \eta_{\min}) \cdot \frac{1 + \cos\left(\frac{(T_{cur}+1) \pi}{T_{max}}\right)} {1 + \cos\left(\frac{T_{cur} \pi}{T_{max}}\right)}
+    >math
+                                             ⎛ (T_(cur) + 1)π ⎞
+                                     1 + cos ⎜────────────────⎟
+                                             ⎝      Tₘₐₓ      ⎠
+        ηₜ₊₁ = ηₘᵢₙ + (ηₜ − ηₘᵢₙ) ⋅ ────────────────────────────
+                                                ⎛ T_(cur)π ⎞
+                                        1 + cos ⎜──────────⎟
+                                                ⎝   Tₘₐₓ   ⎠
+<
 
     This implements a recursive approximation of the closed-form schedule
     proposed in SGDR: Stochastic Gradient Descent with Warm Restarts
     https://arxiv.org/abs/1608.03983:
 
-    \eta_t = \eta_{\min} + \frac{1}{2}(\eta_{\max} - \eta_{\min}) \left( 1 + \cos\left(\frac{T_{cur} \pi}{T_{max}}\right) \right)
+    >math
+                     1                ⎛        ⎛ T_(cur)π ⎞⎞
+        ηₜ = ηₘᵢₙ + ─── (ηₘₐₓ − ηₘᵢₙ) ⎜1 + cos ⎜──────────⎟⎟
+                     2                ⎝        ⎝   Tₘₐₓ   ⎠⎠
+<
 
     where:
 
-    - `\eta_t` is the learning rate at step `t`
-    - `T_{cur}` is the number of epochs since the last restart
-    - `T_{max}` is the maximum number of epochs in a cycle
+    - `ηₜ` is the learning rate at step `t`
+    - `T_(cur)` is the number of epochs since the last restart
+    - `Tₘₐₓ` is the maximum number of epochs in a cycle
 
       Note: ~
 
       Although SGDR includes periodic restarts, this implementation performs
-      cosine annealing without restarts, so `T_{cur} = t` and increases
+      cosine annealing without restarts, so `T_(cur) = t` and increases
       monotonically with each call to
       |torch.optim.lr_scheduler.CosineAnnealingLR.step|.
 
@@ -7399,7 +7728,11 @@ class torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max,
         Scales the `group["lr"]`s in the optimizer's `param_groups` such
         that their learning rates approximate
 
-        \texttt{eta\_min} + \frac{1}{2} (\texttt{base\_lr} - \texttt{eta\_min}) \left(1 + \cos\left(\pi \cdot \frac{\texttt{last\_epoch}}{\texttt{T\_max}}\right) \right)
+        >math
+                       1                      ⎛        ⎛     last_epoch ⎞⎞
+            eta_min + ─── (base_lr − eta_min) ⎜1 + cos ⎜π ⋅ ────────────⎟⎟
+                       2                      ⎝        ⎝       T_max    ⎠⎠
+<
 
         Returns: ~
             A list of learning rates for each of the optimizer's
@@ -7466,14 +7799,18 @@ class torch.optim.lr_scheduler.CosineAnnealingWarmRestarts(optimizer, T_0,
     Set the learning rate of each parameter group using a cosine annealing
     schedule.
 
-    The `\eta_{max}` is set to the initial lr, `T_{cur}` is the number of
-    epochs since the last restart and `T_{i}` is the number of epochs
-    between two warm restarts in SGDR:
+    The `ηₘₐₓ` is set to the initial lr, `T_(cur)` is the number of epochs
+    since the last restart and `Tᵢ` is the number of epochs between two warm
+    restarts in SGDR:
 
-    \eta_t = \eta_{min} + \frac{1}{2}(\eta_{max} - \eta_{min})\left(1 + \cos\left(\frac{T_{cur}}{T_{i}}\pi\right)\right)
+    >math
+                     1                ⎛        ⎛ T_(cur)   ⎞⎞
+        ηₜ = ηₘᵢₙ + ─── (ηₘₐₓ − ηₘᵢₙ) ⎜1 + cos ⎜───────── π⎟⎟
+                     2                ⎝        ⎝   Tᵢ      ⎠⎠
+<
 
-    When `T_{cur}=T_{i}`, set `\eta_t = \eta_{min}`. When `T_{cur}=0` after
-    restart, set `\eta_t=\eta_{max}`.
+    When `T_(cur) = Tᵢ`, set `ηₜ = ηₘᵢₙ`. When `T_(cur) = 0` after restart,
+    set `ηₜ = ηₘₐₓ`.
 
     It has been proposed in
     SGDR: Stochastic Gradient Descent with Warm Restarts
@@ -7482,8 +7819,8 @@ class torch.optim.lr_scheduler.CosineAnnealingWarmRestarts(optimizer, T_0,
     Parameters: ~
         - optimizer (|torch.optim.Optimizer|) -- Wrapped optimizer.
         - T_0 (int) -- Number of iterations until the first restart.
-        - T_mult (int, optional) -- A factor by which `T_{i}` increases
-          after a restart. Default: 1.
+        - T_mult (int, optional) -- A factor by which `Tᵢ` increases after a
+          restart. Default: 1.
         - eta_min (float, optional) -- Minimum learning rate. Default: 0.
         - last_epoch (int, optional) -- The index of the last epoch.
           Default: -1.
@@ -7525,7 +7862,11 @@ class torch.optim.lr_scheduler.CosineAnnealingWarmRestarts(optimizer, T_0,
         Computes learning rates for the optimizer's `param_groups`
         following:
 
-        \texttt{eta\_min} + \frac{1}{2}(\texttt{base\_lr} - \texttt{eta\_min})\left(1 + \cos\left(\pi \cdot \frac{\texttt{T\_cur}}{\texttt{T\_i}}\right)\right)
+        >math
+                       1                      ⎛        ⎛     T_cur ⎞⎞
+            eta_min + ─── (base_lr − eta_min) ⎜1 + cos ⎜π ⋅ ───────⎟⎟
+                       2                      ⎝        ⎝      T_i  ⎠⎠
+<
 
         Where `T_cur` is the number of epochs since the last restart and
         `T_i` is the number of epochs between two restarts. Both `T_cur` and
@@ -7627,7 +7968,7 @@ class torch.optim.lr_scheduler.CyclicLR(optimizer, base_lr, max_lr,
     - “triangular2”: A basic triangular cycle that scales initial amplitude
       by half each cycle.
     - “exp_range”: A cycle that scales initial amplitude by
-      `\text{gamma}^{\text{cycle iterations}}` at each cycle iteration.
+      `gamma^(cycle iterations)` at each cycle iteration.
 
     This implementation was adapted from the github repo: bckenstler/CLR
     https://github.com/bckenstler/CLR
@@ -8725,7 +9066,11 @@ class torch.optim.lr_scheduler.PolynomialLR(optimizer, total_iters=5,
         Scales the `group["lr"]`s in the optimizer's `param_groups` such
         that the learning rates follow
 
-        \texttt{base\_lr} \cdot \left(1 - \frac{\texttt{last\_epoch}} {\texttt{total\_iters}} \right)^\texttt{power}
+        >math
+                      ⎛     last_epoch  ⎞
+            base_lr ⋅ ⎜1 − ─────────────⎟ᵖᵒʷᵉʳ
+                      ⎝     total_iters ⎠
+<
 
         Returns the current learning rates unchanged after `total_iters` is
         reached.
@@ -10702,13 +11047,16 @@ torch.optim.swa_utils.get_ema_avg_fn(decay=0.999)
 
     The EMA is computed as:
 
-    W_0^{\text{EMA}} = W_0^{\text{model}}
+    >math
+        W₀ᴱᴹᴬ = W₀ᵐᵒᵈᵉˡ
+<
 
-    W_{t+1}^{\text{EMA}} = \text{decay} \times W_t^{\text{EMA}} + (1 - \text{decay}) \times W_{t+1}^{\text{model}}
+    >math
+        Wₜ₊₁ᴱᴹᴬ = decay × Wₜᴱᴹᴬ + (1 − decay) × Wₜ₊₁ᵐᵒᵈᵉˡ
+<
 
-    where `W_t^{\text{EMA}}` is the EMA parameter at step `t`,
-    `W_t^{\text{model}}` is the model parameter at step `t`, and
-    `\text{decay}` is the decay rate (default: 0.999).
+    where `Wₜᴱᴹᴬ` is the EMA parameter at step `t`, `Wₜᵐᵒᵈᵉˡ` is the model
+    parameter at step `t`, and `decay` is the decay rate (default: 0.999).
 
     Parameters: ~
         decay (float) -- Decay rate for EMA. Must be in the range [0, 1].
@@ -10749,16 +11097,15 @@ torch.ormqr(input, tau, other, left=True, transpose=False, *, out=None) →
     Computes the matrix-matrix multiplication of a product of Householder
     matrices with a general matrix.
 
-    Multiplies a `m \times n` matrix C (given by `other`) with a matrix Q,
-    where Q is represented using Householder reflectors (input, tau). See
+    Multiplies a `m × n` matrix C (given by `other`) with a matrix Q, where
+    Q is represented using Householder reflectors (input, tau). See
     Representation of Orthogonal or Unitary Matrices
     https://www.netlib.org/lapack/lug/node128.html for further details.
 
     If `left` is True then op(Q) times C is computed, otherwise the result
     is C times op(Q). When `left` is True, the implicit matrix Q has size
-    `m \times m`. It has size `n \times n` otherwise. If |torch.transpose|
-    is True then op is the conjugate transpose operation, otherwise it's a
-    no-op.
+    `m × m`. It has size `n × n` otherwise. If |torch.transpose| is True
+    then op is the conjugate transpose operation, otherwise it's a no-op.
 
     Supports inputs of float, double, cfloat and cdouble dtypes. Also
     supports batched inputs, and, if the input is batched, the output is
@@ -10797,7 +11144,7 @@ torch.ormqr(input, tau, other, left=True, transpose=False, *, out=None) →
 torch.outer(input, vec2, *, out=None) → |torch.Tensor|
     Outer product of `input` and `vec2`. If `input` is a vector of size `n`
     and `vec2` is a vector of size `m`, then `out` must be a matrix of size
-    `(n \times m)`.
+    `(n × m)`.
 
       Note: ~
 
@@ -10855,7 +11202,7 @@ torch.pca_lowrank(A, q=None, center=True, niter=2)
 
     This function returns a namedtuple `(U, S, V)` which is the nearly
     optimal approximation of a singular value decomposition of a centered
-    matrix `A` such that `A \approx U \operatorname{diag}(S) V^{\text{H}}`
+    matrix `A` such that `A ≈ U diag(S)Vᴴ`
 
       Note: ~
 
@@ -10863,8 +11210,8 @@ torch.pca_lowrank(A, q=None, center=True, niter=2)
 
       - `A` is a data matrix with `m` samples and `n` features
       - the `V` columns represent the principal directions
-      - `S ** 2 / (m - 1)` contains the eigenvalues of `A^T A / (m - 1)`
-        which is the covariance of `A` when `center=True` is provided.
+      - `S ∗ ∗ 2/(m − 1)` contains the eigenvalues of `AᵀA/(m − 1)` which is
+        the covariance of `A` when `center=True` is provided.
       - `matmul(A, V[:, :k])` projects data to the first k principal
         components
 
@@ -10883,7 +11230,7 @@ torch.pca_lowrank(A, q=None, center=True, niter=2)
       number generator
 
     Parameters: ~
-        - A (|torch.Tensor|) -- the input tensor of size `(*, m, n)`
+        - A (|torch.Tensor|) -- the input tensor of size `(∗, m, n)`
         - q (int, optional) -- a slightly overestimated rank of `A`. By
           default, `q = min(6, m, n)`.
         - center (bool, optional) -- if True, center the input tensor,
@@ -10913,20 +11260,20 @@ torch.pdist(input, p=2) → |torch.Tensor|
     diagonal, of torch.norm(input[:, None] - input, dim=2, p=p). This
     function will be faster if the rows are contiguous.
 
-    If input has shape `N \times M` then the output will have shape
-    `\frac{1}{2} N (N - 1)`.
+    If input has shape `N × M` then the output will have shape
+    `(1 / 2)N(N − 1)`.
 
     This function is equivalent to
-    `scipy.spatial.distance.pdist(input, 'minkowski', p=p)` if
-    `p \in (0, \infty)`. When `p = 0` it is equivalent to
-    `scipy.spatial.distance.pdist(input, 'hamming') * M`. When `p = \infty`,
-    the closest scipy function is
+    `scipy.spatial.distance.pdist(input, 'minkowski', p=p)` if `p ∈ (0, ∞)`.
+    When `p = 0` it is equivalent to
+    `scipy.spatial.distance.pdist(input, 'hamming') * M`. When `p = ∞`, the
+    closest scipy function is
     `scipy.spatial.distance.pdist(xn, lambda x, y: np.abs(x - y).max())`.
 
     Parameters: ~
-        - input -- input tensor of shape `N \times M`.
+        - input -- input tensor of shape `N × M`.
         - p -- p value for the p-norm distance to calculate between each
-          vector pair `\in [0, \infty]`.
+          vector pair `∈ [0, ∞]`.
 
 ----------------------------------------------------------------------------
                                                                *torch.permute*
@@ -10968,8 +11315,8 @@ torch.pinverse(input, rcond=1e-15) → |torch.Tensor|
 
 torch.pixel_unshuffle(input, downscale_factor) → |torch.Tensor|
     Reverses the |torch.nn.PixelShuffle| operation by rearranging elements
-    in a tensor of shape `(*, C, H \times r, W \times r)` to a tensor of
-    shape `(*, C \times r^2, H, W)`, where r is the `downscale_factor`.
+    in a tensor of shape `(∗, C, H × r, W × r)` to a tensor of shape
+    `(∗, C × r², H, W)`, where r is the `downscale_factor`.
 
     See |torch.nn.PixelUnshuffle| for details.
 
@@ -10994,7 +11341,9 @@ torch.poisson(input, generator=None) → |torch.Tensor|
     from a Poisson distribution with rate parameter given by the
     corresponding element in `input` i.e.,
 
-    \text{out}_i \sim \text{Poisson}(\text{input}_i)
+    >math
+        outᵢ ∼ Poisson(inputᵢ)
+<
 
     `input` must be non-negative.
 
@@ -11030,7 +11379,9 @@ torch.polar(abs, angle, *, out=None) → |torch.Tensor|
     corresponding to the polar coordinates with absolute value |torch.abs|
     and angle |torch.angle|.
 
-    \text{out} = \text{abs} \cdot \cos(\text{angle}) + \text{abs} \cdot \sin(\text{angle}) \cdot j
+    >math
+        out = abs ⋅ cos(angle) + abs ⋅ sin(angle) ⋅ j
+<
 
       Note: ~
 
@@ -11099,11 +11450,15 @@ torch.pow(input, exponent, *, out=None) → |torch.Tensor|
 
     When `exponent` is a scalar value, the operation applied is:
 
-    \text{out}_i = x_i ^ \text{exponent}
+    >math
+        outᵢ = xᵢᵉˣᵖᵒⁿᵉⁿᵗ
+<
 
     When `exponent` is a tensor, the operation applied is:
 
-    \text{out}_i = x_i ^ {\text{exponent}_i}
+    >math
+        outᵢ = xᵢ^(exponentᵢ)
+<
 
     When `exponent` is a tensor, the shapes of `input` and `exponent` must
     be |notes-broadcasting-broadcasting-semantics|.
@@ -11140,7 +11495,9 @@ torch.pow(input, exponent, *, out=None) → |torch.Tensor|
 
     The operation applied is:
 
-    \text{out}_i = \text{self} ^ {\text{exponent}_i}
+    >math
+        outᵢ = self^(exponentᵢ)
+<
 
     Parameters: ~
         - self (float) -- the scalar base value for the power operation
@@ -11163,8 +11520,8 @@ torch.pow(input, exponent, *, out=None) → |torch.Tensor|
 
 torch.prelu(input, weight) → |torch.Tensor|
     Applies element-wise the function
-    `\text{PReLU}(x) = \max(0,x) + \text{weight} * \min(0,x)` where weight
-    is a learnable parameter.
+    `PReLU(x) = max(0, x) + weight ∗ min(0, x)` where weight is a learnable
+    parameter.
 
       Note: ~
 
@@ -11498,7 +11855,11 @@ torch.quantized_batch_norm(input, weight=None, bias=None, mean, var, eps,
     output_scale, output_zero_point) → |torch.Tensor|
     Applies batch normalization on a 4D (NCHW) quantized tensor.
 
-    y = \frac{x - \mathrm{E}[x]}{\sqrt{\mathrm{Var}[x] + \epsilon}} * \gamma + \beta
+    >math
+               x − E[x]
+        y = ─────────────── ∗ γ + β
+             √(Var[x] + ϵ)
+<
 
     Parameters: ~
         - input (|torch.Tensor|) -- quantized tensor
@@ -11703,7 +12064,7 @@ class torch.quasirandom.SobolEngine(dimension, scramble=False, seed=None)
     *torch.quasirandom.SobolEngine.draw_base2*
         Function to draw a sequence of `2**m` points from a Sobol sequence.
         Note that the samples are dependent on the previous samples. The
-        size of the result is `(2**m, dimension)`.
+        size of the result is `(2 ∗ ∗ m, dimension)`.
 
         Parameters: ~
             - m (Int) -- The (base2) exponent of the number of points to
@@ -11939,19 +12300,27 @@ torch.randn(*size, *, generator=None, out=None, dtype=None,
     with mean 0 and variance 1 (also called the standard normal
     distribution).
 
-    \text{out}_{i} \sim \mathcal{N}(0, 1)
+    >math
+        outᵢ ∼ 𝒩(0, 1)
+<
 
     For complex dtypes, the tensor is i.i.d. sampled from a
     complex normal distribution
     https://en.wikipedia.org/wiki/Complex_normal_distribution with zero mean
     and unit variance as
 
-    \text{out}_{i} \sim \mathcal{CN}(0, 1)
+    >math
+        outᵢ ∼ 𝒞𝒩(0, 1)
+<
 
-    This is equivalent to separately sampling the real `(\operatorname{Re})`
-    and imaginary `(\operatorname{Im})` part of `\text{out}_i` as
+    This is equivalent to separately sampling the real `(Re)` and imaginary
+    `(Im)` part of `outᵢ` as
 
-    \operatorname{Re}(\text{out}_{i}) \sim \mathcal{N}(0, \frac{1}{2}),\quad \operatorname{Im}(\text{out}_{i}) \sim \mathcal{N}(0, \frac{1}{2})
+    >math
+                    ⎛    1 ⎞                ⎛    1 ⎞
+        Re(outᵢ) ∼ 𝒩⎜0, ───⎟,   Im(outᵢ) ∼ 𝒩⎜0, ───⎟
+                    ⎝    2 ⎠                ⎝    2 ⎠
+<
 
     The shape of the tensor is defined by the variable argument `size`.
 
@@ -12066,12 +12435,13 @@ torch.randperm(n, *, generator=None, out=None, dtype=torch.int64,
 
 torch.range(start=0, end, step=1, *, out=None, dtype=None,
     layout=torch.strided, device=None, requires_grad=False) → |torch.Tensor|
-    Returns a 1-D tensor of size
-    `\left\lfloor \frac{\text{end} - \text{start}}{\text{step}} \right\rfloor + 1`
-    with values from `start` to `end` with step `step`. Step is the gap
-    between two values in the tensor.
+    Returns a 1-D tensor of size `⌊((end − start) / step)⌋ + 1` with values
+    from `start` to `end` with step `step`. Step is the gap between two
+    values in the tensor.
 
-    \text{out}_{i+1} = \text{out}_i + \text{step}.
+    >math
+        outᵢ₊₁ = outᵢ + step.
+<
 
       Warning: ~
 
@@ -12160,7 +12530,11 @@ torch.real(input) → |torch.Tensor|
 torch.reciprocal(input, *, out=None) → |torch.Tensor|
     Returns a new tensor with the reciprocal of the elements of `input`
 
-    \text{out}_{i} = \frac{1}{\text{input}_{i}}
+    >math
+                  1
+        outᵢ = ────────
+                inputᵢ
+<
 
       Note: ~
 
@@ -12676,7 +13050,11 @@ torch.rsqrt(input, *, out=None) → |torch.Tensor|
     Returns a new tensor with the reciprocal of the square-root of each of
     the elements of `input`.
 
-    \text{out}_{i} = \frac{1}{\sqrt{\text{input}_{i}}}
+    >math
+                    1
+        outᵢ = ───────────
+                √(inputᵢ)
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -13428,7 +13806,10 @@ torch.sgn(input, *, out=None) → |torch.Tensor|
     of one for complex tensors and is equivalent to torch.sign() for
     non-complex tensors.
 
-    \text{out}_{i} = \begin{cases} 0 & |\text{{input}}_i| == 0 \\ \frac{{\text{{input}}_i}}{|{\text{{input}}_i}|} & \text{otherwise} \end{cases}
+    >math
+        outᵢ = ⎧0                  if ∣inputᵢ∣ == 0
+               ⎩inputᵢ / ∣inputᵢ∣  otherwise
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -13462,7 +13843,9 @@ torch.sigmoid_(input) → |torch.Tensor|
 torch.sign(input, *, out=None) → |torch.Tensor|
     Returns a new tensor with the signs of the elements of `input`.
 
-    \text{out}_{i} = \operatorname{sgn}(\text{input}_{i})
+    >math
+        outᵢ = sgn(inputᵢ)
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -13489,7 +13872,14 @@ torch.signal.windows.windows.bartlett(M, *, sym=True, dtype=None,
 
     The Bartlett window is defined as follows:
 
-    w_n = 1 - \left| \frac{2n}{M - 1} - 1 \right| = \begin{cases} \frac{2n}{M - 1} & \text{if } 0 \leq n \leq \frac{M - 1}{2} \\ 2 - \frac{2n}{M - 1} & \text{if } \frac{M - 1}{2} < n < M \\ \end{cases}
+    >math
+                                 ⎧  2n                      M − 1
+                 │  2n       │   ⎪───────      if  0 ≤ n ≤ ───────
+        wₙ = 1 − │─────── − 1│ = ⎪ M − 1                      2
+                 │ M − 1     │   ⎨      2n          M − 1
+                                 ⎪2 − ───────  if  ─────── < n < M
+                                 ⎩     M − 1          2
+<
 
     The window is normalized to 1 (maximum value is 1). However, the 1
     doesn't appear if `M` is even and `sym` is True.
@@ -13539,7 +13929,11 @@ torch.signal.windows.windows.blackman(M, *, sym=True, dtype=None,
 
     The Blackman window is defined as follows:
 
-    w_n = 0.42 - 0.5 \cos \left( \frac{2 \pi n}{M - 1} \right) + 0.08 \cos \left( \frac{4 \pi n}{M - 1} \right)
+    >math
+                            ⎛  2πn  ⎞            ⎛  4πn  ⎞
+        wₙ = 0.42 − 0.5 cos ⎜───────⎟ + 0.08 cos ⎜───────⎟
+                            ⎝ M − 1 ⎠            ⎝ M − 1 ⎠
+<
 
     The window is normalized to 1 (maximum value is 1). However, the 1
     doesn't appear if `M` is even and `sym` is True.
@@ -13590,7 +13984,11 @@ torch.signal.windows.windows.cosine(M, *, sym=True, dtype=None,
 
     The cosine window is defined as follows:
 
-    w_n = \sin\left(\frac{\pi (n + 0.5)}{M}\right)
+    >math
+                 ⎛ π(n + 0.5) ⎞
+        wₙ = sin ⎜────────────⎟
+                 ⎝     M      ⎠
+<
 
     This formula differs from the typical cosine window formula by
     incorporating a 0.5 term in the numerator, which shifts the sample
@@ -13647,7 +14045,11 @@ torch.signal.windows.windows.exponential(M, *, center=None, tau=1.0,
 
     The exponential window is defined as follows:
 
-    w_n = \exp{\left(-\frac{|n - c|}{\tau}\right)}
+    >math
+                 ⎛  ∣n − c∣ ⎞
+        wₙ = exp ⎜−─────────⎟
+                 ⎝     τ    ⎠
+<
 
     where c is the `center` of the window.
 
@@ -13706,7 +14108,11 @@ torch.signal.windows.windows.gaussian(M, *, std=1.0, sym=True, dtype=None,
 
     The gaussian window is defined as follows:
 
-    w_n = \exp{\left(-\left(\frac{n}{2\sigma}\right)^2\right)}
+    >math
+                 ⎛ ⎛ n  ⎞ ⎞
+        wₙ = exp ⎜−⎜────⎟²⎟
+                 ⎝ ⎝ 2σ ⎠ ⎠
+<
 
     The window is normalized to 1 (maximum value is 1). However, the 1
     doesn't appear if `M` is even and `sym` is True.
@@ -13758,7 +14164,11 @@ torch.signal.windows.windows.general_cosine(M, *, a, sym=True, dtype=None,
 
     The general cosine window is defined as follows:
 
-    w_n = \sum^{M-1}_{i=0} (-1)^i a_i \cos{ \left( \frac{2 \pi i n}{M - 1}\right)}
+    >math
+             M − 1            ⎛ 2πin  ⎞
+        wₙ =   ∑  (−1)ⁱaᵢ cos ⎜───────⎟
+             i = 0            ⎝ M − 1 ⎠
+<
 
     The window is normalized to 1 (maximum value is 1). However, the 1
     doesn't appear if `M` is even and `sym` is True.
@@ -13810,7 +14220,11 @@ torch.signal.windows.windows.general_hamming(M, *, alpha=0.54, sym=True,
 
     The general Hamming window is defined as follows:
 
-    w_n = \alpha - (1 - \alpha) \cos{ \left( \frac{2 \pi n}{M-1} \right)}
+    >math
+                             ⎛  2πn  ⎞
+        wₙ = α − (1 − α) cos ⎜───────⎟
+                             ⎝ M − 1 ⎠
+<
 
     The window is normalized to 1 (maximum value is 1). However, the 1
     doesn't appear if `M` is even and `sym` is True.
@@ -13861,7 +14275,11 @@ torch.signal.windows.windows.hamming(M, *, sym=True, dtype=None,
 
     The Hamming window is defined as follows:
 
-    w_n = \alpha - \beta\ \cos \left( \frac{2 \pi n}{M - 1} \right)
+    >math
+                       ⎛  2πn  ⎞
+        wₙ = α − β cos ⎜───────⎟
+                       ⎝ M − 1 ⎠
+<
 
     The window is normalized to 1 (maximum value is 1). However, the 1
     doesn't appear if `M` is even and `sym` is True.
@@ -13874,9 +14292,9 @@ torch.signal.windows.windows.hamming(M, *, sym=True, dtype=None,
         - sym (bool, optional) -- If False, returns a periodic window
           suitable for use in spectral analysis. If True, returns a
           symmetric window suitable for use in filter design. Default: True.
-        - alpha (float, optional) -- The coefficient `\alpha` in the
-          equation above.
-        - beta (float, optional) -- The coefficient `\beta` in the equation
+        - alpha (float, optional) -- The coefficient `α` in the equation
+          above.
+        - beta (float, optional) -- The coefficient `β` in the equation
           above.
         - dtype (|torch.dtype|, optional) -- the desired data type of
           returned tensor. Default: if `None`, uses a global default (see
@@ -13915,7 +14333,11 @@ torch.signal.windows.windows.hann(M, *, sym=True, dtype=None,
 
     The Hann window is defined as follows:
 
-    w_n = \frac{1}{2}\ \left[1 - \cos \left( \frac{2 \pi n}{M - 1} \right)\right] = \sin^2 \left( \frac{\pi n}{M - 1} \right)
+    >math
+              1  ⎡        ⎛  2πn  ⎞⎤        ⎛  πn   ⎞
+        wₙ = ─── ⎢1 − cos ⎜───────⎟⎥ = sin² ⎜───────⎟
+              2  ⎣        ⎝ M − 1 ⎠⎦        ⎝ M − 1 ⎠
+<
 
     The window is normalized to 1 (maximum value is 1). However, the 1
     doesn't appear if `M` is even and `sym` is True.
@@ -13965,7 +14387,9 @@ torch.signal.windows.windows.kaiser(M, *, beta=12.0, sym=True, dtype=None,
 
     The Kaiser window is defined as follows:
 
-    w_n = I_0 \left( \beta \sqrt{1 - \left( {\frac{n - N/2}{N/2}} \right) ^2 } \right) / I_0( \beta )
+    >math
+        wₙ = I₀(β√(1 − (((n − N/2) / (N/2)))²))/I₀(β)
+<
 
     where `I_0` is the zeroth order modified Bessel function of the first
     kind (see |torch.special.i0|), and `N = M - 1 if sym else M`.
@@ -14017,9 +14441,12 @@ torch.signal.windows.windows.nuttall(M, *, sym=True, dtype=None,
     layout=torch.strided, device=None, requires_grad=False)
     Computes the minimum 4-term Blackman-Harris window according to Nuttall.
 
-    w_n = 1 - 0.36358 \cos{(z_n)} + 0.48917 \cos{(2z_n)} - 0.13659 \cos{(3z_n)} + 0.01064 \cos{(4z_n)}
+    >math
+        wₙ = 1 − 0.36358 cos(zₙ) + 0.48917 cos(2zₙ) − 0.13659 cos(3zₙ)
+          + 0.01064 cos(4zₙ)
+<
 
-    where `z_n = \frac{2 \pi n}{M}`.
+    where `zₙ = ((2πn) / M)`.
 
     The window is normalized to 1 (maximum value is 1). However, the 1
     doesn't appear if `M` is even and `sym` is True.
@@ -14104,7 +14531,9 @@ torch.sin(input, *, out=None) → |torch.Tensor|
     Returns a new tensor with the sine of the elements in the `input`
     tensor, where each value in this input tensor is in radians.
 
-    \text{out}_{i} = \sin(\text{input}_{i})
+    >math
+        outᵢ = sin(inputᵢ)
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -14147,7 +14576,9 @@ torch.sinh(input, *, out=None) → |torch.Tensor|
     Returns a new tensor with the hyperbolic sine of the elements of
     `input`.
 
-    \text{out}_{i} = \sinh(\text{input}_{i})
+    >math
+        outᵢ = sinh(inputᵢ)
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -14342,9 +14773,8 @@ torch.sparse.addmm(mat, mat1, mat2, *, beta=1., alpha=1.) → |torch.Tensor|
         - mat (|torch.Tensor|) -- a dense matrix to be added
         - mat1 (|torch.Tensor|) -- a sparse matrix to be multiplied
         - mat2 (|torch.Tensor|) -- a dense matrix to be multiplied
-        - beta (Number, optional) -- multiplier for `mat` (`\beta`)
-        - alpha (Number, optional) -- multiplier for `mat1 @ mat2`
-          (`\alpha`)
+        - beta (Number, optional) -- multiplier for `mat` (`β`)
+        - alpha (Number, optional) -- multiplier for `mat1 @ mat2` (`α`)
 
 ----------------------------------------------------------------------------
                                             *torch.sparse.as_sparse_gradcheck*
@@ -14480,9 +14910,9 @@ torch.sparse.log_softmax(input, dim, *, dtype=None) → |torch.Tensor|
 torch.sparse.mm()
       Performs a matrix multiplication of the sparse matrix `mat1` and the
       (sparse or strided) matrix `mat2`. Similar to |torch.mm|, if `mat1` is
-      a `(n \times m)` tensor, `mat2` is a `(m \times p)` tensor, out will
-      be a `(n \times p)` tensor. When `mat1` is a COO tensor it must have
-      sparse_dim = 2.
+      a `(n × m)` tensor, `mat2` is a `(m × p)` tensor, out will be a
+      `(n × p)` tensor. When `mat1` is a COO tensor it must have sparse_dim
+      = 2.
 
       Supports both CSR and COO storage formats.
 
@@ -14503,10 +14933,12 @@ torch.sparse.mm()
       that allows specification of an optional reduction operation,
       mathematically performs the following operation:
 
-    z_{ij} = \bigoplus_{k = 0}^{K - 1} x_{ik} y_{kj}
+    >math
+        zᵢⱼ = ⨁ₖ₌₀ᴷ⁻¹xᵢₖyₖⱼ
+<
 
-    where `\bigoplus` defines the reduce operator. `reduce` is implemented
-    only for CSR storage format on CPU device.
+    where `⨁` defines the reduce operator. `reduce` is implemented only for
+    CSR storage format on CPU device.
 
     Parameters: ~
         - mat1 (|torch.Tensor|) -- the first sparse matrix to be multiplied
@@ -14572,12 +15004,13 @@ torch.sparse.sampled_addmm(input, mat1, mat2, *, beta=1., alpha=1.,
 
     Mathematically this performs the following operation:
 
-    \text{out} = \alpha\ (\text{mat1} \mathbin{@} \text{mat2})*\text{spy}(\text{input}) + \beta\ \text{input}
+    >math
+        out = α (mat1 @ mat2) ∗ spy(input) + β input
+<
 
-    where `\text{spy}(\text{input})` is the sparsity pattern matrix of
-    `input`, `alpha` and `beta` are the scaling factors.
-    `\text{spy}(\text{input})` has value 1 at the positions where `input`
-    has non-zero values, and 0 elsewhere.
+    where `spy(input)` is the sparsity pattern matrix of `input`, `alpha`
+    and `beta` are the scaling factors. `spy(input)` has value 1 at the
+    positions where `input` has non-zero values, and 0 elsewhere.
 
       Note: ~
 
@@ -14593,9 +15026,8 @@ torch.sparse.sampled_addmm(input, mat1, mat2, *, beta=1., alpha=1.,
           multiplied
 
     Keyword Arguments: ~
-        - beta (Number, optional) -- multiplier for `input` (`\beta`)
-        - alpha (Number, optional) -- multiplier for `mat1 @ mat2`
-          (`\alpha`)
+        - beta (Number, optional) -- multiplier for `input` (`β`)
+        - alpha (Number, optional) -- multiplier for `mat1 @ mat2` (`α`)
         - out (|torch.Tensor|, optional) -- output tensor. Ignored if None.
           Default: None.
 
@@ -15071,9 +15503,9 @@ baddbmm_(batch1, batch2, *, beta=1, alpha=1) → |torch.Tensor|
  *torch.sparse.semi_structured.SparseSemiStructuredTensorCUSPARSELT.bernoulli*
 
 bernoulli(*, generator=None) → |torch.Tensor|
-    Returns a result tensor where each `\texttt{result[i]}` is independently
-    sampled from `\text{Bernoulli}(\texttt{self[i]})`. `self` must have
-    floating point `dtype`, and the result will have the same `dtype`.
+    Returns a result tensor where each `result[i]` is independently sampled
+    from `Bernoulli(self[i])`. `self` must have floating point `dtype`, and
+    the result will have the same `dtype`.
 
     See |torch.bernoulli|
 
@@ -15081,14 +15513,14 @@ bernoulli(*, generator=None) → |torch.Tensor|
 
 bernoulli_(p=0.5, *, generator=None) → |torch.Tensor|
     Fills each location of `self` with an independent sample from
-    `\text{Bernoulli}(\texttt{p})`. `self` can have integral `dtype`.
+    `Bernoulli(p)`. `self` can have integral `dtype`.
 
     `p` should either be a scalar or tensor containing probabilities to be
     used for drawing the binary random number.
 
-    If it is a tensor, the `\text{i}^{th}` element of `self` tensor will be
-    set to a value sampled from `\text{Bernoulli}(\texttt{p\_tensor[i]})`.
-    In this case p must have floating point `dtype`.
+    If it is a tensor, the `iᵗʰ` element of `self` tensor will be set to a
+    value sampled from `Bernoulli(p_tensor[i])`. In this case p must have
+    floating point `dtype`.
 
     See also `bernoulli()` and |torch.bernoulli|
 
@@ -15202,11 +15634,15 @@ byte(memory_format=torch.preserve_format) → |torch.Tensor|
 cauchy_(median=0, sigma=1, *, generator=None) → |torch.Tensor|
     Fills the tensor with numbers drawn from the Cauchy distribution:
 
-    f(x) = \dfrac{1}{\pi} \dfrac{\sigma}{(x - \text{median})^2 + \sigma^2}
+    >math
+                1           σ
+        f(x) = ─── ────────────────────
+                π   (x − median)² + σ²
+<
 
       Note: ~
 
-      Sigma (`\sigma`) is used to denote the scale parameter in Cauchy
+      Sigma (`σ`) is used to denote the scale parameter in Cauchy
       distribution.
 
    *torch.sparse.semi_structured.SparseSemiStructuredTensorCUSPARSELT.cdouble*
@@ -15899,18 +16335,20 @@ exponential_(lambd=1, *, generator=None) → |torch.Tensor|
     Fills `self` tensor with elements drawn from the PDF (probability
     density function):
 
-    f(x) = \lambda e^{-\lambda x}, x > 0
+    >math
+        f(x) = λe^(−λx), x > 0
+<
 
       Note: ~
 
       In probability theory, exponential distribution is supported on
-      interval [0, `\inf`) (i.e., `x >= 0`) implying that zero can be
-      sampled from the exponential distribution. However,
+      interval [0, `∞`) (i.e., `x ≥ 0`) implying that zero can be sampled
+      from the exponential distribution. However,
       |torch.Tensor.exponential_| does not sample zero, which means that its
-      actual support is the interval (0, `\inf`).
+      actual support is the interval (0, `∞`).
 
       Note that |torch.distributions.exponential.Exponential| is supported
-      on the interval [0, `\inf`) and can sample zero.
+      on the interval [0, `∞`) and can sample zero.
 
      *torch.sparse.semi_structured.SparseSemiStructuredTensorCUSPARSELT.fill_*
 
@@ -16092,14 +16530,16 @@ ge_(other) → |torch.Tensor|
 geometric_(p, *, generator=None) → |torch.Tensor|
     Fills `self` tensor with elements drawn from the geometric distribution:
 
-    P(X=k) = (1 - p)^{k - 1} p, k = 1, 2, ...
+    >math
+        P(X = k) = (1 − p)ᵏ⁻¹p, k = 1, 2,...
+<
 
       Note: ~
 
       |torch.Tensor.geometric_| k-th trial is the first success hence draws
-      samples in `\{1, 2, \ldots\}`, whereas
-      |torch.distributions.geometric.Geometric| `(k+1)`-th trial is the
-      first success hence draws samples in `\{0, 1, \ldots\}`.
+      samples in `{1, 2, …}`, whereas
+      |torch.distributions.geometric.Geometric| `(k + 1)`-th trial is the
+      first success hence draws samples in `{0, 1, …}`.
 
      *torch.sparse.semi_structured.SparseSemiStructuredTensorCUSPARSELT.geqrf*
 
@@ -16973,15 +17413,19 @@ log_() → |torch.Tensor|
 
 log_normal_(mean=1, std=2, *, generator=None)
     Fills `self` tensor with numbers samples from the log-normal
-    distribution parameterized by the given mean `\mu` and standard
-    deviation `\sigma`. Note that
+    distribution parameterized by the given mean `μ` and standard deviation
+    `σ`. Note that
     |torch.sparse.semi_structured.SparseSemiStructuredTensorCUSPARSELT.mean|
     and
     |torch.sparse.semi_structured.SparseSemiStructuredTensorCUSPARSELT.std|
     are the mean and standard deviation of the underlying normal
     distribution, and not of the returned distribution:
 
-    f(x) = \dfrac{1}{x \sigma \sqrt{2\pi}}\ e^{-\frac{(\ln x - \mu)^2}{2\sigma^2}}
+    >math
+                   1
+        f(x) = ───────── e^(−(((ln x − μ)²) / (2σ²)))
+                xσ√(2π)
+<
 
  *torch.sparse.semi_structured.SparseSemiStructuredTensorCUSPARSELT.logaddexp*
 
@@ -19781,7 +20225,11 @@ uniform_(from=0, to=1, *, generator=None) → |torch.Tensor|
     Fills `self` tensor with numbers sampled from the continuous uniform
     distribution:
 
-    f(x) = \dfrac{1}{\text{to} - \text{from}}
+    >math
+                    1
+        f(x) = ───────────
+                to − from
+<
 
     *torch.sparse.semi_structured.SparseSemiStructuredTensorCUSPARSELT.unique*
 
@@ -19860,11 +20308,13 @@ view(*shape) → |torch.Tensor|
     of elements, but may have a different size. For a tensor to be viewed,
     the new view size must be compatible with its original size and stride,
     i.e., each new view dimension must either be a subspace of an original
-    dimension, or only span across original dimensions `d, d+1, \dots, d+k`
+    dimension, or only span across original dimensions `d, d + 1, …, d + k`
     that satisfy the following contiguity-like condition that
-    `\forall i = d, \dots, d+k-1`,
+    `∀i = d, …, d + k − 1`,
 
-    \text{stride}[i] = \text{stride}[i+1] \times \text{size}[i+1]
+    >math
+        stride[i] = stride[i + 1] × size[i + 1]
+<
 
     Otherwise, it will not be possible to view `self` tensor as
     |torch.sparse.semi_structured.SparseSemiStructuredTensorCUSPARSELT.shape|
@@ -20508,9 +20958,9 @@ baddbmm_(batch1, batch2, *, beta=1, alpha=1) → |torch.Tensor|
     *torch.sparse.semi_structured.SparseSemiStructuredTensorCUTLASS.bernoulli*
 
 bernoulli(*, generator=None) → |torch.Tensor|
-    Returns a result tensor where each `\texttt{result[i]}` is independently
-    sampled from `\text{Bernoulli}(\texttt{self[i]})`. `self` must have
-    floating point `dtype`, and the result will have the same `dtype`.
+    Returns a result tensor where each `result[i]` is independently sampled
+    from `Bernoulli(self[i])`. `self` must have floating point `dtype`, and
+    the result will have the same `dtype`.
 
     See |torch.bernoulli|
 
@@ -20518,14 +20968,14 @@ bernoulli(*, generator=None) → |torch.Tensor|
 
 bernoulli_(p=0.5, *, generator=None) → |torch.Tensor|
     Fills each location of `self` with an independent sample from
-    `\text{Bernoulli}(\texttt{p})`. `self` can have integral `dtype`.
+    `Bernoulli(p)`. `self` can have integral `dtype`.
 
     `p` should either be a scalar or tensor containing probabilities to be
     used for drawing the binary random number.
 
-    If it is a tensor, the `\text{i}^{th}` element of `self` tensor will be
-    set to a value sampled from `\text{Bernoulli}(\texttt{p\_tensor[i]})`.
-    In this case p must have floating point `dtype`.
+    If it is a tensor, the `iᵗʰ` element of `self` tensor will be set to a
+    value sampled from `Bernoulli(p_tensor[i])`. In this case p must have
+    floating point `dtype`.
 
     See also `bernoulli()` and |torch.bernoulli|
 
@@ -20639,11 +21089,15 @@ byte(memory_format=torch.preserve_format) → |torch.Tensor|
 cauchy_(median=0, sigma=1, *, generator=None) → |torch.Tensor|
     Fills the tensor with numbers drawn from the Cauchy distribution:
 
-    f(x) = \dfrac{1}{\pi} \dfrac{\sigma}{(x - \text{median})^2 + \sigma^2}
+    >math
+                1           σ
+        f(x) = ─── ────────────────────
+                π   (x − median)² + σ²
+<
 
       Note: ~
 
-      Sigma (`\sigma`) is used to denote the scale parameter in Cauchy
+      Sigma (`σ`) is used to denote the scale parameter in Cauchy
       distribution.
 
       *torch.sparse.semi_structured.SparseSemiStructuredTensorCUTLASS.cdouble*
@@ -21336,18 +21790,20 @@ exponential_(lambd=1, *, generator=None) → |torch.Tensor|
     Fills `self` tensor with elements drawn from the PDF (probability
     density function):
 
-    f(x) = \lambda e^{-\lambda x}, x > 0
+    >math
+        f(x) = λe^(−λx), x > 0
+<
 
       Note: ~
 
       In probability theory, exponential distribution is supported on
-      interval [0, `\inf`) (i.e., `x >= 0`) implying that zero can be
-      sampled from the exponential distribution. However,
+      interval [0, `∞`) (i.e., `x ≥ 0`) implying that zero can be sampled
+      from the exponential distribution. However,
       |torch.Tensor.exponential_| does not sample zero, which means that its
-      actual support is the interval (0, `\inf`).
+      actual support is the interval (0, `∞`).
 
       Note that |torch.distributions.exponential.Exponential| is supported
-      on the interval [0, `\inf`) and can sample zero.
+      on the interval [0, `∞`) and can sample zero.
 
         *torch.sparse.semi_structured.SparseSemiStructuredTensorCUTLASS.fill_*
 
@@ -21529,14 +21985,16 @@ ge_(other) → |torch.Tensor|
 geometric_(p, *, generator=None) → |torch.Tensor|
     Fills `self` tensor with elements drawn from the geometric distribution:
 
-    P(X=k) = (1 - p)^{k - 1} p, k = 1, 2, ...
+    >math
+        P(X = k) = (1 − p)ᵏ⁻¹p, k = 1, 2,...
+<
 
       Note: ~
 
       |torch.Tensor.geometric_| k-th trial is the first success hence draws
-      samples in `\{1, 2, \ldots\}`, whereas
-      |torch.distributions.geometric.Geometric| `(k+1)`-th trial is the
-      first success hence draws samples in `\{0, 1, \ldots\}`.
+      samples in `{1, 2, …}`, whereas
+      |torch.distributions.geometric.Geometric| `(k + 1)`-th trial is the
+      first success hence draws samples in `{0, 1, …}`.
 
         *torch.sparse.semi_structured.SparseSemiStructuredTensorCUTLASS.geqrf*
 
@@ -22408,14 +22866,18 @@ log_() → |torch.Tensor|
 
 log_normal_(mean=1, std=2, *, generator=None)
     Fills `self` tensor with numbers samples from the log-normal
-    distribution parameterized by the given mean `\mu` and standard
-    deviation `\sigma`. Note that
+    distribution parameterized by the given mean `μ` and standard deviation
+    `σ`. Note that
     |torch.sparse.semi_structured.SparseSemiStructuredTensorCUTLASS.mean|
     and |torch.sparse.semi_structured.SparseSemiStructuredTensorCUTLASS.std|
     are the mean and standard deviation of the underlying normal
     distribution, and not of the returned distribution:
 
-    f(x) = \dfrac{1}{x \sigma \sqrt{2\pi}}\ e^{-\frac{(\ln x - \mu)^2}{2\sigma^2}}
+    >math
+                   1
+        f(x) = ───────── e^(−(((ln x − μ)²) / (2σ²)))
+                xσ√(2π)
+<
 
     *torch.sparse.semi_structured.SparseSemiStructuredTensorCUTLASS.logaddexp*
 
@@ -25232,7 +25694,11 @@ uniform_(from=0, to=1, *, generator=None) → |torch.Tensor|
     Fills `self` tensor with numbers sampled from the continuous uniform
     distribution:
 
-    f(x) = \dfrac{1}{\text{to} - \text{from}}
+    >math
+                    1
+        f(x) = ───────────
+                to − from
+<
 
        *torch.sparse.semi_structured.SparseSemiStructuredTensorCUTLASS.unique*
 
@@ -25311,11 +25777,13 @@ view(*shape) → |torch.Tensor|
     of elements, but may have a different size. For a tensor to be viewed,
     the new view size must be compatible with its original size and stride,
     i.e., each new view dimension must either be a subspace of an original
-    dimension, or only span across original dimensions `d, d+1, \dots, d+k`
+    dimension, or only span across original dimensions `d, d + 1, …, d + k`
     that satisfy the following contiguity-like condition that
-    `\forall i = d, \dots, d+k-1`,
+    `∀i = d, …, d + k − 1`,
 
-    \text{stride}[i] = \text{stride}[i+1] \times \text{size}[i+1]
+    >math
+        stride[i] = stride[i + 1] × size[i + 1]
+<
 
     Otherwise, it will not be possible to view `self` tensor as
     |torch.sparse.semi_structured.SparseSemiStructuredTensorCUTLASS.shape|
@@ -25519,11 +25987,11 @@ torch.sparse.softmax(input, dim, *, dtype=None) → |torch.Tensor|
 
     Softmax is defined as:
 
-    `\text{Softmax}(x_{i}) = \frac{exp(x_i)}{\sum_j exp(x_j)}`
+    `Softmax(xᵢ) = ((exp(xᵢ)) / (∑ⱼexp(xⱼ)))`
 
     where `i, j` run over sparse tensor indices and unspecified entries are
     ignores. This is equivalent to defining unspecified entries as negative
-    infinity so that `exp(x_k) = 0` when the entry with index `k` has not
+    infinity so that `exp(xₖ) = 0` when the entry with index `k` has not
     specified.
 
     It is applied to all slices along dim, and will re-scale them so that
@@ -26265,7 +26733,9 @@ torch.spmm()
 torch.sqrt(input, *, out=None) → |torch.Tensor|
     Returns a new tensor with the square-root of the elements of `input`.
 
-    \text{out}_{i} = \sqrt{\text{input}_{i}}
+    >math
+        outᵢ = √(inputᵢ)
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -26326,14 +26796,13 @@ torch.squeeze(input: |torch.Tensor|, dim: int | List[int] | None) →
     Returns a tensor with all specified dimensions of `input` of size 1
     removed.
 
-    For example, if input is of shape:
-    `(A \times 1 \times B \times C \times 1 \times D)` then the
-    input.squeeze() will be of shape: `(A \times B \times C \times D)`.
+    For example, if input is of shape: `(A × 1 × B × C × 1 × D)` then the
+    input.squeeze() will be of shape: `(A × B × C × D)`.
 
     When `dim` is given, a squeeze operation is done only in the given
-    dimension(s). If input is of shape: `(A \times 1 \times B)`,
-    `squeeze(input, 0)` leaves the tensor unchanged, but `squeeze(input, 1)`
-    will squeeze the tensor to the shape `(A \times B)`.
+    dimension(s). If input is of shape: `(A × 1 × B)`, `squeeze(input, 0)`
+    leaves the tensor unchanged, but `squeeze(input, 1)` will squeeze the
+    tensor to the shape `(A × B)`.
 
       Note: ~
 
@@ -26400,9 +26869,8 @@ torch.sspaddmm(input, mat1, mat2, *, beta=1, alpha=1, out=None) →
         - mat2 (|torch.Tensor|) -- a dense matrix to be matrix multiplied
 
     Keyword Arguments: ~
-        - beta (Number, optional) -- multiplier for `mat` (`\beta`)
-        - alpha (Number, optional) -- multiplier for `mat1 @ mat2`
-          (`\alpha`)
+        - beta (Number, optional) -- multiplier for `mat` (`β`)
+        - alpha (Number, optional) -- multiplier for `mat1 @ mat2` (`α`)
         - out (|torch.Tensor|, optional) -- the output tensor.
 
 ----------------------------------------------------------------------------
@@ -26476,12 +26944,15 @@ torch.std(input, dim=None, *, correction=1, keepdim=False, out=None) →
     `dim`. `dim` can be a single dimension, list of dimensions, or `None` to
     reduce over all dimensions.
 
-    The standard deviation (`\sigma`) is calculated as
+    The standard deviation (`σ`) is calculated as
 
-    \sigma = \sqrt{\frac{1}{\max(0,~N - \delta N)}\sum_{i=0}^{N-1}(x_i-\bar{x})^2}
+    >math
+        σ = √( (1 / max (0, N − δN))
+                ∑ᵢ₌₀ᴺ⁻¹ (xᵢ − x̄)² )
+<
 
-    where `x` is the sample set of elements, `\bar{x}` is the sample mean,
-    `N` is the number of samples and `\delta N` is the `correction`.
+    where `x` is the sample set of elements, `x̄` is the sample mean, `N` is
+    the number of samples and `δN` is the `correction`.
 
     If `keepdim` is `True`, the output tensor is of the same size as `input`
     except in the dimension(s) `dim` where it is of size 1. Otherwise, `dim`
@@ -26534,12 +27005,15 @@ torch.std_mean(input, dim=None, *, correction=1, keepdim=False, out=None)
     by `dim`. `dim` can be a single dimension, list of dimensions, or `None`
     to reduce over all dimensions.
 
-    The standard deviation (`\sigma`) is calculated as
+    The standard deviation (`σ`) is calculated as
 
-    \sigma = \sqrt{\frac{1}{\max(0,~N - \delta N)}\sum_{i=0}^{N-1}(x_i-\bar{x})^2}
+    >math
+        σ = √( (1 / max (0, N − δN))
+                ∑ᵢ₌₀ᴺ⁻¹ (xᵢ − x̄)² )
+<
 
-    where `x` is the sample set of elements, `\bar{x}` is the sample mean,
-    `N` is the number of samples and `\delta N` is the `correction`.
+    where `x` is the sample set of elements, `x̄` is the sample mean, `N` is
+    the number of samples and `δN` is the `correction`.
 
     If `keepdim` is `True`, the output tensor is of the same size as `input`
     except in the dimension(s) `dim` where it is of size 1. Otherwise, `dim`
@@ -26621,11 +27095,14 @@ torch.stft(input, n_fft, hop_length=None, win_length=None, window=None,
     Ignoring the optional batch dimension, this method computes the
     following expression:
 
-    X[\omega, m] = \sum_{k = 0}^{\text{win\_length-1}}% \text{window}[k]\ \text{input}[m \times \text{hop\_length} + k]\ % \exp\left(- j \frac{2 \pi \cdot \omega k}{\text{n\_fft}}\right),
+    >math
+        X[ω, m] = ∑_(k = 0)^(win_length − 1)
+          window[k] input[m × hop_length + k]
+          exp(−j(2π ⋅ ωk) / n_fft),
+<
 
-    where `m` is the index of the sliding window, and `\omega` is the
-    frequency `0 \leq \omega < \text{n\_fft}` for `onesided=False`, or
-    `0 \leq \omega < \lfloor \text{n\_fft} / 2 \rfloor + 1` for
+    where `m` is the index of the sliding window, and `ω` is the frequency
+    `0 ≤ ω < n_fft` for `onesided=False`, or `0 ≤ ω < ⌊n_fft/2⌋ + 1` for
     `onesided=True`.
 
     - `input` must be either a 1-D time sequence or a 2-D batch of time
@@ -26636,36 +27113,33 @@ torch.stft(input, n_fft, hop_length=None, win_length=None, window=None,
       `n_fft`.
     - `window` can be a 1-D tensor of size `win_length`, e.g., from
       |torch.hann_window|. If `window` is `None` (default), it is treated as
-      if having `1` everywhere in the window. If
-      `\text{win\_length} < \text{n\_fft}`, `window` will be padded on both
-      sides to length `n_fft` before being applied.
+      if having `1` everywhere in the window. If `win_length < n_fft`,
+      `window` will be padded on both sides to length `n_fft` before being
+      applied.
     - If `center` is `True` (default), `input` will be padded on both sides
-      so that the `t`-th frame is centered at time
-      `t \times \text{hop\_length}`. Otherwise, the `t`-th frame begins at
-      time `t \times \text{hop\_length}`.
+      so that the `t`-th frame is centered at time `t × hop_length`.
+      Otherwise, the `t`-th frame begins at time `t × hop_length`.
     - `pad_mode` determines the padding method used on `input` when `center`
       is `True`. See |torch.nn.functional.pad| for all available options.
       Default is `"reflect"`.
-    - If `onesided` is `True` (default for real input), only values for
-      `\omega` in
-      `\left[0, 1, 2, \dots, \left\lfloor \frac{\text{n\_fft}}{2} \right\rfloor + 1\right]`
-      are returned because the real-to-complex Fourier transform satisfies
-      the conjugate symmetry, i.e.,
-      `X[m, \omega] = X[m, \text{n\_fft} - \omega]^*`. Note if the input or
-      window tensors are complex, then `onesided` output is not possible.
+    - If `onesided` is `True` (default for real input), only values for `ω`
+      in `[0, 1, 2, …, ⌊(n_fft / 2)⌋ + 1]` are returned because the
+      real-to-complex Fourier transform satisfies the conjugate symmetry,
+      i.e., `X[m, ω] = X[m, n_fft − ω]^∗`. Note if the input or window
+      tensors are complex, then `onesided` output is not possible.
     - If `normalized` is `True` (default is `False`), the function returns
       the normalized STFT results, i.e., multiplied by
-      `(\text{frame\_length})^{-0.5}`.
+      `(frame_length)^(−0.5)`.
     - If `return_complex` is `True` (default if input is complex), the
       return is a `input.dim() + 1` dimensional complex tensor. If `False`,
       the output is a `input.dim() + 2` dimensional real tensor where the
       last dimension represents the real and imaginary components.
 
-    Returns either a complex tensor of size `(* \times N \times T)` if
-    `return_complex` is true, or a real tensor of size
-    `(* \times N \times T \times 2)`. Where `*` is the optional batch size
-    of `input`, `N` is the number of frequencies where STFT is applied and
-    `T` is the total number of frames used.
+    Returns either a complex tensor of size `(∗ × N × T)` if
+    `return_complex` is true, or a real tensor of size `(∗ × N × T × 2)`.
+    Where `∗` is the optional batch size of `input`, `N` is the number of
+    frequencies where STFT is applied and `T` is the total number of frames
+    used.
 
       Warning: ~
 
@@ -26685,8 +27159,8 @@ torch.stft(input, n_fft, hop_length=None, win_length=None, window=None,
           Shape must be 1d and <= n_fft Default: `None` (treated as window
           of all `1` s)
         - center (bool, optional) -- whether to pad `input` on both sides so
-          that the `t`-th frame is centered at time
-          `t \times \text{hop\_length}`. Default: `True`
+          that the `t`-th frame is centered at time `t × hop_length`.
+          Default: `True`
         - pad_mode (str, optional) -- controls the padding method used when
           `center` is `True`. Default: `"reflect"`
         - normalized (bool, optional) -- controls whether to return the
@@ -26729,7 +27203,9 @@ torch.stft(input, n_fft, hop_length=None, win_length=None, window=None,
 torch.sub(input, other, *, alpha=1, out=None) → |torch.Tensor|
     Subtracts `other`, scaled by `alpha`, from `input`.
 
-    \text{{out}}_i = \text{{input}}_i - \text{{alpha}} \times \text{{other}}_i
+    >math
+        outᵢ = inputᵢ − alpha × otherᵢ
+<
 
     Supports |notes-broadcasting-broadcasting-semantics|,
     |tensor_attributes-type-promotion-doc|, and integer, float, and complex
@@ -26834,11 +27310,10 @@ torch.sum(input, *, dtype=None) → |torch.Tensor|
 torch.svd(input, some=True, compute_uv=True, *, out=None)
     Computes the singular value decomposition of either a matrix or batch of
     matrices `input`. The singular value decomposition is represented as a
-    namedtuple (U, S, V), such that `input`
-    `= U \text{diag}(S) V^{\text{H}}`. where `V^{\text{H}}` is the transpose
-    of V for real inputs, and the conjugate transpose of V for complex
-    inputs. If `input` is a batch of matrices, then U, S, and V are also
-    batched with the same batch dimensions as `input`.
+    namedtuple (U, S, V), such that `input` `= Udiag(S)Vᴴ`. where `Vᴴ` is
+    the transpose of V for real inputs, and the conjugate transpose of V for
+    complex inputs. If `input` is a batch of matrices, then U, S, and V are
+    also batched with the same batch dimensions as `input`.
 
     If `some` is True (default), the method returns the reduced singular
     value decomposition. In this case, if the last two dimensions of `input`
@@ -26880,7 +27355,7 @@ torch.svd(input, some=True, compute_uv=True, *, out=None)
         that default value for both is True, so the default behavior is
         effectively the opposite.
       - |torch.svd| returns V, whereas |torch.linalg.svd| returns Vh, that
-        is, `V^{\text{H}}`.
+        is, `Vᴴ`.
       - If `compute_uv` is False, |torch.svd| returns zero-filled tensors
         for U and Vh, whereas |torch.linalg.svd| returns empty tensors.
 
@@ -26923,17 +27398,17 @@ torch.svd(input, some=True, compute_uv=True, *, out=None)
 
       If the distance between any two singular values is close to zero, the
       gradients with respect to U and V will be numerically unstable, as
-      they depends on `\frac{1}{\min_{i \neq j} \sigma_i^2 - \sigma_j^2}`.
-      The same happens when the matrix has small singular values, as these
-      gradients also depend on S^{-1}.
+      they depends on `1 / (min_(i ≠ j) σᵢ² − σⱼ²)`. The same happens when
+      the matrix has small singular values, as these gradients also depend
+      on S^{-1}.
 
       Warning: ~
 
       For complex-valued `input` the singular value decomposition is not
       unique, as U and V may be multiplied by an arbitrary phase factor
-      `e^{i \phi}` on every column. The same happens when `input` has
-      repeated singular values, where one may multiply the columns of the
-      spanning subspace in U and V by a rotation matrix and
+      `e^(iϕ)` on every column. The same happens when `input` has repeated
+      singular values, where one may multiply the columns of the spanning
+      subspace in U and V by a rotation matrix and
       the resulting vectors will span the same subspace
       https://docs.pytorch.org/docs/2.15/generated/(https:/en.wikipedia.org/wiki/Singular_value_decomposition#Singular_values,_singular_vectors,_and_their_relation_to_the_SVD).
       Different platforms, like NumPy, or inputs on different device types,
@@ -26988,9 +27463,8 @@ torch.svd(input, some=True, compute_uv=True, *, out=None)
 
 torch.svd_lowrank(A, q=6, niter=2, M=None)
     Return the singular value decomposition `(U, S, V)` of a matrix, batches
-    of matrices, or a sparse matrix `A` such that
-    `A \approx U \operatorname{diag}(S) V^{\text{H}}`. In case `M` is given,
-    then SVD is computed for the matrix `A - M`.
+    of matrices, or a sparse matrix `A` such that `A ≈ U diag(S)Vᴴ`. In case
+    `M` is given, then SVD is computed for the matrix `A − M`.
 
       Note: ~
 
@@ -27002,7 +27476,7 @@ torch.svd_lowrank(A, q=6, niter=2, M=None)
       For an adequate approximation of a k-rank matrix `A`, where k is not
       known in advance but could be estimated, the number of `Q` columns, q,
       can be chosen according to the following criteria: in general,
-      `k <= q <= min(2*k, m, n)`. For large low-rank matrices, take
+      `k ≤ q ≤ min(2 ∗ k, m, n)`. For large low-rank matrices, take
       `q = k + 5..10`. If k is relatively small compared to `min(m, n)`,
       choosing `q = k + 0..2` may be sufficient.
 
@@ -27022,7 +27496,7 @@ torch.svd_lowrank(A, q=6, niter=2, M=None)
         conduct; niter must be a nonnegative integer, and defaults to 2
 
     M (Tensor, optional): the input tensor's mean of size
-        `(*, m, n)`, which will be broadcasted to the size of A in this
+        `(∗, m, n)`, which will be broadcasted to the size of A in this
         function.
 
     References: ~
@@ -27313,7 +27787,9 @@ torch.tan(input, *, out=None) → |torch.Tensor|
     Returns a new tensor with the tangent of the elements in the `input`
     tensor, where each value in this input tensor is in radians.
 
-    \text{out}_{i} = \tan(\text{input}_{i})
+    >math
+        outᵢ = tan(inputᵢ)
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -27344,7 +27820,9 @@ torch.tanh(input, *, out=None) → |torch.Tensor|
     Returns a new tensor with the hyperbolic tangent of the elements of
     `input`.
 
-    \text{out}_{i} = \tanh(\text{input}_{i})
+    >math
+        outᵢ = tanh(inputᵢ)
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -27518,7 +27996,12 @@ torch.tensordot(a, b, dims=2, out=None)
     |torch.tensordot| computes the tensor `r` of shape
     `a.shape[:-dims] + b.shape[dims:]` given by:
 
-    r_{i_1,...,i_{m-d}, j_1,...,j_{n-d}} = \sum_{k_1,...,k_d} a_{i_1,...,i_{m-d},k_1,...,k_d} \times b_{k_1,...,k_d, j_1,...,j_{n-d}}.
+    >math
+        r_(i₁, …, i_(m−d), j₁, …, j_(n−d))
+          = ∑_(k₁, …, k_d)
+              a_(i₁, …, i_(m−d), k₁, …, k_d)
+              × b_(k₁, …, k_d, j₁, …, j_(n−d)).
+<
 
     When called with `dims` of the list form, the given dimensions will be
     contracted in place of the last `d` of `a` and the first `d` of `b`. The
@@ -27732,20 +28215,32 @@ torch.trapezoid(y, x=None, *, dx=None, dim=-1) → |torch.Tensor|
     arbitrary spacing along `dim`. Only one of `x` or `dx` should be
     specified.
 
-    Assuming `y` is a one-dimensional tensor with elements
-    `{y_0, y_1, ..., y_n}`, the default computation is
+    Assuming `y` is a one-dimensional tensor with elements `y₀, y₁,..., yₙ`,
+    the default computation is
 
-    \begin{aligned} \sum_{i = 1}^{n} \frac{1}{2} (y_i + y_{i-1}) \end{aligned}
+    >math
+          n   1
+          ∑  ─── (yᵢ + yᵢ₋₁)
+        i = 1 2
+<
 
     When `dx` is specified the computation becomes
 
-    \begin{aligned} \sum_{i = 1}^{n} \frac{\Delta x}{2} (y_i + y_{i-1}) \end{aligned}
+    >math
+          n   Δx
+          ∑  ──── (yᵢ + yᵢ₋₁)
+        i = 1 2
+<
 
     effectively multiplying the result by `dx`. When `x` is specified,
     assuming `x` is also a one-dimensional tensor with elements
-    `{x_0, x_1, ..., x_n}`, the computation becomes
+    `x₀, x₁,..., xₙ`, the computation becomes
 
-    \begin{aligned} \sum_{i = 1}^{n} \frac{(x_i - x_{i-1})}{2} (y_i + y_{i-1}) \end{aligned}
+    >math
+          n   (xᵢ − xᵢ₋₁)
+          ∑  ───────────── (yᵢ + yᵢ₋₁)
+        i = 1      2
+<
 
     When `x` and `y` have the same size, the computation is as described
     above and no broadcasting is needed. The broadcasting behavior of this
@@ -27873,9 +28368,9 @@ torch.triangular_solve(b, A, upper=True, transpose=False,
 
     Parameters: ~
         - b (|torch.Tensor|) -- multiple right-hand sides of size
-          `(*, m, k)` where `*` is zero of more batch dimensions
+          `(∗, m, k)` where `∗` is zero of more batch dimensions
         - A (|torch.Tensor|) -- the input triangular coefficient matrix of
-          size `(*, m, m)` where `*` is zero or more batch dimensions
+          size `(∗, m, m)` where `∗` is zero or more batch dimensions
         - upper (bool, optional) -- whether `A` is upper or lower
           triangular. Default: `True`.
         - transpose (bool, optional) -- solves op(A)X = b where op(A) = A^T
@@ -27930,8 +28425,7 @@ torch.tril(input, diagonal=0, *, out=None) → |torch.Tensor|
     retained. A positive value includes just as many diagonals above the
     main diagonal, and similarly a negative value excludes just as many
     diagonals below the main diagonal. The main diagonal are the set of
-    indices `\lbrace (i, i) \rbrace` for
-    `i \in [0, \min\{d_{1}, d_{2}\} - 1]` where `d_{1}, d_{2}` are the
+    indices `{(i, i)}` for `i ∈ [0, min{d₁, d₂} − 1]` where `d₁, d₂` are the
     dimensions of the matrix.
 
     Parameters: ~
@@ -27989,14 +28483,14 @@ torch.tril_indices(row, col, offset=0, *, dtype=torch.long, device='cpu',
     0, all elements on and below the main diagonal are retained. A positive
     value includes just as many diagonals above the main diagonal, and
     similarly a negative value excludes just as many diagonals below the
-    main diagonal. The main diagonal are the set of indices
-    `\lbrace (i, i) \rbrace` for `i \in [0, \min\{d_{1}, d_{2}\} - 1]` where
-    `d_{1}, d_{2}` are the dimensions of the matrix.
+    main diagonal. The main diagonal are the set of indices `{(i, i)}` for
+    `i ∈ [0, min{d₁, d₂} − 1]` where `d₁, d₂` are the dimensions of the
+    matrix.
 
       Note: ~
 
-      When running on CUDA, `row * col` must be less than `2^{59}` to
-      prevent overflow during calculation.
+      When running on CUDA, `row * col` must be less than `2⁵⁹` to prevent
+      overflow during calculation.
 
     Parameters: ~
         - row (`int`) -- number of rows in the 2-D matrix.
@@ -28056,8 +28550,7 @@ torch.triu(input, diagonal=0, *, out=None) → |torch.Tensor|
     retained. A positive value excludes just as many diagonals above the
     main diagonal, and similarly a negative value includes just as many
     diagonals below the main diagonal. The main diagonal are the set of
-    indices `\lbrace (i, i) \rbrace` for
-    `i \in [0, \min\{d_{1}, d_{2}\} - 1]` where `d_{1}, d_{2}` are the
+    indices `{(i, i)}` for `i ∈ [0, min{d₁, d₂} − 1]` where `d₁, d₂` are the
     dimensions of the matrix.
 
     Parameters: ~
@@ -28123,14 +28616,14 @@ torch.triu_indices(row, col, offset=0, *, dtype=torch.long, device='cpu',
     0, all elements on and above the main diagonal are retained. A positive
     value excludes just as many diagonals above the main diagonal, and
     similarly a negative value includes just as many diagonals below the
-    main diagonal. The main diagonal are the set of indices
-    `\lbrace (i, i) \rbrace` for `i \in [0, \min\{d_{1}, d_{2}\} - 1]` where
-    `d_{1}, d_{2}` are the dimensions of the matrix.
+    main diagonal. The main diagonal are the set of indices `{(i, i)}` for
+    `i ∈ [0, min{d₁, d₂} − 1]` where `d₁, d₂` are the dimensions of the
+    matrix.
 
       Note: ~
 
-      When running on CUDA, `row * col` must be less than `2^{59}` to
-      prevent overflow during calculation.
+      When running on CUDA, `row * col` must be less than `2⁵⁹` to prevent
+      overflow during calculation.
 
     Parameters: ~
         - row (`int`) -- number of rows in the 2-D matrix.
@@ -29276,10 +29769,9 @@ torch.vander(x, N=None, increasing=False) → |torch.Tensor|
     Generates a Vandermonde matrix.
 
     The columns of the output matrix are elementwise powers of the input
-    vector `x^{(N-1)}, x^{(N-2)}, ..., x^0`. If increasing is True, the
-    order of the columns is reversed `x^0, x^1, ..., x^{(N-1)}`. Such a
-    matrix with a geometric progression in each row is named for
-    Alexandre-Theophile Vandermonde.
+    vector `x⁽ᴺ⁻¹⁾, x⁽ᴺ⁻²⁾,..., x⁰`. If increasing is True, the order of the
+    columns is reversed `x⁰, x¹,..., x⁽ᴺ⁻¹⁾`. Such a matrix with a geometric
+    progression in each row is named for Alexandre-Theophile Vandermonde.
 
     Parameters: ~
         - x (|torch.Tensor|) -- 1-D input tensor.
@@ -29291,8 +29783,8 @@ torch.vander(x, N=None, increasing=False) → |torch.Tensor|
 
     Returns: ~
         Vandermonde matrix. If increasing is False, the first column is
-        `x^{(N-1)}`, the second `x^{(N-2)}` and so forth. If increasing is
-        True, the columns are `x^0, x^1, ..., x^{(N-1)}`.
+        `x⁽ᴺ⁻¹⁾`, the second `x⁽ᴺ⁻²⁾` and so forth. If increasing is True,
+        the columns are `x⁰, x¹,..., x⁽ᴺ⁻¹⁾`.
 
     Return type: ~
         |torch.Tensor|
@@ -29327,12 +29819,16 @@ torch.var(input, dim=None, *, correction=1, keepdim=False, out=None) →
     can be a single dimension, list of dimensions, or `None` to reduce over
     all dimensions.
 
-    The variance (`\sigma^2`) is calculated as
+    The variance (`σ²`) is calculated as
 
-    \sigma^2 = \frac{1}{\max(0,~N - \delta N)}\sum_{i=0}^{N-1}(x_i-\bar{x})^2
+    >math
+                     1         N⁻¹
+        σ² = ─────────────────  ∑  (xᵢ − x̄)²
+              max (0, N − δN) i = 0
+<
 
-    where `x` is the sample set of elements, `\bar{x}` is the sample mean,
-    `N` is the number of samples and `\delta N` is the `correction`.
+    where `x` is the sample set of elements, `x̄` is the sample mean, `N` is
+    the number of samples and `δN` is the `correction`.
 
     If `keepdim` is `True`, the output tensor is of the same size as `input`
     except in the dimension(s) `dim` where it is of size 1. Otherwise, `dim`
@@ -29385,12 +29881,16 @@ torch.var_mean(input, dim=None, *, correction=1, keepdim=False, out=None)
     `dim` can be a single dimension, list of dimensions, or `None` to reduce
     over all dimensions.
 
-    The variance (`\sigma^2`) is calculated as
+    The variance (`σ²`) is calculated as
 
-    \sigma^2 = \frac{1}{\max(0,~N - \delta N)}\sum_{i=0}^{N-1}(x_i-\bar{x})^2
+    >math
+                     1         N⁻¹
+        σ² = ─────────────────  ∑  (xᵢ − x̄)²
+              max (0, N − δN) i = 0
+<
 
-    where `x` is the sample set of elements, `\bar{x}` is the sample mean,
-    `N` is the number of samples and `\delta N` is the `correction`.
+    where `x` is the sample set of elements, `x̄` is the sample mean, `N` is
+    the number of samples and `δN` is the `correction`.
 
     If `keepdim` is `True`, the output tensor is of the same size as `input`
     except in the dimension(s) `dim` where it is of size 1. Otherwise, `dim`
@@ -29444,10 +29944,14 @@ torch.vdot(input, other, *, out=None) → |torch.Tensor|
 
     In symbols, this function computes
 
-    \sum_{i=1}^n \overline{x_i}y_i.
+    >math
+          n
+          ∑  x̄ᵢyᵢ.
+        i = 1
+<
 
-    where `\overline{x_i}` denotes the conjugate for complex vectors, and it
-    is the identity for real vectors.
+    where `x̄ᵢ` denotes the conjugate for complex vectors, and it is the
+    identity for real vectors.
 
       Note: ~
 
@@ -29489,10 +29993,10 @@ torch.vdot(input, other, *, out=None) → |torch.Tensor|
 
 torch.view_as_complex(input) → |torch.Tensor|
     Returns a view of `input` as a complex tensor. For an input complex
-    tensor of `size` `m1, m2, \dots, mi, 2`, this function returns a new
-    complex tensor of `size` `m1, m2, \dots, mi` where the last dimension of
-    the input tensor is expected to represent the real and imaginary
-    components of complex numbers.
+    tensor of `size` `m1, m2, …, mi, 2`, this function returns a new complex
+    tensor of `size` `m1, m2, …, mi` where the last dimension of the input
+    tensor is expected to represent the real and imaginary components of
+    complex numbers.
 
       Warning: ~
 
@@ -29530,9 +30034,9 @@ torch.view_as_complex_copy()
 
 torch.view_as_real(input) → |torch.Tensor|
     Returns a view of `input` as a real tensor. For an input complex tensor
-    of `size` `m1, m2, \dots, mi`, this function returns a new real tensor
-    of size `m1, m2, \dots, mi, 2`, where the last dimension of size 2
-    represents the real and imaginary components of complex numbers.
+    of `size` `m1, m2, …, mi`, this function returns a new real tensor of
+    size `m1, m2, …, mi, 2`, where the last dimension of size 2 represents
+    the real and imaginary components of complex numbers.
 
       Warning: ~
 
@@ -29836,7 +30340,10 @@ torch.where(condition, input, other, *, out=None) → |torch.Tensor|
 
     The operation is defined as:
 
-    \text{out}_i = \begin{cases} \text{input}_i & \text{if } \text{condition}_i \\ \text{other}_i & \text{otherwise} \\ \end{cases}
+    >math
+        outᵢ = ⎧inputᵢ  if conditionᵢ
+               ⎩otherᵢ  otherwise
+<
 
       Note: ~
 
@@ -31043,7 +31550,9 @@ torch.xpu.memory.get_per_process_memory_fraction(device=None)
     that the caching allocator is allowed to use. The allowed memory is
     calculated as:
 
-    \text{allowed\_memory} = \text{total\_memory} \times \text{fraction}
+    >math
+        allowed_memory = total_memory × fraction
+<
 
     Parameters: ~
         device (|torch.device| or int or str, optional) -- selected device.
@@ -31288,7 +31797,9 @@ torch.xpu.memory.set_per_process_memory_fraction(fraction, device=None)
     function limits the amount of memory that the caching allocator can
     allocate on the specified XPU device. The allowed memory is computed as:
 
-    \text{allowed\_memory} = \text{total\_memory} \times \text{fraction}
+    >math
+        allowed_memory = total_memory × fraction
+<
 
     If the process attempts to allocate more than this allowed memory, an
     out-of-memory error will be raised by the allocator.

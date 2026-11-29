@@ -6107,9 +6107,9 @@ Tensor.baddbmm_(batch1, batch2, *, beta=1, alpha=1) → |torch.Tensor|
                                                       *torch.Tensor.bernoulli*
 
 Tensor.bernoulli(*, generator=None) → |torch.Tensor|
-    Returns a result tensor where each `\texttt{result[i]}` is independently
-    sampled from `\text{Bernoulli}(\texttt{self[i]})`. `self` must have
-    floating point `dtype`, and the result will have the same `dtype`.
+    Returns a result tensor where each `result[i]` is independently sampled
+    from `Bernoulli(self[i])`. `self` must have floating point `dtype`, and
+    the result will have the same `dtype`.
 
     See |torch.bernoulli|
 
@@ -6118,14 +6118,14 @@ Tensor.bernoulli(*, generator=None) → |torch.Tensor|
 
 Tensor.bernoulli_(p=0.5, *, generator=None) → |torch.Tensor|
     Fills each location of `self` with an independent sample from
-    `\text{Bernoulli}(\texttt{p})`. `self` can have integral `dtype`.
+    `Bernoulli(p)`. `self` can have integral `dtype`.
 
     `p` should either be a scalar or tensor containing probabilities to be
     used for drawing the binary random number.
 
-    If it is a tensor, the `\text{i}^{th}` element of `self` tensor will be
-    set to a value sampled from `\text{Bernoulli}(\texttt{p\_tensor[i]})`.
-    In this case p must have floating point `dtype`.
+    If it is a tensor, the `iᵗʰ` element of `self` tensor will be set to a
+    value sampled from `Bernoulli(p_tensor[i])`. In this case p must have
+    floating point `dtype`.
 
     See also |torch.Tensor.bernoulli| and |torch.bernoulli|
 
@@ -6258,11 +6258,15 @@ Tensor.byte(memory_format=torch.preserve_format) → |torch.Tensor|
 Tensor.cauchy_(median=0, sigma=1, *, generator=None) → |torch.Tensor|
     Fills the tensor with numbers drawn from the Cauchy distribution:
 
-    f(x) = \dfrac{1}{\pi} \dfrac{\sigma}{(x - \text{median})^2 + \sigma^2}
+    >math
+                1           σ
+        f(x) = ─── ────────────────────
+                π   (x − median)² + σ²
+<
 
       Note: ~
 
-      Sigma (`\sigma`) is used to denote the scale parameter in Cauchy
+      Sigma (`σ`) is used to denote the scale parameter in Cauchy
       distribution.
 
 ----------------------------------------------------------------------------
@@ -7026,18 +7030,20 @@ Tensor.exponential_(lambd=1, *, generator=None) → |torch.Tensor|
     Fills `self` tensor with elements drawn from the PDF (probability
     density function):
 
-    f(x) = \lambda e^{-\lambda x}, x > 0
+    >math
+        f(x) = λe^(−λx), x > 0
+<
 
       Note: ~
 
       In probability theory, exponential distribution is supported on
-      interval [0, `\inf`) (i.e., `x >= 0`) implying that zero can be
-      sampled from the exponential distribution. However,
+      interval [0, `∞`) (i.e., `x ≥ 0`) implying that zero can be sampled
+      from the exponential distribution. However,
       |torch.Tensor.exponential_| does not sample zero, which means that its
-      actual support is the interval (0, `\inf`).
+      actual support is the interval (0, `∞`).
 
       Note that |torch.distributions.exponential.Exponential| is supported
-      on the interval [0, `\inf`) and can sample zero.
+      on the interval [0, `∞`) and can sample zero.
 
 ----------------------------------------------------------------------------
                                                           *torch.Tensor.fill_*
@@ -7247,14 +7253,16 @@ Tensor.ge_(other) → |torch.Tensor|
 Tensor.geometric_(p, *, generator=None) → |torch.Tensor|
     Fills `self` tensor with elements drawn from the geometric distribution:
 
-    P(X=k) = (1 - p)^{k - 1} p, k = 1, 2, ...
+    >math
+        P(X = k) = (1 − p)ᵏ⁻¹p, k = 1, 2,...
+<
 
       Note: ~
 
       |torch.Tensor.geometric_| k-th trial is the first success hence draws
-      samples in `\{1, 2, \ldots\}`, whereas
-      |torch.distributions.geometric.Geometric| `(k+1)`-th trial is the
-      first success hence draws samples in `\{0, 1, \ldots\}`.
+      samples in `{1, 2, …}`, whereas
+      |torch.distributions.geometric.Geometric| `(k + 1)`-th trial is the
+      first success hence draws samples in `{0, 1, …}`.
 
 ----------------------------------------------------------------------------
                                                           *torch.Tensor.geqrf*
@@ -8100,12 +8108,16 @@ Tensor.log_() → |torch.Tensor|
 
 Tensor.log_normal_(mean=1, std=2, *, generator=None)
     Fills `self` tensor with numbers samples from the log-normal
-    distribution parameterized by the given mean `\mu` and standard
-    deviation `\sigma`. Note that |torch.mean| and |torch.std| are the mean
-    and standard deviation of the underlying normal distribution, and not of
-    the returned distribution:
+    distribution parameterized by the given mean `μ` and standard deviation
+    `σ`. Note that |torch.mean| and |torch.std| are the mean and standard
+    deviation of the underlying normal distribution, and not of the returned
+    distribution:
 
-    f(x) = \dfrac{1}{x \sigma \sqrt{2\pi}}\ e^{-\frac{(\ln x - \mu)^2}{2\sigma^2}}
+    >math
+                   1
+        f(x) = ───────── e^(−(((ln x − μ)²) / (2σ²)))
+                xσ√(2π)
+<
 
 ----------------------------------------------------------------------------
                                                       *torch.Tensor.logaddexp*
@@ -10982,7 +10994,11 @@ Tensor.uniform_(from=0, to=1, *, generator=None) → |torch.Tensor|
     Fills `self` tensor with numbers sampled from the continuous uniform
     distribution:
 
-    f(x) = \dfrac{1}{\text{to} - \text{from}}
+    >math
+                    1
+        f(x) = ───────────
+                to − from
+<
 
 ----------------------------------------------------------------------------
                                                          *torch.Tensor.unique*
@@ -11061,11 +11077,13 @@ Tensor.view(*shape) → |torch.Tensor|
     of elements, but may have a different size. For a tensor to be viewed,
     the new view size must be compatible with its original size and stride,
     i.e., each new view dimension must either be a subspace of an original
-    dimension, or only span across original dimensions `d, d+1, \dots, d+k`
+    dimension, or only span across original dimensions `d, d + 1, …, d + k`
     that satisfy the following contiguity-like condition that
-    `\forall i = d, \dots, d+k-1`,
+    `∀i = d, …, d + k − 1`,
 
-    \text{stride}[i] = \text{stride}[i+1] \times \text{size}[i+1]
+    >math
+        stride[i] = stride[i + 1] × size[i + 1]
+<
 
     Otherwise, it will not be possible to view `self` tensor as
     |torch.Tensor.shape| without copying it (e.g., via
@@ -11478,7 +11496,9 @@ torch.abs(input: |torch.Tensor|, *, out: |torch.Tensor| | None) →
     |torch.Tensor|
     Computes the absolute value of each element in `input`.
 
-    \text{out}_{i} = |\text{input}_{i}|
+    >math
+        outᵢ = ∣inputᵢ∣
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -12229,7 +12249,9 @@ torch.acos(input: |torch.Tensor|, *, out: |torch.Tensor| | None) →
     Returns a new tensor with the arccosine (in radians) of each element in
     `input`.
 
-    \text{out}_{i} = \cos^{-1}(\text{input}_{i})
+    >math
+        outᵢ = cos⁻¹(inputᵢ)
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -12261,7 +12283,9 @@ torch.acosh(input: |torch.Tensor|, *, out: |torch.Tensor| | None) →
     Returns a new tensor with the inverse hyperbolic cosine of the elements
     of `input`.
 
-    \text{out}_{i} = \cosh^{-1}(\text{input}_{i})
+    >math
+        outᵢ = cosh⁻¹(inputᵢ)
+<
 
       Note: ~
 
@@ -12314,7 +12338,9 @@ torch.adaptive_max_pool1d()
 torch.add(input, other, *, alpha=1, out=None) → |torch.Tensor|
     Adds `other`, scaled by `alpha`, to `input`.
 
-    \text{{out}}_i = \text{{input}}_i + \text{{alpha}} \times \text{{other}}_i
+    >math
+        outᵢ = inputᵢ + alpha × otherᵢ
+<
 
     Supports |notes-broadcasting-broadcasting-semantics|,
     |tensor_attributes-type-promotion-doc|, and integer, float, and complex
@@ -12367,12 +12393,15 @@ torch.addbmm(input, batch1, batch2, *, beta=1, alpha=1, out=None) →
     `batch1` and `batch2` must be 3-D tensors each containing the same
     number of matrices.
 
-    If `batch1` is a `(b \times n \times m)` tensor, `batch2` is a
-    `(b \times m \times p)` tensor, `input` must be
-    |notes-broadcasting-broadcasting-semantics| with a `(n \times p)` tensor
-    and `out` will be a `(n \times p)` tensor.
+    If `batch1` is a `(b × n × m)` tensor, `batch2` is a `(b × m × p)`
+    tensor, `input` must be |notes-broadcasting-broadcasting-semantics| with
+    a `(n × p)` tensor and `out` will be a `(n × p)` tensor.
 
-    out = \beta\ \text{input} + \alpha\ (\sum_{i=0}^{b-1} \text{batch1}_i \mathbin{@} \text{batch2}_i)
+    >math
+                          ⎛b − 1                 ⎞
+        out = β input + α ⎜  ∑  batch1ᵢ @ batch2ᵢ⎟
+                          ⎝i = 0                 ⎠
+<
 
     If `beta` is 0, then the content of `input` will be ignored, and nan and
     inf in it will not be propagated.
@@ -12393,9 +12422,8 @@ torch.addbmm(input, batch1, batch2, *, beta=1, alpha=1, out=None) →
           multiplied
 
     Keyword Arguments: ~
-        - beta (Number, optional) -- multiplier for `input` (`\beta`)
-        - alpha (Number, optional) -- multiplier for batch1 @ batch2
-          (`\alpha`)
+        - beta (Number, optional) -- multiplier for `input` (`β`)
+        - alpha (Number, optional) -- multiplier for batch1 @ batch2 (`α`)
         - out (|torch.Tensor|, optional) -- the output tensor.
 
     Example: ~
@@ -12428,7 +12456,11 @@ torch.addcdiv(input, tensor1, tensor2, *, value=1, out=None) →
       addcdiv behavior is just the latter implementation: (input + value *
       tensor1 / tensor2), for all dtypes.
 
-    \text{out}_i = \text{input}_i + \text{value} \times \frac{\text{tensor1}_i}{\text{tensor2}_i}
+    >math
+                                 tensor1ᵢ
+        outᵢ = inputᵢ + value × ──────────
+                                 tensor2ᵢ
+<
 
     The shapes of `input`, `tensor1`, and `tensor2` must be
     |notes-broadcasting-broadcasting-semantics|.
@@ -12442,8 +12474,7 @@ torch.addcdiv(input, tensor1, tensor2, *, value=1, out=None) →
         - tensor2 (|torch.Tensor|) -- the denominator tensor
 
     Keyword Arguments: ~
-        - value (Number, optional) -- multiplier for
-          `\text{tensor1} / \text{tensor2}`
+        - value (Number, optional) -- multiplier for `tensor1/tensor2`
         - out (|torch.Tensor|, optional) -- the output tensor.
 
     Example: ~
@@ -12466,7 +12497,9 @@ torch.addcmul(input, tensor1, tensor2, *, value=1, out=None) →
     Performs the element-wise multiplication of `tensor1` by `tensor2`,
     multiplies the result by the scalar `value` and adds it to `input`.
 
-    \text{out}_i = \text{input}_i + \text{value} \times \text{tensor1}_i \times \text{tensor2}_i
+    >math
+        outᵢ = inputᵢ + value × tensor1ᵢ × tensor2ᵢ
+<
 
     The shapes of |torch.tensor|, `tensor1`, and `tensor2` must be
     |notes-broadcasting-broadcasting-semantics|.
@@ -12480,7 +12513,7 @@ torch.addcmul(input, tensor1, tensor2, *, value=1, out=None) →
         - tensor2 (|torch.Tensor|) -- the tensor to be multiplied
 
     Keyword Arguments: ~
-        - value (Number, optional) -- multiplier for `tensor1 .* tensor2`
+        - value (Number, optional) -- multiplier for `tensor1. ∗ tensor2`
         - out (|torch.Tensor|, optional) -- the output tensor.
 
     Example: ~
@@ -12503,14 +12536,16 @@ torch.addmm(input, mat1, mat2, *, beta=1, alpha=1, out=None) →
     Performs a matrix multiplication of the matrices `mat1` and `mat2`. The
     matrix `input` is added to the final result.
 
-    If `mat1` is a `(n \times m)` tensor, `mat2` is a `(m \times p)` tensor,
-    then `input` must be |notes-broadcasting-broadcasting-semantics| with a
-    `(n \times p)` tensor and `out` will be a `(n \times p)` tensor.
+    If `mat1` is a `(n × m)` tensor, `mat2` is a `(m × p)` tensor, then
+    `input` must be |notes-broadcasting-broadcasting-semantics| with a
+    `(n × p)` tensor and `out` will be a `(n × p)` tensor.
 
     `alpha` and `beta` are scaling factors on matrix-vector product between
     `mat1` and `mat2` and the added matrix `input` respectively.
 
-    \text{out} = \beta\ \text{input} + \alpha\ (\text{mat1}_i \mathbin{@} \text{mat2}_i)
+    >math
+        out = β input + α (mat1ᵢ @ mat2ᵢ)
+<
 
     If `beta` is 0, then the content of `input` will be ignored, and nan and
     inf in it will not be propagated.
@@ -12539,9 +12574,8 @@ torch.addmm(input, mat1, mat2, *, beta=1, alpha=1, out=None) →
         - mat2 (|torch.Tensor|) -- the second matrix to be matrix multiplied
 
     Keyword Arguments: ~
-        - beta (Number, optional) -- multiplier for `input` (`\beta`)
-        - alpha (Number, optional) -- multiplier for `mat1 @ mat2`
-          (`\alpha`)
+        - beta (Number, optional) -- multiplier for `input` (`β`)
+        - alpha (Number, optional) -- multiplier for `mat1 @ mat2` (`α`)
         - out (|torch.Tensor|, optional) -- the output tensor.
 
     Example: ~
@@ -12568,9 +12602,8 @@ torch.addmm(input, mat1, mat2, *, beta=1, alpha=1, out=None) →
           input/output dtype combinations.
 
     Keyword Arguments: ~
-        - beta (Number, optional) -- multiplier for `input` (`\beta`)
-        - alpha (Number, optional) -- multiplier for `mat1 @ mat2`
-          (`\alpha`)
+        - beta (Number, optional) -- multiplier for `input` (`β`)
+        - alpha (Number, optional) -- multiplier for `mat1 @ mat2` (`α`)
         - out (|torch.Tensor|, optional) -- the output tensor.
 
 ----------------------------------------------------------------------------
@@ -12580,14 +12613,16 @@ torch.addmv(input, mat, vec, *, beta=1, alpha=1, out=None) → |torch.Tensor|
     Performs a matrix-vector product of the matrix `mat` and the vector
     `vec`. The vector `input` is added to the final result.
 
-    If `mat` is a `(n \times m)` tensor, `vec` is a 1-D tensor of size m,
-    then `input` must be |notes-broadcasting-broadcasting-semantics| with a
-    1-D tensor of size n and `out` will be 1-D tensor of size n.
+    If `mat` is a `(n × m)` tensor, `vec` is a 1-D tensor of size m, then
+    `input` must be |notes-broadcasting-broadcasting-semantics| with a 1-D
+    tensor of size n and `out` will be 1-D tensor of size n.
 
     `alpha` and `beta` are scaling factors on matrix-vector product between
     `mat` and `vec` and the added tensor `input` respectively.
 
-    \text{out} = \beta\ \text{input} + \alpha\ (\text{mat} \mathbin{@} \text{vec})
+    >math
+        out = β input + α (mat @ vec)
+<
 
     If `beta` is 0, then the content of `input` will be ignored, and nan and
     inf in it will not be propagated.
@@ -12601,8 +12636,8 @@ torch.addmv(input, mat, vec, *, beta=1, alpha=1, out=None) → |torch.Tensor|
         - vec (|torch.Tensor|) -- vector to be matrix multiplied
 
     Keyword Arguments: ~
-        - beta (Number, optional) -- multiplier for `input` (`\beta`)
-        - alpha (Number, optional) -- multiplier for `mat @ vec` (`\alpha`)
+        - beta (Number, optional) -- multiplier for `input` (`β`)
+        - alpha (Number, optional) -- multiplier for `mat @ vec` (`α`)
         - out (|torch.Tensor|, optional) -- the output tensor.
 
     Example: ~
@@ -12632,15 +12667,16 @@ torch.addr(input, vec1, vec2, *, beta=1, alpha=1, out=None) → |torch.Tensor|
     product between `vec1` and `vec2` and the added matrix `input`
     respectively.
 
-    \text{out} = \beta\ \text{input} + \alpha\ (\text{vec1} \otimes \text{vec2})
+    >math
+        out = β input + α (vec1 ⊗ vec2)
+<
 
     If `beta` is 0, then the content of `input` will be ignored, and nan and
     inf in it will not be propagated.
 
     If `vec1` is a vector of size n and `vec2` is a vector of size m, then
     `input` must be |notes-broadcasting-broadcasting-semantics| with a
-    matrix of size `(n \times m)` and `out` will be a matrix of size
-    `(n \times m)`.
+    matrix of size `(n × m)` and `out` will be a matrix of size `(n × m)`.
 
     Parameters: ~
         - input (|torch.Tensor|) -- matrix to be added
@@ -12648,9 +12684,8 @@ torch.addr(input, vec1, vec2, *, beta=1, alpha=1, out=None) → |torch.Tensor|
         - vec2 (|torch.Tensor|) -- the second vector of the outer product
 
     Keyword Arguments: ~
-        - beta (Number, optional) -- multiplier for `input` (`\beta`)
-        - alpha (Number, optional) -- multiplier for
-          `\text{vec1} \otimes \text{vec2}` (`\alpha`)
+        - beta (Number, optional) -- multiplier for `input` (`β`)
+        - alpha (Number, optional) -- multiplier for `vec1 ⊗ vec2` (`α`)
         - out (|torch.Tensor|, optional) -- the output tensor.
 
     Example: ~
@@ -12779,7 +12814,9 @@ torch.allclose(input: |torch.Tensor|, other: |torch.Tensor|, rtol: float =
     1e-05, atol: float = 1e-08, equal_nan: bool = False) → bool
     This function checks if `input` and `other` satisfy the condition:
 
-    \lvert \text{input}_i - \text{other}_i \rvert \leq \texttt{atol} + \texttt{rtol} \times \lvert \text{other}_i \rvert
+    >math
+        ∣inputᵢ − otherᵢ∣ ≤ atol + rtol × ∣otherᵢ∣
+<
 
     elementwise, for all elements of `input` and `other`. The behaviour of
     this function is analogous to numpy.allclose
@@ -12994,7 +13031,9 @@ torch.angle(input: |torch.Tensor|, *, out: |torch.Tensor| | None) →
     Computes the element-wise angle (in radians) of the given `input`
     tensor.
 
-    \text{out}_{i} = angle(\text{input}_{i})
+    >math
+        outᵢ = angle(inputᵢ)
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -14408,7 +14447,7 @@ Shape: ~
   of `True` will be ignored while the position with the value of `False`
   will be unchanged.
 - attn_mask: 2D mask `(L, S)` where L is the target sequence length, S is
-  the source sequence length. 3D mask `(N*num_heads, L, S)` where N is the
+  the source sequence length. 3D mask `(N ∗ numₕeads, L, S)` where N is the
   batch size, L is the target sequence length, S is the source sequence
   length. attn_mask ensures that position i is allowed to attend the
   unmasked positions. If a BoolTensor is provided, positions with `True` are
@@ -14428,7 +14467,7 @@ Shape: ~
   weights averaged across heads of shape `(N, L, S)`, where N is the batch
   size, L is the target sequence length, S is the source sequence length. If
   `average_attn_weights=False`, returns attention weights per head of shape
-  `(N, num_heads, L, S)`.
+  `(N, numₕeads, L, S)`.
 
 ----------------------------------------------------------------------------
                *torch.ao.nn.quantizable.modules.activation.MultiheadAttention*
@@ -14493,7 +14532,7 @@ Shape: ~
   of `True` will be ignored while the position with the value of `False`
   will be unchanged.
 - attn_mask: 2D mask `(L, S)` where L is the target sequence length, S is
-  the source sequence length. 3D mask `(N*num_heads, L, S)` where N is the
+  the source sequence length. 3D mask `(N ∗ numₕeads, L, S)` where N is the
   batch size, L is the target sequence length, S is the source sequence
   length. attn_mask ensures that position i is allowed to attend the
   unmasked positions. If a BoolTensor is provided, positions with `True` are
@@ -14513,7 +14552,7 @@ Shape: ~
   weights averaged across heads of shape `(N, L, S)`, where N is the batch
   size, L is the target sequence length, S is the source sequence length. If
   `average_attn_weights=False`, returns attention weights per head of shape
-  `(N, num_heads, L, S)`.
+  `(N, numₕeads, L, S)`.
 
 ----------------------------------------------------------------------------
 LSTM                                *torch.ao.nn.quantizable.modules.rnn.LSTM*
@@ -14922,8 +14961,7 @@ class torch.ao.nn.quantized.Embedding(num_embeddings, embedding_dim,
 
     Variables: ~
         weight (|torch.Tensor|) -- the non-learnable quantized weights of
-        the module of shape
-        `(\text{num\_embeddings}, \text{embedding\_dim})`.
+        the module of shape `(num_embeddings, embedding_dim)`.
 
     Examples: ~
 
@@ -14959,8 +14997,7 @@ class torch.ao.nn.quantized.EmbeddingBag(num_embeddings, embedding_dim,
 
     Variables: ~
         weight (|torch.Tensor|) -- the non-learnable quantized weights of
-        the module of shape
-        `(\text{num\_embeddings}, \text{embedding\_dim})`.
+        the module of shape `(num_embeddings, embedding_dim)`.
 
     Examples: ~
 
@@ -15131,10 +15168,10 @@ class torch.ao.nn.quantized.Linear(in_features, out_features, bias_=True,
 
     Variables: ~
         - weight (|torch.Tensor|) -- the non-learnable quantized weights of
-          the module of shape `(\text{out\_features}, \text{in\_features})`.
+          the module of shape `(out_features, in_features)`.
         - bias (|torch.Tensor|) -- the non-learnable bias of the module of
-          shape `(\text{out\_features})`. If `bias` is `True`, the values
-          are initialized to zero.
+          shape `(out_features)`. If `bias` is `True`, the values are
+          initialized to zero.
         - scale -- scale parameter of output Quantized Tensor, type: double
         - zero_point -- zero_point parameter for output Quantized Tensor,
           type: long
@@ -15208,8 +15245,8 @@ ReLU6                                            *torch.ao.nn.quantized.ReLU6*
 class torch.ao.nn.quantized.ReLU6(inplace=False)
     Applies the element-wise function:
 
-    `\text{ReLU6}(x) = \min(\max(x_0, x), q(6))`, where `x_0` is the
-    zero_point, and `q(6)` is the quantized representation of number 6.
+    `ReLU6(x) = min(max(x₀, x), q(6))`, where `x₀` is the zero_point, and
+    `q(6)` is the quantized representation of number 6.
 
     Parameters: ~
         inplace (bool) -- can optionally do the operation in-place. Default:
@@ -15217,8 +15254,8 @@ class torch.ao.nn.quantized.ReLU6(inplace=False)
 
     Shape: ~
 
-    - Input: `(N, *)` where * means, any number of additional dimensions
-    - Output: `(N, *)`, same shape as the input
+    - Input: `(N, ∗)` where * means, any number of additional dimensions
+    - Output: `(N, ∗)`, same shape as the input
 
 Examples: ~
 
@@ -15249,18 +15286,23 @@ class torch.ao.nn.quantized.dynamic.GRU(*args, **kwargs)
     For each element in the input sequence, each layer computes the
     following function:
 
-    \begin{array}{ll} r_t = \sigma(W_{ir} x_t + b_{ir} + W_{hr} h_{(t-1)} + b_{hr}) \\ z_t = \sigma(W_{iz} x_t + b_{iz} + W_{hz} h_{(t-1)} + b_{hz}) \\ n_t = \tanh(W_{in} x_t + b_{in} + r_t \odot (W_{hn} h_{(t-1)}+ b_{hn})) \\ h_t = (1 - z_t) \odot n_t + z_t \odot h_{(t-1)} \end{array}
+    >math
+        rₜ = σ(Wᵢᵣxₜ + bᵢᵣ + Wₕᵣh₍ₜ₋₁₎ + bₕᵣ)
+        zₜ = σ(W_(iz)xₜ + b_(iz) + W_(hz)h₍ₜ₋₁₎ + b_(hz))
+        nₜ = tanh(Wᵢₙxₜ + bᵢₙ + rₜ ⊙ (Wₕₙh₍ₜ₋₁₎ + bₕₙ))
+        hₜ = (1 − zₜ) ⊙ nₜ + zₜ ⊙ h₍ₜ₋₁₎
+<
 
-    where `h_t` is the hidden state at time t, `x_t` is the input at time t,
-    `h_{(t-1)}` is the hidden state of the layer at time t-1 or the initial
-    hidden state at time 0, and `r_t`, `z_t`, `n_t` are the reset, update,
-    and new gates, respectively. `\sigma` is the sigmoid function, and
-    `\odot` is the Hadamard product.
+    where `hₜ` is the hidden state at time t, `xₜ` is the input at time t,
+    `h₍ₜ₋₁₎` is the hidden state of the layer at time t-1 or the initial
+    hidden state at time 0, and `rₜ`, `zₜ`, `nₜ` are the reset, update, and
+    new gates, respectively. `σ` is the sigmoid function, and `⊙` is the
+    Hadamard product.
 
-    In a multilayer GRU, the input `x^{(l)}_t` of the `l` -th layer
-    (`l >= 2`) is the hidden state `h^{(l-1)}_t` of the previous layer
-    multiplied by dropout `\delta^{(l-1)}_t` where each `\delta^{(l-1)}_t`
-    is a Bernoulli random variable which is `0` with probability `dropout`.
+    In a multilayer GRU, the input `xₜ⁽ˡ⁾` of the `l` -th layer (`l ≥ 2`) is
+    the hidden state `hₜ⁽ˡ⁻¹⁾` of the previous layer multiplied by dropout
+    `δₜ⁽ˡ⁻¹⁾` where each `δₜ⁽ˡ⁻¹⁾` is a Bernoulli random variable which is
+    `0` with probability `dropout`.
 
     Parameters: ~
         - input_size -- The number of expected features in the input x
@@ -15306,38 +15348,40 @@ class torch.ao.nn.quantized.dynamic.GRU(*args, **kwargs)
           `h_n.view(num_layers, num_directions, batch, hidden_size)`.
 
     Variables: ~
-        - weight_ih_l[k] -- the learnable input-hidden weights of the
-          `\text{k}^{th}` layer (W_ir|W_iz|W_in), of shape (3*hidden_size,
-          input_size) for k = 0. Otherwise, the shape is (3*hidden_size,
-          num_directions * hidden_size)
-        - weight_hh_l[k] -- the learnable hidden-hidden weights of the
-          `\text{k}^{th}` layer (W_hr|W_hz|W_hn), of shape (3*hidden_size,
+        - weight_ih_l[k] -- the learnable input-hidden weights of the `kᵗʰ`
+          layer (W_ir|W_iz|W_in), of shape (3*hidden_size, input_size) for k
+          = 0. Otherwise, the shape is (3*hidden_size, num_directions *
           hidden_size)
-        - bias_ih_l[k] -- the learnable input-hidden bias of the
-          `\text{k}^{th}` layer (b_ir|b_iz|b_in), of shape (3*hidden_size)
-        - bias_hh_l[k] -- the learnable hidden-hidden bias of the
-          `\text{k}^{th}` layer (b_hr|b_hz|b_hn), of shape (3*hidden_size)
+        - weight_hh_l[k] -- the learnable hidden-hidden weights of the `kᵗʰ`
+          layer (W_hr|W_hz|W_hn), of shape (3*hidden_size, hidden_size)
+        - bias_ih_l[k] -- the learnable input-hidden bias of the `kᵗʰ` layer
+          (b_ir|b_iz|b_in), of shape (3*hidden_size)
+        - bias_hh_l[k] -- the learnable hidden-hidden bias of the `kᵗʰ`
+          layer (b_hr|b_hz|b_hn), of shape (3*hidden_size)
 
       Note: ~
 
-      All the weights and biases are initialized from
-      `\mathcal{U}(-\sqrt{k}, \sqrt{k})` where
-      `k = \frac{1}{\text{hidden\_size}}`
+      All the weights and biases are initialized from `𝒰(−√(k), √(k))` where
+      `k = (1 / hidden_size)`
 
       Note: ~
 
-      The calculation of new gate `n_t` subtly differs from the original
+      The calculation of new gate `nₜ` subtly differs from the original
       paper and other frameworks. In the original implementation, the
-      Hadamard product `(\odot)` between `r_t` and the previous hidden state
-      `h_{(t-1)}` is done before the multiplication with the weight matrix W
+      Hadamard product `(⊙)` between `rₜ` and the previous hidden state
+      `h₍ₜ₋₁₎` is done before the multiplication with the weight matrix W
       and addition of bias:
 
-      \begin{aligned} n_t = \tanh(W_{in} x_t + b_{in} + W_{hn} ( r_t \odot h_{(t-1)} ) + b_{hn}) \end{aligned}
+      >math
+          nₜ = tanh(Wᵢₙxₜ + bᵢₙ + Wₕₙ(rₜ ⊙ h₍ₜ₋₁₎) + bₕₙ)
+<
 
       This is in contrast to PyTorch implementation, which is done after
-      `W_{hn} h_{(t-1)}`
+      `Wₕₙh₍ₜ₋₁₎`
 
-      \begin{aligned} n_t = \tanh(W_{in} x_t + b_{in} + r_t \odot (W_{hn} h_{(t-1)}+ b_{hn})) \end{aligned}
+      >math
+          nₜ = tanh(Wᵢₙxₜ + bᵢₙ + rₜ ⊙ (Wₕₙh₍ₜ₋₁₎ + bₕₙ))
+<
 
       This implementation differs on purpose for efficiency.
 
@@ -15440,11 +15484,10 @@ class torch.ao.nn.quantized.dynamic.Linear(in_features, out_features,
 
     Variables: ~
         - weight (|torch.Tensor|) -- the non-learnable quantized weights of
-          the module which are of shape
-          `(\text{out\_features}, \text{in\_features})`.
+          the module which are of shape `(out_features, in_features)`.
         - bias (|torch.Tensor|) -- the non-learnable floating point bias of
-          the module of shape `(\text{out\_features})`. If `bias` is `True`,
-          the values are initialized to zero.
+          the module of shape `(out_features)`. If `bias` is `True`, the
+          values are initialized to zero.
 
     Examples: ~
 
@@ -15730,11 +15773,10 @@ class torch.ao.nn.quantized.dynamic.modules.linear.Linear(in_features,
 
     Variables: ~
         - weight (|torch.Tensor|) -- the non-learnable quantized weights of
-          the module which are of shape
-          `(\text{out\_features}, \text{in\_features})`.
+          the module which are of shape `(out_features, in_features)`.
         - bias (|torch.Tensor|) -- the non-learnable floating point bias of
-          the module of shape `(\text{out\_features})`. If `bias` is `True`,
-          the values are initialized to zero.
+          the module of shape `(out_features)`. If `bias` is `True`, the
+          values are initialized to zero.
 
     Examples: ~
 
@@ -15771,18 +15813,23 @@ class torch.ao.nn.quantized.dynamic.modules.rnn.GRU(*args, **kwargs)
     For each element in the input sequence, each layer computes the
     following function:
 
-    \begin{array}{ll} r_t = \sigma(W_{ir} x_t + b_{ir} + W_{hr} h_{(t-1)} + b_{hr}) \\ z_t = \sigma(W_{iz} x_t + b_{iz} + W_{hz} h_{(t-1)} + b_{hz}) \\ n_t = \tanh(W_{in} x_t + b_{in} + r_t \odot (W_{hn} h_{(t-1)}+ b_{hn})) \\ h_t = (1 - z_t) \odot n_t + z_t \odot h_{(t-1)} \end{array}
+    >math
+        rₜ = σ(Wᵢᵣxₜ + bᵢᵣ + Wₕᵣh₍ₜ₋₁₎ + bₕᵣ)
+        zₜ = σ(W_(iz)xₜ + b_(iz) + W_(hz)h₍ₜ₋₁₎ + b_(hz))
+        nₜ = tanh(Wᵢₙxₜ + bᵢₙ + rₜ ⊙ (Wₕₙh₍ₜ₋₁₎ + bₕₙ))
+        hₜ = (1 − zₜ) ⊙ nₜ + zₜ ⊙ h₍ₜ₋₁₎
+<
 
-    where `h_t` is the hidden state at time t, `x_t` is the input at time t,
-    `h_{(t-1)}` is the hidden state of the layer at time t-1 or the initial
-    hidden state at time 0, and `r_t`, `z_t`, `n_t` are the reset, update,
-    and new gates, respectively. `\sigma` is the sigmoid function, and
-    `\odot` is the Hadamard product.
+    where `hₜ` is the hidden state at time t, `xₜ` is the input at time t,
+    `h₍ₜ₋₁₎` is the hidden state of the layer at time t-1 or the initial
+    hidden state at time 0, and `rₜ`, `zₜ`, `nₜ` are the reset, update, and
+    new gates, respectively. `σ` is the sigmoid function, and `⊙` is the
+    Hadamard product.
 
-    In a multilayer GRU, the input `x^{(l)}_t` of the `l` -th layer
-    (`l >= 2`) is the hidden state `h^{(l-1)}_t` of the previous layer
-    multiplied by dropout `\delta^{(l-1)}_t` where each `\delta^{(l-1)}_t`
-    is a Bernoulli random variable which is `0` with probability `dropout`.
+    In a multilayer GRU, the input `xₜ⁽ˡ⁾` of the `l` -th layer (`l ≥ 2`) is
+    the hidden state `hₜ⁽ˡ⁻¹⁾` of the previous layer multiplied by dropout
+    `δₜ⁽ˡ⁻¹⁾` where each `δₜ⁽ˡ⁻¹⁾` is a Bernoulli random variable which is
+    `0` with probability `dropout`.
 
     Parameters: ~
         - input_size -- The number of expected features in the input x
@@ -15828,38 +15875,40 @@ class torch.ao.nn.quantized.dynamic.modules.rnn.GRU(*args, **kwargs)
           `h_n.view(num_layers, num_directions, batch, hidden_size)`.
 
     Variables: ~
-        - weight_ih_l[k] -- the learnable input-hidden weights of the
-          `\text{k}^{th}` layer (W_ir|W_iz|W_in), of shape (3*hidden_size,
-          input_size) for k = 0. Otherwise, the shape is (3*hidden_size,
-          num_directions * hidden_size)
-        - weight_hh_l[k] -- the learnable hidden-hidden weights of the
-          `\text{k}^{th}` layer (W_hr|W_hz|W_hn), of shape (3*hidden_size,
+        - weight_ih_l[k] -- the learnable input-hidden weights of the `kᵗʰ`
+          layer (W_ir|W_iz|W_in), of shape (3*hidden_size, input_size) for k
+          = 0. Otherwise, the shape is (3*hidden_size, num_directions *
           hidden_size)
-        - bias_ih_l[k] -- the learnable input-hidden bias of the
-          `\text{k}^{th}` layer (b_ir|b_iz|b_in), of shape (3*hidden_size)
-        - bias_hh_l[k] -- the learnable hidden-hidden bias of the
-          `\text{k}^{th}` layer (b_hr|b_hz|b_hn), of shape (3*hidden_size)
+        - weight_hh_l[k] -- the learnable hidden-hidden weights of the `kᵗʰ`
+          layer (W_hr|W_hz|W_hn), of shape (3*hidden_size, hidden_size)
+        - bias_ih_l[k] -- the learnable input-hidden bias of the `kᵗʰ` layer
+          (b_ir|b_iz|b_in), of shape (3*hidden_size)
+        - bias_hh_l[k] -- the learnable hidden-hidden bias of the `kᵗʰ`
+          layer (b_hr|b_hz|b_hn), of shape (3*hidden_size)
 
       Note: ~
 
-      All the weights and biases are initialized from
-      `\mathcal{U}(-\sqrt{k}, \sqrt{k})` where
-      `k = \frac{1}{\text{hidden\_size}}`
+      All the weights and biases are initialized from `𝒰(−√(k), √(k))` where
+      `k = (1 / hidden_size)`
 
       Note: ~
 
-      The calculation of new gate `n_t` subtly differs from the original
+      The calculation of new gate `nₜ` subtly differs from the original
       paper and other frameworks. In the original implementation, the
-      Hadamard product `(\odot)` between `r_t` and the previous hidden state
-      `h_{(t-1)}` is done before the multiplication with the weight matrix W
+      Hadamard product `(⊙)` between `rₜ` and the previous hidden state
+      `h₍ₜ₋₁₎` is done before the multiplication with the weight matrix W
       and addition of bias:
 
-      \begin{aligned} n_t = \tanh(W_{in} x_t + b_{in} + W_{hn} ( r_t \odot h_{(t-1)} ) + b_{hn}) \end{aligned}
+      >math
+          nₜ = tanh(Wᵢₙxₜ + bᵢₙ + Wₕₙ(rₜ ⊙ h₍ₜ₋₁₎) + bₕₙ)
+<
 
       This is in contrast to PyTorch implementation, which is done after
-      `W_{hn} h_{(t-1)}`
+      `Wₕₙh₍ₜ₋₁₎`
 
-      \begin{aligned} n_t = \tanh(W_{in} x_t + b_{in} + r_t \odot (W_{hn} h_{(t-1)}+ b_{hn})) \end{aligned}
+      >math
+          nₜ = tanh(Wᵢₙxₜ + bᵢₙ + rₜ ⊙ (Wₕₙh₍ₜ₋₁₎ + bₕₙ))
+<
 
       This implementation differs on purpose for efficiency.
 
@@ -16037,9 +16086,9 @@ avg_pool2d                       *torch.ao.nn.quantized.functional.avg_pool2d*
 class torch.ao.nn.quantized.functional.avg_pool2d(input, kernel_size,
     stride=None, padding=0, ceil_mode=False, count_include_pad=True,
     divisor_override=None)
-    Applies 2D average-pooling operation in `kH \times kW` regions by step
-    size `sH \times sW` steps. The number of output features is equal to the
-    number of input planes.
+    Applies 2D average-pooling operation in `kH × kW` regions by step size
+    `sH × sW` steps. The number of output features is equal to the number of
+    input planes.
 
       Note: ~
 
@@ -16048,8 +16097,7 @@ class torch.ao.nn.quantized.functional.avg_pool2d(input, kernel_size,
     See `AvgPool2d` for details and output shape.
 
     Parameters: ~
-        - input -- quantized input tensor
-          `(\text{minibatch} , \text{in\_channels} , iH , iW)`
+        - input -- quantized input tensor `(minibatch, in_channels, iH, iW)`
         - kernel_size -- size of the pooling region. Can be a single number
           or a tuple (kH, kW)
         - stride -- stride of the pooling operation. Can be a single number
@@ -16069,17 +16117,16 @@ avg_pool3d                       *torch.ao.nn.quantized.functional.avg_pool3d*
 class torch.ao.nn.quantized.functional.avg_pool3d(input, kernel_size,
     stride=None, padding=0, ceil_mode=False, count_include_pad=True,
     divisor_override=None)
-    Applies 3D average-pooling operation in `kD \times kH \times kW` regions
-    by step size `sD \times sH \times sW` steps. The number of output
-    features is equal to the number of input planes.
+    Applies 3D average-pooling operation in `kD × kH × kW` regions by step
+    size `sD × sH × sW` steps. The number of output features is equal to the
+    number of input planes.
 
       Note: ~
 
       The input quantization parameters propagate to the output.
 
     Parameters: ~
-        - input -- quantized input tensor
-          `(\text{minibatch} , \text{in\_channels} , iH , iW)`
+        - input -- quantized input tensor `(minibatch, in_channels, iH, iW)`
         - kernel_size -- size of the pooling region. Can be a single number
           or a tuple (kD, kH, kW)
         - stride -- stride of the pooling operation. Can be a single number
@@ -16100,12 +16147,14 @@ class torch.ao.nn.quantized.functional.celu(input, scale, zero_point,
     alpha=1.)
     Applies the quantized CELU function element-wise.
 
-    \text{CELU}(x) = \max(0,x) + \min(0, \alpha * (\exp(x / \alpha) - 1))
+    >math
+        CELU(x) = max(0, x) + min(0, α ∗ (exp(x/α) − 1))
+<
 
     Parameters: ~
         - input (|torch.Tensor|) -- quantized input
-        - alpha (float) -- the `\alpha` value for the CELU formulation.
-          Default: 1.0
+        - alpha (float) -- the `α` value for the CELU formulation. Default:
+          1.0
 
     Return type: ~
         |torch.Tensor|
@@ -16139,18 +16188,18 @@ class torch.ao.nn.quantized.functional.conv1d(input, weight, bias, stride=1,
 
     Parameters: ~
         - input -- quantized input tensor of shape
-          `(\text{minibatch} , \text{in\_channels} , iW)`
+          `(minibatch, in_channels, iW)`
         - weight -- quantized filters of shape
-          `(\text{out\_channels} , \frac{\text{in\_channels}}{\text{groups}} , iW)`
-        - bias -- non-quantized bias tensor of shape
-          `(\text{out\_channels})`. The tensor type must be torch.float.
+          `(out_channels, (in_channels / groups), iW)`
+        - bias -- non-quantized bias tensor of shape `(out_channels)`. The
+          tensor type must be torch.float.
         - stride -- the stride of the convolving kernel. Can be a single
           number or a tuple (sW,). Default: 1
         - padding -- implicit paddings on both sides of the input. Can be a
           single number or a tuple (padW,). Default: 0
         - dilation -- the spacing between kernel elements. Can be a single
           number or a tuple (dW,). Default: 1
-        - groups -- split input into groups, `\text{in\_channels}` should be
+        - groups -- split input into groups, `in_channels` should be
           divisible by the number of groups. Default: 1
         - padding_mode -- the padding mode to use. Only “zeros” is supported
           for quantized convolution at the moment. Default: “zeros”
@@ -16188,18 +16237,18 @@ class torch.ao.nn.quantized.functional.conv2d(input, weight, bias, stride=1,
 
     Parameters: ~
         - input -- quantized input tensor of shape
-          `(\text{minibatch} , \text{in\_channels} , iH , iW)`
+          `(minibatch, in_channels, iH, iW)`
         - weight -- quantized filters of shape
-          `(\text{out\_channels} , \frac{\text{in\_channels}}{\text{groups}} , kH , kW)`
-        - bias -- non-quantized bias tensor of shape
-          `(\text{out\_channels})`. The tensor type must be torch.float.
+          `(out_channels, (in_channels / groups), kH, kW)`
+        - bias -- non-quantized bias tensor of shape `(out_channels)`. The
+          tensor type must be torch.float.
         - stride -- the stride of the convolving kernel. Can be a single
           number or a tuple (sH, sW). Default: 1
         - padding -- implicit paddings on both sides of the input. Can be a
           single number or a tuple (padH, padW). Default: 0
         - dilation -- the spacing between kernel elements. Can be a single
           number or a tuple (dH, dW). Default: 1
-        - groups -- split input into groups, `\text{in\_channels}` should be
+        - groups -- split input into groups, `in_channels` should be
           divisible by the number of groups. Default: 1
         - padding_mode -- the padding mode to use. Only “zeros” is supported
           for quantized convolution at the moment. Default: “zeros”
@@ -16237,18 +16286,18 @@ class torch.ao.nn.quantized.functional.conv3d(input, weight, bias, stride=1,
 
     Parameters: ~
         - input -- quantized input tensor of shape
-          `(\text{minibatch} , \text{in\_channels} , iD , iH , iW)`
+          `(minibatch, in_channels, iD, iH, iW)`
         - weight -- quantized filters of shape
-          `(\text{out\_channels} , \frac{\text{in\_channels}}{\text{groups}} , kD , kH , kW)`
-        - bias -- non-quantized bias tensor of shape
-          `(\text{out\_channels})`. The tensor type must be torch.float.
+          `(out_channels, (in_channels / groups), kD, kH, kW)`
+        - bias -- non-quantized bias tensor of shape `(out_channels)`. The
+          tensor type must be torch.float.
         - stride -- the stride of the convolving kernel. Can be a single
           number or a tuple (sD, sH, sW). Default: 1
         - padding -- implicit paddings on both sides of the input. Can be a
           single number or a tuple (padD, padH, padW). Default: 0
         - dilation -- the spacing between kernel elements. Can be a single
           number or a tuple (dD, dH, dW). Default: 1
-        - groups -- split input into groups, `\text{in\_channels}` should be
+        - groups -- split input into groups, `in_channels` should be
           divisible by the number of groups. Default: 1
         - padding_mode -- the padding mode to use. Only “zeros” is supported
           for quantized convolution at the moment. Default: “zeros”
@@ -16378,7 +16427,7 @@ class torch.ao.nn.quantized.functional.leaky_relu(input,
     inplace=False, scale, zero_point) -> Tensor
 
     Applies element-wise,
-    `\text{LeakyReLU}(x) = \max(0, x) + \text{negative\_slope} * \min(0, x)`
+    `LeakyReLU(x) = max(0, x) + negative_slope ∗ min(0, x)`
 
     Parameters: ~
         - input (|torch.Tensor|) -- Quantized input
@@ -16396,7 +16445,7 @@ linear                               *torch.ao.nn.quantized.functional.linear*
 class torch.ao.nn.quantized.functional.linear(input, weight, bias=None,
     scale=None, zero_point=None)
     Applies a linear transformation to the incoming quantized data:
-    `y = xA^T + b`. See |torch.ao.nn.quantized.Linear|
+    `y = xAᵀ + b`. See |torch.ao.nn.quantized.Linear|
 
       Note: ~
 
@@ -16418,11 +16467,11 @@ class torch.ao.nn.quantized.functional.linear(input, weight, bias=None,
 
     Shape: ~
 
-    - Input: `(N, *, in\_features)` where * means any number of additional
+    - Input: `(N, ∗, in_features)` where * means any number of additional
       dimensions
-    - Weight: `(out\_features, in\_features)`
-    - Bias: `(out\_features)`
-    - Output: `(N, *, out\_features)`
+    - Weight: `(out_features, in_features)`
+    - Bias: `(out_features)`
+    - Output: `(N, ∗, out_features)`
 
 ----------------------------------------------------------------------------
 max_pool1d                       *torch.ao.nn.quantized.functional.max_pool1d*
@@ -16458,7 +16507,10 @@ threshold                         *torch.ao.nn.quantized.functional.threshold*
 class torch.ao.nn.quantized.functional.threshold(input, threshold, value)
     Applies the quantized version of the threshold function element-wise:
 
-    x = \begin{cases} x & \text{if~} x > \text{threshold} \\ \text{value} & \text{otherwise} \end{cases}
+    >math
+        x = ⎧x      if x > threshold
+            ⎩value  otherwise
+<
 
     See |torch.nn.Threshold| for more details.
 
@@ -18284,21 +18336,34 @@ class torch.ao.quantization.observer.MinMaxObserver(dtype=torch.quint8,
         - eps (|torch.Tensor|) -- Epsilon value for float32, Defaults to
           torch.finfo(torch.float32).eps.
 
-    Given running min/max as `x_\text{min}` and `x_\text{max}`, scale `s`
-    and zero point `z` are computed as:
+    Given running min/max as `xₘᵢₙ` and `xₘₐₓ`, scale `s` and zero point `z`
+    are computed as:
 
-    The running minimum/maximum `x_\text{min/max}` is computed as:
+    The running minimum/maximum `x_(min/max)` is computed as:
 
-    \begin{array}{ll} x_\text{min} &= \begin{cases} \min(X) & \text{if~}x_\text{min} = \text{None} \\ \min\left(x_\text{min}, \min(X)\right) & \text{otherwise} \end{cases}\\ x_\text{max} &= \begin{cases} \max(X) & \text{if~}x_\text{max} = \text{None} \\ \max\left(x_\text{max}, \max(X)\right) & \text{otherwise} \end{cases}\\ \end{array}
+    >math
+        xₘᵢₙ  = ⎧min(X)             if xₘᵢₙ = None
+                ⎩min(xₘᵢₙ, min(X))  otherwise
+        xₘₐₓ  = ⎧max(X)             if xₘₐₓ = None
+                ⎩max(xₘₐₓ, max(X))  otherwise
+<
 
     where `X` is the observed tensor.
 
     The scale `s` and zero point `z` are then computed as:
 
-    \begin{aligned} \text{if Symmetric:}&\\ &s = 2 \max(|x_\text{min}|, x_\text{max}) / \left( Q_\text{max} - Q_\text{min} \right) \\ &z = \begin{cases} 0 & \text{if dtype is qint8} \\ 128 & \text{otherwise} \end{cases}\\ \text{Otherwise:}&\\ &s = \left( x_\text{max} - x_\text{min} \right ) / \left( Q_\text{max} - Q_\text{min} \right ) \\ &z = Q_\text{min} - \text{round}(x_\text{min} / s) \end{aligned}
+    >math
+        if Symmetric:
+                      s = 2 max(∣xₘᵢₙ∣, xₘₐₓ)/(Qₘₐₓ − Qₘᵢₙ)
+                      z = ⎧0    if dtype is qint8
+                          ⎩128  otherwise
+           Otherwise:
+                      s = (xₘₐₓ − xₘᵢₙ)/(Qₘₐₓ − Qₘᵢₙ)
+                      z = Qₘᵢₙ − round(xₘᵢₙ/s)
+<
 
-    where `Q_\text{min}` and `Q_\text{max}` are the minimum and maximum of
-    the quantized data type.
+    where `Qₘᵢₙ` and `Qₘₐₓ` are the minimum and maximum of the quantized
+    data type.
 
       Warning: ~
 
@@ -18354,10 +18419,15 @@ torch.ao.quantization.observer.MovingAverageMinMaxObserver(averaging_constant=0.
 
     The moving average min/max is computed as follows
 
-    \begin{array}{ll} x_\text{min} = \begin{cases} \min(X) & \text{if~}x_\text{min} = \text{None} \\ (1 - c) x_\text{min} + c \min(X) & \text{otherwise} \end{cases}\\ x_\text{max} = \begin{cases} \max(X) & \text{if~}x_\text{max} = \text{None} \\ (1 - c) x_\text{max} + c \max(X) & \text{otherwise} \end{cases}\\ \end{array}
+    >math
+        xₘᵢₙ = ⎧min(X)                  if xₘᵢₙ = None
+               ⎩(1 − c)xₘᵢₙ + c min(X)  otherwise
+        xₘₐₓ = ⎧max(X)                  if xₘₐₓ = None
+               ⎩(1 − c)xₘₐₓ + c max(X)  otherwise
+<
 
-    where `x_\text{min/max}` is the running average min/max, `X` is the
-    incoming tensor, and `c` is the `averaging_constant`.
+    where `x_(min/max)` is the running average min/max, `X` is the incoming
+    tensor, and `c` is the `averaging_constant`.
 
     The scale and zero point are then computed as in
     |torch.ao.quantization.observer.MinMaxObserver|.
@@ -20017,10 +20087,9 @@ class torch.ao.quantization.utils.validate_qmin_qmax(quant_min, quant_max)
 
 torch.arange(start=0, end, step=1, *, out=None, dtype=None,
     layout=torch.strided, device=None, requires_grad=False) → |torch.Tensor|
-    Returns a 1-D tensor of size
-    `\left\lceil \frac{\text{end} - \text{start}}{\text{step}} \right\rceil`
-    with values from the interval `[start, end)` taken with common
-    difference `step` beginning from start.
+    Returns a 1-D tensor of size `⌈((end − start) / step)⌉` with values from
+    the interval `[start, end)` taken with common difference `step`
+    beginning from start.
 
     Note: When using floating-point dtypes (especially reduced precision
     types like `bfloat16`), the results may be affected by floating-point
@@ -20033,7 +20102,9 @@ torch.arange(start=0, end, step=1, *, out=None, dtype=None,
     errors when comparing against `end`; to avoid inconsistency, we advise
     subtracting a small epsilon from `end` in such cases.
 
-    \text{out}_{{i+1}} = \text{out}_{i} + \text{step}
+    >math
+        outᵢ₊₁ = outᵢ + step
+<
 
     Parameters: ~
         - start (Number, optional) -- the starting value for the set of
@@ -20314,8 +20385,8 @@ torch.argwhere(input) → |torch.Tensor|
     last index changing the fastest (C-style).
 
     If `input` has `n` dimensions, then the resulting indices tensor `out`
-    is of size `(z \times n)`, where `z` is the total number of non-zero
-    elements in the `input` tensor.
+    is of size `(z × n)`, where `z` is the total number of non-zero elements
+    in the `input` tensor.
 
       Note: ~
 
@@ -20638,7 +20709,9 @@ torch.asin(input: |torch.Tensor|, *, out: |torch.Tensor| | None) →
     Returns a new tensor with the arcsine of the elements (in radians) in
     the `input` tensor.
 
-    \text{out}_{i} = \sin^{-1}(\text{input}_{i})
+    >math
+        outᵢ = sin⁻¹(inputᵢ)
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -20670,7 +20743,9 @@ torch.asinh(input: |torch.Tensor|, *, out: |torch.Tensor| | None) →
     Returns a new tensor with the inverse hyperbolic sine of the elements of
     `input`.
 
-    \text{out}_{i} = \sinh^{-1}(\text{input}_{i})
+    >math
+        outᵢ = sinh⁻¹(inputᵢ)
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -20702,7 +20777,9 @@ torch.atan(input: |torch.Tensor|, *, out: |torch.Tensor| | None) →
     Returns a new tensor with the arctangent of the elements (in radians) in
     the `input` tensor.
 
-    \text{out}_{i} = \tan^{-1}(\text{input}_{i})
+    >math
+        outᵢ = tan⁻¹(inputᵢ)
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -20725,11 +20802,10 @@ torch.atan(input: |torch.Tensor|, *, out: |torch.Tensor| | None) →
 
 torch.atan2(input: |torch.Tensor|, other: |torch.Tensor|, *, out:
     |torch.Tensor| | None) → |torch.Tensor|
-    Element-wise arctangent of `\text{input}_{i} / \text{other}_{i}` with
-    consideration of the quadrant. Returns a new tensor with the signed
-    angles in radians between vector `(\text{other}_{i}, \text{input}_{i})`
-    and vector `(1, 0)`. (Note that `\text{other}_{i}`, the second
-    parameter, is the x-coordinate, while `\text{input}_{i}`, the first
+    Element-wise arctangent of `inputᵢ/otherᵢ` with consideration of the
+    quadrant. Returns a new tensor with the signed angles in radians between
+    vector `(otherᵢ, inputᵢ)` and vector `(1, 0)`. (Note that `otherᵢ`, the
+    second parameter, is the x-coordinate, while `inputᵢ`, the first
     parameter, is the y-coordinate.)
 
     The shapes of `input` and `other` must be
@@ -20772,7 +20848,9 @@ torch.atanh(input: |torch.Tensor|, *, out: |torch.Tensor| | None) →
       outside this range will be mapped to `NaN`, except for the values 1
       and -1 for which the output is mapped to +/-INF respectively.
 
-    \text{out}_{i} = \tanh^{-1}(\text{input}_{i})
+    >math
+        outᵢ = tanh⁻¹(inputᵢ)
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -24848,8 +24926,7 @@ torch.avg_pool1d(input, kernel_size, stride=None, padding=0,
     See |torch.nn.AvgPool1d| for details and output shape.
 
     Parameters: ~
-        - input -- input tensor of shape
-          `(\text{minibatch} , \text{in\_channels} , iW)`
+        - input -- input tensor of shape `(minibatch, in_channels, iW)`
         - kernel_size -- the size of the window. Can be a single number or a
           tuple (kW,)
         - stride -- the stride of the window. Can be a single number or a
@@ -24857,7 +24934,7 @@ torch.avg_pool1d(input, kernel_size, stride=None, padding=0,
         - padding -- implicit zero paddings on both sides of the input. Can
           be a single number or a tuple (padW,). Should be at most half of
           effective kernel size, that is
-          `((kernelSize - 1) * dilation + 1) / 2`. Default: 0
+          `((kernelSize − 1) ∗ dilation + 1)/2`. Default: 0
         - ceil_mode -- when True, will use ceil instead of floor to compute
           the output shape. Default: `False`
         - count_include_pad -- when True, will include the zero-padding in
@@ -24883,14 +24960,15 @@ torch.baddbmm(input, batch1, batch2, *, beta=1, alpha=1, out=None) →
     `batch1` and `batch2` must be 3-D tensors each containing the same
     number of matrices.
 
-    If `batch1` is a `(b \times n \times m)` tensor, `batch2` is a
-    `(b \times m \times p)` tensor, then `input` must be
-    |notes-broadcasting-broadcasting-semantics| with a
-    `(b \times n \times p)` tensor and `out` will be a
-    `(b \times n \times p)` tensor. Both `alpha` and `beta` mean the same as
-    the scaling factors used in |torch.addbmm|.
+    If `batch1` is a `(b × n × m)` tensor, `batch2` is a `(b × m × p)`
+    tensor, then `input` must be |notes-broadcasting-broadcasting-semantics|
+    with a `(b × n × p)` tensor and `out` will be a `(b × n × p)` tensor.
+    Both `alpha` and `beta` mean the same as the scaling factors used in
+    |torch.addbmm|.
 
-    \text{out}_i = \beta\ \text{input}_i + \alpha\ (\text{batch1}_i \mathbin{@} \text{batch2}_i)
+    >math
+        outᵢ = β inputᵢ + α (batch1ᵢ @ batch2ᵢ)
+<
 
     If `beta` is 0, then the content of `input` will be ignored, and nan and
     inf in it will not be propagated.
@@ -24911,9 +24989,8 @@ torch.baddbmm(input, batch1, batch2, *, beta=1, alpha=1, out=None) →
           multiplied
 
     Keyword Arguments: ~
-        - beta (Number, optional) -- multiplier for `input` (`\beta`)
-        - alpha (Number, optional) -- multiplier for
-          `\text{batch1} \mathbin{@} \text{batch2}` (`\alpha`)
+        - beta (Number, optional) -- multiplier for `input` (`β`)
+        - alpha (Number, optional) -- multiplier for `batch1 @ batch2` (`α`)
         - out (|torch.Tensor|, optional) -- the output tensor.
 
     Example: ~
@@ -24941,9 +25018,8 @@ torch.baddbmm(input, batch1, batch2, *, beta=1, alpha=1, out=None) →
           input/output dtype combinations.
 
     Keyword Arguments: ~
-        - beta (Number, optional) -- multiplier for `input` (`\beta`)
-        - alpha (Number, optional) -- multiplier for
-          `\text{batch1} \mathbin{@} \text{batch2}` (`\alpha`)
+        - beta (Number, optional) -- multiplier for `input` (`β`)
+        - alpha (Number, optional) -- multiplier for `batch1 @ batch2` (`α`)
         - out (|torch.Tensor|, optional) -- the output tensor.
 
 ----------------------------------------------------------------------------
@@ -24953,7 +25029,14 @@ torch.bartlett_window(window_length, periodic=True, *, dtype=None,
     layout=torch.strided, device=None, requires_grad=False) → |torch.Tensor|
     Bartlett window function.
 
-    w[n] = 1 - \left| \frac{2n}{N-1} - 1 \right| = \begin{cases} \frac{2n}{N - 1} & \text{if } 0 \leq n \leq \frac{N - 1}{2} \\ 2 - \frac{2n}{N - 1} & \text{if } \frac{N - 1}{2} < n < N \\ \end{cases},
+    >math
+                                   ⎧  2n                      N − 1
+                   │  2n       │   ⎪───────      if  0 ≤ n ≤ ───────
+        w[n] = 1 − │─────── − 1│ = ⎪ N − 1                      2   ,
+                   │ N − 1     │   ⎨      2n          N − 1
+                                   ⎪2 − ───────  if  ─────── < n < N
+                                   ⎩     N − 1          2
+<
 
     where `N` is the full window size.
 
@@ -24962,13 +25045,13 @@ torch.bartlett_window(window_length, periodic=True, *, dtype=None,
     trims off the last duplicate value from the symmetric window and is
     ready to be used as a periodic window with functions like |torch.stft|.
     Therefore, if `periodic` is true, the `N` in above formula is in fact
-    `\text{window\_length} + 1`. Also, we always have
+    `window_length + 1`. Also, we always have
     `torch.bartlett_window(L, periodic=True)` equal to
     `torch.bartlett_window(L + 1, periodic=False)[:-1])`.
 
       Note: ~
 
-      If `window_length` `=1`, the returned window contains a single value
+      If `window_length` `= 1`, the returned window contains a single value
       1.
 
     Parameters: ~
@@ -24993,8 +25076,7 @@ torch.bartlett_window(window_length, periodic=True, *, dtype=None,
           operations on the returned tensor. Default: `False`.
 
     Returns: ~
-        A 1-D tensor of size `(\text{window\_length},)` containing the
-        window
+        A 1-D tensor of size `(window_length,)` containing the window
 
     Return type: ~
         |torch.Tensor|
@@ -25043,12 +25125,14 @@ torch.bernoulli(input: |torch.Tensor|, *, generator: |torch.Generator| |
 
     The `input` tensor should be a tensor containing probabilities to be
     used for drawing the binary random number. Hence, all values in `input`
-    have to be in the range: `0 \leq \text{input}_i \leq 1`.
+    have to be in the range: `0 ≤ inputᵢ ≤ 1`.
 
-    The `\text{i}^{th}` element of the output tensor will draw a value `1`
-    according to the `\text{i}^{th}` probability value given in `input`.
+    The `iᵗʰ` element of the output tensor will draw a value `1` according
+    to the `iᵗʰ` probability value given in `input`.
 
-    \text{out}_{i} \sim \mathrm{Bernoulli}(p = \text{input}_{i})
+    >math
+        outᵢ ∼ Bernoulli(p = inputᵢ)
+<
 
     The returned `out` tensor only has values 0 or 1 and is of the same
     shape as `input`.
@@ -25094,20 +25178,18 @@ torch.bernoulli(input: |torch.Tensor|, *, generator: |torch.Generator| |
                                                               *torch.bilinear*
 
 torch.bilinear(input1, input2, weight, bias=None) → |torch.Tensor|
-    Applies a bilinear transformation to the incoming data:
-    `y = x_1^T A x_2 + b`
+    Applies a bilinear transformation to the incoming data: `y = x₁ᵀAx₂ + b`
 
     Shape: ~
 
-      - input1: `(N, *, H_{in1})` where `H_{in1}=\text{in1\_features}` and
-        `*` means any number of additional dimensions. All but the last
-        dimension of the inputs should be the same.
-      - input2: `(N, *, H_{in2})` where `H_{in2}=\text{in2\_features}`
-      - weight:
-        `(\text{out\_features}, \text{in1\_features}, \text{in2\_features})`
-      - bias: `(\text{out\_features})`
-      - output: `(N, *, H_{out})` where `H_{out}=\text{out\_features}` and
-        all but the last dimension are the same shape as the input.
+      - input1: `(N, ∗, Hᵢₙ₁)` where `Hᵢₙ₁ = in1_features` and `∗` means any
+        number of additional dimensions. All but the last dimension of the
+        inputs should be the same.
+      - input2: `(N, ∗, Hᵢₙ₂)` where `Hᵢₙ₂ = in2_features`
+      - weight: `(out_features, in1_features, in2_features)`
+      - bias: `(out_features)`
+      - output: `(N, ∗, Hₒᵤₜ)` where `Hₒᵤₜ = out_features` and all but the
+        last dimension are the same shape as the input.
 
 ----------------------------------------------------------------------------
                                                               *torch.bincount*
@@ -25198,7 +25280,9 @@ torch.bitwise_left_shift(input, other, *, out=None) → |torch.Tensor|
 
     The operation applied is:
 
-    \text{out}_i = \text{input}_i << \text{other}_i
+    >math
+        outᵢ = inputᵢ << otherᵢ
+<
 
     Parameters: ~
         - input (|torch.Tensor| or Scalar) -- the first input tensor
@@ -25273,7 +25357,9 @@ torch.bitwise_right_shift(input, other, *, out=None) → |torch.Tensor|
 
     The operation applied is:
 
-    \text{out}_i = \text{input}_i >> \text{other}_i
+    >math
+        outᵢ = inputᵢ >> otherᵢ
+<
 
     Parameters: ~
         - input (|torch.Tensor| or Scalar) -- the first input tensor
@@ -25320,7 +25406,11 @@ torch.blackman_window(window_length, periodic=True, *, dtype=None,
     layout=torch.strided, device=None, requires_grad=False) → |torch.Tensor|
     Blackman window function.
 
-    w[n] = 0.42 - 0.5 \cos \left( \frac{2 \pi n}{N - 1} \right) + 0.08 \cos \left( \frac{4 \pi n}{N - 1} \right)
+    >math
+                              ⎛  2πn  ⎞            ⎛  4πn  ⎞
+        w[n] = 0.42 − 0.5 cos ⎜───────⎟ + 0.08 cos ⎜───────⎟
+                              ⎝ N − 1 ⎠            ⎝ N − 1 ⎠
+<
 
     where `N` is the full window size.
 
@@ -25329,13 +25419,13 @@ torch.blackman_window(window_length, periodic=True, *, dtype=None,
     trims off the last duplicate value from the symmetric window and is
     ready to be used as a periodic window with functions like |torch.stft|.
     Therefore, if `periodic` is true, the `N` in above formula is in fact
-    `\text{window\_length} + 1`. Also, we always have
+    `window_length + 1`. Also, we always have
     `torch.blackman_window(L, periodic=True)` equal to
     `torch.blackman_window(L + 1, periodic=False)[:-1]`.
 
       Note: ~
 
-      If `window_length` `=1`, the returned window contains a single value
+      If `window_length` `= 1`, the returned window contains a single value
       1.
 
     Parameters: ~
@@ -25360,8 +25450,7 @@ torch.blackman_window(window_length, periodic=True, *, dtype=None,
           operations on the returned tensor. Default: `False`.
 
     Returns: ~
-        A 1-D tensor of size `(\text{window\_length},)` containing the
-        window
+        A 1-D tensor of size `(window_length,)` containing the window
 
     Return type: ~
         |torch.Tensor|
@@ -25414,11 +25503,12 @@ torch.bmm(input, mat2, *, out=None) → |torch.Tensor|
     `input` and `mat2` must be 3-D tensors each containing the same number
     of matrices.
 
-    If `input` is a `(b \times n \times m)` tensor, `mat2` is a
-    `(b \times m \times p)` tensor, `out` will be a `(b \times n \times p)`
-    tensor.
+    If `input` is a `(b × n × m)` tensor, `mat2` is a `(b × m × p)` tensor,
+    `out` will be a `(b × n × p)` tensor.
 
-    \text{out}_i = \text{input}_i \mathbin{@} \text{mat2}_i
+    >math
+        outᵢ = inputᵢ @ mat2ᵢ
+<
 
     This operator supports |notes-cuda-tf32-on-ampere|.
 
@@ -25718,17 +25808,15 @@ torch.cdist(x1, x2, p=2.0,
     Parameters: ~
         - x1 (|torch.Tensor|) -- input tensor where the last two dimensions
           represent the points and the feature dimension respectively. The
-          shape can be
-          `D_1 \times D_2 \times \cdots \times D_n \times P \times M`, where
-          `P` is the number of points and `M` is the feature dimension.
+          shape can be `D₁ × D₂ × ⋯ × Dₙ × P × M`, where `P` is the number
+          of points and `M` is the feature dimension.
         - x2 (|torch.Tensor|) -- input tensor where the last two dimensions
           also represent the points and the feature dimension respectively.
-          The shape can be
-          `D_1' \times D_2' \times \cdots \times D_m' \times R \times M`,
-          where `R` is the number of points and `M` is the feature
-          dimension, which should match the feature dimension of x1.
+          The shape can be `D₁′ × D₂′ × ⋯ × Dₘ′ × R × M`, where `R` is the
+          number of points and `M` is the feature dimension, which should
+          match the feature dimension of x1.
         - p (float) -- p value for the p-norm distance to calculate between
-          each vector pair `\in [0, \infty]`.
+          each vector pair `∈ [0, ∞]`.
         - compute_mode (str) -- ‘use_mm_for_euclid_dist_if_necessary' - will
           use matrix multiplication approach to calculate euclidean distance
           (p = 2) if P > 25 or R > 25 ‘use_mm_for_euclid_dist' - will always
@@ -25740,16 +25828,14 @@ torch.cdist(x1, x2, p=2.0,
     Return type: ~
         |torch.Tensor|
 
-    If x1 has shape `B \times P \times M` and x2 has shape
-    `B \times R \times M` then the output will have shape
-    `B \times P \times R`.
+    If x1 has shape `B × P × M` and x2 has shape `B × R × M` then the output
+    will have shape `B × P × R`.
 
     This function is equivalent to
-    scipy.spatial.distance.cdist(input,'minkowski', p=p) if
-    `p \in (0, \infty)`. When `p = 0` it is equivalent to
-    scipy.spatial.distance.cdist(input, ‘hamming') * M. When `p = \infty`,
-    the closest scipy function is scipy.spatial.distance.cdist(xn, lambda x,
-    y: np.abs(x - y).max()).
+    scipy.spatial.distance.cdist(input,'minkowski', p=p) if `p ∈ (0, ∞)`.
+    When `p = 0` it is equivalent to scipy.spatial.distance.cdist(input,
+    ‘hamming') * M. When `p = ∞`, the closest scipy function is
+    scipy.spatial.distance.cdist(xn, lambda x, y: np.abs(x - y).max()).
 
     Example: ~
 
@@ -25779,7 +25865,9 @@ torch.ceil(input, *, out=None) → |torch.Tensor|
     For integer inputs, follows the array-api convention of returning a copy
     of the input tensor.
 
-    \text{out}_{i} = \left\lceil \text{input}_{i} \right\rceil
+    >math
+        outᵢ = ⌈inputᵢ⌉
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -25836,8 +25924,8 @@ torch.chain_matmul(*matrices, out=None)
           `out` = `None`.
 
     Returns: ~
-        if the `i^{th}` tensor was of dimensions `p_{i} \times p_{i + 1}`,
-        then the product would be of dimensions `p_{1} \times p_{N + 1}`.
+        if the `iᵗʰ` tensor was of dimensions `pᵢ × pᵢ₊₁`, then the product
+        would be of dimensions `p₁ × p_(N + 1)`.
 
     Return type: ~
         |torch.Tensor|
@@ -25860,9 +25948,9 @@ torch.chain_matmul(*matrices, out=None)
                                                        *torch.channel_shuffle*
 
 torch.channel_shuffle(input, groups) → |torch.Tensor|
-    Divide the channels in a tensor of shape `(*, C , H, W)` into g groups
-    and rearrange them as `(*, C \frac g, g, H, W)`, while keeping the
-    original tensor shape.
+    Divide the channels in a tensor of shape `(∗, C, H, W)` into g groups
+    and rearrange them as `(∗, C/g, g, H, W)`, while keeping the original
+    tensor shape.
 
     See |torch.nn.ChannelShuffle| for details.
 
@@ -25908,12 +25996,14 @@ torch.cholesky_inverse(L, upper=False, *, out=None) → |torch.Tensor|
     Let `A` be a complex Hermitian or real symmetric positive-definite
     matrix, and `L` its Cholesky decomposition such that:
 
-    A = LL^{\text{H}}
+    >math
+        A = LLᴴ
+<
 
-    where `L^{\text{H}}` is the conjugate transpose when `L` is complex, and
-    the transpose when `L` is real-valued.
+    where `Lᴴ` is the conjugate transpose when `L` is complex, and the
+    transpose when `L` is real-valued.
 
-    Computes the inverse matrix `A^{-1}`.
+    Computes the inverse matrix `A⁻¹`.
 
     Supports input of float, double, cfloat and cdouble dtypes. Also
     supports batches of matrices, and if `A` is a batch of matrices then the
@@ -25964,14 +26054,18 @@ torch.cholesky_solve(B, L, upper=False, *, out=None) → |torch.Tensor|
     Let `A` be a complex Hermitian or real symmetric positive-definite
     matrix, and `L` its Cholesky decomposition such that:
 
-    A = LL^{\text{H}}
+    >math
+        A = LLᴴ
+<
 
-    where `L^{\text{H}}` is the conjugate transpose when `L` is complex, and
-    the transpose when `L` is real-valued.
+    where `Lᴴ` is the conjugate transpose when `L` is complex, and the
+    transpose when `L` is real-valued.
 
     Returns the solution `X` of the following linear system:
 
-    AX = B
+    >math
+        AX = B
+<
 
     Supports inputs of float, double, cfloat and cdouble dtypes. Also
     supports batches of matrices, and if `A` or `B` is a batch of matrices
@@ -25979,7 +26073,7 @@ torch.cholesky_solve(B, L, upper=False, *, out=None) → |torch.Tensor|
 
     Parameters: ~
         - B (|torch.Tensor|) -- right-hand side tensor of shape (*, n, k)
-          where `*` is zero or more batch dimensions
+          where `∗` is zero or more batch dimensions
         - L (|torch.Tensor|) -- tensor of shape (*, n, n) where * is zero or
           more batch dimensions consisting of lower or upper triangular
           Cholesky decompositions of symmetric or Hermitian
@@ -26083,7 +26177,9 @@ torch.clamp(input, min=None, max=None, *, out=None) → |torch.Tensor|
     ]. Letting min_value and max_value be |torch.min| and |torch.max|,
     respectively, this returns:
 
-    y_i = \min(\max(x_i, \text{min\_value}_i), \text{max\_value}_i)
+    >math
+        yᵢ = min(max(xᵢ, min_valueᵢ), max_valueᵢ)
+<
 
     If |torch.min| is `None`, there is no lower bound. Or, if |torch.max| is
     `None` there is no upper bound.
@@ -27410,7 +27506,9 @@ torch.conj_physical(input, *, out=None) → |torch.Tensor|
       not modify the tensor returned by |torch.conj_physical| when `input`
       is of non-complex dtype to be compatible with this change.
 
-    \text{out}_{i} = conj(\text{input}_{i})
+    >math
+        outᵢ = conj(inputᵢ)
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -27458,12 +27556,10 @@ torch.conv1d(input, weight, bias=None, stride=1, padding=0, dilation=1,
       `complex32, complex64, complex128`.
 
     Parameters: ~
-        - input -- input tensor of shape
-          `(\text{minibatch} , \text{in\_channels} , iW)`
+        - input -- input tensor of shape `(minibatch, in_channels, iW)`
         - weight -- filters of shape
-          `(\text{out\_channels} , \frac{\text{in\_channels}}{\text{groups}} , kW)`
-        - bias -- optional bias of shape `(\text{out\_channels})`. Default:
-          `None`
+          `(out_channels, (in_channels / groups), kW)`
+        - bias -- optional bias of shape `(out_channels)`. Default: `None`
         - stride -- the stride of the convolving kernel. Can be a single
           number or a one-element tuple (sW,). Default: 1
         - padding --
@@ -27483,7 +27579,7 @@ torch.conv1d(input, weight, bias=None, stride=1, padding=0, dilation=1,
 
         - dilation -- the spacing between kernel elements. Can be a single
           number or a one-element tuple (dW,). Default: 1
-        - groups -- split input into groups, `\text{in\_channels}` should be
+        - groups -- split input into groups, `in_channels` should be
           divisible by the number of groups. Default: 1
 
     Examples: ~
@@ -27522,11 +27618,11 @@ torch.conv3d(input, weight, bias=None, stride=1, padding=0, dilation=1,
 
     Parameters: ~
         - input -- input tensor of shape
-          `(\text{minibatch} , \text{in\_channels} , iT , iH , iW)`
+          `(minibatch, in_channels, iT, iH, iW)`
         - weight -- filters of shape
-          `(\text{out\_channels} , \frac{\text{in\_channels}}{\text{groups}} , kT , kH , kW)`
-        - bias -- optional bias tensor of shape `(\text{out\_channels})`.
-          Default: None
+          `(out_channels, (in_channels / groups), kT, kH, kW)`
+        - bias -- optional bias tensor of shape `(out_channels)`. Default:
+          None
         - stride -- the stride of the convolving kernel. Can be a single
           number or a tuple (sT, sH, sW). Default: 1
         - padding --
@@ -27546,7 +27642,7 @@ torch.conv3d(input, weight, bias=None, stride=1, padding=0, dilation=1,
 
         - dilation -- the spacing between kernel elements. Can be a single
           number or a tuple (dT, dH, dW). Default: 1
-        - groups -- split input into groups, `\text{in\_channels}` should be
+        - groups -- split input into groups, `in_channels` should be
           divisible by the number of groups. Default: 1
 
     Examples: ~
@@ -27566,10 +27662,10 @@ torch.conv_tbc()
 
     Parameters: ~
         - input -- input tensor of shape
-          `(\text{sequence length} \times batch \times \text{in\_channels})`
+          `(sequence length × batch × in_channels)`
         - weight -- filter of shape
-          (`\text{kernel width} \times \text{in\_channels} \times \text{out\_channels}`)
-        - bias -- bias of shape (`\text{out\_channels}`)
+          (`kernel width × in_channels × out_channels`)
+        - bias -- bias of shape (`out_channels`)
         - pad -- number of timesteps to pad. Default: 0
 
 ----------------------------------------------------------------------------
@@ -27594,12 +27690,10 @@ torch.conv_transpose1d(input, weight, bias=None, stride=1, padding=0,
       |torch-notes-randomness| for more information.
 
     Parameters: ~
-        - input -- input tensor of shape
-          `(\text{minibatch} , \text{in\_channels} , iW)`
+        - input -- input tensor of shape `(minibatch, in_channels, iW)`
         - weight -- filters of shape
-          `(\text{in\_channels} , \frac{\text{out\_channels}}{\text{groups}} , kW)`
-        - bias -- optional bias of shape `(\text{out\_channels})`. Default:
-          None
+          `(in_channels, (out_channels / groups), kW)`
+        - bias -- optional bias of shape `(out_channels)`. Default: None
         - stride -- the stride of the convolving kernel. Can be a single
           number or a tuple `(sW,)`. Default: 1
         - padding -- `dilation * (kernel_size - 1) - padding` zero-padding
@@ -27608,7 +27702,7 @@ torch.conv_transpose1d(input, weight, bias=None, stride=1, padding=0,
         - output_padding -- additional size added to one side of each
           dimension in the output shape. Can be a single number or a tuple
           `(out_padW)`. Default: 0
-        - groups -- split input into groups, `\text{in\_channels}` should be
+        - groups -- split input into groups, `in_channels` should be
           divisible by the number of groups. Default: 1
         - dilation -- the spacing between kernel elements. Can be a single
           number or a tuple `(dW,)`. Default: 1
@@ -27643,12 +27737,10 @@ torch.conv_transpose2d(input, weight, bias=None, stride=1, padding=0,
       |torch-notes-randomness| for more information.
 
     Parameters: ~
-        - input -- input tensor of shape
-          `(\text{minibatch} , \text{in\_channels} , iH , iW)`
+        - input -- input tensor of shape `(minibatch, in_channels, iH, iW)`
         - weight -- filters of shape
-          `(\text{in\_channels} , \frac{\text{out\_channels}}{\text{groups}} , kH , kW)`
-        - bias -- optional bias of shape `(\text{out\_channels})`. Default:
-          None
+          `(in_channels, (out_channels / groups), kH, kW)`
+        - bias -- optional bias of shape `(out_channels)`. Default: None
         - stride -- the stride of the convolving kernel. Can be a single
           number or a tuple `(sH, sW)`. Default: 1
         - padding -- `dilation * (kernel_size - 1) - padding` zero-padding
@@ -27657,7 +27749,7 @@ torch.conv_transpose2d(input, weight, bias=None, stride=1, padding=0,
         - output_padding -- additional size added to one side of each
           dimension in the output shape. Can be a single number or a tuple
           `(out_padH, out_padW)`. Default: 0
-        - groups -- split input into groups, `\text{in\_channels}` should be
+        - groups -- split input into groups, `in_channels` should be
           divisible by the number of groups. Default: 1
         - dilation -- the spacing between kernel elements. Can be a single
           number or a tuple `(dH, dW)`. Default: 1
@@ -27694,11 +27786,10 @@ torch.conv_transpose3d(input, weight, bias=None, stride=1, padding=0,
 
     Parameters: ~
         - input -- input tensor of shape
-          `(\text{minibatch} , \text{in\_channels} , iT , iH , iW)`
+          `(minibatch, in_channels, iT, iH, iW)`
         - weight -- filters of shape
-          `(\text{in\_channels} , \frac{\text{out\_channels}}{\text{groups}} , kT , kH , kW)`
-        - bias -- optional bias of shape `(\text{out\_channels})`. Default:
-          None
+          `(in_channels, (out_channels / groups), kT, kH, kW)`
+        - bias -- optional bias of shape `(out_channels)`. Default: None
         - stride -- the stride of the convolving kernel. Can be a single
           number or a tuple `(sT, sH, sW)`. Default: 1
         - padding -- `dilation * (kernel_size - 1) - padding` zero-padding
@@ -27707,7 +27798,7 @@ torch.conv_transpose3d(input, weight, bias=None, stride=1, padding=0,
         - output_padding -- additional size added to one side of each
           dimension in the output shape. Can be a single number or a tuple
           `(out_padT, out_padH, out_padW)`. Default: 0
-        - groups -- split input into groups, `\text{in\_channels}` should be
+        - groups -- split input into groups, `in_channels` should be
           divisible by the number of groups. Default: 1
         - dilation -- the spacing between kernel elements. Can be a single
           number or a tuple (dT, dH, dW). Default: 1
@@ -27732,7 +27823,10 @@ torch.copysign(input, other, *, out=None) → |torch.Tensor|
     Create a new floating-point tensor with the magnitude of `input` and the
     sign of `other`, elementwise.
 
-    \text{out}_{i} = \begin{cases} -|\text{input}_{i}| & \text{if } \text{other}_{i} \leq -0.0 \\ |\text{input}_{i}| & \text{if } \text{other}_{i} \geq 0.0 \\ \end{cases}
+    >math
+        outᵢ = ⎧−∣inputᵢ∣  if otherᵢ ≤ −0.0
+               ⎩∣inputᵢ∣   if otherᵢ ≥ 0.0
+<
 
     Supports |notes-broadcasting-broadcasting-semantics|, and integer and
     float inputs.
@@ -27787,8 +27881,7 @@ torch.corrcoef(input) → |torch.Tensor|
       Note: ~
 
       The correlation coefficient matrix R is computed using the covariance
-      matrix C as given by
-      `R_{ij} = \frac{ C_{ij} } { \sqrt{ C_{ii} * C_{jj} } }`
+      matrix C as given by `Rᵢⱼ = (Cᵢⱼ / √(Cᵢᵢ ∗ Cⱼⱼ))`
 
       Note: ~
 
@@ -27834,7 +27927,9 @@ torch.cos(input, *, out=None) → |torch.Tensor|
     Returns a new tensor with the cosine of the elements of `input` given in
     radians.
 
-    \text{out}_{i} = \cos(\text{input}_{i})
+    >math
+        outᵢ = cos(inputᵢ)
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -27865,7 +27960,9 @@ torch.cosh(input, *, out=None) → |torch.Tensor|
     Returns a new tensor with the hyperbolic cosine of the elements of
     `input`.
 
-    \text{out}_{i} = \cosh(\text{input}_{i})
+    >math
+        outᵢ = cosh(inputᵢ)
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -27904,7 +28001,11 @@ torch.cosine_similarity(x1, x2, dim=1, eps=1e-8) → |torch.Tensor|
     squeezed (see |torch.squeeze|), resulting in the output tensor having 1
     fewer dimension.
 
-    \text{similarity} = \dfrac{x_1 \cdot x_2}{\max(\Vert x_1 \Vert _2, \epsilon) \cdot \max(\Vert x_2 \Vert _2, \epsilon)}
+    >math
+                                 x₁ ⋅ x₂
+        similarity = ───────────────────────────────
+                      max(∥x₁∥₂, ϵ) ⋅ max(∥x₂∥₂, ϵ)
+<
 
     Supports |tensor_attributes-type-promotion-doc|.
 
@@ -27969,22 +28070,39 @@ torch.cov(input, *, correction=1, fweights=None, aweights=None) →
 
     The sample covariance of the variables `x` and `y` is given by:
 
-    \text{cov}(x,y) = \frac{\sum^{N}_{i = 1}(x_{i} - \bar{x})(y_{i} - \bar{y})}{\max(0,~N~-~\delta N)}
+    >math
+                       N
+                       ∑  (xᵢ − x̄)(yᵢ − ȳ)
+                     i = 1
+        cov(x, y) = ─────────────────────────
+                         max(0, N − δN)
+<
 
-    where `\bar{x}` and `\bar{y}` are the simple means of the `x` and `y`
-    respectively, and `\delta N` is the `correction`.
+    where `x̄` and `ȳ` are the simple means of the `x` and `y` respectively,
+    and `δN` is the `correction`.
 
     If `fweights` and/or `aweights` are provided, the weighted covariance is
     calculated, which is given by:
 
-    \text{cov}_w(x,y) = \frac{\sum^{N}_{i = 1}w_i(x_{i} - \mu_x^*)(y_{i} - \mu_y^*)} {\max(0,~\sum^{N}_{i = 1}w_i~-~\frac{\sum^{N}_{i = 1}w_ia_i}{\sum^{N}_{i = 1}w_i}~\delta N)}
+    >math
+                           N
+                           ∑  wᵢ(xᵢ − μₓ^∗)(yᵢ − μ_y^∗)
+                         i = 1
+        cov_w(x, y) = ────────────────────────────────────
+                          ⎛                  N          ⎞
+                          ⎜                  ∑  wᵢaᵢ    ⎟
+                          ⎜      N         i = 1        ⎟
+                       max⎜0,    ∑  wᵢ −  ─────────── δN⎟
+                          ⎜    i = 1          N         ⎟
+                          ⎜                   ∑  wᵢ     ⎟
+                          ⎝                 i = 1       ⎠
+<
 
     where `w` denotes `fweights` or `aweights` (`f` and `a` for brevity)
-    based on whichever is provided, or `w = f \times a` if both are
-    provided, and
-    `\mu_x^* = \frac{\sum^{N}_{i = 1}w_ix_{i} }{\sum^{N}_{i = 1}w_i}` is the
-    weighted mean of the variable. If not provided, `f` and/or `a` can be
-    seen as a `\mathbb{1}` vector of appropriate size.
+    based on whichever is provided, or `w = f × a` if both are provided, and
+    `μₓ^∗ = ((∑ᵢ₌₁ᴺwᵢxᵢ) / (∑ᵢ₌₁ᴺwᵢ))` is the weighted mean of the variable.
+    If not provided, `f` and/or `a` can be seen as a `𝟙` vector of
+    appropriate size.
 
     Parameters: ~
         input (|torch.Tensor|) -- A 2D matrix containing multiple variables
@@ -32443,7 +32561,9 @@ torch.cummax(input, dim, *, out=None)
     `indices` is the index location of each maximum value found in the
     dimension `dim`.
 
-    y_i = max(x_1, x_2, x_3, \dots, x_i)
+    >math
+        yᵢ = max(x₁, x₂, x₃, …, xᵢ)
+<
 
     Parameters: ~
         - input (|torch.Tensor|) -- the input tensor.
@@ -32476,7 +32596,9 @@ torch.cummin(input, dim, *, out=None)
     `indices` is the index location of each maximum value found in the
     dimension `dim`.
 
-    y_i = min(x_1, x_2, x_3, \dots, x_i)
+    >math
+        yᵢ = min(x₁, x₂, x₃, …, xᵢ)
+<
 
     Parameters: ~
         - input (|torch.Tensor|) -- the input tensor.
@@ -32510,7 +32632,9 @@ torch.cumprod(input, dim, *, dtype=None, out=None) → |torch.Tensor|
     For example, if `input` is a vector of size N, the result will also be a
     vector of size N, with elements.
 
-    y_i = x_1 \times x_2\times x_3\times \dots \times x_i
+    >math
+        yᵢ = x₁ × x₂ × x₃ × … × xᵢ
+<
 
     Parameters: ~
         - input (|torch.Tensor|) -- the input tensor.
@@ -32550,7 +32674,9 @@ torch.cumsum(input, dim, *, dtype=None, out=None) → |torch.Tensor|
     For example, if `input` is a vector of size N, the result will also be a
     vector of size N, with elements.
 
-    y_i = x_1 + x_2 + x_3 + \dots + x_i
+    >math
+        yᵢ = x₁ + x₂ + x₃ + … + xᵢ
+<
 
     Parameters: ~
         - input (|torch.Tensor|) -- the input tensor.
@@ -33268,7 +33394,11 @@ torch.div(input, other, *, rounding_mode=None, out=None) → |torch.Tensor|
     Divides each element of the input `input` by the corresponding element
     of `other`.
 
-    \text{out}_i = \frac{\text{input}_i}{\text{other}_i}
+    >math
+                inputᵢ
+        outᵢ = ────────
+                otherᵢ
+<
 
       Note: ~
 
@@ -34038,7 +34168,9 @@ torch.exp(input, *, out=None) → |torch.Tensor|
     Returns a new tensor with the exponential of the elements of the input
     tensor `input`.
 
-    y_{i} = e^{x_{i}}
+    >math
+        yᵢ = e^(xᵢ)
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -34140,7 +34272,12 @@ torch.fake_quantize_per_channel_affine(input, scale, zero_point, axis,
     using `scale`, `zero_point`, `quant_min` and `quant_max`, across the
     channel specified by `axis`.
 
-    \text{output} = ( min( \text{quant\_max}, max( \text{quant\_min}, \text{std::nearby\_int}(\text{input} / \text{scale}) + \text{zero\_point} ) ) - \text{zero\_point} ) \times \text{scale}
+    >math
+        output = (min(quant_max,
+                      max(quant_min,
+                          std::nearby_int(input / scale) + zero_point))
+                  − zero_point) × scale
+<
 
     Parameters: ~
         - input (|torch.Tensor|) -- the input value(s), in `torch.float32`
@@ -34190,7 +34327,12 @@ torch.fake_quantize_per_tensor_affine(input, scale, zero_point, quant_min,
     Returns a new tensor with the data in `input` fake quantized using
     `scale`, `zero_point`, `quant_min` and `quant_max`.
 
-    \text{output} = ( min( \text{quant\_max}, max( \text{quant\_min}, \text{std::nearby\_int}(\text{input} / \text{scale}) + \text{zero\_point} ) ) - \text{zero\_point} ) \times \text{scale}
+    >math
+        output = (min(quant_max,
+                      max(quant_min,
+                          std::nearby_int(input / scale) + zero_point))
+                  − zero_point) × scale
+<
 
     Parameters: ~
         - input (|torch.Tensor|) -- the input value(s), `torch.float32`
@@ -34420,9 +34562,9 @@ torch.fft.fftfreq(n, d=1.0, *, out=None, dtype=None, layout=torch.strided,
 
       By convention, |torch.fft.fft| returns positive frequency terms first,
       followed by the negative frequencies in reverse order, so that `f[-i]`
-      for all `0 < i \leq n/2`` in Python gives the negative frequency
-      terms. For an FFT of length `n` and with inputs spaced in length unit
-      `d`, the frequencies are:
+      for all `0 < i ≤ n/2` in Python gives the negative frequency terms.
+      For an FFT of length `n` and with inputs spaced in length unit `d`,
+      the frequencies are:
 
       >python
           f = [0, 1, ..., (n - 1) // 2, -(n // 2), ..., -1] / (d * n)
@@ -34553,7 +34695,7 @@ torch.fft.fftshift(input, dim=None) → |torch.Tensor|
 
       By convention, the FFT returns positive frequency terms first,
       followed by the negative frequencies in reverse order, so that `f[-i]`
-      for all `0 < i \leq n/2` in Python gives the negative frequency terms.
+      for all `0 < i ≤ n/2` in Python gives the negative frequency terms.
       |torch.fft.fftshift| rearranges all frequencies into ascending order
       from negative to positive with the zero-frequency term in the center.
 
@@ -36084,7 +36226,9 @@ torch.floor(input, *, out=None) → |torch.Tensor|
     For integer inputs, follows the array-api convention of returning a copy
     of the input tensor.
 
-    \text{out}_{i} = \left\lfloor \text{input}_{i} \right\rfloor
+    >math
+        outᵢ = ⌊inputᵢ⌋
+<
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -36120,7 +36264,11 @@ torch.floor_divide(input, other, *, out=None) → |torch.Tensor|
 
     Computes `input` divided by `other`, elementwise, and floors the result.
 
-    \text{{out}}_i = \text{floor} \left( \frac{{\text{{input}}_i}}{{\text{{other}}_i}} \right)
+    >math
+                     ⎛ inputᵢ ⎞
+        outᵢ = floor ⎜────────⎟
+                     ⎝ otherᵢ ⎠
+<
 
     Supports broadcasting to a common shape, type promotion, and integer and
     float inputs.
@@ -38458,7 +38606,9 @@ torch.fork(*args, **kwargs) → torch._C.Future
 torch.frac(input, *, out=None) → |torch.Tensor|
     Computes the fractional portion of each element in `input`.
 
-    \text{out}_{i} = \text{input}_{i} - \left\lfloor |\text{input}_{i}| \right\rfloor * \operatorname{sgn}(\text{input}_{i})
+    >math
+        outᵢ = inputᵢ − ⌊∣inputᵢ∣⌋ ∗ sgn(inputᵢ)
+<
 
     Example: ~
 
@@ -38478,7 +38628,7 @@ torch.frac_(input) → |torch.Tensor|
 
 torch.frexp(input, *, out=None) -> (Tensor mantissa, Tensor exponent)
     Decomposes `input` into mantissa and exponent tensors such that
-    `\text{input} = \text{mantissa} \times 2^{\text{exponent}}`.
+    `input = mantissa × 2ᵉˣᵖᵒⁿᵉⁿᵗ`.
 
     The range of mantissa is the open interval (-1, 1).
 
