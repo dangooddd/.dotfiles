@@ -60,6 +60,7 @@ https://slurm.schedmd.com/containers.html) available to you.
 >bash
     apptainer pull /your/dest/dir/vemlp-th2.4.0-cu124-vllm0.6.3-ray2.10-te1.7-v0.0.3.sif docker://verlai/verl:vemlp-th2.4.0-cu124-vllm0.6.3-ray2.10-te1.7-v0.0.3
 <
+
 2. Follow |verl-examples-gsm8k_example| to prepare the dataset and model
    checkpoints.
 3. Modify examples/tutorial/slurm/ray_on_slurm.slurm
@@ -86,18 +87,21 @@ Detail error information:
 >bash
     NotImplementedError: TensorDict does not support membership checks with the `in` keyword. If you want to check if a particular key is in your TensorDict, please use `key in tensordict.keys()` instead.
 <
+
 Cause of the problem: There is no suitable version of tensordict package for
 the linux-arm64 platform. The confirmation method is as follows:
 
 >bash
     pip install tensordict==0.6.2
 <
+
 Output example:
 
 >bash
     ERROR: Could not find a version that satisfies the requirement tensordict==0.6.2 (from versions: 0.0.1a0, 0.0.1b0, 0.0.1rc0, 0.0.2a0, 0.0.2b0, 0.0.3, 0.1.0, 0.1.1, 0.1.2, 0.8.0, 0.8.1, 0.8.2, 0.8.3)
     ERROR: No matching distribution found for tensordict==0.6.2
 <
+
 Solution 1st: ~
 
 Install tensordict from source code:
@@ -110,6 +114,7 @@ Install tensordict from source code:
     python setup.py develop
     pip install -v -e .
 <
+
 Solution 2nd: ~
 
 Temperally modify the error takeplace codes: tensordict_var ->
@@ -177,6 +182,7 @@ To generate the ray timeline file, you can set the config term
 >python
     ray_init.timeline_json_file=/tmp/ray_timeline.json
 <
+
 The file will be generated in the specified path at the end of a training
 job. You can use tools like chrome://tracing or the Perfetto UI and view the
 ray timeline file.
@@ -206,6 +212,7 @@ parameter to confirm this:
 >python
     actor_rollout_ref.rollout.calculate_log_probs=True
 <
+
 This parameter will add metrics like training/rollout_probs_diff_mean ,
 which can be used to verify if there is a precision difference between
 inference and training.
@@ -229,6 +236,7 @@ parameter to resolve the precision issue:
 >bash
     +actor_rollout_ref.rollout.engine_kwargs.vllm.disable_cascade_attn=True
 <
+
 The root cause of this issue is a bug in the flash attention used by vLLM.
 Although it has been fixed, the fix has not yet been released in the latest
 version of vLLM (v0.10.2). For a more detailed explanation of this issue,

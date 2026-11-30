@@ -24,6 +24,7 @@ The following code splits the model across 2 GPUs.
 
     llm = LLM(model="ibm-granite/granite-3.1-8b-instruct", tensor_parallel_size=2)
 <
+
   Warning: ~
 
   To ensure that vLLM initializes CUDA correctly, you should avoid
@@ -141,6 +142,7 @@ the memory footprint of the model:
         limit_mm_per_prompt={"image": 3, "video": 1},
     )
 <
+
 You can go a step further and disable unused modalities completely by
 setting its limit to zero. For example, if your application only accepts
 image input, there is no need to allocate any memory for videos.
@@ -154,6 +156,7 @@ image input, there is no need to allocate any memory for videos.
         limit_mm_per_prompt={"video": 0},
     )
 <
+
 You can even run a multi-modal model for text-only inference:
 
 >python
@@ -165,6 +168,7 @@ You can even run a multi-modal model for text-only inference:
         limit_mm_per_prompt={"image": 0},
     )
 <
+
   Note: ~
 
   If |features-multimodal_inputs-index-embedding-inputs| are enabled
@@ -219,6 +223,7 @@ Examples: ~
         },
     )
 <
+
 For backward compatibility, passing an integer works as before and is
 interpreted as `{"count": <int>}`. For example:
 
@@ -1008,6 +1013,7 @@ values with decimal multipliers.
     - '1K' -> 1,024
     - '25.6k' -> 25,600
 <
+
 Default: `16777216`
 
                    *configuration-engine_args-index-model-loader-extra-config*
@@ -3099,6 +3105,7 @@ automatically following the pattern:
     [1, 2, 4] + list(range(8, 256, 8)) + list(
     range(256, max_cudagraph_capture_size + 1, 16))
 <
+
 If not specified, max_cudagraph_capture_size is capped at 512 by
 default, or 1024 on data center Blackwell GPUs. This avoids OOM in tight
 memory scenarios with small max_num_seqs, and limits capture of large
@@ -5527,6 +5534,7 @@ To fix this, explicitly specify the model architecture by passing
         hf_overrides={"architectures": ["GPT2LMHeadModel"]},  # GPT-2
     )
 <
+
 Our |vllm-models-supported_models-index| shows the model architectures
 that are recognized by vLLM.
 
@@ -5646,6 +5654,7 @@ may see the following warning:
 >text
     WARNING 05-09 00:49:33 scheduler.py:1057 Sequence group 0 is preempted by PreemptionMode.RECOMPUTE mode because there is not enough KV cache space. This can affect the end-to-end performance. Increase gpu_memory_utilization or tensor_parallel_size to provide more KV cache memory. total_cumulative_preemption_cnt=1
 <
+
 While this mechanism ensures system robustness, preemption and
 recomputation can adversely affect end-to-end latency. If you frequently
 encounter preemptions, consider the following actions:
@@ -5725,6 +5734,7 @@ You can tune the performance by adjusting `max_num_batched_tokens`:
     # Set max_num_batched_tokens to tune performance
     llm = LLM(model="meta-llama/Llama-3.1-8B-Instruct", max_num_batched_tokens=16384)
 <
+
 See related papers for more details (https://arxiv.org/pdf/2401.08671 or
 https://arxiv.org/pdf/2308.16369).
 
@@ -5753,6 +5763,7 @@ When to use:
     # Split model across 4 GPUs
     llm = LLM(model="meta-llama/Llama-3.3-70B-Instruct", tensor_parallel_size=4)
 <
+
 For models that are too large to fit on a single GPU (like 70B parameter
 models), tensor parallelism is essential.
 
@@ -5903,6 +5914,7 @@ indices. Each CPU list must use `numactl --physcpubind` syntax such as
       --numa-bind-nodes 0 0 1 1 \
       --numa-bind-cpus 0-3 4-7 48-51 52-55
 <
+
 Notes: ~
 
 - The CLI defaults to `spawn` when `VLLM_WORKER_MULTIPROC_METHOD` is
@@ -5999,6 +6011,7 @@ for example:
         # of the setting of mm_encoder_tp_mode
     )
 <
+
   Important: ~
 
   Batch-level DP is not to be confused with API request-level DP (which
@@ -6047,6 +6060,7 @@ environment variable, upgrade vLLM before enabling the override:
 >text
     VLLM_USE_FASTOKENS=1 vllm serve Qwen/Qwen3-8B
 <
+
 Equivalent in the offline API:
 
 >python
@@ -6056,6 +6070,7 @@ Equivalent in the offline API:
     from vllm import LLM
     llm = LLM(model="Qwen/Qwen3-8B")
 <
+
 The `fastokens` Python package (>= 0.3.5) must be installed; if it
 isn't, or is older, vLLM raises a clear `ImportError` at tokenizer load.
 The override applies to any `--tokenizer-mode` that ends up loading an
@@ -6083,6 +6098,7 @@ engine core) and you have excess CPU capacity.
     # Run 4 API processes and 2 engine core processes
     vllm serve Qwen/Qwen2.5-VL-3B-Instruct --api-server-count 4 -dp 2
 <
+
   Note: ~
 
   API server scale-out is only available for online inference.
@@ -6250,6 +6266,7 @@ requirements increase:
 >text
     Minimum physical cores = A + DP + N + (1 if DP > 1 else 0)
 <
+
 where `A` is the API server count (defaults to `DP`), `DP` is the data
 parallel size, and `N` is the total number of GPUs. For example, with
 `DP=4, TP=2` on 8 GPUs:
@@ -6313,6 +6330,7 @@ For example:
     port: 6379
     uvicorn-log-level: "info"
 <
+
 To use the above config file:
 
 >bash
@@ -6333,6 +6351,7 @@ Source the generated environment before starting vLLM:
     source env.sh
     vllm serve --config config.yaml
 <
+
   Note: ~
 
   In case an argument is supplied simultaneously using command line and

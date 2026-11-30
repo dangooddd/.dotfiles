@@ -183,6 +183,7 @@ the `@config.patch` decorator.
 >python
     @config.patch(enable_compiler_collectives=True)
 <
+
   Note: ~
 
   This feature enables the use of collectives during compilation to
@@ -348,6 +349,7 @@ IDENTIFYING AND FIXING RECOMPILATION CAUSES
    >text
        `if self.x ==33` at example4.py line 16.
 <
+
    - +Dynamic Logs: pass `["TORCH_LOGS=+dynamic"]`. Look for the first
      specialization, as once a variable is specialized, all dependent
      variables get specialized too.
@@ -358,6 +360,7 @@ IDENTIFYING AND FIXING RECOMPILATION CAUSES
        torch/fx/experimental/symbolic_shapes.py:6557] [0/2] eval Eq(s0, 33) [guard added] if self.x ==33:  # example4.py:16 in forward (_dynamo/variables/tensor.py:1242 in evaluate_expr), for more info run with TORCHDYNAMO_EXTENDED_DEBUG_GUARD_ADDED="Eq(s0, 33)"
        V0228 12:04:24.190000 2990033 torch/fx/experimental/symbolic_shapes.py:6000] [0/2] _update_var_to_range s0 = VR[33, 33] (update)
 <
+
    The log above indicates that `s0` is specialized to `33` due to the
    following code:
 
@@ -452,6 +455,7 @@ range. For example:
     x = torch.randn(5, 5) # this tensor has a shape [s0, 5]
     y = torch.cat([x, x], dim=0) # this tensor has a shape [2*s0, 5]
 <
+
 However, `z = x * y` would throw an error since we know that pointwise
 operation like multiply must operate on same sized tensors but we know
 statically `s0 != 2 * s0`. Astute readers may point out that this is not
@@ -475,6 +479,7 @@ dynamic, it can range from `[-inf, inf]`. For example:
             return x / 2
         return x / 3
 <
+
 If you call `foo(6)`, it returns `x / 2` and adds a guard `x > 5`. Calling
 `foo(4)` later will require recompilation because the guard is broken.
 
@@ -655,6 +660,7 @@ due to multiplication:
 
     fn(x, y)
 <
+
 By using `TORCH_LOGS=dynamic`, you can observe this specialization in the
 logs:
 
@@ -664,6 +670,7 @@ logs:
     I0721 11:10:01.030000 845259 torch/fx/experimental/symbolic_shapes.py:5117] [0/0] create_symbol s77 = 5 for L['x'].size()[0] [2, int_oo] return x * y  # tl.py:5 in fn (_dynamo/variables/builder.py:3466 in <lambda>), for more info run with TORCHDYNAMO_EXTENDED_DEBUG_CREATE_SYMBOL="s77" or to suppress this message run with TORCHDYNAMO_EXTENDED_ADVICE="0"
     I0721 11:10:01.038000 845259 torch/fx/experimental/symbolic_shapes.py:7211] [0/0] eval Eq(s77, 5) [guard added] return x * y  # tl.py:5 in fn (_subclasses/fake_impls.py:922 in infer_size), for more info run with TORCHDYNAMO_EXTENDED_DEBUG_GUARD_ADDED="Eq(s77, 5)"
 <
+
 The line `eval Eq(s77, 5) [guard added] return x * y # tl.py:5` indicates
 the specialization.
 
@@ -688,6 +695,7 @@ shapes:
 
     fn(x, y)
 <
+
 To identify where dynamic shape guards originate, use `tlparse`. Here is an
 example tlparse output:
 
@@ -715,6 +723,7 @@ guard is removed:
 
     fn(x, y)
 <
+
 Now, this compiled region can be used for inputs of size 0 and 1:
 
   See also: ~
@@ -917,6 +926,7 @@ Here is an example C++ backtrace from a debugging session:
     symbolic_shapes: [INFO]   File "../ATen/core/TensorBody.h", line 4274, in
     at::Tensor::item() const
 <
+
 In this example, `at::native::narrow_tensor_symint` calls into `item<long>`,
 which triggers the guard on a data-dependent `SymNode`.
 
@@ -936,6 +946,7 @@ user program.
 >bash
     [INFO] create_unbacked_symint u0 [-9223372036854775808, 9223372036854775807] (w.py:40 in custom_op_meta)
 <
+
 This log message indicates where (`w.py:40`) the unbacked `SymInt` was
 allocated. An unbacked `SymInt` may be allocated multiple times, so track
 their equalities:
@@ -966,6 +977,7 @@ For example, instead of:
     else:
         return x + 3
 <
+
 Can you rewrite the logic to work without the branch? If the branch exists
 only for optimization or edge-case handling, consider designating a general
 path that handles all shapes.
@@ -996,6 +1008,7 @@ performance or optimizations that don't warrant recompilation.
         # general path (taken when unknown)
         ...
 <
+
 `guard_or_false(expr)` / `guard_or_true(expr)`: These may add guards (if
 symbols are backed) but will never fail with data-dependent errors. If
 evaluation fails due to data dependency, they return `False` or `True`
@@ -1012,6 +1025,7 @@ recompilation:
         torch._check(x != 0)  # runtime check for the general path
         return compute(x)
 <
+
 .
 
 `optimization_hint(expr, fallback=None)`: Evaluates a symbolic expression to
@@ -1029,6 +1043,7 @@ shapes --- only performance should depend on the hint.
         # general path
         ...
 <
+
 Important: These utilities should only be used for optimizations that do not
 require guarding (e.g., selecting a faster code path). Do not use them for
 correctness-critical branching, as the path chosen depends on the example
@@ -1051,6 +1066,7 @@ take:
     else:
         return x + 3
 <
+
 By asserting `torch._check(i > 4)`, the symbolic reasoning system learns
 that `i > 4` is always `True`, allowing the branch to be resolved without
 error. The else branch becomes dead code from the compiler's perspective.
@@ -1067,6 +1083,7 @@ Example Usage:
 >python
     torch._check(x.size(0) == y, lambda: f"size mismatch: {x.size(0)} != {y}")
 <
+
 The code above does the following:
 
 - Creates a deferred runtime assertion instead of a compile-time guard
@@ -1082,6 +1099,7 @@ Semantically, the function behaves like a conditional check:
     if not cond:
         raise RuntimeError(msg_fn())
 <
+
 But there are a number of key differences:
 
 - The condition is always assumed true at compile time, even if it involves
@@ -1130,6 +1148,7 @@ data-dependent value:
 >python
     return self.mlps[x.item()]
 <
+
 Here, `self.mlps` is a Python list or `ModuleList`, and the code branches on
 a data-dependent value. The simplest solution is to induce a graph break
 before the indexing operation.
@@ -1172,6 +1191,7 @@ Multiple unbacked `SymInts` can be known to be equal at compile time:
     i1 = x.sum().item()
     return torch.randn(i0) + torch.randn(i1)
 <
+
 If there is a `torch._check(i0 == i1)` somewhere (in the example above, this
 check would occur inside the shape-checking rule for addition), we will
 automatically unify the two unbacked `SymInts` and recognize them as equal.
@@ -1209,6 +1229,7 @@ In non-strict export mode, consider the following code:
     u0 = x.sum().item()
     return y[:u0]
 <
+
 This code will fail when trying to evaluate `u0` because, when a `SymInt` is
 used directly inside a Python slice (without using Dynamo), Python forces
 the integer to be specialized and fails if it is unbacked.
@@ -1220,6 +1241,7 @@ the example above, you can fix it by not using slices:
     u0 = x.sum().item()
     return y.narrow(0, 0, u0)
 <
+
 For more details, see the related issue
 https://github.com/pytorch/pytorch/issues/111950.
 
@@ -1309,6 +1331,7 @@ the code runs correctly.
     except Exception as e:
         pass
 <
+
 Dynamo makes a best-effort attempt to hint if a graph break is caused by
 your code. But it can still sometimes be difficult to tell from the logs if
 the graph break is caused by an error in your code, is a more complicated
@@ -1331,6 +1354,7 @@ disable `torch.compile` without needing to modify the `torch.compile` call:
     except Exception as e:
         print(e)
 <
+
 See
 https://docs.pytorch.org/tutorials/recipes/torch_compiler_set_stance_tutorial.html#crashing-sooner
 for more examples of `set_stance` usage for debugging.
@@ -1352,6 +1376,7 @@ tensor data accesses (`.item`, `.data_ptr`).
 
     print(fn(torch.ones(3, 3)))
 <
+
 The general workaround for these graph breaks is to avoid doing
 data-dependent operations. Some specific workarounds are:
 
@@ -1370,6 +1395,7 @@ data-dependent operations. Some specific workarounds are:
 
     print(fn(torch.ones(3, 3)))
 <
+
 >python
     # new
     x = torch.randn(3, 3)
@@ -1383,6 +1409,7 @@ data-dependent operations. Some specific workarounds are:
 
     print(fn(torch.ones(3, 3)))
 <
+
 - Use higher-order ops like |higher_order_ops-cond-cond| in place of
   data-dependent control flow
 
@@ -1396,6 +1423,7 @@ data-dependent operations. Some specific workarounds are:
 
     print(fn(torch.ones(3, 3)))
 <
+
 >python
     # new
     @torch.compile
@@ -1409,6 +1437,7 @@ data-dependent operations. Some specific workarounds are:
 
     print(fn(torch.ones(3, 3)))
 <
+
 - If you have a `.item()` call, try
   `torch._dynamo.config.capture_scalar_outputs = True` or
   `TORCHDYNAMO_CAPTURE_SCALAR_OUTPUTS=1`.
@@ -1469,6 +1498,7 @@ compilation for recursive calls.
 
     print(f(torch.ones(3)))
 <
+
 >python
     def inner2(x):
         torch._dynamo.graph_break()  # traced
@@ -1487,6 +1517,7 @@ compilation for recursive calls.
 
     print(g(torch.ones(3)))
 <
+
 For example, one can use `torch.compiler.disable` to disable `torch.compile`
 on sparse architecture in recommendation models, as the sparse arch is
 difficult to compile. Preprocessing and logging functions are other examples
@@ -1606,6 +1637,7 @@ Below is an example of a graph break due to calling an unsupported operation
     x = torch.randn(3)
     print(f(x))
 <
+
 The semantics of `torch.compile(f)(x)` are roughly this:
 
 >python
@@ -1689,6 +1721,7 @@ recompile.
     print(fn(torch.ones(3, 3)))
     print(fn(torch.ones(4, 4)))
 <
+
 For more information on dynamic shapes, see The dynamic shapes manual
 https://docs.google.com/document/d/1GgvOe7C8_NVOMLOCwDaYV1mXXyHMXY7ExoewHqooxrs/edit?tab=t.0#heading=h.fh8zzonyw8ng.
 
@@ -1723,6 +1756,7 @@ Consider the following scenario:
     except Exception as e:
         print(e)
 <
+
 If we run the code above, we'll get an error from Dynamo, because it sees a
 graph break while the user specified `fullgraph=True`.
 
@@ -1776,6 +1810,7 @@ For the example above, we can use
     print(func(torch.rand(10)))
     # No graph break and no error.
 <
+
 Note that one can use it inside a `torch.compile`'d region as well:
 
 >python
@@ -1855,6 +1890,7 @@ precedence than `fullgraph` - `error_on_graph_break` only takes effect when
     # No error, but there is a graph break
     fn(torch.randn(3))
 <
+
 Using `error_on_graph_break(False)` under `error_on_graph_break(True)` is
 helpful for when we want to minimize graph breaks (i.e. follow the
 `fullgraph=True` programming model), but there are some sections of code
@@ -1876,6 +1912,7 @@ around.
     # No error, but there is a graph break
     fn(torch.randn(3))
 <
+
 You can use monkey patching to toggle `error_on_graph_break` for code where
 you cannot edit the source (e.g. framework code):
 
@@ -1923,6 +1960,7 @@ you cannot edit the source (e.g. framework code):
     except Exception as e:
         print(e)
 <
+
 Using `error_on_graph_break(True)` under `error_on_graph_break(False)` is
 helpful for when we want to use `torch.compile` flexibly (i.e. follow the
 `fullgraph=False` programming model), but there are some sections of the
@@ -1953,6 +1991,7 @@ setting of nested calls as well:
     # no error
     fn(torch.randn(3))
 <
+
 `torch._dynamo.error_on_graph_break()` can be used under another
 `torch._dynamo.error_on_graph_break()` region:
 
@@ -1996,6 +2035,7 @@ INTERACTION WITH `fullgraph`
     except Exception as e:
         print(e)
 <
+
 `fullgraph=True` cannot be toggled back to `fullgraph=False`:
 
 >python
@@ -2014,6 +2054,7 @@ INTERACTION WITH `fullgraph`
     except Exception as e:
         print(e)
 <
+
 >python
     @torch.compile(fullgraph=True)
     def inner(x):
@@ -2188,6 +2229,7 @@ that was an input to the function being compiled.
     except Exception as e:
         print(e)
 <
+
 Instead, rewrite the compiled function to accept a list.
 
 >python
@@ -2277,6 +2319,7 @@ non-strict traceable (e.g. it uses PyTorch operations),
         return torch._dynamo.nonstrict_trace(g)(w)
     f_rewritten(x)  # works
 <
+
 Example: use |torch-torch_compiler-compile-programming_model.custom_ops| to
 create opaque functions w.r.t. to `torch.compile`
 
@@ -2328,6 +2371,7 @@ create opaque functions w.r.t. to `torch.compile`
     except Exception as e:
         print(e)
 <
+
 >python
     # Use torch.library.custom_op to define a new custom operator.
     # Custom operators are opaque with respect to torch.compile:
@@ -2344,6 +2388,7 @@ create opaque functions w.r.t. to `torch.compile`
 
     print(f(torch.randn(3, 3)))  # no graph break
 <
+
 For more information on `triton_op` for custom triton kernels, see the
 user-defined triton kernel tutorial
 https://docs.pytorch.org/tutorials/recipes/torch_compile_user_defined_triton_kernel_tutorial.html.
@@ -2370,6 +2415,7 @@ compiled region.
     except Exception as e:
         print(e)
 <
+
 >python
     def f_rewritten(x):
         y = g(x)
@@ -2389,6 +2435,7 @@ compiled region.
 
     f_rewritten(x)
 <
+
 If you have a problematic function that you don't need to run under
 compilation, then consider using `torch.compiler.is_compiling()` to skip the
 problematic function.
@@ -2405,6 +2452,7 @@ problematic function.
     x = torch.randn(3)
     f(x)  # torch.save is not called
 <
+
 If you have a function that is called in many places and you are fine with
 `torch.compile` unconditionally skipping it, then you can add it to
 `torch._dynamo.config.ignore_logging_functions`.
@@ -2425,6 +2473,7 @@ If you have a function that is called in many places and you are fine with
     x = torch.randn(3)
     f(x)  # torch.save is not called
 <
+
 Note that there are some restrictions to the kinds of functions that can be
 added to `ignore_logging_functions`. In particular:
 
@@ -2601,6 +2650,7 @@ break that happens in a nested function call.
         y = inner(x)
         ...
 <
+
 The resumption semantics around nested graph breaks can be confusing, so we
 describe the behavior here.
 
@@ -2638,6 +2688,7 @@ traces all the way until the graph break in `inner1` is encountered.
 
     f(torch.randn(3))
 <
+
 Since we can only resume from top-level functions, we graph break on the
 `inner2` call in `f`.
 
@@ -2653,6 +2704,7 @@ Since we can only resume from top-level functions, we graph break on the
 
     compiled_f_semantics(torch.randn(3))
 <
+
 `inner2` is then automatically compiled as a top-level function. We trace
 all the way until the graph break in `inner1` is encountered again.
 
@@ -2680,6 +2732,7 @@ all the way until the graph break in `inner1` is encountered again.
 
     compiled_f_semantics(torch.randn(3))
 <
+
 Then we graph break on the `inner1` call in `inner2`.
 
 >python
@@ -2691,6 +2744,7 @@ Then we graph break on the `inner1` call in `inner2`.
     def resume_inner2_semantics(x):
         return x + 8
 <
+
 `inner1` is then automatically compiled as a top-level function. The graph
 break is from `inner1`, so we handle the graph break normally.
 
@@ -2721,6 +2775,7 @@ break is from `inner1`, so we handle the graph break normally.
 
     compiled_f_semantics(torch.randn(3))
 <
+
 `inner1` is handled normally:
 
 >python
@@ -2732,6 +2787,7 @@ break is from `inner1`, so we handle the graph break normally.
     def resume_inner1_semantics(x):
         return x + 2
 <
+
 So the initial code is semantically equivalent to
 
 >python
@@ -2761,6 +2817,7 @@ So the initial code is semantically equivalent to
 
     compiled_f_semantics(torch.randn(3))
 <
+
 Note in particular that we traced 3 top-level functions, and that we traced
 the same graph break 3 times. This explains why you may encounter duplicate
 graph breaks when using `torch.compile`.
@@ -2819,6 +2876,7 @@ captures a graph with only that branch.
     gm = make_fx(f, tracing_mode="fake")(x)
     gm.print_readable()
 <
+
 Non-strict tracing differs from Dynamo (strict) tracing in that it is
 unsafe, that is, given a function, it captures a graph of Tensor operations
 that may have different semantics than the original function. Given a Python
@@ -2878,6 +2936,7 @@ Example 1: No explicit input (e.g. accesses global tensor)
     print("4. call function", function_fixed(x, var))
     print("4. call graph", gm(x, var))
 <
+
 See
 |torch_compiler-compile-programming_model.non_strict_tracing_model-specialization-and-constants|
 for an explanation of why.
@@ -2891,16 +2950,19 @@ Example 2: Side effect (printing)
     x = torch.tensor([0, 1, 2])
     _ = function_with_side_effect(x)
 <
+
 Running `f` in Python prints a Tensor as a side effect.
 
 >python
     gm = make_fx(function_with_side_effect, tracing_mode="fake")(x)
 <
+
 During non-strict tracing, this print occurs during the graph capture.
 
 >python
     _ = gm(x)
 <
+
 The graph does not store a call to the `print` statement, so executing the
 graph doesn't print anything.
 
@@ -2975,6 +3037,7 @@ All non-Tensor variables are treated as constant during Non-strict Tracing:
     gm = make_fx(f, tracing_mode="fake")(x, y)
     gm.print_readable()
 <
+
 3.14 is a constant in the graph.
 
 Non-strict tracing will also specialize on properties of the input Tensors.
@@ -2989,6 +3052,7 @@ Non-strict tracing will also specialize on properties of the input Tensors.
     gm = make_fx(f, tracing_mode="fake")(x)
     gm.print_readable()
 <
+
 And it will also specialize on any variables not directly passed into the
 function:
 
@@ -3017,6 +3081,7 @@ model like so:
     pip install tlparse
     tlparse /tmp/tracedir --latest
 <
+
 The `--latest` flag processes the latest log in the directory. You can also
 process a specific log file with `tlparse <log_file>`.
 
@@ -3114,6 +3179,7 @@ variable looks like this:
 >bash
     TORCH_LOGS="<option1>,<option2>,..." python foo.py
 <
+
 You can also programmatically set logging options using
 `torch._logging.set_logs`:
 
@@ -3121,6 +3187,7 @@ You can also programmatically set logging options using
     import logging
     torch._logging.set_logs(graph_breaks=True, dynamic=logging.DEBUG)
 <
+
 The most useful options are:
 
 - `graph_breaks`: logs locations of graph breaks in user code and the reason
@@ -3201,6 +3268,7 @@ In the below example, we recompile due to mismatched shapes:
     fn(torch.ones(3))
     fn(torch.ones(4))
 <
+
 Make sure that the dynamic option of `torch.compile` is not set to `False`.
 The default option, `dynamic=None`, will only attempt dynamic shapes after
 the first compilation. You can set `dynamic=True` to upfront compile as
@@ -3213,6 +3281,7 @@ dynamic as possible:
     gn(torch.ones(3))
     gn(torch.ones(4))
 <
+
 For more information on dynamic shapes, including dealing with
 errors/recompilations due to dynamic shapes, see the dynamic shapes manual
 https://docs.google.com/document/d/1GgvOe7C8_NVOMLOCwDaYV1mXXyHMXY7ExoewHqooxrs/edit?tab=t.0#heading=h.fh8zzonyw8ng.
@@ -3231,6 +3300,7 @@ for each function call.
     for i in range(5):
         fn(torch.ones(i), 0.5 + i)
 <
+
 In particular, for LR schedulers, initializing with a constant can lead to
 recompilations:
 
@@ -3248,6 +3318,7 @@ recompilations:
     for i in range(5):
         gn(torch.ones(3, 3))
 <
+
 In both examples, we can wrap `float` variables in tensors in order to
 prevent recompilations.
 
@@ -3286,6 +3357,7 @@ falling back to eager.
     for _ in range(5):
         opt_mod(torch.randn(4))
 <
+
 If you do not need the integer specialized, set the flag below so Dynamo
 treats it as dynamic instead of recompiling. See
 |torch_compiler-compile-dynamic_shapes_advanced_control_options-dynamic-shapes-advanced-control-options|
@@ -3330,6 +3402,7 @@ recompilation every time).
         # recompile every time due to dynamic=False
         fn(torch.ones(i))
 <
+
 If you know that the number of recompilations has a reasonable constant
 upper bound, you can raise the cache size limit. If the cost of
 recompilation outweighs the benefit of compilation, then you can consider
@@ -3343,6 +3416,7 @@ lowering the cache size limit.
     for i in range(1, 10):
         gn(torch.ones(i))
 <
+
 Reducing recompilations is one way to lower compile time; for other levers
 (regional and hierarchical compilation, measuring compile time), see
 |torch-torch_compiler-compile-programming_model.reducing_compile_time|.
@@ -3422,6 +3496,7 @@ dynamic from the first compile, annotate it explicitly with `mark_dynamic`:
     opt_fn = torch.compile(fn)
     opt_fn(x)
 <
+
 `mark_dynamic` must be called on the input tensors before they are passed
 into the compiled function (not inside the compiled region). For the full
 model of what “dynamic” means, automatic dynamic, and other annotations, see
@@ -3466,6 +3541,7 @@ structurally-identical components.
             x = transformer_layer(x)
         return x
 <
+
 Unlike regional compilation, this works inside a single `torch.compile` call
 and does not require restructuring how you apply `torch.compile`. It is also
 safe: it does not guarantee the region is compiled exactly once --- if new
@@ -3534,6 +3610,7 @@ call:
         opt_mod(x)
     prof.export_chrome_trace("trace.json")  # inspect in chrome://tracing
 <
+
 Compare that time against the compiled function's total run time to decide
 whether the overhead is worth reducing.
 
@@ -3547,6 +3624,7 @@ whether the overhead is worth reducing.
         # torch.compile your model / call the compiled function here
         ...
 <
+
 This installs free tensors (such as parameters and buffers) as graph
 attributes rather than graph inputs, which reduces the pre-graph bytecode
 work needed to marshal them into the graph. As a side effect it also changes
@@ -3576,6 +3654,7 @@ filters. The most impactful for guard overhead is skipping guards on
         options={"guard_filter_fn": torch.compiler.skip_guard_on_all_nn_modules_unsafe},
     )
 <
+
 This typically gives a large reduction in guard overhead, since models tend
 to have many module attributes that are guarded but never mutated. Note the
 interaction with pre-graph bytecode: skipping these guards means the cache
@@ -3605,6 +3684,7 @@ Other filters available in `torch.compiler` (all `_unsafe`, same caveats):
 
     torch._dynamo.config.use_recursive_dict_tags_for_guards = True
 <
+
 This speeds up guard execution for nested `nn.Module`s by recursively
 checking dict tags to avoid running the full guard set. It relies on a
 fairly complicated mechanism using low-level CPython features. A few
@@ -3626,6 +3706,7 @@ would still benefit from `install_free_tensors` (1).
         # steady-state inference / training iterations
         ...
 <
+
 Once you have warmed up the compiled model to the point where no further
 recompilations happen, `skip_guard_eval_unsafe` runs only the minimal set of
 guards needed to differentiate between the compiled artifacts you already
@@ -3789,6 +3870,7 @@ calls.
         x = inner2(x)
     fn(torch.randn(3))
 <
+
 In the above example, `torch.compile` will trace `fn` (including `inner1`)
 up until the `skip_frame`. Then `fn` is skipped and run eagerly - `inner1`
 and `inner2` are compiled when they are called.
@@ -3812,6 +3894,7 @@ GRAPH BREAK IN A LOOP
         return x
     fn(torch.randn(3))
 <
+
 In this example, we can avoid skipping by unrolling the loop:
 
 >python
@@ -3830,6 +3913,7 @@ In this example, we can avoid skipping by unrolling the loop:
         return x
     fn(torch.randn(3))
 <
+
 In general, resolving the graph break causing the skip will also resolve the
 skip.
 
@@ -3853,6 +3937,7 @@ most context managers:
             return x + 1
     fn(torch.randn(3))
 <
+
 We can avoid skipping by moving the graph break outside of the context
 manager:
 
@@ -3866,6 +3951,7 @@ manager:
             return x + 1
     fn(torch.randn(3))
 <
+
 There are some context managers where Dynamo can resume after a graph break.
 Some of these can be found in `supported_ctx_manager_classes` in
 `torch/_dynamo/variables/torch.py`. In general, any context manager
@@ -3901,6 +3987,7 @@ A graph break in a try block cannot be resumed:
             pass
     fn(torch.randn(3))
 <
+
 We can avoid skipping by moving the graph break outside of the try block:
 
 >python
@@ -3981,6 +4068,7 @@ module passed to the wrapper.
         inp = ...
         out = model(inp)
 <
+
 >python
     # training
     model = ...
@@ -3998,6 +4086,7 @@ module passed to the wrapper.
         inp = ...
         train(model, inp)
 <
+
 >python
     # DistributedDataParallel
     model = ...
@@ -4035,6 +4124,7 @@ correctly - there is no need to call `.compile()` in that case.
     model = MyModel()
     fn(model, inp)
 <
+
 Applying `torch.compile` to a smaller repeated region (such as a single
 transformer block) instead of the whole model can also substantially reduce
 compile time. See the regional and hierarchical compilation sections of
@@ -4078,6 +4168,7 @@ serialized.
     exported_program: ExportedProgram = export(Mod(), args=example_args)
     print(exported_program)
 <
+
 `torch.export` produces a clean intermediate representation (IR) with the
 following invariants. More specifications about the IR can be found
 |torch_compiler-export-ir_spec-export-ir-spec|.
@@ -4186,6 +4277,7 @@ an |torch.export.ExportedProgram|. An example:
     # To run the exported program, we can use the `module()` method
     print(exported_program.module()(torch.randn(1, 3, 256, 256), constant=torch.ones(1, 16, 256, 256)))
 <
+
 Inspecting the `ExportedProgram`, we can note the following:
 
 - The |torch.fx.Graph| contains the computation graph of the original
@@ -4243,6 +4335,7 @@ An example:
     except Exception:
         tb.print_exc()
 <
+
 However, some dimensions, such as a batch dimension, can be dynamic and vary
 from run to run. Such dimensions must be specified by using the
 `torch.export.Dim()` API to create them and by passing them into
@@ -4283,6 +4376,7 @@ from run to run. Such dimensions must be specified by using the
     example_args2 = (torch.randn(64, 64), torch.randn(64, 128))
     ep.module()(*example_args2)  # success
 <
+
 Some additional things to note:
 
 - Through the `torch.export.Dim()` API and the `dynamic_shapes` argument, we
@@ -4316,6 +4410,7 @@ allocated for each input dimension.
     batch = Dim("batch")
     dynamic_shapes = {"x1": {0: dim}, "x2": {0: batch}}
 <
+
 For each `Dim`, we can specify minimum and maximum values. We also allow
 specifying relations between `Dim`s in univariate linear expressions:
 `A * dim + B`. This allows users to specify more complex constraints like
@@ -4331,6 +4426,7 @@ to place explicit restrictions on the dynamic behavior of the
         "y": (2 * dx, dh),
     }
 <
+
 However, `ConstraintViolationErrors` will be raised if the while tracing, we
 emit guards that conflict with the relations or static/dynamic
 specifications given. For example, in the above specification, the following
@@ -4361,6 +4457,7 @@ when you don't know specifically how dynamic your dynamic values are.
         "y": (Dim.DYNAMIC, Dim.DYNAMIC),
     }
 <
+
 We can also specify min/max values for `Dim.DYNAMIC`, which will serve as
 hints to export. But if while tracing export found the range to be
 different, it will automatically update the range without raising an error.
@@ -4385,6 +4482,7 @@ inputs:
 >python
     args = {"x": tensor_x, "others": [tensor_y, tensor_z]}
 <
+
 we would need to specify the dynamism of `tensor_x`, `tensor_y`, and
 `tensor_z` along with the dynamic shapes:
 
@@ -4395,6 +4493,7 @@ we would need to specify the dynamism of `tensor_x`, `tensor_y`, and
 
     torch.export(..., args, dynamic_shapes=dynamic_shapes)
 <
+
 However, this is particularly complicated as we need to specify the
 `dynamic_shapes` specification in the same nested input structure as the
 input arguments. Instead, an easier way to specify dynamic shapes is with
@@ -4583,6 +4682,7 @@ IR).
         ep_for_inference = ep_for_training.run_decompositions(decomp_table={})
     print(ep_for_inference.graph_module.print_readable(print_output=False))
 <
+
 As we can see, the previously in-place operator,
 `torch.ops.aten.add_.default` has now been replaced with
 `torch.ops.aten.add.default`, a functional operator.
@@ -4615,6 +4715,7 @@ the number of operators they need to implement.
         core_aten_ir = ep_for_training.run_decompositions(decomp_table=None)
     print(core_aten_ir.graph_module.print_readable(print_output=False))
 <
+
 We now see that `torch.ops.aten.conv2d.default` has been decomposed into
 `torch.ops.aten.convolution.default`. This is because `convolution` is a
 more “core” operator, as operations like `conv1d` and `conv2d` can be
@@ -4645,6 +4746,7 @@ We can also specify our own decomposition behaviors:
     my_ep = ep_for_training.run_decompositions(my_decomp_table)
     print(my_ep.graph_module.print_readable(print_output=False))
 <
+
 Notice that instead of `torch.ops.aten.conv2d.default` being decomposed into
 `torch.ops.aten.convolution.default`, it is now decomposed into
 `torch.ops.aten.convolution.default` and `torch.ops.aten.mul.Tensor`, which
@@ -4746,6 +4848,7 @@ torch.export API Reference                               *torch.export.export*
 torch.export.export(mod, args, kwargs=None, *, dynamic_shapes=None,
     strict=False, preserve_module_call_signature=(),
     prefer_deferred_runtime_asserts_over_guards=False)
+
     |torch.export.export| takes any nn.Module along with example inputs, and
     produces a traced graph representing only the Tensor computation of the
     function in an Ahead-of-Time (AOT) fashion, which can subsequently be
@@ -4784,6 +4887,7 @@ torch.export.export(mod, args, kwargs=None, *, dynamic_shapes=None,
     >python
         dim = Dim("dim0_x", max=5)
 <
+
     This example means the generated code requires dimension 0 of input `x`
     to be less than or equal to 5 to be valid. You can inspect the suggested
     fixes to dynamic dimension definitions and then copy them verbatim into
@@ -4904,6 +5008,7 @@ torch.export.export(mod, args, kwargs=None, *, dynamic_shapes=None,
 class torch.export.ExportedProgram(root, graph, graph_signature, state_dict,
     range_constraints, module_call_graph, example_inputs=None, constants=None,
     *, verifiers=None)
+
     Package of a program from |torch.export.export|. It contains an
     |torch.fx.Graph| that represents Tensor computation, a state_dict
     containing tensor values of all lifted parameters and buffers, and
@@ -4921,6 +5026,7 @@ class torch.export.ExportedProgram(root, graph, graph_signature, state_dict,
                                         *torch.export.ExportedProgram.buffers*
 
 buffers()
+
     Returns an iterator over original module buffers.
 
       Warning: ~
@@ -4934,6 +5040,7 @@ buffers()
                                       *torch.export.ExportedProgram.call_spec*
 
 property call_spec
+
       Warning: ~
 
       This API is experimental and is NOT backward-compatible.
@@ -4941,6 +5048,7 @@ property call_spec
                                       *torch.export.ExportedProgram.constants*
 
 property constants
+
       Warning: ~
 
       This API is experimental and is NOT backward-compatible.
@@ -4948,6 +5056,7 @@ property constants
                                         *torch.export.ExportedProgram.dialect*
 
 property dialect : str
+
       Warning: ~
 
       This API is experimental and is NOT backward-compatible.
@@ -4955,6 +5064,7 @@ property dialect : str
                                  *torch.export.ExportedProgram.example_inputs*
 
 property example_inputs
+
       Warning: ~
 
       This API is experimental and is NOT backward-compatible.
@@ -4962,6 +5072,7 @@ property example_inputs
                                           *torch.export.ExportedProgram.graph*
 
 property graph
+
       Warning: ~
 
       This API is experimental and is NOT backward-compatible.
@@ -4969,6 +5080,7 @@ property graph
                                    *torch.export.ExportedProgram.graph_module*
 
 property graph_module
+
       Warning: ~
 
       This API is experimental and is NOT backward-compatible.
@@ -4976,6 +5088,7 @@ property graph_module
                                 *torch.export.ExportedProgram.graph_signature*
 
 property graph_signature
+
       Warning: ~
 
       This API is experimental and is NOT backward-compatible.
@@ -4983,6 +5096,7 @@ property graph_signature
                                          *torch.export.ExportedProgram.module*
 
 module(check_guards=True)
+
     Returns a self contained GraphModule with all the parameters/buffers
     inlined.
 
@@ -4999,6 +5113,7 @@ module(check_guards=True)
                               *torch.export.ExportedProgram.module_call_graph*
 
 property module_call_graph
+
       Warning: ~
 
       This API is experimental and is NOT backward-compatible.
@@ -5006,6 +5121,7 @@ property module_call_graph
                                   *torch.export.ExportedProgram.named_buffers*
 
 named_buffers()
+
     Returns an iterator over original module buffers, yielding both the name
     of the buffer as well as the buffer itself.
 
@@ -5021,6 +5137,7 @@ named_buffers()
                                *torch.export.ExportedProgram.named_parameters*
 
 named_parameters()
+
     Returns an iterator over original module parameters, yielding both the
     name of the parameter as well as the parameter itself.
 
@@ -5036,6 +5153,7 @@ named_parameters()
                                      *torch.export.ExportedProgram.parameters*
 
 parameters()
+
     Returns an iterator over original module's parameters.
 
       Warning: ~
@@ -5049,6 +5167,7 @@ parameters()
                               *torch.export.ExportedProgram.range_constraints*
 
 property range_constraints
+
       Warning: ~
 
       This API is experimental and is NOT backward-compatible.
@@ -5056,6 +5175,7 @@ property range_constraints
                              *torch.export.ExportedProgram.run_decompositions*
 
 run_decompositions(decomp_table=None, decompose_custom_triton_ops=False)
+
     Run a set of decompositions on the exported program and returns a new
     exported program. By default we will run the Core ATen decompositions to
     get operators in the Core ATen Operator Set
@@ -5080,6 +5200,7 @@ run_decompositions(decomp_table=None, decompose_custom_triton_ops=False)
         ep = torch.export.export(model, ...)
         ep = ep.run_decompositions(decomp_table={})
 <
+
     If you want to get a core aten operator set except for certain operator,
     you can do following:
 
@@ -5093,6 +5214,7 @@ run_decompositions(decomp_table=None, decompose_custom_triton_ops=False)
                                      *torch.export.ExportedProgram.state_dict*
 
 property state_dict
+
       Warning: ~
 
       This API is experimental and is NOT backward-compatible.
@@ -5100,6 +5222,7 @@ property state_dict
                                *torch.export.ExportedProgram.tensor_constants*
 
 property tensor_constants
+
       Warning: ~
 
       This API is experimental and is NOT backward-compatible.
@@ -5107,6 +5230,7 @@ property tensor_constants
                                        *torch.export.ExportedProgram.validate*
 
 validate()
+
       Warning: ~
 
       This API is experimental and is NOT backward-compatible.
@@ -5114,6 +5238,7 @@ validate()
                                        *torch.export.ExportedProgram.verifier*
 
 property verifier : Any
+
       Warning: ~
 
       This API is experimental and is NOT backward-compatible.
@@ -5121,12 +5246,14 @@ property verifier : Any
                                       *torch.export.ExportedProgram.verifiers*
 
 property verifiers
+
       Warning: ~
 
       This API is experimental and is NOT backward-compatible.
 
 class torch.export.dynamic_shapes.AdditionalInputs
 *torch.export.dynamic_shapes.AdditionalInputs*
+
     Infers dynamic_shapes based on additional inputs.
 
     Note: this produces the `Dim`-based `dynamic_shapes` format only; it
@@ -5157,12 +5284,15 @@ class torch.export.dynamic_shapes.AdditionalInputs
 
         torch.export(..., args0, kwargs0, dynamic_shapes=dynamic_shapes)
 <
+
     add(args, kwargs=None)
     *torch.export.dynamic_shapes.AdditionalInputs.add*
+
         Additional input `args()` and `kwargs()`.
 
     dynamic_shapes(m, args, kwargs=None)
     *torch.export.dynamic_shapes.AdditionalInputs.dynamic_shapes*
+
         Infers a
         |torch.export.dynamic_shapes.AdditionalInputs.dynamic_shapes| pytree
         structure by merging shapes of the original input `args()` and
@@ -5170,12 +5300,14 @@ class torch.export.dynamic_shapes.AdditionalInputs
 
     verify(ep)
     *torch.export.dynamic_shapes.AdditionalInputs.verify*
+
         Verifies that an exported program is valid for each additional
         input.
 
                                              *torch.export.dynamic_shapes.Dim*
 
 class torch.export.dynamic_shapes.Dim(name, *, min=None, max=None)
+
     The `Dim` class allows users to specify dynamism in their exported
     programs. By marking a dimension with a `Dim`, the compiler associates
     the dimension with a symbolic integer containing a dynamic range.
@@ -5208,6 +5340,7 @@ class torch.export.dynamic_shapes.Dim(name, *, min=None, max=None)
         }
         ep = torch.export(Foo(), (x, y), dynamic_shapes=dynamic_shapes)
 <
+
     Here, export would raise an exception if we replaced all uses of
     `Dim.AUTO` with `Dim.DYNAMIC`, as `x.shape[0]` is constrained to be
     static by the model.
@@ -5237,6 +5370,7 @@ class torch.export.dynamic_shapes.Dim(name, *, min=None, max=None)
         }
         ep = torch.export(Foo(), (x, y), dynamic_shapes=dynamic_shapes)
 <
+
     Named Dims also allow specification of relationships between dimensions,
     up to univariate linear relations. For example, the following indicates
     one dimension is a multiple of another plus 4:
@@ -5248,6 +5382,7 @@ class torch.export.dynamic_shapes.Dim(name, *, min=None, max=None)
 
 class torch.export.dynamic_shapes.ShapesCollection
 *torch.export.dynamic_shapes.ShapesCollection*
+
     Builder for dynamic_shapes. Used to assign dynamic shape specifications
     to tensors that appear in inputs.
 
@@ -5274,6 +5409,7 @@ class torch.export.dynamic_shapes.ShapesCollection
 
         torch.export(..., args, dynamic_shapes=dynamic_shapes)
 <
+
     To specify dynamism for integers, we need to first wrap the integers
     using _IntWrapper so that we have a “unique identification tag” for each
     integer.
@@ -5294,8 +5430,10 @@ class torch.export.dynamic_shapes.ShapesCollection
 
         torch.export(..., args, dynamic_shapes=dynamic_shapes)
 <
+
     dynamic_shapes(m, args, kwargs=None)
     *torch.export.dynamic_shapes.ShapesCollection.dynamic_shapes*
+
         Generates the
         |torch.export.dynamic_shapes.ShapesCollection.dynamic_shapes| pytree
         structure according to `args()` and `kwargs()`.
@@ -5303,6 +5441,7 @@ class torch.export.dynamic_shapes.ShapesCollection
                                             *torch.export.dynamic_shapes.dims*
 
 torch.export.dynamic_shapes.dims(*names, min=None, max=None)
+
     Util to create multiple |torch.export.dynamic_shapes.Dim| types.
 
     Returns: ~
@@ -5315,6 +5454,7 @@ torch.export.dynamic_shapes.dims(*names, min=None, max=None)
 
 torch.export.dynamic_shapes.refine_dynamic_shapes_from_suggested_fixes(msg,
     dynamic_shapes)
+
     When exporting with `dynamic_shapes()`, export may fail with a
     ConstraintViolation error if the specification doesn't match the
     constraints inferred from tracing the model. The error message may
@@ -5330,6 +5470,7 @@ torch.export.dynamic_shapes.refine_dynamic_shapes_from_suggested_fixes(msg,
             dim = 4  # this specializes to a constant
             dy = dx + 1  # dy was specified as an independent dim, but is actually tied to dx with this relation
 <
+
     This is a helper function that takes the ConstraintViolation error
     message and the original `dynamic_shapes()` spec, and returns a new
     `dynamic_shapes()` spec that incorporates the suggested fixes.
@@ -5345,12 +5486,14 @@ torch.export.dynamic_shapes.refine_dynamic_shapes_from_suggested_fixes(msg,
             )
             ep = export(mod, args, dynamic_shapes=new_shapes)
 <
+
     Return type: ~
         dict[str, Any] | tuple[Any] | list[Any]
 
                                                            *torch.export.save*
 torch.export.save(ep, f, *, extra_files=None, opset_version=None,
     pickle_protocol=2)
+
       Warning: ~
 
       Under active development, saved files may not be usable in newer
@@ -5402,6 +5545,7 @@ torch.export.save(ep, f, *, extra_files=None, opset_version=None,
                                                            *torch.export.load*
 
 torch.export.load(f, *, extra_files=None, expected_opset_version=None)
+
       Warning: ~
 
       Under active development, saved files may not be usable in newer
@@ -5458,6 +5602,7 @@ torch.export.load(f, *, extra_files=None, expected_opset_version=None)
 torch.export.pt2_archive._package.package_pt2(f, *, exported_programs=None,
     aoti_files=None, extra_files=None, opset_version=None, pickle_protocol=2,
     executorch_files=None)
+
     Saves the artifacts to a PT2Archive format. The artifact can then be
     loaded using `load_pt2`.
 
@@ -5497,6 +5642,7 @@ torch.export.pt2_archive._package.package_pt2(f, *, exported_programs=None,
 torch.export.pt2_archive._package.load_pt2(f, *,
     expected_opset_version=None, run_single_threaded=False, num_runners=1,
     device_index=-1, load_weights_from_disk=False, use_stream_affinity=False)
+
     Loads all the artifacts previously saved with `package_pt2`.
 
     Parameters: ~
@@ -5532,6 +5678,7 @@ torch.export.pt2_archive._package.load_pt2(f, *,
 torch.export.draft_export(mod, args, kwargs=None, *, dynamic_shapes=None,
     preserve_module_call_signature=(), strict=False,
     prefer_deferred_runtime_asserts_over_guards=False)
+
     A version of torch.export.export which is designed to consistently
     produce an ExportedProgram, even if there are potential soundness
     issues, and to generate a report listing the issues found.
@@ -5541,10 +5688,12 @@ torch.export.draft_export(mod, args, kwargs=None, *, dynamic_shapes=None,
 
 class torch.export.unflatten.FlatArgsAdapter
 *torch.export.unflatten.FlatArgsAdapter*
+
     Adapts input arguments with `input_spec` to align `target_spec`.
 
     abstract adapt(target_spec, input_spec, input_args, metadata=None,
     obj=None) *torch.export.unflatten.FlatArgsAdapter.adapt*
+
         NOTE: This adapter may mutate given `input_args_with_path`.
 
         Return type: ~
@@ -5552,6 +5701,7 @@ class torch.export.unflatten.FlatArgsAdapter
 
     get_flat_arg_paths()
     *torch.export.unflatten.FlatArgsAdapter.get_flat_arg_paths*
+
         Returns a list of paths that are used to access the flat args.
 
         Return type: ~
@@ -5560,6 +5710,7 @@ class torch.export.unflatten.FlatArgsAdapter
                                     *torch.export.unflatten.InterpreterModule*
 
 class torch.export.unflatten.InterpreterModule(graph, ty=None)
+
     A module that uses torch.fx.Interpreter to execute instead of the usual
     codegen that GraphModule uses. This provides better stack trace
     information and makes it easier to debug execution.
@@ -5567,6 +5718,7 @@ class torch.export.unflatten.InterpreterModule(graph, ty=None)
                           *torch.export.unflatten.InterpreterModuleDispatcher*
 class torch.export.unflatten.InterpreterModuleDispatcher(attrs,
     call_modules)
+
     A module that carries a sequence of InterpreterModules corresponding to
     a sequence of calls of that module. Each call to the module dispatches
     to the next InterpreterModule, and wraps back around after the last.
@@ -5574,6 +5726,7 @@ class torch.export.unflatten.InterpreterModuleDispatcher(attrs,
                                             *torch.export.unflatten.unflatten*
 
 torch.export.unflatten.unflatten(module, flat_args_adapter=None)
+
     Unflatten an ExportedProgram, producing a module with the same module
     hierarchy as the original eager module. This can be useful if you are
     trying to use |torch_compiler-export-api_reference-module-torch.export|
@@ -5606,6 +5759,7 @@ torch.export.unflatten.unflatten(module, flat_args_adapter=None)
                                              *torch.export.register_dataclass*
 
 torch.export.register_dataclass(cls, *, serialized_type_name=None)
+
     Registers a dataclass as a valid input/output type for
     |torch.export.export|.
 
@@ -5653,6 +5807,7 @@ torch.export.register_dataclass(cls, *, serialized_type_name=None)
 
 class torch.export.decomp_utils.CustomDecompTable
 *torch.export.decomp_utils.CustomDecompTable*
+
     This is a custom dictionary that is specifically used for handling
     decomp_table in export. The reason we need this is because in the new
     world, you can only delete an op from decomp table to preserve it. This
@@ -5673,6 +5828,7 @@ class torch.export.decomp_utils.CustomDecompTable
                             *torch.export.decomp_utils.CustomDecompTable.copy*
 
 copy()
+
     Return type: ~
         |torch.export.decomp_utils.CustomDecompTable|
 
@@ -5687,6 +5843,7 @@ keys()
                      *torch.export.decomp_utils.CustomDecompTable.materialize*
 
 materialize()
+
     Return type: ~
         dict[OperatorBase, Callable]
 
@@ -5701,6 +5858,7 @@ update(other_dict)
                                      *torch.export.passes.move_to_device_pass*
 
 torch.export.passes.move_to_device_pass(ep, location)
+
     Move the exported program to the given device.
 
     Parameters: ~
@@ -5720,11 +5878,13 @@ torch.export.passes.move_to_device_pass(ep, location)
                                    *torch.export.pt2_archive.PT2ArchiveReader*
 
 class torch.export.pt2_archive.PT2ArchiveReader(archive_path_or_buffer)
+
     Context manager for reading a PT2 archive.
 
                    *torch.export.pt2_archive.PT2ArchiveReader.archive_version*
 
 archive_version()
+
     Get the archive version.
 
     Return type: ~
@@ -5733,6 +5893,7 @@ archive_version()
                     *torch.export.pt2_archive.PT2ArchiveReader.get_file_names*
 
 get_file_names()
+
     Get the file names in the archive.
 
     Return type: ~
@@ -5741,6 +5902,7 @@ get_file_names()
                         *torch.export.pt2_archive.PT2ArchiveReader.read_bytes*
 
 read_bytes(name)
+
     Read a bytes object from the archive. name: The source file inside the
     archive.
 
@@ -5750,6 +5912,7 @@ read_bytes(name)
                        *torch.export.pt2_archive.PT2ArchiveReader.read_string*
 
 read_string(name)
+
     Read a string object from the archive. name: The source file inside the
     archive.
 
@@ -5759,16 +5922,19 @@ read_string(name)
                                    *torch.export.pt2_archive.PT2ArchiveWriter*
 
 class torch.export.pt2_archive.PT2ArchiveWriter(archive_path_or_buffer)
+
     Context manager for writing a PT2 archive.
 
                              *torch.export.pt2_archive.PT2ArchiveWriter.close*
 
 close()
+
     Close the archive.
 
                       *torch.export.pt2_archive.PT2ArchiveWriter.count_prefix*
 
 count_prefix(prefix)
+
     Count the number of records that start with a given prefix.
 
     Return type: ~
@@ -5777,6 +5943,7 @@ count_prefix(prefix)
                         *torch.export.pt2_archive.PT2ArchiveWriter.has_record*
 
 has_record(name)
+
     Check if a record exists in the archive.
 
     Return type: ~
@@ -5785,30 +5952,35 @@ has_record(name)
                        *torch.export.pt2_archive.PT2ArchiveWriter.write_bytes*
 
 write_bytes(name, data)
+
     Write a bytes object to the archive. name: The destination file inside
     the archive. data: The bytes object to write.
 
                         *torch.export.pt2_archive.PT2ArchiveWriter.write_file*
 
 write_file(name, file_path)
+
     Copy a file into the archive. name: The destination file inside the
     archive. file_path: The source file on disk.
 
                       *torch.export.pt2_archive.PT2ArchiveWriter.write_folder*
 
 write_folder(archive_dir, folder_dir)
+
     Copy a folder into the archive. archive_dir: The destination folder
     inside the archive. folder_dir: The source folder on disk.
 
                       *torch.export.pt2_archive.PT2ArchiveWriter.write_string*
 
 write_string(name, data)
+
     Write a string object to the archive. name: The destination file inside
     the archive. data: The string object to write.
 
                                      *torch.export.pt2_archive.is_pt2_package*
 
 torch.export.pt2_archive.is_pt2_package(serialized_model)
+
     Check if the serialized model is a PT2 Archive package.
 
     Return type: ~
@@ -5842,6 +6014,7 @@ class torch.export.exported_program.ModuleCallSignature(inputs:
                         *torch.export.exported_program.default_decompositions*
 
 torch.export.exported_program.default_decompositions()
+
     This is the default decomposition table which contains decomposition of
     all ATEN operators to core aten opset. Use this API together with
     `run_decompositions()`
@@ -5852,6 +6025,7 @@ torch.export.exported_program.default_decompositions()
                                     *torch.export.custom_obj.ScriptObjectMeta*
 
 class torch.export.custom_obj.ScriptObjectMeta(constant_name, class_fqn)
+
     Metadata which is stored on nodes representing ScriptObjects.
 
                                *torch.export.graph_signature.ConstantArgument*
@@ -5893,6 +6067,7 @@ loss_output : str
                            *torch.export.graph_signature.ExportGraphSignature*
 class torch.export.graph_signature.ExportGraphSignature(input_specs,
     output_specs)
+
     |torch.export.graph_signature.ExportGraphSignature| models the
     input/output signature of Export Graph, which is a fx.Graph with
     stronger invariants guarantees.
@@ -5910,6 +6085,7 @@ class torch.export.graph_signature.ExportGraphSignature(input_specs,
         Inputs = [*parameters_buffers_constant_tensors, *flattened_user_inputs]
         Outputs = [*mutated_inputs, *flattened_user_outputs]
 <
+
     e.g. If following module is exported:
 
     >python
@@ -5939,6 +6115,7 @@ class torch.export.graph_signature.ExportGraphSignature(input_specs,
         mod = CustomModule()
         ep = torch.export.export(mod, (torch.tensor(1.0), torch.tensor(2.0)))
 <
+
     Resulting Graph is non-functional:
 
     >python
@@ -5955,6 +6132,7 @@ class torch.export.graph_signature.ExportGraphSignature(input_specs,
             %add_ : [num_users=0] = call_function[target=torch.ops.aten.add_.Tensor](args = (%b_my_buffer2, 1.0), kwargs = {})
             return (add_1,)
 <
+
     Resulting ExportGraphSignature of the non-functional Graph would be:
 
     >text
@@ -5968,6 +6146,7 @@ class torch.export.graph_signature.ExportGraphSignature(input_specs,
         # outputs
         add_1: USER_OUTPUT
 <
+
     To get a functional Graph, you can use `run_decompositions()`:
 
     >python
@@ -5975,6 +6154,7 @@ class torch.export.graph_signature.ExportGraphSignature(input_specs,
         ep = torch.export.export(mod, (torch.tensor(1.0), torch.tensor(2.0)))
         ep = ep.run_decompositions()
 <
+
     Resulting Graph is functional:
 
     >python
@@ -5991,6 +6171,7 @@ class torch.export.graph_signature.ExportGraphSignature(input_specs,
             %add_2 : [num_users=1] = call_function[target=torch.ops.aten.add.Tensor](args = (%b_my_buffer2, 1.0), kwargs = {})
             return (add_2, add_1)
 <
+
     Resulting ExportGraphSignature of the functional Graph would be:
 
     >text
@@ -6087,6 +6268,7 @@ property parameters_to_mutate : Mapping[str, str]
           *torch.export.graph_signature.ExportGraphSignature.replace_all_uses*
 
 replace_all_uses(old, new)
+
     Replace all uses of the old name with new name in the signature.
 
                *torch.export.graph_signature.ExportGraphSignature.user_inputs*
@@ -6339,6 +6521,7 @@ Let's say you're trying to export this piece of code:
 
     ep = torch.export.export(M(), inp)
 <
+
 This runs into a “missing fake kernel” error for `mylib.foo2` and then a
 `GuardOnDataDependentExpression` because of the slicing of `z` with `a`, an
 unbacked symint.
@@ -6349,6 +6532,7 @@ following:
 >python
     ep = torch.export.draft_export(M(), inp)
 <
+
 `ep` is a valid ExportedProgram which can now be passed through further
 environments!
 
@@ -6366,6 +6550,7 @@ message:
     Or, you can view the errors in python by inspecting `print(ep._report)`.
     ########################################################################################
 <
+
 Draft-export automatically dumps logs for `tlparse`. You can view the
 tracing errors by using `print(ep._report)`, or you can pass the logs into
 `tlparse` to generate an html report.
@@ -6445,6 +6630,7 @@ The workflow would look something like:
     # Load the yaml
     loaded_op_profile = load_op_profiles("op_profile.yaml")
 <
+
 The operator profile is a dictionary mapping operator name to a set of
 profiles which describe the input and outputs of the operator, and could be
 manually written, saved into a yaml file, and checked into a codebase.
@@ -6476,6 +6662,7 @@ Here's an example of a profile for `mylib.foo.default`:
         )
     }
 <
+
 `mylib.foo.default`'s profile contains only one profile, which says that for
 2 input tensors of rank 2, dtype `torch.float32`, device `cpu`, we will
 return one tensor of rank 2, dtype `torch.float32`, and device `cpu`. Using
@@ -6584,6 +6771,7 @@ We can view Graph having this schema:
     class Graph:
       nodes: List[Node]
 <
+
 In practice, Export IR's graph is realized as |torch.fx.Graph| Python class.
 
 An Export IR graph contains the following nodes (Nodes will be described in
@@ -6615,6 +6803,7 @@ Example: ~
     mod = torch.export.export(MyModule(), example_args)
     print(mod.graph)
 <
+
 >python
     graph():
       %x : [num_users=1] = placeholder[target=x]
@@ -6622,6 +6811,7 @@ Example: ~
       %add : [num_users=1] = call_function[target=torch.ops.aten.add.Tensor](args = (%x, %y), kwargs = {})
       return (add,)
 <
+
 The above is the textual representation of a Graph, with each line being a
 node.
 
@@ -6647,6 +6837,7 @@ The Node has the following schema:
       kwargs: Dict[str, object]
       meta: Dict[str, object]
 <
+
 FX Text Format
 
 As in the example above, notice that each line has this format:
@@ -6654,6 +6845,7 @@ As in the example above, notice that each line has this format:
 >text
     %<name>:[...] = <op_name>[target=<target>](args = (%arg1, %arg2, arg3, arg4, …)), kwargs = {"keyword": arg5})
 <
+
 This format captures everything present in the Node class, with the
 exception of `meta`, in a compact format.
 
@@ -6673,6 +6865,7 @@ For example, a call to the add operator would appear as:
 >text
     %add1 = call_function[target = torch.op.aten.add.Tensor](args = (%x, %y), kwargs = {})
 <
+
 Where `%x`, `%y` are two other Nodes that have names x and y. Worth noting
 that the string `torch.op.aten.add.Tensor` represents the callable object
 that is actually stored in the target field, not merely its string name.
@@ -6682,6 +6875,7 @@ The final line of this text format is:
 >text
     return [add]
 <
+
 which is a Node with `op_name = output`, indicating that we are returning
 this one element.
 
@@ -6707,6 +6901,7 @@ Representation in FX
 >text
     %name = call_function[target = operator](args = (%x, %y, …), kwargs = {})
 <
+
 Differences from vanilla FX call_function
 
 1. In FX graph, a call_function can refer to any callable, in Export IR, we
@@ -6767,6 +6962,7 @@ Representation in FX
 >python
     %name = placeholder[target = name](args = ())
 <
+
 The target field is a string which is the name of input.
 
 `args`, if non-empty, should be of size 1 representing the default value of
@@ -6789,6 +6985,7 @@ Representation in FX
 >text
     output[](args = (%something, …))
 <
+
 This has the exact semantics as in |fx-module-torch.fx|. `args` represents
 the node to be returned.
 
@@ -6811,6 +7008,7 @@ Representation in FX
 >python
     %name = get_attr[target = name](args = ())
 <
+
 Example
 
 Consider the following model:
@@ -6827,6 +7025,7 @@ Consider the following model:
     def f(x, y):
         return cond(y, true_fn, false_fn, [x])
 <
+
 Graph:
 
 >python
@@ -6838,6 +7037,7 @@ Graph:
         %conditional : [num_users=1] = call_function[target=torch.ops.higher_order.cond](args = (%y_1, %true_graph_0, %false_graph_0, [%x_1]), kwargs = {})
         return conditional
 <
+
 The line, `%true_graph_0 : [num_users=1] = get_attr[target=true_graph_0]`,
 reads the submodule `true_graph_0` which contains the `sin` operator.
 
@@ -6862,6 +7062,7 @@ viewed as having the following metadata.
       device: torch.device
       dim_order: List[int]  # This doesn't exist yet
 <
+
 The size field of FakeTensor is a list of integers or SymInts. If SymInts
 are present, this means this tensor has a dynamic shape. If integers are
 present, it is assumed that the tensor will have that exact static shape.
@@ -6896,6 +7097,7 @@ Python code:
     def add_one(x):
       return torch.ops.aten(x, 1)
 <
+
 Graph:
 
 >python
@@ -6904,6 +7106,7 @@ Graph:
       %add_tensor : [#users=1] = call_function[target=torch.ops.aten.add.Tensor](args = (%ph_0, 1), kwargs = {})
       return [add_tensor]
 <
+
 FakeTensor:
 
 >python
@@ -6963,6 +7166,7 @@ torch._functorch.aot_autograd.aot_export_joint_with_descriptors(stack, mod,
     keep_inference_input_mutations=False, ignore_shape_env=False,
     disable_functionalization=False, _record_nn_module_stack=False,
     _disable_torch_fn_metadata_mode=False)
+
     This API captures the joint graph for an nn.Module. However, unlike
     aot_export_joint_simple or aot_export_module(trace_joint=True), the
     calling convention of the produced joint graph follows no fixed
@@ -7033,6 +7237,7 @@ torch._functorch.aot_autograd.aot_compile_joint_with_descriptors(jd, *,
     partition_fn=<function default_partition>, fw_compiler=<function
     boxed_nop_preserve_node_meta>, bw_compiler=<function
     boxed_nop_preserve_node_meta>, serializable=False)
+
     Companion function for aot_export_joint_with_descriptors which compiles
     the joint graph into a callable function that follows a standard calling
     convention. params_flat all are arguments.
@@ -7055,12 +7260,14 @@ DESCRIPTORS         *torch_compiler-export-joint_with_descriptors-descriptors*
 
 class torch._functorch._aot_autograd.descriptors.AOTInput
 *torch._functorch._aot_autograd.descriptors.AOTInput*
+
     Describes where an input from an AOTAutograd produced FX graph comes
     from
 
                *torch._functorch._aot_autograd.descriptors.AOTInput.is_buffer*
 
 is_buffer()
+
     True if this input is a buffer or derived from a buffer (e.g., subclass
     attr)
 
@@ -7070,6 +7277,7 @@ is_buffer()
                 *torch._functorch._aot_autograd.descriptors.AOTInput.is_param*
 
 is_param()
+
     True if this input is a parameter or derived from a parameter (e.g.,
     subclass attr)
 
@@ -7079,6 +7287,7 @@ is_param()
               *torch._functorch._aot_autograd.descriptors.AOTInput.is_tangent*
 
 is_tangent()
+
     True if this input is a tangent or derived from a tangent (e.g.,
     subclass attr)
 
@@ -7087,12 +7296,14 @@ is_tangent()
 
 class torch._functorch._aot_autograd.descriptors.AOTOutput
 *torch._functorch._aot_autograd.descriptors.AOTOutput*
+
     Describes where an output from an AOTAutograd produced FX graph will
     eventually be bundled into the final output
 
                 *torch._functorch._aot_autograd.descriptors.AOTOutput.is_grad*
 
 is_grad()
+
     True if this output is a grad or derived from a grad (e.g., subclass
     attr)
 
@@ -7102,23 +7313,27 @@ is_grad()
             *torch._functorch._aot_autograd.descriptors.BackwardTokenAOTInput*
 
 class torch._functorch._aot_autograd.descriptors.BackwardTokenAOTInput(idx)
+
     The world token which is threaded through side-effectful operations, for
     backwards
 
            *torch._functorch._aot_autograd.descriptors.BackwardTokenAOTOutput*
 
 class torch._functorch._aot_autograd.descriptors.BackwardTokenAOTOutput(idx)
+
     The world token output for side-effectful calls, returned so we cannot
     DCE it, backward only
 
                    *torch._functorch._aot_autograd.descriptors.BufferAOTInput*
 
 class torch._functorch._aot_autograd.descriptors.BufferAOTInput(target)
+
     The input is a buffer, whose FQN is target
 
                     *torch._functorch._aot_autograd.descriptors.DummyAOTInput*
 
 class torch._functorch._aot_autograd.descriptors.DummyAOTInput(idx)
+
     In some circumstances, we want to call into a function that expects
     AOTInput, but we don't actually care about that logic (most typically,
     because some code is being used for both compile-time and run-time;
@@ -7129,12 +7344,14 @@ class torch._functorch._aot_autograd.descriptors.DummyAOTInput(idx)
                    *torch._functorch._aot_autograd.descriptors.DummyAOTOutput*
 
 class torch._functorch._aot_autograd.descriptors.DummyAOTOutput(idx)
+
     For cases when you don't actually care about descriptor propagation, do
     not use under normal circumstances.
 
                     *torch._functorch._aot_autograd.descriptors.GradAOTOutput*
 
 class torch._functorch._aot_autograd.descriptors.GradAOTOutput(grad_of)
+
     An output representing the computed gradient for a differentiable input,
     in the joint graph
 
@@ -7142,6 +7359,7 @@ class torch._functorch._aot_autograd.descriptors.GradAOTOutput(grad_of)
 
 class
 torch._functorch._aot_autograd.descriptors.InputMutationAOTOutput(mutated_input)
+
     The mutated value of an input tensor, returned so we can appropriately
     propagate autograd.
 
@@ -7149,49 +7367,58 @@ torch._functorch._aot_autograd.descriptors.InputMutationAOTOutput(mutated_input)
 
 class
 torch._functorch._aot_autograd.descriptors.IntermediateBaseAOTOutput(base_of)
+
     An intermediate base of multiple outputs which alias each other. We only
     report ONE of the outputs that contributed to this base
 
                     *torch._functorch._aot_autograd.descriptors.ParamAOTInput*
 
 class torch._functorch._aot_autograd.descriptors.ParamAOTInput(target)
+
     The input is a parameter, whose FQN is target
 
 class
 torch._functorch._aot_autograd.descriptors.PhiloxBackwardBaseOffsetAOTInput
 *torch._functorch._aot_autograd.descriptors.PhiloxBackwardBaseOffsetAOTInput*
+
     The offset for functionalized Philox RNG calls, specifically for
     backward graph.
 
 class torch._functorch._aot_autograd.descriptors.PhiloxBackwardSeedAOTInput
 *torch._functorch._aot_autograd.descriptors.PhiloxBackwardSeedAOTInput*
+
     The seed for functionalized Philox RNG calls, specifically for backward
     graph.
 
 class
 torch._functorch._aot_autograd.descriptors.PhiloxForwardBaseOffsetAOTInput
 *torch._functorch._aot_autograd.descriptors.PhiloxForwardBaseOffsetAOTInput*
+
     The offset for functionalized Philox RNG calls, specifically for forward
     graph.
 
 class torch._functorch._aot_autograd.descriptors.PhiloxForwardSeedAOTInput
 *torch._functorch._aot_autograd.descriptors.PhiloxForwardSeedAOTInput*
+
     The seed for functionalized Philox RNG calls, specifically for forward
     graph.
 
 class
 torch._functorch._aot_autograd.descriptors.PhiloxUpdatedBackwardOffsetAOTOutput
 *torch._functorch._aot_autograd.descriptors.PhiloxUpdatedBackwardOffsetAOTOutput*
+
     The final offset from the functionalized RNG calls, backward only
 
 class
 torch._functorch._aot_autograd.descriptors.PhiloxUpdatedForwardOffsetAOTOutput
 *torch._functorch._aot_autograd.descriptors.PhiloxUpdatedForwardOffsetAOTOutput*
+
     The final offset from the functionalized RNG calls, forward only
 
                     *torch._functorch._aot_autograd.descriptors.PlainAOTInput*
 
 class torch._functorch._aot_autograd.descriptors.PlainAOTInput(idx)
+
     The input is a plain input, corresponding to a particular positional
     index.
 
@@ -7203,6 +7430,7 @@ class torch._functorch._aot_autograd.descriptors.PlainAOTInput(idx)
                    *torch._functorch._aot_autograd.descriptors.PlainAOTOutput*
 
 class torch._functorch._aot_autograd.descriptors.PlainAOTOutput(idx)
+
     A plain tensor output at position idx of the output tuple
 
 class
@@ -7214,6 +7442,7 @@ class
           *torch._functorch._aot_autograd.descriptors.SubclassGetAttrAOTInput*
 torch._functorch._aot_autograd.descriptors.SubclassGetAttrAOTInput(base,
     attr)
+
     Subclass inputs get unpacked into their constituent pieces before going
     into an FX graph. This tells you which particular attribute of the
     subclass this particular input corresponds to (of the ‘base' originally
@@ -7223,23 +7452,27 @@ class
          *torch._functorch._aot_autograd.descriptors.SubclassGetAttrAOTOutput*
 torch._functorch._aot_autograd.descriptors.SubclassGetAttrAOTOutput(base,
     attr)
+
     This output will be bundled into a subclass at this location
 
              *torch._functorch._aot_autograd.descriptors.SubclassSizeAOTInput*
 class torch._functorch._aot_autograd.descriptors.SubclassSizeAOTInput(base,
     idx)
+
     Which subclass this particular outer size SymInt input (at dim idx) came
     from.
 
             *torch._functorch._aot_autograd.descriptors.SubclassSizeAOTOutput*
 class torch._functorch._aot_autograd.descriptors.SubclassSizeAOTOutput(base,
     idx)
+
     This output size will be bundled into a subclass at this location
 
            *torch._functorch._aot_autograd.descriptors.SubclassStrideAOTInput*
 
 class
 torch._functorch._aot_autograd.descriptors.SubclassStrideAOTInput(base, idx)
+
     Which subclass this particular outer stride SymInt input (at dim idx)
     came from.
 
@@ -7247,12 +7480,14 @@ class
           *torch._functorch._aot_autograd.descriptors.SubclassStrideAOTOutput*
 torch._functorch._aot_autograd.descriptors.SubclassStrideAOTOutput(base,
     idx)
+
     This output stride will be bundled into a subclass at this location
 
             *torch._functorch._aot_autograd.descriptors.SyntheticBaseAOTInput*
 
 class
 torch._functorch._aot_autograd.descriptors.SyntheticBaseAOTInput(base_of)
+
     This is similar to ViewBaseAOTInput, but this happens when none of the
     views were differentiable, so we weren't able to get our hands on the
     true original view and constructed a synthetic one instead for the sake
@@ -7261,6 +7496,7 @@ torch._functorch._aot_autograd.descriptors.SyntheticBaseAOTInput(base_of)
                  *torch._functorch._aot_autograd.descriptors.ViewBaseAOTInput*
 
 class torch._functorch._aot_autograd.descriptors.ViewBaseAOTInput(base_of)
+
     When multiple differentiable inputs are views of the same input,
     AOTAutograd will replace all of these views with a single input
     representing the base. If this is undesirable, you can clone the views
@@ -7283,6 +7519,7 @@ recommend reading :mod:torch._functorch._aot_autograd.descriptors`.
         *torch._functorch._aot_autograd.fx_utils.get_all_input_and_grad_nodes*
 
 torch._functorch._aot_autograd.fx_utils.get_all_input_and_grad_nodes(g)
+
     Given a joint graph with descriptors (meta[‘desc'] on placeholders and
     output), returns the node for every input and its corresponding grad
     output node if it exists. These tuples are in a dict that is indexed by
@@ -7317,6 +7554,7 @@ torch._functorch._aot_autograd.fx_utils.get_all_input_and_grad_nodes(g)
     *torch._functorch._aot_autograd.fx_utils.get_all_output_and_tangent_nodes*
 
 torch._functorch._aot_autograd.fx_utils.get_all_output_and_tangent_nodes(g)
+
     Get all output nodes and their corresponding tangent nodes from a joint
     graph.
 
@@ -7352,6 +7590,7 @@ torch._functorch._aot_autograd.fx_utils.get_all_output_and_tangent_nodes(g)
                     *torch._functorch._aot_autograd.fx_utils.get_buffer_nodes*
 
 torch._functorch._aot_autograd.fx_utils.get_buffer_nodes(graph)
+
     Get all buffer nodes from a graph as a list.
 
     You can rely on this providing the correct order of buffers you need to
@@ -7377,6 +7616,7 @@ torch._functorch._aot_autograd.fx_utils.get_buffer_nodes(graph)
               *torch._functorch._aot_autograd.fx_utils.get_named_buffer_nodes*
 
 torch._functorch._aot_autograd.fx_utils.get_named_buffer_nodes(graph)
+
     Get buffer nodes mapped by their fully qualified names.
 
     This function traverses the graph to find all buffer input nodes and
@@ -7403,6 +7643,7 @@ torch._functorch._aot_autograd.fx_utils.get_named_buffer_nodes(graph)
                *torch._functorch._aot_autograd.fx_utils.get_named_param_nodes*
 
 torch._functorch._aot_autograd.fx_utils.get_named_param_nodes(graph)
+
     Get parameter nodes mapped by their fully qualified names.
 
     This function traverses the graph to find all parameter input nodes and
@@ -7429,6 +7670,7 @@ torch._functorch._aot_autograd.fx_utils.get_named_param_nodes(graph)
             *torch._functorch._aot_autograd.fx_utils.get_param_and_grad_nodes*
 
 torch._functorch._aot_autograd.fx_utils.get_param_and_grad_nodes(graph)
+
     Get parameter nodes and their corresponding gradient nodes from a joint
     graph.
 
@@ -7446,6 +7688,7 @@ torch._functorch._aot_autograd.fx_utils.get_param_and_grad_nodes(graph)
                      *torch._functorch._aot_autograd.fx_utils.get_param_nodes*
 
 torch._functorch._aot_autograd.fx_utils.get_param_nodes(graph)
+
     Get all parameter nodes from a graph as a list.
 
     You can rely on this providing the correct order of parameters you need
@@ -7472,6 +7715,7 @@ torch._functorch._aot_autograd.fx_utils.get_param_nodes(graph)
       *torch._functorch._aot_autograd.fx_utils.get_plain_input_and_grad_nodes*
 
 torch._functorch._aot_autograd.fx_utils.get_plain_input_and_grad_nodes(graph)
+
     Get plain input nodes and their corresponding gradient nodes from a
     joint graph.
 
@@ -7489,6 +7733,7 @@ torch._functorch._aot_autograd.fx_utils.get_plain_input_and_grad_nodes(graph)
   *torch._functorch._aot_autograd.fx_utils.get_plain_output_and_tangent_nodes*
 
 torch._functorch._aot_autograd.fx_utils.get_plain_output_and_tangent_nodes(graph)
+
     Get plain output nodes and their corresponding tangent nodes from a
     joint graph.
 
@@ -7598,6 +7843,7 @@ been specialized to that value. For example:
 
     """
 <
+
 Here, we provide `3` as the traced value for `y`; it is treated as a static
 value and added to `7`, burning in the static value `10` in the graph.
 
@@ -7808,6 +8054,7 @@ traced.
                 operands=(x,),
             )
 <
+
 A special case of data-dependent control flow is where it involves a
 data-dependent dynamic shape
 https://docs.pytorch.org/docs/main/user_guide/torch_compiler/torch.compiler_dynamic_shapes.html#unbacked-symints:
@@ -7985,6 +8232,7 @@ registered (trivial) fake implementation.
     def _(x: Tensor) -> Tensor:
         return torch.empty_like(x)
 <
+
 Sometimes your custom operator's fake implementation will involve
 data-dependent shapes. Here's how a fake implementation for a custom
 `nonzero` might look like.
@@ -8220,12 +8468,14 @@ compiler:
 - `torch.fx.experimental.config`
 
 torch.compiler.config.accumulated_recompile_limit : int  = 256
+
     Global limit on total recompilations across all compiled functions to
     prevent runaway recompilation scenarios. This safeguard protects against
     compilation performance issues that could affect the entire program.
 
 torch.compiler.config.allow_unspec_int_on_nn_module : bool = False
 *torch.compiler.config.allow_unspec_int_on_nn_module*
+
     Allows integer attributes of nn.Module instances to be unspecialized
     through the dynamic shape mechanism. By default, TorchDynamo specializes
     on all integer module attributes, but this can cause excessive
@@ -8233,6 +8483,7 @@ torch.compiler.config.allow_unspec_int_on_nn_module : bool = False
 
 torch.compiler.config.assume_static_by_default : bool = True
 *torch.compiler.config.assume_static_by_default*
+
     When enabled, all tensor dimensions are assumed to be static unless
     explicitly marked as dynamic or detected as changing. This
     compilation-wide behavior affects how the entire stack handles shape
@@ -8240,6 +8491,7 @@ torch.compiler.config.assume_static_by_default : bool = True
 
 torch.compiler.config.automatic_dynamic_shapes : bool = True
 *torch.compiler.config.automatic_dynamic_shapes*
+
     Enables automatic detection and handling of dynamic shapes. When a
     tensor's shape changes between compilations, the system automatically
     marks those dimensions as dynamic rather than requiring manual
@@ -8248,6 +8500,7 @@ torch.compiler.config.automatic_dynamic_shapes : bool = True
 
 torch.compiler.config.capture_dynamic_output_shape_ops : bool = False
 *torch.compiler.config.capture_dynamic_output_shape_ops*
+
     Controls whether TorchDynamo captures operations with dynamic output
     shapes (like nonzero, unique) into the FX graph. When disabled, these
     operations cause graph breaks. This is a TorchDynamo-specific setting
@@ -8255,6 +8508,7 @@ torch.compiler.config.capture_dynamic_output_shape_ops : bool = False
 
 torch.compiler.config.capture_scalar_outputs : bool = False
 *torch.compiler.config.capture_scalar_outputs*
+
     Controls whether TorchDynamo captures operations that return scalar
     values (like .item()) into the FX graph. When disabled, these operations
     cause graph breaks. This is a TorchDynamo-specific tracing behavior that
@@ -8262,6 +8516,7 @@ torch.compiler.config.capture_scalar_outputs : bool = False
 
 torch.compiler.config.compile_on_one_rank : bool = False
 *torch.compiler.config.compile_on_one_rank*
+
     When enabled, device- and rank-specific values (devices, process groups)
     are computed at runtime via custom ops rather than baked in at compile
     time, so a graph can be compiled on one rank and run on all ranks. Read
@@ -8269,17 +8524,20 @@ torch.compiler.config.compile_on_one_rank : bool = False
 
 torch.compiler.config.dynamic_shapes : bool = True
 *torch.compiler.config.dynamic_shapes*
+
     This is a legacy option that is no longer used. See
     `assume_static_by_default` and `automatic_dynamic_shapes` instead.
 
 torch.compiler.config.enable_cpp_symbolic_shape_guards : bool = False
 *torch.compiler.config.enable_cpp_symbolic_shape_guards*
+
     Uses C++ implementation for symbolic shape guard evaluation to improve
     performance. The C++ guard manager can significantly speed up guard
     checking for symbolic shapes in shape-polymorphic compilations.
 
 torch.compiler.config.fail_on_recompile_limit_hit : bool = False
 *torch.compiler.config.fail_on_recompile_limit_hit*
+
     Raises a hard error when recompile limits are exceeded instead of
     falling back to eager execution. This is useful for detecting excessive
     recompilation in performance-critical deployments where you want to
@@ -8287,11 +8545,13 @@ torch.compiler.config.fail_on_recompile_limit_hit : bool = False
 
 torch.compiler.config.force_disable_caches : bool = False
 *torch.compiler.config.force_disable_caches*
+
     Force disables all caching -- This will take precedence over and
     override any other caching flag
 
 torch.compiler.config.job_id : str | None = None
 *torch.compiler.config.job_id*
+
     Semantically, this should be an identifier that uniquely identifies,
     e.g., a training job. You might have multiple attempts of the same job,
     e.g., if it was preempted or needed to be restarted, but each attempt
@@ -8320,6 +8580,7 @@ torch.compiler.config.job_id : str | None = None
 
 torch.compiler.config.log_file_name : str | None = None
 *torch.compiler.config.log_file_name*
+
     Specifies a file path for TorchDynamo-specific logging output. When set,
     internal TorchDynamo debug information is written to this file rather
     than stdout. This is useful for debugging TorchDynamo's internal tracing
@@ -8327,6 +8588,7 @@ torch.compiler.config.log_file_name : str | None = None
 
 torch.compiler.config.recompile_limit : int = 8
 *torch.compiler.config.recompile_limit*
+
     Maximum number of recompilations allowed for a single function before
     falling back to eager execution. This compilation performance control
     prevents excessive recompilation overhead that can degrade overall
@@ -8334,6 +8596,7 @@ torch.compiler.config.recompile_limit : int = 8
 
 torch.compiler.config.reorderable_logging_functions : set = {}
 *torch.compiler.config.reorderable_logging_functions*
+
     A set of logging functions that can be reordered to execute after the
     compiled portion of the graph, allowing larger graphs to be captured.
     Functions in this set will have their execution deferred to avoid graph
@@ -8349,12 +8612,14 @@ True *torch.compiler.config.skip_tensor_guards_with_matching_dict_tags*
     persistent data structures.
 
 torch.compiler.config.verbose : bool = False *torch.compiler.config.verbose*
+
     Enables verbose debugging output for Dynamo. When enabled, provides
     detailed information about Dynamo's compilation decisions,
     optimizations, and potential issues.
 
 torch.compiler.config.wrap_top_frame : bool = False
 *torch.compiler.config.wrap_top_frame*
+
     Wraps the top-level decorated function/module in a frame wrapper to
     ensure nn.Module hooks are compiled within the same frame as the main
     function. This improves compilation coverage for models that rely on
@@ -8416,6 +8681,7 @@ baked in, so you pass the model again at runtime:
     f = torch.compiler.precompile.load("m.py", "m.cache")
     y = f(model, x)
 <
+
 See the |torch.compiler_api-torch-compiler-api| for details.
 
   Warning: ~
@@ -8429,6 +8695,7 @@ See the |torch.compiler_api-torch-compiler-api| for details.
   >text
       RuntimeError: torch.compile is not supported on Python 3.xx.0+
 <
+
   Please ensure that your current Python version is within the range
   supported by PyTorch for `torch.compile`.
 
@@ -8728,6 +8995,7 @@ state is serialized along with the compiled artifact:
     with open("scaled_add.pt", "rb") as f:
         loaded_fn = torch.compiler.load_compiled_function(f)
 <
+
 When the function references user-defined types that cannot be found by the
 deserializer, pass `f_globals` to provide the necessary namespace. The same
 dict is what the kept guards resolve against, so an artifact that keeps
@@ -8740,6 +9008,7 @@ the missing names alone:
             f, f_globals=my_module.__dict__
         )
 <
+
 When the function captures non-serializable objects (like `nn.Module`
 instances), use `external_data`:
 
@@ -8785,6 +9054,7 @@ above:
         loss.backward()
         optimizer.step()
 <
+
 Save and load preserve the autograd support -- backward works after loading
 from disk:
 
@@ -8819,6 +9089,7 @@ Set the flag via `torch.distributed.config.patch`:
             model, fullgraph=True
         ).forward.aot_compile(((example_input,), {}))
 <
+
 Or via the environment variable `TORCH_DISTRIBUTED_COMPILE_ON_ONE_RANK=1`.
 
 Here is a complete example of a tensor-parallel model compiled and trained
@@ -8894,6 +9165,7 @@ across multiple GPUs via `torchrun`:
     if __name__ == "__main__":
         main()
 <
+
 Saving and loading works the same way as the single-process case -- call
 `save_compiled_function` on any rank and `load_compiled_function` on any
 rank. Because `compile_on_one_rank=True` produces rank-independent graphs,
@@ -8993,6 +9265,7 @@ one package. The package is in the format of a
             inductor_configs={"max_autotune": True,},
         )
 <
+
 In this illustrative example, the `Dim` parameter is employed to designate
 the first dimension of the input variable “x” as dynamic. Notably, the path
 and name of the compiled library remain unspecified, resulting in the shared
@@ -9015,6 +9288,7 @@ artifact, as shown in the following example:
     model = torch._inductor.aoti_load_package(os.path.join(os.getcwd(), "model.pt2"))
     print(model(torch.randn(8, 10, device=device)))
 <
+
 The input at inference time should have the same size, dtype, and stride as
 the input at export time.
 
@@ -9051,6 +9325,7 @@ a C++ environment.
         return 0;
     }
 <
+
 For building the C++ file, you can make use of the provided `CMakeLists.txt`
 file, which automates the process of invoking `python model.py` for AOT
 compilation of the model and compiling `inference.cpp` into an executable
@@ -9072,6 +9347,7 @@ binary named `aoti_example`.
 
     target_link_libraries(aoti_example "${TORCH_LIBRARIES}")
 <
+
 Provided the directory structure resembles the following, you can execute
 the subsequent commands to construct the binary. It is essential to note
 that the `CMAKE_PREFIX_PATH` variable is crucial for CMake to locate the
@@ -9084,12 +9360,14 @@ mindful that your path may vary from the one illustrated in this example.
         inference.cpp
         model.py
 <
+
 >bash
     $ mkdir build
     $ cd build
     $ CMAKE_PREFIX_PATH=/path/to/python/install/site-packages/torch/share/cmake cmake ..
     $ cmake --build . --config Release
 <
+
 After the `aoti_example` binary has been generated in the `build` directory,
 executing it will display results akin to the following:
 
@@ -9133,6 +9411,7 @@ API REFERENCE
 torch._inductor.aoti_compile_and_package(exported_program,
     _deprecated_unused_args=None, _deprecated_unused_kwargs=None, *,
     package_path=None, inductor_configs=None)
+
     Compiles the exported program with AOTInductor, and packages it into a
     .pt2 artifact specified by the input package_path. To load the package,
     you can call `torch._inductor.aoti_load_package(package_path)`.
@@ -9146,6 +9425,7 @@ torch._inductor.aoti_compile_and_package(exported_program,
         )
         compiled_model = torch._inductor.aoti_load_package("my_package.pt2")
 <
+
     To compile and save multiple models into a single `.pt2` artifact, you
     can do the following:
 
@@ -9166,6 +9446,7 @@ torch._inductor.aoti_compile_and_package(exported_program,
         compiled_model1 = load_package("my_package.pt2", "model1")
         compiled_model2 = load_package("my_package.pt2", "model2")
 <
+
     Parameters: ~
         - exported_program (|torch.export.ExportedProgram|) -- An exported
           program created through a call from torch.export
@@ -9184,6 +9465,7 @@ torch._inductor.aoti_compile_and_package(exported_program,
 
 torch._inductor.aoti_load_package(path, run_single_threaded=False,
     device_index=-1, *, num_runners=1, use_stream_affinity=False)
+
     Loads a model from a PT2 package or an extracted PT2 package directory.
 
     If multiple models were packaged into the PT2, this will load the
@@ -9196,6 +9478,7 @@ torch._inductor.aoti_load_package(path, run_single_threaded=False,
         compiled_model1 = load_package("my_package.pt2", "model1")
         compiled_model2 = load_package("my_package.pt2", "model2")
 <
+
     Parameters: ~
         - path (FileLike) -- Path to the .pt2 package or extracted package
           directory.
@@ -9245,6 +9528,7 @@ existing debugging flags:
     AOTI_RUNTIME_CHECK_INPUTS=1
     TORCHINDUCTOR_NAN_ASSERTS=1
 <
+
 These flags take effect at compilation time (more precisely, at codegen
 time):
 
@@ -9267,6 +9551,7 @@ can trigger the error deterministically:
     PYTORCH_NO_CUDA_MEMORY_CACHING=1
     CUDA_LAUNCH_BLOCKING=1
 <
+
 These flags take effect at runtime:
 
 - `PYTORCH_NO_CUDA_MEMORY_CACHING=1` disables PyTorch's Caching Allocator,
@@ -9290,6 +9575,7 @@ First, use:
 >bash
     AOT_INDUCTOR_DEBUG_INTERMEDIATE_VALUE_PRINTER=3
 <
+
 This flag takes effect at compilation time and prints the kernels one by one
 at runtime. Together with the previous flags, this would let us know which
 kernel was launched right before the error happened.
@@ -9303,6 +9589,7 @@ problematic kernel:
 >bash
     AOT_INDUCTOR_FILTERED_KERNELS_TO_PRINT="triton_poi_fused_add_ge_logical_and_logical_or_lt_231,_add_position_embeddings_kernel_5" AOT_INDUCTOR_DEBUG_INTERMEDIATE_VALUE_PRINTER=2
 <
+
 The filtered kernels to print environment variable has the names of the
 kernels you want to inspect. If the inputs to the kernel are not as
 expected, you then inspect the kernel that produces the bad input.
@@ -9392,12 +9679,14 @@ error on relu with
         compiled_model = torch._inductor.aoti_load_package(package_path)
         result = compiled_model(*example_inputs)
 <
+
 The code above generates the following error:
 
 >text
     RuntimeError: Failed to import /tmp/torchinductor_shangdiy/fr/cfrlf4smkwe4lub4i4cahkrb3qiczhf7hliqqwpewbw3aplj5g3s.py
     SyntaxError: invalid syntax (cfrlf4smkwe4lub4i4cahkrb3qiczhf7hliqqwpewbw3aplj5g3s.py, line 29)
 <
+
 This is because we injected an error on relu, and so the generated triton
 kernel looks like below. Note that we have `compile error!` instead if
 `relu`, so we get a `SyntaxError`.
@@ -9418,6 +9707,7 @@ kernel looks like below. Note that we have `compile error!` instead if
         tmp4 = tl.sigmoid(tmp3)
         tl.store(in_out_ptr0 + (x2), tmp4, xmask)
 <
+
 Since we have `torch._inductor.config.aot_inductor.dump_aoti_minifier=True`,
 we also see an additional line indicating where `minifier_launcher.py` has
 been written to. The output directory is configurable by setting
@@ -9480,6 +9770,7 @@ compile, load, and run the loaded model (without running the minifier).
         with torch.no_grad():
             run_repro(exported_program, config_patches=config_patches, accuracy=False, command='minify', save_dir='/data/users/shangdiy/pytorch/torch_compile_debug/run_2024_11_06_13_52_35_711642-pid_3567062/minifier/checkpoints', check_str=None)
 <
+
 Suppose we kept the `command='minify'` option, and run the script, we would
 get the following output:
 
@@ -9489,6 +9780,7 @@ get the following output:
     W1031 16:48:08.975000 3598491 torch/_dynamo/repro/aoti.py:101] Copying repro file for convenience to /data/users/shangdiy/pytorch/repro.py
     Wrote minimal repro out to repro.py
 <
+
 If you get an `AOTIMinifierError` when running `minifier_launcher.py`,
 please report a bug here
 https://github.com/pytorch/pytorch/issues/new?assignees=&amp;labels=&amp;projects=&amp;template=bug-report.yml.
@@ -9646,6 +9938,7 @@ The options are either:
       with torch.amp.autocast(**kwargs):
           z.backward()
 <
+
   then set `torch._functorch.config.backward_pass_autocast = kwargs`.
 
 Use `patch` to apply the option to a specific `torch.compile` call:
@@ -9689,6 +9982,7 @@ the complex number support.
     with torch._functorch.config.patch(enable_complex_wrapper=True)
         out = torch.compile(some_function)(a, b)
 <
+
 This is implemented via the `torch._subclasses.complex_tensor.ComplexTensor`
 subclass, which decomposes complex-valued operations into real-valued ones.
 This is done by storing two separate, contiguous tensors for the real and
@@ -9830,6 +10124,7 @@ Let's take a look at an illustrative example:
     # Finally we hit the optimized, CUDA Graph replay path
     foo(torch.arange(0, 10, device="cuda"))
 <
+
 In this example, there are two separate paths that we make through the
 function: 1 -> 2 -> 4, or 1 -> 3 -> 4.
 
@@ -9890,6 +10185,7 @@ an input tensor, as illustrated below:
         x.add_(1)
         return x + y
 <
+
 Input mutation functions generally lead to challenges for CUDAGraph Trees.
 Due to the static CUDA memory address requirement from CUDAGraph, for each
 input tensor x, CUDAGraph Trees may allocate a static memory address x'.
@@ -9957,6 +10253,7 @@ Trees' support for tensors which are prior outputs from CUDAGraph Trees.
     # `skipping cudagraphs due to mutated inputs`
     mut(tmp.clone())
 <
+
 To enable CUDAGraph Trees for a function mutating inputs from eager, please
 re-write the function to avoid input mutation.
 
@@ -10048,6 +10345,7 @@ list common reasons for skipping CUDAGraph.
     aten._local_scalar_dense
     aten._assert_scalar
 <
+
 The following operators are incompatible when
 torch.are_deterministic_algorithms_enabled()
     https://pytorch.org/docs/stable/generated/torch.are_deterministic_algorithms_enabled.html.
@@ -10115,6 +10413,7 @@ CUDAGraphs.
         z = x @ y
         return x1 + y1 + z + y_cpu.cuda()
 <
+
 Currently, CUDAGraph partition supports splitting off the following types of
 ops:
 
@@ -10152,6 +10451,7 @@ Let's say we are benchmarking running inference with the following code:
     print(y1)
     # RuntimeError: Error: accessing tensor output of CUDAGraphs that has been overwritten by a subsequent run.
 <
+
 In the Separate CUDA Graph implementation, the output from the first
 invocation will be overwritten by the second invocation. In CUDAGraph Trees,
 we don't want to add unintended dependencies between iterations that would
@@ -10226,6 +10526,7 @@ the `backend` kwarg in `torch.compile`. For example,
     def g(...):
         ...
 <
+
 See below for more examples.
 
 *user_guide-torch_compiler-torch.compiler_custom_backends-registering-custom-backends*
@@ -10241,6 +10542,7 @@ example,
     def my_compiler(gm, example_inputs):
         ...
 <
+
 Besides the `register_backend` decorator, if your backend is in another
 python package, you could also register your backend through entry points of
 python package, which provides a way for a package to register a plugin for
@@ -10266,6 +10568,7 @@ file of your package like:
         ...
     )
 <
+
 Please replace the `my_compiler` before `=` to the name of your backend's
 name and replace the part after `=` to the module and function name of your
 backend function. The entry point will be added to your python environment
@@ -10346,6 +10649,7 @@ backend is resolved, before any invocation.
     def fn(x):
         return x + 1
 <
+
 The hook works whether the backend is passed directly, registered by name
 with `register_backend`, or forced via
 `torch.compiler.set_stance(force_backend=...)`. It is read off the inner
@@ -10372,6 +10676,7 @@ should deduplicate in the hook itself:
 
     my_backend._dynamo_backend_init = my_backend_init
 <
+
 If the hook raises, the exception propagates out of `torch.compile()`; under
 `torch.compiler.set_stance(force_backend=...)`, resolution happens on the
 first call, so the hook fires -- and a failure surfaces -- from the call
@@ -10403,6 +10708,7 @@ For example:
         return a + b
     fn(torch.randn(10), torch.randn(10))
 <
+
 Running the above example produces the following output:
 
 >python
@@ -10416,6 +10722,7 @@ Running the above example produces the following output:
     call_function  add     <built-in function add>                                 (cos, sin)  {}
     output         output  output                                                  ((add,),)   {}
 <
+
 This works for `torch.nn.Module` as well as shown below:
 
 >python
@@ -10435,6 +10742,7 @@ This works for `torch.nn.Module` as well as shown below:
     optimized_mod = torch.compile(mod, backend=my_compiler)
     optimized_mod(torch.randn(10))
 <
+
 Let's take a look at one more example with control flow:
 
 >python
@@ -10453,6 +10761,7 @@ Let's take a look at one more example with control flow:
     for _ in range(100):
         toy_example(torch.randn(10), torch.randn(10))
 <
+
 Running this example produces the following output:
 
 >python
@@ -10501,6 +10810,7 @@ https://pytorch.org/docs/stable/generated/torch.jit.optimize_for_inference.html:
         scripted = torch.jit.script(gm)
         return torch.jit.optimize_for_inference(scripted)
 <
+
 And then you should be able to optimize any existing code with:
 
 >python
@@ -10593,6 +10903,7 @@ static size, it will need recompilation for different sizes:
     f(torch.rand(30))
     f(torch.rand(40))
 <
+
 In the produced output, you can see that four graphs were generated. See the
 corresponding tlparse output
 https://docs.pytorch.org/docs/2.15/_static/img/dynamic_shapes/tlparse1_dynamic_shapes_false.png
@@ -10611,6 +10922,7 @@ recompilation:
     f(torch.rand(30))
     f(torch.rand(40))
 <
+
 With dynamic shapes enabled, only one graph is created. See the
 corresponding tlparse output
 https://docs.pytorch.org/docs/2.15/_static/img/dynamic_shapes/tlparse2_dynamic_shapes_true.png.
@@ -10650,6 +10962,7 @@ specific input shapes, which can significantly improve execution speed.
     f(torch.rand(40))
     f(torch.rand(50))
 <
+
 In the code above, we specialize that the graph requires an input size of
 10, in which case it will return `x * 10`. If the input size is less than
 30, it will return `x * 200`. In the output, you can see that this creates
@@ -10715,6 +11028,7 @@ to enable dynamic shapes.
   >text
       AssertionError: Attempt to trace forbidden callable
 <
+
   Correct usage is to call `mark_dynamic` on input tensors before invoking
   `torch.compile`, for example:
 
@@ -10934,11 +11248,13 @@ control flow) into a graph. For example, consider the following program:
     y = torch.randn(200)
     mse(x, y)
 <
+
 If we save this program into the file `example.py` and we run
 
 >bash
     TORCH_LOGS=graph_code python example.py
 <
+
 we see the output that Dynamo traced
 
 >python
@@ -10950,6 +11266,7 @@ we see the output that Dynamo traced
         sum_1 = z.sum()
         return (sum_1,)
 <
+
 We call this a graph (or trace) of the function for the given inputs. This
 is represented via an FX graph https://pytorch.org/docs/main/fx.html. We
 will simply think of an FX graph as a container that stores a list of
@@ -10979,6 +11296,7 @@ any control flow. To see this, consider
     x = torch.randn(200)
     fn(x, 2)
 <
+
 which, when executed with `TORCH_LOGS=graph_code`, returns
 
 >python
@@ -10989,6 +11307,7 @@ which, when executed with `TORCH_LOGS=graph_code`, returns
         mul = 3 * y
         return (mul,)
 <
+
 We see that Dynamo completely removed the `if` statement from the trace and
 just recorded the operations that were executed with the inputs.
 
@@ -11030,6 +11349,7 @@ We can see this by executing a few more times the example above
     fn(x, 3)
     fn(x, -2)
 <
+
 In this case, `TORCH_LOGS=graph_code` generates two more graphs
 
 >python
@@ -11044,6 +11364,7 @@ In this case, `TORCH_LOGS=graph_code` generates two more graphs
         mul = add * y
         return (mul,)
 <
+
 >python
     def forward(self, l_x_: torch.Tensor, l_n_: torch.SymInt):
         # File: a.py:5, code: y = x ** 2
@@ -11053,6 +11374,7 @@ In this case, `TORCH_LOGS=graph_code` generates two more graphs
         truediv = y / l_n_
         return (truediv,)
 <
+
 Dynamo detected that one integer changed its value after the first call and
 started tracing it. We see that these graphs are generic, and trace the
 variable `n` symbolically via an object of type `SymInt`.
@@ -11184,6 +11506,7 @@ artifacts that are printed out is lines of the form
 >text
     TRACE LOAD_GLOBAL y [TorchInGraphFunctionVariable(<built-in method any>), TensorVariable()]
 <
+
 This is the bytecode for the original program and the state of the stack at
 that point. This is very useful to find where an object was not traced into
 the right `VariableTracker`.
@@ -11203,6 +11526,7 @@ of Python bytecodes. As an example, we can see the implementation of
         items = self.popn(inst.argval)
         self.push(ListVariable(items, mutation_type=ValueMutationNew()))
 <
+
 This is the bytecode generated by constructions like `l = [2, 3, 4]`. In
 this case, since there are three elements, the generated bytecode is
 `BUILD_LIST 3`. This means that we pop the top `3` elements of the stack and
@@ -11275,12 +11599,14 @@ passed. Running
 
     fn(torch.arange(10), "Hello")
 <
+
 with `TORCH_LOGS=guards` prints (among other guards)
 
 >python
     ___check_type_id(L['b'], 94334122025024)
     L['b'] == 'Hello'
 <
+
 This reads as “the local variable `b` should have a specific type (`str` in
 this case, represented by the constant `9433...`) and its value should be
 `'Hello'`”. If we then execute the function again passing a different
@@ -11296,6 +11622,7 @@ argument
     fn(torch.arange(10), "Hello")
     fn(torch.arange(10), "Hi")
 <
+
 we can see the guard that failed by running `TORCH_LOGS=recompiles`
 
 >python
@@ -11303,6 +11630,7 @@ we can see the guard that failed by running `TORCH_LOGS=recompiles`
     triggered by the following guard failure(s):
          - L['b'] == 'Hello'
 <
+
 Guards are accumulated while
 the inputs to the function are wrapped in the builder
 https://github.com/pytorch/pytorch/blob/69f112d5867f785a3a090a0c6d6644ae047033ac/torch/_dynamo/variables/builder.py#L808-L810
@@ -11321,6 +11649,7 @@ contain. In
         a = x * y[0]
         return a * x
 <
+
 `x` and `y` have LocalSource
 https://github.com/pytorch/pytorch/blob/40dc0580a69565b06ec5263efe5d87cecc8200f7/torch/_dynamo/source.py#L80-L92
 as their source, and `y[0]` has GetItemSource
@@ -11342,6 +11671,7 @@ see the guard generated by `GetItemSource` in the following example:
 
     fn(torch.randn(8), ["Hi", "Hello"])
 <
+
 generates the following guards
 
 >python
@@ -11352,6 +11682,7 @@ generates the following guards
     ___check_type_id(L['l'][1], 94439025840192)
     L['l'][1] == 'Hello'
 <
+
 Here, we see the code generated by `GetItemSource` (`[0]` and `[1]`)
 wrapping a `LocalSource` (`L['l']`).
 
@@ -11407,6 +11738,7 @@ look at an example using shapes of tensors.
     fn(torch.randn(4, 3), torch.randn(4, 3))
     fn(torch.randn(8, 3), torch.randn(8, 3))
 <
+
 Running this program with `TORCH_LOGS=graph_code` we see that these two
 calls are traced as
 
@@ -11423,6 +11755,7 @@ calls are traced as
         mul_1 = mul * l_b_
         return (mul_1,)
 <
+
 In the first graph the shape is traced as a constant, but once it changes,
 it traces it symbolically using a `SymInt`s. In general, a simpler way to
 see the shapes of the intermediary values is by running the program with
@@ -11440,6 +11773,7 @@ see the shapes of the intermediary values is by running the program with
     mul_1: (s0, 3)
     mul_1 (concrete): (8, 3)
 <
+
 where we can see that the first dimension of the two tensor args is dynamic,
 given that it is represented by the `s0` variable.
 
@@ -11457,6 +11791,7 @@ We can find how Dynamo implements this by running `TORCH_LOGS=guards`
     L['b'].size()[0] == L['a'].size()[0]
     2 <= L['a'].size()[0]
 <
+
 We see that on the first call, the guards check that the tensors have some
 fixed sizes and strides. These guards fail in the second execution, so it
 retraces. Since it was an `int` guard that failed, in this second iteration
@@ -11519,6 +11854,7 @@ following example:
 
     fn(torch.randn(8))
 <
+
 This code has a guard of the form `2*L['a'].size()[0] >= 16`. This is a
 non-trivial guard in terms of the inputs of the function, but it is
 registered in the middle of the execution of the program. Even more so, we
@@ -11532,6 +11868,7 @@ guard was added
 >text
     eval 2*s0 >= 16 [guard added] at script.py:5 in fn (_dynamo/variables/tensor.py:812 in evaluate_expr)
 <
+
 Placing a breakpoint there and looking at the backtrace is rather useful to
 understand where a guard came from.
 
@@ -11635,6 +11972,7 @@ Let us see this in a simple example
 
     fn(torch.randn(4))
 <
+
 Running this with `TORCH_LOGS=bytecode` shows us the initial bytecode and
 the modified bytecode
 
@@ -11667,6 +12005,7 @@ the modified bytecode
      8 UNPACK_SEQUENCE          1
     10 RETURN_VALUE
 <
+
 We can see that the modified bytecode is split into two functions, `fn`, the
 original function, and a function called `resume_in_fn`. This second
 function is a function created by Dynamo to implement the execution of the
@@ -11826,6 +12165,7 @@ a function or a method using `torch.compile` to enable Dynamo optimization:
     for _ in range(100):
         toy_example(torch.randn(10), torch.randn(10))
 <
+
 For example, the first graph above has the following guards:
 
 >python
@@ -11837,6 +12177,7 @@ For example, the first graph above has the following guards:
     check_tensor(L['a'], Tensor, DispatchKeySet(CPU, BackendSelect, ADInplaceOrView, AutogradCPU), torch.float32, device=None, requires_grad=False, size=[10], stride=[1])
     check_tensor(L['b'], Tensor, DispatchKeySet(CPU, BackendSelect, ADInplaceOrView, AutogradCPU), torch.float32, device=None, requires_grad=False, size=[10], stride=[1])
 <
+
 If any of those guards fail, the graph will be recaptured and recompiled.
 The interesting guard there is `check_tensor`, which checks the following
 `torch.Tensor` properties:
@@ -11864,6 +12205,7 @@ with:
 >bash
     TORCH_LOGS="+dynamo,guards,bytecode"
 <
+
 If you are not familiar with Python bytecode, you can add a decompiler hook
 to decompile the bytecode into human-readable source code. One available
 tool is depyf https://github.com/youkaichao/depyf. If you don't have `depyf`
@@ -11874,6 +12216,7 @@ install decompilation hooks before you run any code.
     import depyf
     depyf.install()
 <
+
 This code triggers useful (but spammy) printouts.
 
 For example, the printouts for the first graph in the `toy_example` are:
@@ -11941,6 +12284,7 @@ For example, the printouts for the first graph in the `toy_example` are:
         return __resume_at_38_2(b, x)
     If you find the decompiled code is wrong, please submit an issue at https://github.com/youkaichao/depyf/issues.
 <
+
 At the top you can see the FX graph. Next, you see the original bytecode of
 the function, followed by the modified bytecode generated by Dynamo, and the
 decompiled source code for reference. Finally, you see the guards which we
@@ -11958,6 +12302,7 @@ functions take the form:
         JUMP_ABSOLUTE <offset> into toy_example
         ... original bytecode of toy_example ...
 <
+
 By generating this `resume_at` function, we force the remainder of the
 function to be executed in a new Python frame which recursively triggers
 Dynamo to restart its capture once execution reaches that point for the
@@ -11983,6 +12328,7 @@ the code to be executed if the guarding conditions are satisfied.
     dis.dis(guard)
     dis.dis(code)
 <
+
 If you know Python bytecode, you can understand the above output.
 
 For the guard function, there is no need to inspect the bytecode. We can
@@ -11992,6 +12338,7 @@ directly access its guarding conditions:
     for code_part in guard.code_parts:
         print(code_part)
 <
+
 The output is:
 
 >python
@@ -12003,6 +12350,7 @@ The output is:
     ___skip_backend_check() or ___current_backend() == ___lookup_backend(140215810860528)
     ___check_tensors(L['a'], L['b'], tensor_check_names=tensor_check_names)
 <
+
 Only when all the conditions are satisfied, the guard function returns true,
 and the compiled code is executed.
 
@@ -12013,6 +12361,7 @@ decompile it.
     from depyf import decompile
     print(decompile(code))
 <
+
 The output is:
 
 >python
@@ -12023,6 +12372,7 @@ The output is:
             return __resume_at_30_1(b, x)
         return __resume_at_38_2(b, x)
 <
+
 Some names referenced in the code are:
 
 - Compiled functions, stored in the global namespace of the module
@@ -12060,6 +12410,7 @@ body code):
     print("source code of __resume_at_38_2:")
     print(decompile(__resume_at_38_2))
 <
+
 >python
     source code of __compiled_fn_0:
     def forward(self, L_a_ : torch.Tensor, L_b_ : torch.Tensor):
@@ -12082,6 +12433,7 @@ body code):
     def <resume in toy_example>(b, x):
         return x * b
 <
+
 However, if we use other backends like the built-in `inductor`, the subgraph
 code will be compiled CUDA kernels for GPU or C++ code for CPU.
 
@@ -12096,6 +12448,7 @@ below:
                 return code(a, b)
         recompile_and_add_another_cache_entry()
 <
+
 The following diagram demonstrates how `torch.compile` transforms and
 optimizes user-written code: it first extracts computation graphs from the
 user-written function, and compiles these graphs into optimized functions,
@@ -12220,6 +12573,7 @@ Non-PT2 usage (check out test/test_fake_tensor.py for more examples):
         # Factory operations automatically get fakeified in the context manager
         fake_z = torch.empty(20)
 <
+
 Q: Why do you have real tensors as inputs?
 
 A: In a PT2 context, this is because you typically are compiling
@@ -12240,6 +12594,7 @@ this):
     with fake_mode:
         ... # do stuff with the fake args, if needed ...
 <
+
 detect_fake_mode will search a number of locations to try to find “the” fake
 tensor mode associated with the lifecycle. Typically it will be pulled off
 of the tracing context.
@@ -12253,6 +12608,7 @@ PT2 post-AOTAutograd usage:
     fake_mode = detect_fake_mode(example_inputs)
     # But in general you don't have to turn it on
 <
+
 Other useful stuff:
 
 >python
@@ -12260,6 +12616,7 @@ Other useful stuff:
     with unset_fake_temporarily():
         ... # fake mode is disabled here, you can do real tensor compute
 <
+
 When might you want to disable fake tensor mode? Usually you don't want to
 do this. One niche case where we've found it useful is to implement constant
 propagation on fake tensors: in this case, we need to do some actual tensor
@@ -12289,6 +12646,7 @@ following footgun:
     with FakeTensorMode():
         real_tensor.t_()
 <
+
 What should this code do? It would be surprising if we actually modified the
 metadata on the real tensor. But at the same time, there isn't any obvious
 opportunity to create a FakeTensor. So we conservatively decided to make
@@ -12596,6 +12954,7 @@ Given a program like:
     torch.compile(some_fun)(x)
     ...
 <
+
 Torchdynamo will attempt to compile all of the torch/tensor operations
 within `some_fun()` into a single FX graph, but it may fail to capture
 everything into one graph.
@@ -12646,6 +13005,7 @@ Here is an example usage:
       ...
     """
 <
+
 To throw an error on the first graph break encountered you can disable
 python fallbacks by using `fullgraph=True`, this should be familiar if
 you've worked with export based compilers.
@@ -12787,6 +13147,7 @@ code meets the following requirements:
     x = torch.randn(2, 3)
     f(x)
 <
+
 A common pitfall is using `allow_in_graph` to annotate a function that
 invokes an `nn.Module`. This is because the outputs now depend on the
 parameters of the `nn.Module`. To get this to work, use
@@ -12864,6 +13225,7 @@ the `torch.compile` decorator.
     Z = numpy_fn(X, Y)
     assert isinstance(Z, np.ndarray)
 <
+
 Executing this example with the environment variable
 `TORCH_LOGS=output_code`, we can see that `torch.compile` was able to fuse
 the multiplication and the sum into one C++ kernel. It was also able to
@@ -12894,6 +13256,7 @@ Yes you can! To do so, you may simply execute your code within a
         Z = numpy_fn(X, Y)
     assert isinstance(Z, np.ndarray)
 <
+
 In this example, `numpy_fn` will be executed in CUDA. For this to be
 possible, `torch.compile` automatically moves `X` and `Y` from CPU to CUDA,
 and then it moves the result `Z` from CUDA to CPU. If we are executing this
@@ -12914,6 +13277,7 @@ by using `torch.compiler.wrap_numpy`:
     assert isinstance(Z, torch.Tensor)
     assert Z.device.type == "cuda"
 <
+
 Here, we explicitly create the tensors in CUDA memory, and pass them to the
 function, which performs all the computations on the CUDA device.
 `wrap_numpy` is in charge of marking any `torch.Tensor` input as an input
@@ -12937,6 +13301,7 @@ Using this decorator, we can also differentiate through NumPy code!
     # X.grad now holds the gradient of the computation
     print(X.grad)
 <
+
 We have been using `fullgraph=True` as graph break are problematic in this
 context. When a graph break occurs, we need to materialize the NumPy arrays.
 Since NumPy arrays do not have a notion of `device` or `requires_grad`, this
@@ -12964,6 +13329,7 @@ context manager:
     assert isinstance(Z, torch.Tensor)
     assert Z.device.type == "cuda"
 <
+
 During the graph break, the intermediary tensors still need to be moved to
 CPU, but when the tracing is resumed after the graph break, the rest of the
 graph is still traced on CUDA. Given this CUDA <> CPU and CPU <> CUDA
@@ -12987,6 +13353,7 @@ functions:
     from torch._dynamo import config
     config.trace_numpy = False
 <
+
 If the bug lies in the traced NumPy code, we can execute the NumPy code
 eagerly (without `torch.compile`) using PyTorch as a backend by importing
 `import torch._numpy as np`. This should just be used for debugging purposes
@@ -13273,6 +13640,7 @@ understanding of how you can use `torch.compile` in your own programs.
     input_tensor = torch.randn(10000).to(device="cuda:0")
     a = new_fn(input_tensor)
 <
+
 A more famous pointwise operator you might want to use would be something
 like `torch.relu()`. Pointwise ops in eager mode are suboptimal because each
 one would need to read a tensor from the memory, make some changes, and then
@@ -13313,6 +13681,7 @@ following:
        tmp2 = tl.sin(tmp1)
        tl.store(out_ptr0 + (x0 + tl.zeros([XBLOCK], tl.int32)), tmp2, xmask)
 <
+
   Note: ~
 
   The above code snippet is an example. Depending on your hardware, you
@@ -13334,6 +13703,7 @@ Next, let's try a real model like resnet50 from the PyTorch hub.
     opt_model = torch.compile(model, backend="inductor")
     opt_model(torch.randn(1,3,64,64))
 <
+
 And that is not the only available backend, you can run in a REPL
 `torch.compiler.list_backends()` to see all the available backends. Try out
 the `cudagraphs` next as inspiration.
@@ -13361,6 +13731,7 @@ optimize it:
     encoded_input = tokenizer(text, return_tensors='pt').to(device="cuda:0")
     output = model(**encoded_input)
 <
+
 If you remove the `to(device="cuda:0")` from the model and `encoded_input`,
 then Triton will generate C++ kernels that will be optimized for running on
 your CPU. You can inspect both Triton or C++ kernels for BERT. They are more
@@ -13438,6 +13809,7 @@ kernels. We take `mixnet_l` as an example.
           python -u benchmarks/dynamo/timm_models.py –backend inductor –amp
           –performance –dashboard –only mixnet_l –disable-cudagraphs –training
 <
+
      Note: ~
 
      The tool relies on kernel name to decide its category. Enabling
@@ -13502,6 +13874,7 @@ In the output, you can notice the following:
   >bash
         (Forward graph) Percent of time when GPU is busy: 32.69%
 <
+
   This means the model has a lot of CPU overhead. This is consistent with
   the fact that enabling cudagraphs improve densenet121's perf a lot.
 
@@ -13555,6 +13928,7 @@ We can check if max-autotune helps this kernel, by running:
 >bash
        **TORCHINDUCTOR_MAX_AUTOTUNE=1 python /tmp/k.py**
 <
+
 We may also temporarily add more reduction heuristics and run the script
 again to check how that helps with the kernel.
 
@@ -13598,6 +13972,7 @@ project:
    >bash
        TORCH_TRACE=~/my_trace_log_dir INDUCTOR_PROVENANCE=1 python your_program.py
 <
+
    This will generate a log file in `~/my_trace_log_dir`. The log file will
    be used by tlparse to generate the provenance tracking highlighter.
 
@@ -13606,6 +13981,7 @@ project:
    >bash
        tlparse log_file_name.log --inductor-provenance
 <
+
    - Even if you don't add the `--inductor-provenance` flag, you should be
      able to see the mapping in json format in the
      `inductor_provenance_tracking_node_mappings_<number>.json` file in the
@@ -14500,6 +14876,7 @@ following parts of this example program:
 
         prof.export_chrome_trace("trace.json")
 <
+
 Viewing chrome traces: In the Chrome browser, open chrome://tracing and load
 the json file. Use the “w” and “s” keys to zoom in and out, and use “a” and
 “d” to scroll left and right. “?” will show a “help” screen with a list of
@@ -14592,6 +14969,7 @@ See an example below:
 
         prof.export_chrome_trace("trace_compile.json")
 <
+
 Note a few things:
 
 - The first invocation should occur during profiling in order to capture
@@ -14771,6 +15149,7 @@ calls with `torch.ops.aten.mul.Tensor()` calls:
             if node.op == "call_function" and node.target == torch.ops.aten.add.Tensor:
                 node.target = torch.ops.aten.mul.Tensor
 <
+
 We can also delete and append new nodes through FX utility functions that
 can be found in the Graph
 https://pytorch.org/docs/stable/fx.html#torch.fx.Graph documentation. For
@@ -14792,6 +15171,7 @@ example, if we want to insert a `torch.ops.aten.relu.default()` after the
                     # Replace all the places that use `node` to now use the `new_relu_node`
                     node.replace_all_uses_with(new_relu_node)
 <
+
 In general, transformations can be roughly categorized into a couple of
 axis:
 
@@ -14838,6 +15218,7 @@ An example is:
 
     transformed_graph_module = ReplaceAddWithMul(graph_module).transform()
 <
+
 The `super().call_function(target, args, kwargs, meta)` call creates a
 `call_function` FX node, and returns the result of running the operator with
 the given arguments.
@@ -14954,6 +15335,7 @@ Note: ~
 >text
     This is an inplace operation.
 <
+
 The `pattern` and `replacement` inputs must be callable functions or
 GraphModules containing the same operators that are used within the graph
 (ATen ops) so that the subgraph rewriter can find the correct pattern in the
@@ -14978,6 +15360,7 @@ An example:
         traced_module, pattern, replacement
     )
 <
+
 The subgraph rewriter returns a list of `ReplacedPatterns`:
 
 >python
@@ -14990,6 +15373,7 @@ The subgraph rewriter returns a list of `ReplacedPatterns`:
         # List of nodes that were added into the graph
         replacements: List[Node]
 <
+
 Note: ~
 
 >text
@@ -15023,6 +15407,7 @@ An example:
     )
     graph_module_out = pm(graph_module)
 <
+
 To add a common set of checks that are run after each pass, we can call the
 function `set_checks(check: Callable)` which takes in a callable function as
 input. If the `run_checks_after_each_pass` flag is set, the `check` will be
@@ -15101,6 +15486,7 @@ An example:
     subgraph_matcher = SubgraphMatcher(pattern_graph)
     match_result = subgraph_matcher.match(large_model_graph)
 <
+
 The `match` function returns a list of `InternalMatch`:
 
 >python
@@ -15257,6 +15643,7 @@ from a Python builtin library (exact output may differ).
 
     fn(torch.ones(3, 3))
 <
+
 >python
     $TORCH_LOGS="graph_breaks" python playground.py
     Graph break in user code at /data/users/williamwen/pytorch/playground.py:7
@@ -15306,6 +15693,7 @@ the input's type, device, dtype, shape, etc.
 
     fn(torch.ones(3, 3))
 <
+
 >bash
     $ TORCH_LOGS="guards" python playground.py
     GUARDS:
@@ -15340,6 +15728,7 @@ the tensor argument's shape failed.
     fn(torch.ones(3, 3))
     fn(torch.ones(4, 4))
 <
+
 >bash
     $ TORCH_LOGS="recompiles" python playground.py
     Recompiling function fn in /data/users/williamwen/pytorch/playground.py:3
@@ -15372,12 +15761,14 @@ recompile.
     fn(torch.ones(3, 3))
     fn(torch.ones(4, 4))
 <
+
 >bash
     $ TORCH_LOGS="dynamic,recompiles" python playground.py
     create_symbol s0 = 3 for L['x'].size()[0] [2, int_oo] at playground.py:5 in fn (_dynamo/variables/builder.py:2718 in <lambda>), for more info run with TORCHDYNAMO_EXTENDED_DEBUG_CREATE_SYMBOL="s0"
     produce_guards
     produce_guards
 <
+
 For more information on dynamic shapes, see The dynamic shapes manual
 https://docs.google.com/document/d/1GgvOe7C8_NVOMLOCwDaYV1mXXyHMXY7ExoewHqooxrs/edit#heading=h.fh8zzonyw8ng.
 
@@ -15401,6 +15792,7 @@ command with
     pip install tlparse
     tlparse /tmp/tracedir
 <
+
 This approach works even if you are running a distributed job, providing a
 trace for each rank. It will open your browser with HTML similar to what's
 generated above. If you are making a bug report for a complicated problem
@@ -15451,6 +15843,7 @@ variable looks like this:
 >bash
     TORCH_LOGS="<option1>,<option2>,..." python foo.py
 <
+
 Useful high-level options include:
 
 - `graph_breaks`: logs locations of graph breaks in user code and the reason
@@ -15468,6 +15861,7 @@ Also, you can programmatically set logging options using
     torch._logging.set_logs(graph_breaks=True)
     ...
 <
+
 More `TORCH_LOGS` options are
 |user_guide-torch_compiler-torch.compiler_troubleshooting-troubleshooting-torch-logs-options|.
 For the full list of options, see torch._logging
@@ -15509,6 +15903,7 @@ wrapper modules like DDP or FSDP very well, so consider applying
         inp = ...
         out = opt_model(inp)
 <
+
 >python
     # training
     model = ...
@@ -15526,6 +15921,7 @@ wrapper modules like DDP or FSDP very well, so consider applying
         inp = ...
         train(model, inp)
 <
+
 >python
     # DistributedDataParallel
     model = ...
@@ -15576,6 +15972,7 @@ compilation for recursive calls.
         # graph break
         bad2_outer(...)
 <
+
 For example, we use `torch.compiler.disable` to disable `torch.compile` on
 sparse architecture in recommendation models, as the sparse arch is
 difficult to compile. Preprocessing and logging functions are other examples
@@ -15644,6 +16041,7 @@ tensor data accesses (`.item`, `.data_ptr`).
 
     fn(torch.ones(3, 3))
 <
+
 >python
     $ TORCH_LOGS="graph_breaks" python playground.py
     Graph break in user code at /data/users/williamwen/pytorch/playground.py:6
@@ -15680,6 +16078,7 @@ tensor data accesses (`.item`, `.data_ptr`).
         raise Unsupported(msg, case_name=case_name)
     torch._dynamo.exc.Unsupported: Tensor.item
 <
+
 The general workaround for these graph breaks is to avoid doing
 data-dependent operations. Some specific workarounds are:
 
@@ -15706,6 +16105,7 @@ data-dependent operations. Some specific workarounds are:
         else:
             return y - x
 <
+
 - Use higher-order ops like `torch.cond`
   (https://pytorch.org/docs/main/cond.html) in place of data-dependent
   control flow
@@ -15728,6 +16128,7 @@ data-dependent operations. Some specific workarounds are:
             (x,),
         )
 <
+
 - If you have a `.item()` call, try
   `torch._dynamo.config.capture_scalar_outputs = True` or
   `TORCHDYNAMO_CAPTURE_SCALAR_OUTPUTS=1`
@@ -15771,6 +16172,7 @@ differ if, for example, a mutation occurs.
 
     fn(torch.ones(3, 3))
 <
+
 >bash
     $ TORCH_LOGS="graph_breaks" python playground.py
     log!
@@ -15793,6 +16195,7 @@ by providing an extra argument.
 
     fn(torch.ones(3, 3))
 <
+
 >python
     $ TORCH_LOGS="graph_breaks" python playground.py
     Graph break in user code at /data/users/williamwen/pytorch/playground.py:5
@@ -15802,6 +16205,7 @@ by providing an extra argument.
         y = torch.sin(x, x)
     ...
 <
+
 It can be difficult to tell from the logs if the error is caused by your
 code or because of a `torch.compile` bug. In order to differentiate, we
 recommend trying to run your code without `torch.compile` to see if you
@@ -15821,6 +16225,7 @@ Recompilations due to mismatched shapes are in the form:
 >text
     tensor 'L['x']' size mismatch at index 0. expected 3, actual 4
 <
+
 Make sure that the `dynamic` option of `torch.compile` is not set to
 `False`. The default option, `dynamic=None`, will only attempt dynamic
 shapes after the first compilation. You can set `dynamic=True` to upfront
@@ -15851,12 +16256,14 @@ cache size limit (8), we stop attempting to recompile.
     for i in range(1, 10):
         fn(torch.ones(i))
 <
+
 >bash
     $ python playground.py
     torch._dynamo hit config.recompile_limit (8)
         function: 'fn' (/data/users/williamwen/pytorch/playground.py:5)
         last reason: 0/0: tensor 'L['x']' size mismatch at index 0. expected 1, actual 9
 <
+
 If you know that the number of recompilations has a reasonable constant
 upper bound, you can raise the cache size limit. If the cost of
 recompilation outweighs the benefit of compilation, then you can consider
@@ -15879,6 +16286,7 @@ function call.
     for i in range(1, 10):
         fn(torch.ones(i), 0.5 + i)
 <
+
 >bash
     $ TORCH_LOGS="recompiles" python playground.py
     Recompiling function fn in /data/users/williamwen/pytorch/playground.py:3
@@ -15895,6 +16303,7 @@ function call.
         function: 'fn' (/data/users/williamwen/pytorch/playground.py:3)
         last reason: 0/0: L['c'] == 1.5
 <
+
 In particular, for LR schedulers, initializing with a constant can lead to
 recompilations:
 
@@ -15916,6 +16325,7 @@ recompilations:
     for i in range(1, 10):
         fn(torch.ones(3, 3))
 <
+
 >bash
     $ TORCH_LOGS="recompiles" python playground.py
     Recompiling function step in /data/users/williamwen/pytorch/torch/optim/adam.py:189
@@ -15932,6 +16342,7 @@ recompilations:
         function: 'step' (/data/users/williamwen/pytorch/torch/optim/adam.py:189)
         last reason: 3/0: L['self'].param_groups[0]['lr'] == 0.01
 <
+
 In both examples, we can wrap float variables in tensors in order to prevent
 recompilations.
 
@@ -16121,6 +16532,7 @@ double check that the correct ops are being traced.
 
     f(torch.ones(3, 3))
 <
+
 >python
     $ TORCH_LOGS="trace_bytecode,trace_source,graph_code" python playground.py
     TRACE starts_line /data/users/williamwen/pytorch/playground.py:6 in f ()
@@ -16204,6 +16616,7 @@ The second way to insert a breakpoint is to use
         comptime.breakpoint()
         ...
 <
+
 A comptime breakpoint is convenient as it enables you to inspect the Dynamo
 state at a specific location within the user code being traced. It does not
 require you to insert a breakpoint in the Dynamo source or to conditionally
@@ -16231,6 +16644,7 @@ When a comptime breakpoint is triggered, you can do the following:
 
     f(torch.ones(3, 3))
 <
+
 >python
     $ python playground.py
     --Return--

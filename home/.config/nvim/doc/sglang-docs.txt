@@ -104,6 +104,7 @@ Conceptually, the policy probes one step beyond the observed acceptance:
 >text
     target_steps ≈ clamp(round(ema_accept_len) + 1, min(candidate_steps), max(candidate_steps))
 <
+
 So if recent requests consistently accept more drafted tokens, the policy
 tends to move up. If they start rejecting earlier, it tends to move down.
 
@@ -122,6 +123,7 @@ needs to be valid for adaptive mode.
         --speculative-num-draft-tokens 4 \
         --speculative-adaptive
 <
+
 If you want to override the defaults, add
 `--speculative-adaptive-config /path/to/adaptive_spec.json`.
 
@@ -136,6 +138,7 @@ Example config:
       "8": {"candidate_steps": [1],       "up_hysteresis": 0.0, "down_hysteresis": 0.0,   "ceiling_coeff": 0}
     }
 <
+
 Non-integer keys (`ema_alpha`, `warmup_batches`, `update_interval`) are
 global overrides applied to every BS slot. Integer keys (`"1"`, `"8"`)
 define per-BS slots.
@@ -176,6 +179,7 @@ You can inspect the active tier and acceptance metric via `/server_info`:
 >bash
     curl -s http://127.0.0.1:30000/server_info | jq '.internal_states[0] | {speculative_num_steps, avg_spec_accept_length}'
 <
+
 - `speculative_num_steps` is the current active tier
 - `avg_spec_accept_length` helps explain whether the server is likely to
   move up or down
@@ -599,6 +603,7 @@ Launch Command for Different Attention Backends
       --attention-backend flashinfer \
       --trust-remote-code
 <
+
 - FlashAttention 3 (Default for Hopper Machines, e.g., H100, H200, H20)
 
 [Command]
@@ -615,6 +620,7 @@ Launch Command for Different Attention Backends
       --trust-remote-code \
       --attention-backend fa3
 <
+
 - Triton
 
 [Command]
@@ -631,6 +637,7 @@ Launch Command for Different Attention Backends
       --attention-backend triton \
       --trust-remote-code
 <
+
 - FlashMLA
 
 [Command]
@@ -650,6 +657,7 @@ Launch Command for Different Attention Backends
       --kv-cache-dtype fp8_e4m3 \
       --trust-remote-code
 <
+
 - TRTLLM MLA (Optimized for Blackwell Architecture, e.g., B200)
 
 [Command]
@@ -663,6 +671,7 @@ Launch Command for Different Attention Backends
       --attention-backend trtllm_mla \
       --trust-remote-code
 <
+
 - TRTLLM MLA with FP8 KV Cache (Higher concurrency, lower memory footprint)
 
 [Command]
@@ -677,6 +686,7 @@ Launch Command for Different Attention Backends
       --kv-cache-dtype fp8_e4m3 \
       --trust-remote-code
 <
+
 - TRTLLM MHA (Optimized for Blackwell Architecture, e.g., B200)
 
 [Command]
@@ -690,6 +700,7 @@ Launch Command for Different Attention Backends
       --attention-backend trtllm_mha \
       --trust-remote-code
 <
+
 - TRTLLM MHA (XQA backend) (Optimized for SM90 and SM120, e.g., H20, H200,
   5090) Note that TRTLLM XQA backend only works well for pagesize 64.
 
@@ -704,6 +715,7 @@ Launch Command for Different Attention Backends
       --decode-attention-backend trtllm_mha \
       --trust-remote-code
 <
+
 - HPC-Ops (MHA kernels from HPC-Ops https://github.com/Tencent/hpc-ops by
   the Tencent Hunyuan AI Infra team; Hopper (SM90) only, requires installing
   the `hpc` package from source, page size 64, bf16 or fp8_e4m3 KV cache,
@@ -732,6 +744,7 @@ Launch Command for Different Attention Backends
       --page-size 64 \
       --trust-remote-code
 <
+
 - FlashAttention 4 (MHA & MLA)
 
 [Command]
@@ -752,6 +765,7 @@ Launch Command for Different Attention Backends
       --prefill-attention-backend fa4 \
       --trust-remote-code
 <
+
 - Ascend
 
 [Command]
@@ -763,6 +777,7 @@ Launch Command for Different Attention Backends
       --model meta-llama/Meta-Llama-3.1-8B-Instruct \
       --attention-backend ascend
 <
+
 - Intel XPU
 
 [Command]
@@ -774,6 +789,7 @@ Launch Command for Different Attention Backends
       --model meta-llama/Meta-Llama-3.1-8B-Instruct \
       --attention-backend intel_xpu
 <
+
 - Wave
 
 [Command]
@@ -785,6 +801,7 @@ Launch Command for Different Attention Backends
       --model meta-llama/Meta-Llama-3.1-8B-Instruct \
       --attention-backend wave
 <
+
 - FlexAttention
 
 [Command]
@@ -796,6 +813,7 @@ Launch Command for Different Attention Backends
       --model meta-llama/Meta-Llama-3.1-8B-Instruct \
       --attention-backend flex_attention
 <
+
 - Torch Native
 
 [Command]
@@ -890,6 +908,7 @@ the breakable backend for decode.
         --cuda-graph-backend-decode breakable \
         --debug-cuda-graph
 <
+
 This mode is intended for debugging only --- it eliminates the performance
 benefit of CUDA graphs since every op runs eagerly.
 
@@ -929,6 +948,7 @@ storage belongs to the graph pool and can be reused after its consumers:
     def dynamic_scale(x):
         return x * 2
 <
+
 The factory receives the function's arguments and returns a tensor, or
 nested tuples/lists of tensors and `None`. Output shapes, dtypes, devices,
 and structure must match on every replay. The wrapper copies the results
@@ -955,6 +975,7 @@ You can also insert a bare graph break (no computation) using the
         x = self.layer2(x)
         return x
 <
+
 Breakable CUDA graph is selected per phase. Prefill uses it by default on
 CUDA; to use it for decode (without debug mode), pass
 `--cuda-graph-backend-decode breakable`:
@@ -1003,6 +1024,7 @@ During capture, the flow is:
       ... more graphable ops ...
     End capture (segment N)
 <
+
 Each segment is independently instantiated as a CUDA graph executable. The
 non-graph functions and their argument references are stored for replay.
 
@@ -1016,6 +1038,7 @@ During replay:
       2. Run the recorded non-graph function i eagerly
     Launch final CUDA graph segment
 <
+
 The non-graph functions are invoked with the same tensor references as
 capture time. Since these references point to the CUDA graph's static
 input/output buffers, they see updated values on each replay.
@@ -1161,6 +1184,7 @@ Terminal 1 - Launch SGLang Server:
         --load-format dummy \
         --checkpoint-engine-wait-weights-before-ready
 <
+
 Terminal 2 - Run Checkpoint Engine:
 
 Using sglang entrypoint:
@@ -1176,6 +1200,7 @@ Using sglang entrypoint:
         --checkpoint-path /path/to/Qwen/Qwen3-8B/ \
         --inference-parallel-size 8
 <
+
 Using torchrun directly:
 
 [Command]
@@ -1211,6 +1236,7 @@ Launch SGLang server:
         --checkpoint-engine-wait-weights-before-ready \
         --host [IP]
 <
+
 Run checkpoint engine:
 
 Using sglang entrypoint (recommended):
@@ -1226,6 +1252,7 @@ Using sglang entrypoint (recommended):
         --checkpoint-path /path/to/Qwen/Qwen3-8B/ \
         --inference-parallel-size 8
 <
+
 Using torchrun directly:
 
 [Command]
@@ -1244,6 +1271,7 @@ Using torchrun directly:
         --checkpoint-path /path/to/Qwen/Qwen3-8B/ \
         --inference-parallel-size 8
 <
+
 Node 1:
 
 Launch SGLang server:
@@ -1261,6 +1289,7 @@ Launch SGLang server:
         --checkpoint-engine-wait-weights-before-ready \
         --host [IP]
 <
+
 Run checkpoint engine:
 
 Using sglang entrypoint (recommended):
@@ -1276,6 +1305,7 @@ Using sglang entrypoint (recommended):
         --checkpoint-path /path/to/Qwen/Qwen3-8B/ \
         --inference-parallel-size 8
 <
+
 Using torchrun directly:
 
 [Command]
@@ -1318,6 +1348,7 @@ Launch SGLang server:
         --nnodes 2 \
         --node-rank 0
 <
+
 Run checkpoint engine:
 
 Using sglang entrypoint (recommended):
@@ -1333,6 +1364,7 @@ Using sglang entrypoint (recommended):
         --checkpoint-path /path/to/Qwen/Qwen3-8B/ \
         --inference-parallel-size 16
 <
+
 Using torchrun directly:
 
 [Command]
@@ -1351,6 +1383,7 @@ Using torchrun directly:
         --checkpoint-path /path/to/Qwen/Qwen3-8B/ \
         --inference-parallel-size 16
 <
+
 Node 1:
 
 Launch SGLang server:
@@ -1371,6 +1404,7 @@ Launch SGLang server:
         --nnodes 2 \
         --node-rank 1
 <
+
 Run checkpoint engine:
 
 Using sglang entrypoint (recommended):
@@ -1386,6 +1420,7 @@ Using sglang entrypoint (recommended):
         --checkpoint-path /path/to/Qwen/Qwen3-8B/ \
         --inference-parallel-size 16
 <
+
 Using torchrun directly:
 
 [Command]
@@ -1564,6 +1599,7 @@ You can enable CUDA Graph for ViT by setting env variable
     python3 -m sglang.launch_server \
       --model Qwen/Qwen3-VL-8B-Instruct
 <
+
 To run the ViT graph together with Piecewise CUDA Graph over the decoder's
 prefill, ask for the prefill backend explicitly. Qwen3-VL is on neither
 multimodal allowlist, so the default backend resolves prefill to `disabled`
@@ -1611,6 +1647,7 @@ Foundry is an optional dependency, published on PyPI as `foundry-core`
 >bash
     pip install "sglang[foundry]"
 <
+
 The PyPI wheel (Linux x86_64) is built against the torch SGLang pins. For
 another torch / CUDA pair, add the pair's package index
 (`whl/<cuda>/torch<A.B>/`, see the Foundry README
@@ -1629,6 +1666,7 @@ USAGE                    *docs-advanced_features-cuda_graph_persistence-usage*
     # Later starts: restore the graphs from the archive.
     sglang serve --model-path Qwen/Qwen3-1.7B --cuda-graph-persistence load
 <
+
 Engines with `--cuda-graph-persistence` run with `TORCHDYNAMO_DISABLE=1`.
 Foundry pins it for the scheduler processes (a contrary value disables
 persistence, see below): with TorchDynamo on, `save` fails at the first
@@ -1646,6 +1684,7 @@ flag's mode wins:
     workspace_root = "/data/foundry_archive/qwen3-1.7b"
     region_size = "256GB"
 <
+
 `region_size` is the address range every device allocation of a scheduler
 lands in after Foundry's setup: weights, KV pool, graph memory and
 symmetric-memory reservations under 2 GiB. Only address space is reserved up
@@ -1663,6 +1702,7 @@ the restore per runner:
     [Foundry] cuda graph persistence active: pid=<pid> mode=load config=<toml or None>
     [Foundry] Loaded <N> SGLang graphs in <s>s
 <
+
 Run engines with and without `--cuda-graph-persistence` in separate
 processes.
 
@@ -1711,6 +1751,7 @@ and the reason, persistence is disabled and the server initialises natively
 >text
     [Foundry] unsupported at capture state: DeepEPv3Dispatcher has no prebuild; cuda-graph persistence disabled, continuing natively
 <
+
 Foundry detects this while resolving the server args, at the first capture
 (a MoE dispatcher without `prebuild()`, or with its state still pending) and
 on `save` at each capture (state created inside the graph capture). A `save`
@@ -1729,6 +1770,7 @@ and the log names the cause.
     # the region cannot be reserved at base_addr:
     RuntimeError: [Foundry] could not reserve the allocation region at base_addr=<base> with region_size=<size> (...): choose another base_addr or a smaller region_size in the Foundry TOML
 <
+
 The first two are followed by the CUDA out-of-memory error of the allocation
 that failed.
 
@@ -1779,6 +1821,7 @@ replica:
     attn_tp_size = tp_size / attn_dp_size
     attn_tp_size % dcp_size == 0
 <
+
 For example, `TP=64, attention DP=4, DCP=16` creates four valid 16-rank
 attention replicas. `DCP=32` would cross replica boundaries and is invalid.
 
@@ -1803,6 +1846,7 @@ MLA decode on DeepSeek-V3.1 with DCP 8 inside TP 8:
       --host 0.0.0.0 \
       --port 30000
 <
+
 Kimi K3 on 32 GPUs with DPA and DCP 8. The model override enables replicated
 Q by default; the communication backend resolves generically to `fi_a2a` on
 MNNVL systems, otherwise `a2a`:
@@ -1822,6 +1866,7 @@ MNNVL systems, otherwise `a2a`:
       --host 0.0.0.0 \
       --port 30000
 <
+
 See the |sglang-autoregressive-Moonshotai-Kimi-K3| for large-scale presets
 that combine DCP with DPA and expert parallelism.
 
@@ -1853,6 +1898,7 @@ DCP exposes a shared virtual allocator:
     owner(v)          = v mod c
     physical(v)       = floor(v / c)
 <
+
 Every rank sees the same request-to-token map. On write, it keeps its
 positions and compacts them into the local physical pool. One widened
 virtual page maps to one physical page on each rank, so the layout stays
@@ -2247,6 +2293,7 @@ in your requests:
     # Each seed will produce a different but reproducible response
     # Using the same seed will always produce the same response
 <
+
 This approach ensures that:
 
 - Different seeds produce diverse responses
@@ -2271,6 +2318,7 @@ Run deterministic tests to verify consistent outputs:
     # Radix Cache Consistency mode: test radix cache determinism (cached vs uncached prefill)
     python3 -m sglang.test.test_deterministic --test-mode radix_cache
 <
+
 Expected result: All tests should show `Unique samples: 1` (perfectly
 deterministic).
 
@@ -2367,6 +2415,7 @@ Recommended setup for DeepSeek
         --moe-a2a-backend deepep \
         --moe-runner-backend deep_gemm
 <
+
   Note: `--attn-dp-size` sets the number of attention data-parallel groups
   inside the TP group. If `attn_dp_size` is 1 (default), DPA is disabled.
 
@@ -2408,6 +2457,7 @@ while the FFN stays tensor parallel:
         --tp 8 \
         --attn-dp-size 8
 <
+
 Important: `--attn-dp-size` must be greater than 1 for DPA to work. When
 `attn_dp_size == 1` (default), DPA is disabled. The constraint
 `tp_size % attn_dp_size == 0` must also be satisfied. `--dp-size` only sets
@@ -2457,6 +2507,7 @@ can use `--no-enable-tp-lm-head-all-to-all` to opt out, or
         --tp 8 \
         --attn-dp-size 8
 <
+
 Prefill / colocated workers will fallback to TP LMHead with allgather, as
 well as other parallel strategies. More details can be found in PR #32313
 https://github.com/sgl-project/sglang/pull/32313.
@@ -2486,6 +2537,7 @@ processes within a single SGLang instance, under the control of
         --model-path meta-llama/Meta-Llama-3.1-8B-Instruct \
         --dp-size 4
 <
+
 Limitations:
 
 - Built-in in-process load balancing only (e.g., `round_robin`,
@@ -2581,6 +2633,7 @@ From PyPI (Linux x86_64 and aarch64), which puts `sgl-router` on your
 >bash
     pip install sgl-router
 <
+
 As a container image, `lmsysorg/sgl-router`: `latest` (the newest release),
 `v<version>`, or `nightly` (built from main every night):
 
@@ -2588,6 +2641,7 @@ As a container image, `lmsysorg/sgl-router`: `latest` (the newest release),
     docker pull lmsysorg/sgl-router:latest
     docker run --rm --network host lmsysorg/sgl-router:latest --help    # router flags go after the image name
 <
+
 From source, in the `sgl-router` directory of the SGLang repository (this
 needs a Rust toolchain, e.g., from rustup https://rustup.rs):
 
@@ -2596,6 +2650,7 @@ needs a Rust toolchain, e.g., from rustup https://rustup.rs):
     cargo build --release --bin sgl-router
     cp target/release/sgl-router /usr/local/bin/
 <
+
 1. Launch workers
 
 Launch one SGLang server per replica, on one or more nodes.
@@ -2620,6 +2675,7 @@ endpoint port.
         --load-publish-endpoint auto \
         --port 8000
 <
+
 2. Launch sgl-router pointing to workers
 
 >bash
@@ -2631,6 +2687,7 @@ endpoint port.
         --host 0.0.0.0 \
         --port 30000
 <
+
 `--model-id` must match the servers' model name, which is their
 `--served-model-name`, or their `--model-path` when that flag is not set.
 The router loads the tokenizer for `--model-id` from Hugging Face; for a
@@ -2686,6 +2743,7 @@ The cache-aware policy provides the best performance for most workloads:
         --cache-affinity-min-matched-tokens 1024 \
         --affinity-mode balanced
 <
+
 How it works:
 
 1. Maintains a radix tree of each worker's cached prefixes, built from the
@@ -2724,6 +2782,7 @@ Recommended command with best practices applied:
         --host 0.0.0.0 \
         --port 30000
 <
+
 For advanced configuration (admission limits, session affinity, DP-rank
 routing, Kubernetes integration), see `sgl-router --help` and the
 sgl-router README
@@ -2740,17 +2799,20 @@ correctly:
 >bash
     curl http://localhost:30000/readiness
 <
+
 2. Check load distribution in the router's Prometheus metrics:
 
 >bash
     curl http://localhost:30000/metrics
 <
+
 >text
     # Key metrics to check
     sgl_router_workers{mode="..."}
     sgl_router_worker_requests_total{worker_url="..."}
     sgl_router_worker_inflight_requests{worker_url="..."}
 <
+
 For detailed metrics and monitoring setup, see the
 sgl-router monitoring guide
 https://github.com/sgl-project/sglang/blob/main/sgl-router/monitoring/README.md.
@@ -3133,6 +3195,7 @@ encoder's card.
       --base-gpu-id 1 \
       --port 30002
 <
+
   Note: ~
 
   `TORCHINDUCTOR_USE_STATIC_CUDA_LAUNCHER=0` works around an inductor static
@@ -3206,6 +3269,7 @@ Example: ~
       --encoder-urls http://127.0.0.1:30000 \
       --port 30002
 <
+
 Notes: ~
 
 - This cache is for multimodal encoder embeddings, not the language model KV
@@ -3245,6 +3309,7 @@ Qwen VL                    *docs-advanced_features-epd_disaggregation-qwen-vl*
       --encoder-transfer-backend zmq_to_scheduler \
       --port 30002
 <
+
 - EPD Disaggregation
 
 [Command]
@@ -3563,6 +3628,7 @@ This design supports multiple backends via `--moe-a2a-backend` and
               v
     [final_hidden_states]
 <
+
 For details, see the MoE Refactor Roadmap
 https://github.com/sgl-project/sglang/issues/8715.
 
@@ -3628,6 +3694,7 @@ spikes:
         self._forward_combine,
     ]
 <
+
 Users need to specify `--enable-two-batch-overlap` to unlock up to 2x
 throughput. For details, see the Large-Scale EP Blog
 https://lmsys.org/blog/2025-05-05-large-scale-ep/#two-batch-overlap.
@@ -3727,6 +3794,7 @@ size (MB) actually allocated. Its calculation formula is as follows:
     # Disable Ant-moving Function
     HCCL_BUFFSIZE >= 2 * (102MB + 4MB + TOTAL_SEQ_LEN * (hidden_size + hidden_size) * topk) + PADDING_BUFFSIZE
 <
+
 Wherein the parameters are described as follows:
 
 - `hidden_size`: hidden size in model config.
@@ -3789,6 +3857,7 @@ CORE HICACHE PARAMETERS
     --hicache-write-policy write_through  # Cache write policy from GPU to CPU
     --hicache-storage-backend             # Optional storage backend (e.g., hf3fs, mooncake, etc.)
 <
+
 Notes: ~
 
 - Besides configuring `--hicache-storage-backend` at startup, SGLang also
@@ -3821,6 +3890,7 @@ Host Pool Sizing
     --hicache-ratio 2
     --hicache-size 0
 <
+
 Guidelines:
 
 - Storage (L3) hits are staged in the host pool before being loaded to the
@@ -3851,6 +3921,7 @@ Memory Layout Optimization
     # Layer-first
     --hicache-mem-layout layer_first
 <
+
 Layout Compatibility:
 
 - `page_first`: Only compatible with `kernel` I/O backend, automatically
@@ -3875,6 +3946,7 @@ Use `tp_lcm_size` in `--hicache-storage-backend-extra-config`:
     # Example: heterogeneous TP = {4, 8}, so lcm = 8
     --hicache-storage-backend-extra-config '{"tp_lcm_size": 8}'
 <
+
 Guidelines:
 
 - Set `tp_lcm_size` to the least common multiple (LCM) of all TP sizes that
@@ -3985,6 +4057,7 @@ parallel reads, atomic page publication, and background LRU eviction:
       --hicache-storage-backend-extra-config \
       '{"file_storage_path":"/mnt/nvme/hicache","max_size":"3Ti","min_free_space":"4Ti","read_workers":8}'
 <
+
 Pages live below the storage root in a namespace derived from the model
 name, parallel layout, and host pool layout, so one root can be shared by
 several deployments. The root resolves exactly like the `file` backend's:
@@ -4099,6 +4172,7 @@ in the repository:
       --hicache-storage-backend dynamic \
       --hicache-storage-backend-extra-config '{"backend_name":"custom_backend_name", "module_path": "your_module_path", "class_name": "YourHiCacheClassName"}'
 <
+
 Configuration Parameters:
 
 - `--hicache-storage-backend`: Set to `dynamic`
@@ -4245,6 +4319,7 @@ no admin key configured, the calls return HTTP 403. Set
     curl -s http://127.0.0.1:30000/hicache/storage-backend \
       -H "Authorization: Bearer ${SGLANG_ADMIN_API_KEY}"
 <
+
 Example response:
 
 [Config]
@@ -4273,6 +4348,7 @@ Example response:
         "hicache_storage_backend": "mooncake"
       }'
 <
+
 [Command]
 
 [Command]Command
@@ -4287,6 +4363,7 @@ Example response:
         "hicache_storage_prefetch_policy": "timeout"
       }'
 <
+
 Notes: ~
 
 - `hicache_storage_backend_extra_config_json` can include both:
@@ -4306,6 +4383,7 @@ Notes: ~
     curl -s -X DELETE http://127.0.0.1:30000/hicache/storage-backend \
       -H "Authorization: Bearer ${SGLANG_ADMIN_API_KEY}"
 <
+
 Notes: ~
 
 - Detach only makes SGLang stop using the L3 storage backend and stops
@@ -4397,6 +4475,7 @@ transfer and removes the staging DMA step.
                                   ▼
                          swap-in kernel (on-demand top-k)
 <
+
 For DeepSeek V4, the direct-to-host path writes only C4 KV into the decode
 host pool. The c4_indexer and C128 KV remain device-to-device transfers.
 
@@ -4495,6 +4574,7 @@ Decode Instance (with HiSparse)
         --enable-hisparse \
         --hisparse-config='{"top_k": 2048, "device_buffer_size": 6144, "host_to_device_ratio": 10, "swap_in_block_size": 960}'
 <
+
   Note: For DSA models, `--kv-cache-dtype` defaults to `auto`, which
   resolves to `fp8_e4m3` on SM100+ (Blackwell) and on MI355X (gfx950) with
   AITER enabled and the `triton` or `tilelang` DSA backends, and `bfloat16`
@@ -4707,6 +4787,7 @@ Each rank prints both pools:
     KV Cache is allocated. dtype: torch.float8_e4m3fn, #tokens: 5890560, KV size: 32.89 GB
     max_running_requests is capped to 85 by the mamba state cache (max_mamba_cache_size=429, 5 state slots per request)
 <
+
 A running request holds several state slots: 5 with the default
 `extra_buffer` strategy and the overlap scheduler, 4 with
 `--mamba-radix-cache-strategy extra_buffer_lazy`, plus speculative draft
@@ -4872,6 +4953,7 @@ is ready. Look for log entries like this:
 >text
     [2025-08-11 17:17:03] max_total_num_tokens=665690, chunked_prefill_size=8192, max_prefill_tokens=16384, max_running_requests=4096, context_len=65536, available_gpu_mem=13.50 GB
 <
+
 Check the `available_gpu_mem` value.
 
 - If it is between 5--8 GB, the setting is good.
@@ -5048,6 +5130,7 @@ its own pages. For each layer, execution follows this order:
 >text
     Restore local pages → Gather the prefix → Run attention
 <
+
 With GLM MTP, the target and draft KV/indexer state follow the same
 ownership plan and are restored together. During
 |sglang-docs-advanced_features-pd_disaggregation|, each prefill rank sends
@@ -5434,6 +5517,7 @@ Note: SGLang supports LoRA adapters through two APIs:
     from sglang.test.doc_patch import launch_server_cmd
     from sglang.utils import wait_for_server, terminate_process
 <
+
 [Example]
 
 [Example]Example
@@ -5452,6 +5536,7 @@ Note: SGLang supports LoRA adapters through two APIs:
 
     wait_for_server(f"http://localhost:{port}")
 <
+
 [Example]
 
 [Example]Example
@@ -5474,6 +5559,7 @@ Note: SGLang supports LoRA adapters through two APIs:
     print(f"Output 0: {response.json()[0]['text']}")
     print(f"Output 1: {response.json()[1]['text']}")
 <
+
 [Example]
 
 [Example]Example
@@ -5503,6 +5589,7 @@ Serving Multiple Adaptors
 
     wait_for_server(f"http://localhost:{port}")
 <
+
 [Example]
 
 [Example]Example
@@ -5525,6 +5612,7 @@ Serving Multiple Adaptors
     print(f"Output 0: {response.json()[0]['text']}")
     print(f"Output 1: {response.json()[1]['text']}")
 <
+
 [Example]
 
 [Example]Example
@@ -5583,6 +5671,7 @@ modules) as those in the initial `--lora-paths` or are strictly “smaller”.
 
     admin_headers = {"Authorization": f"Bearer {os.environ['SGLANG_ADMIN_API_KEY']}"}
 <
+
 Load adapter lora0
 
 [Example]
@@ -5604,6 +5693,7 @@ Load adapter lora0
     else:
         print("Failed to load LoRA adapter.", response.json())
 <
+
 Load adapter lora1:
 
 [Example]
@@ -5625,6 +5715,7 @@ Load adapter lora1:
     else:
         print("Failed to load LoRA adapter.", response.json())
 <
+
 Check inference output:
 
 [Example]
@@ -5649,6 +5740,7 @@ Check inference output:
     print(f"Output from lora0: \n{response.json()[0]['text']}\n")
     print(f"Output from lora1 (updated): \n{response.json()[1]['text']}\n")
 <
+
 Unload lora0 and replace it with a different adapter:
 
 [Example]
@@ -5678,6 +5770,7 @@ Unload lora0 and replace it with a different adapter:
     else:
         print("Failed to load LoRA adapter.", response.json())
 <
+
 Check output again:
 
 [Example]
@@ -5702,6 +5795,7 @@ Check output again:
     print(f"Output from lora0: \n{response.json()[0]['text']}\n")
     print(f"Output from lora1 (updated): \n{response.json()[1]['text']}\n")
 <
+
 [Example]
 
 [Example]Example
@@ -5767,6 +5861,7 @@ demonstrate that both are supported.
     url = f"http://127.0.0.1:{port}"
     wait_for_server(url)
 <
+
 You can also specify adapter as pinned during dynamic adapter loading. In
 the example below, we reload `lora2` as pinned adapter:
 
@@ -5793,6 +5888,7 @@ the example below, we reload `lora2` as pinned adapter:
         },
     )
 <
+
 Verify that the results are expected:
 
 [Example]
@@ -5819,6 +5915,7 @@ Verify that the results are expected:
     print(f"Output from lora1 (pinned): \n{response.json()[1]['text']}\n")
     print(f"Output from lora2 (not pinned): \n{response.json()[2]['text']}\n")
 <
+
 [Example]
 
 [Example]Example
@@ -5856,6 +5953,7 @@ achieves 20% to 80% latency improvements over the basic triton backend.
         """
     )
 <
+
 [Example]
 
 [Example]Example
@@ -5903,6 +6001,7 @@ The following NVIDIA CUDA example uses four attention-DP ranks:
         --lora-backend triton \
         --lora-paths '{"lora_name":"ADAPTER_NAME","lora_path":"ADAPTER_PATH","pinned":true}'
 <
+
 Keep these constraints in mind:
 
 - `--attn-dp-size` must equal `--tp-size`, so every attention DP rank owns
@@ -5959,6 +6058,7 @@ for detailed benchmarks).
     url = f"http://127.0.0.1:{port}"
     wait_for_server(url)
 <
+
 [Example]
 
 [Example]Example
@@ -5989,6 +6089,7 @@ for detailed benchmarks).
     for i in range(3):
         print(f"Output from lora{i}: \n{response.json()[i]['text']}\n")
 <
+
 [Example]
 
 [Example]Example
@@ -6067,6 +6168,7 @@ from the checkpoint or model path. The default `auto` loader reads
       --model-path Qwen/Qwen3.6-35B-A3B \
       --load-format auto
 <
+
 Some formats are auto-detected and override `auto`:
 
 - A Mistral native checkpoint is detected and loaded with `mistral`.
@@ -6104,7 +6206,7 @@ layered          Load weights layer by layer, so a layer can be quantized
 gguf             Load weights in the GGUF format. Auto-detected from a .gguf
                  model path.
 bitsandbytes     Load weights using bitsandbytes quantization.
-mistral          Load a Mistral native-format checkpoint. Auto-detected for
+`mistral`        Load a Mistral native-format checkpoint. Auto-detected for
                  such checkpoints.
 flash_rl         Load a BF16/FP16 checkpoint with native SGLang FP8
                  quantization for RL training. Requires ---rl-quant-profile.
@@ -6347,6 +6449,7 @@ Simply provide an object storage URI as the model path:
       --model-path gs://my-bucket/models/llama-3-8b/ \
       --load-format runai_streamer
 <
+
 Note: The `--load-format runai_streamer` is automatically detected when
 using object storage URIs, so you can omit it:
 
@@ -6451,6 +6554,7 @@ adding `--enable-metrics` when launching the server. You can query them by:
 >bash
     curl http://localhost:30000/metrics
 <
+
 See |sglang-docs-references-production_metrics| and
 |sglang-docs-references-production_request_trace| for more details.
 
@@ -6489,6 +6593,7 @@ To start dumping, use the following command to send a request to a server:
 >bash
     python3 -m sglang.srt.managers.configure_logging --url http://localhost:30000 --dump-requests-folder /tmp/sglang_request_dump --dump-requests-threshold 100
 <
+
 The server will dump the requests into a pickle file for every 100 requests.
 
 To replay the request dump, use `scripts/playground/replay_request_dump.py`.
@@ -6576,6 +6681,7 @@ USAGE                             *docs-advanced_features-paged_experts-usage*
       --model-path Qwen/Qwen3-30B-A3B-GPTQ-Int4 \
       --enable-paged-experts
 <
+
 At startup the KV cache keeps room for one request of the model's context,
 and the rest of the static memory holds as many experts per layer (K) as
 fit; the log names the K it chose and what would change it. See
@@ -6862,6 +6968,7 @@ card):
       --chunked-prefill-size 4096 --swa-full-tokens-ratio 0.5 --cuda-graph-max-bs-decode 1 \
       --cuda-graph-backend-prefill disabled --disable-radix-cache
 <
+
 `SGLANG_OPT_FP8_WO_A_GEMM=1` keeps DeepSeek-V4's `wo_a` in FP8 on SM120
 (upstream option), the 4096-token context limits the RoPE table and the KV
 cache, and one prefill chunk per prompt reads each expert from disk once.
@@ -6956,6 +7063,7 @@ requests fit at once:
     1 request(s) of 40960 at once (aim 40960: the model's context 40960 x 1 request(s)). To pin:
     --paged-experts-num-resident 63
 <
+
 If a `--max-total-tokens` you set, or one request of a `--context-length`
 you set, cannot be met even at K = `top_k`, the server stops at startup and
 names the flag. If fewer requests of that length fit than
@@ -7063,6 +7171,7 @@ prefill and decode:
 >bash
     --disaggregation-decode-allocation-policy prefill_complete
 <
+
 With `prefill_complete`, prefill computes without waiting for destination
 slots, then signals readiness after accepting its final prefill result.
 Decode reserves slots and starts the existing KV transfer handshake only
@@ -7147,6 +7256,7 @@ Launch it in front of the prefill and decode servers:
       --host 0.0.0.0 \
       --port 8000
 <
+
 `--worker-urls` lists the prefill and decode servers together: the router
 reads each server's role and the prefill bootstrap port from the server
 itself. `--model-id` must match the servers' model name, which is their
@@ -7200,6 +7310,7 @@ Requirements           *docs-advanced_features-pd_disaggregation-requirements*
 >bash
     uv pip install mooncake-transfer-engine
 <
+
 On Intel XPU, the PyPI wheel has no XPU support. Use the XPU Docker image
 (`docker/xpu.Dockerfile`), or build Mooncake from source with icpx and
 `-DUSE_XPU=ON -DUSE_TENT=ON`; see Intel GPUs (XPU)
@@ -7238,6 +7349,7 @@ limit, and set:
       --env NCCL_TUNER_PLUGIN=ofi \
       lmsysorg/sglang:latest bash
 <
+
 Inside the container, `fi_info -p efa -t FI_EP_RDM` lists the EFA devices.
 
   *docs-advanced_features-pd_disaggregation-install-into-your-own-environment*
@@ -7258,6 +7370,7 @@ first: both packages install the same `mooncake` Python module.
     python3 -c 'from mooncake import engine; assert engine.SUPPORT_EFA'
     fi_info -p efa -t FI_EP_RDM
 <
+
 The Mooncake wheel does not bundle `libfabric` or `libefa`, so the host
 needs a compatible AWS EFA userspace installation.
 
@@ -7406,6 +7519,7 @@ temporary workaround.
     export SGLANG_MOONCAKE_CUSTOM_MEM_POOL=NVLINK
     export MC_FORCE_MNNVL=True
 <
+
 To utilize Intra-Node NVLink for KV cache transfers with the Mooncake
 backend (recommended for A100, H20, H100, etc.), set the following
 environment variables. Please note that auxiliary data still needs to be
@@ -7415,6 +7529,7 @@ transferred via TCP.
     export SGLANG_MOONCAKE_CUSTOM_MEM_POOL=INTRA_NODE_NVLINK
     export MC_INTRANODE_NVLINK=true
 <
+
 The `SGLANG_MOONCAKE_CUSTOM_MEM_POOL` environment variable enables the
 custom memory pool. Supported values are `NVLINK` (or `True`), `BAREX`, and
 `INTRA_NODE_NVLINK`. These pools use Mooncake's CUDA allocators and are
@@ -7579,6 +7694,7 @@ Install via pip.
 >bash
     pip install nixl
 <
+
 Or build from source - may be required if you already have UCX installed.
 
 >bash
@@ -7586,6 +7702,7 @@ Or build from source - may be required if you already have UCX installed.
     cd nixl
     pip install . --config-settings=setup-args="-Ducx_path=/path/to/ucx"
 <
+
 On Intel XPU, the PyPI wheel's bundled UCX has no Level Zero transport. Use
 the XPU Docker image (`docker/xpu.Dockerfile`), or build UCX with
 `--with-ze` and NIXL against it; see Intel GPUs (XPU)
@@ -7740,11 +7857,13 @@ set
     pip install memfabric-hybrid==1.0.0
     export ASCEND_MF_STORE_URL="tcp://xxx.xx.xxx.xxx:xxxx"
 <
+
 Use mooncake backend, more details can be found in mooncake section.
 
 >bash
     export ENABLE_ASCEND_TRANSFER_WITH_MOONCAKE=true
 <
+
 ASCEND_NPU_PHY_ID need to be set in container env
 
 >bash
@@ -8213,6 +8332,7 @@ DeepSeek-V3.1 with 128K Input Token Length
       --attention-backend fa3 --host 0.0.0.0 --watchdog-timeout 3600 \
       --max-running-requests 128 --chunked-prefill-size 4096
 <
+
 [Command]
 
 [Command]Command
@@ -8246,6 +8366,7 @@ Qwen3-235B-A22B-FP8 with 128K Input Token Length
       --attention-backend fa3 --host 0.0.0.0 --watchdog-timeout 3600 \
       --max-running-requests 128 --chunked-prefill-size 6144
 <
+
 [Command]
 
 [Command]Command
@@ -8261,6 +8382,7 @@ Qwen3-235B-A22B-FP8 with 128K Input Token Length
       --attention-backend fa3 --host 0.0.0.0 --watchdog-timeout 3600 \
       --max-running-requests 128 --chunked-prefill-size 18432 --enable-dynamic-chunking
 <
+
 Note: `--disable-radix-cache` is enabled only for reproducible benchmarking
 purposes. It is not recommended to use it in production.
 
@@ -8442,6 +8564,7 @@ With attention DP enabled, the attention topology is:
     Example: --tp 4 --dp 1 --attn-cp-size 2
              → one attention DP group, CP=2, attention TP=2
 <
+
 The server requires `--tp` to be divisible by `--dp × --attn-cp-size`. The
 attention layout does not by itself specify the dense FFN or MoE layout;
 those use their own parallelism settings.
@@ -8489,6 +8612,7 @@ the command makes that choice explicit.
       --trust-remote-code \
       --mem-fraction-static 0.85
 <
+
 For model-specific deployment combinations, see
 |autoregressive-GLM-GLM-5.3-3-5-context-parallelism|.
 
@@ -8762,6 +8886,7 @@ official Docker image installs it, and outside Docker install it explicitly:
     uv pip install halops==0.1.0 \
       -f https://www.paddlepaddle.org.cn/packages/stable/cu132/halops/
 <
+
 The wheel is cp312 Linux only (x86_64 and aarch64); selecting the backend
 without it raises an install hint.
 
@@ -8824,6 +8949,7 @@ parameters.
         --model-path hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4 \
         --port 30000 --host 0.0.0.0
 <
+
 Take note, if your model is per-channel quantized (INT8 or FP8) with
 per-token dynamic quantization activation, you can opt to include
 `--quantization w8a8_int8` or `--quantization w8a8_fp8` to invoke the
@@ -8864,6 +8990,7 @@ Using auto-round        *docs-advanced_features-quantization-using-auto-round*
     # Install
     pip install auto-round
 <
+
 - LLM quantization
 
 [Example]
@@ -8881,6 +9008,7 @@ Using auto-round        *docs-advanced_features-quantization-using-auto-round*
     autoround = AutoRound(model_id, scheme=scheme)
     autoround.quantize_and_save(quant_path, format=format) # quantize and save
 <
+
 - VLM quantization
 
 [Example]
@@ -8897,6 +9025,7 @@ Using auto-round        *docs-advanced_features-quantization-using-auto-round*
     autoround = AutoRoundMLLM(model_name, scheme)
     autoround.quantize_and_save(quant_path, format=format) # quantize and save
 <
+
 - Command Line Usage (Gaudi/CPU/Intel GPU/CUDA)
 
 [Command]
@@ -8911,6 +9040,7 @@ Using auto-round        *docs-advanced_features-quantization-using-auto-round*
         --format "auto_round" \
         --output_dir ./tmp_autoround
 <
+
 - SGlang API Usage (CPU/CUDA)
 
 [Example]
@@ -8942,6 +9072,7 @@ Using auto-round        *docs-advanced_features-quantization-using-auto-round*
         device_config=device_config,
     )
 <
+
 - known issues
 
 Several limitations currently affect offline quantized model loading in
@@ -8976,6 +9107,7 @@ alternative.
      >text
          The output size is not aligned with the quantized weight shape
 <
+
      auto_round:auto_awq and AWQ format: These work as expected.
 
 4. Limited Support for SGlang API Usage
@@ -8995,6 +9127,7 @@ alternative.
           --quantization auto-round \
           --device cpu --trust-remote-code
 <
+
   The current SGLang CPU backend supports only 4-bit AutoRound checkpoints
   on Intel AMX. Other AutoRound bit-widths and non-AMX CPU backends are not
   supported by this path.
@@ -9009,6 +9142,7 @@ Using GPTQModel          *docs-advanced_features-quantization-using-gptqmodel*
     # install
     pip install gptqmodel --no-build-isolation -v
 <
+
 [Example]
 
 [Example]Example
@@ -9043,6 +9177,7 @@ Using LLM Compressor
     # install
     pip install llmcompressor
 <
+
 Here, we take quantize `meta-llama/Meta-Llama-3-8B-Instruct` to `FP8` as an
 example to elaborate on how to do offline quantization.
 
@@ -9076,6 +9211,7 @@ example to elaborate on how to do offline quantization.
     model.save_pretrained(SAVE_DIR)
     tokenizer.save_pretrained(SAVE_DIR)
 <
+
 Then, you can directly use the quantized model with `SGLang`, by using the
 following command:
 
@@ -9287,6 +9423,7 @@ After quantization and export, you can deploy the model with SGLang:
         --quantization modelopt \
         --port 30000 --host 0.0.0.0
 <
+
 Or using the Python API (use the same path as `modelopt_export_path` from
 the quantize step):
 
@@ -9345,6 +9482,7 @@ reuse:
 
     # The checkpoint can be reused for future quantization runs and skip calibration
 <
+
 Export-only Workflow: If you have a pre-existing fake quantized ModelOpt
 checkpoint, you can export it directly. See LoadConfig
 https://github.com/sgl-project/sglang/blob/main/python/sglang/srt/configs/load_config.py
@@ -9439,6 +9577,7 @@ compression tool launched by MindStudio and optimized for Ascend hardware.
         |----- quant_model_description.json # file with description of the quantization methods for each layer (```W4A4_DYNAMIC```, etc.)
         |----- another files (such as config.json, tokenizer.json, etc.)
 <
+
   Run quantization using one-click quantization (recommended):
 
   [Command]
@@ -9507,6 +9646,7 @@ command to enable `FP8` quantization for model
         --quantization fp8 \
         --port 30000 --host 0.0.0.0
 <
+
 Our team is working on supporting more online quantization methods. SGLang
 will soon support methods including but not limited to
 `["awq", "gptq", "marlin", "gptq_marlin", "awq_marlin", "bitsandbytes", "gguf"]`.
@@ -9691,6 +9831,7 @@ from `quant_model_description.json`:
       --prompt "a beautiful sunset" \
       --save-output
 <
+
 For the full quantization + format conversion workflow and a complete list
 of supported schemes, see
 |ascend-npus-optimization-quantization-diffusion-model-quantization-on-ascend-npu|
@@ -9835,6 +9976,7 @@ For native NVFP4 prefill and decode:
         --prefill-kv-cache-dequant-dtype nvfp4 \
         --page-size 16
 <
+
 For FP8 prefill backed by a temporary dequantization workspace, with native
 NVFP4 decode:
 
@@ -9850,6 +9992,7 @@ NVFP4 decode:
         --prefill-kv-cache-dequant-dtype fp8_e4m3 \
         --page-size 16
 <
+
 `nvfp4` means that prefill consumes the packed native NVFP4 cache directly
 without any additional dequantization. The default value, `auto`, selects
 this native NVFP4 mode on SM100 and FP8 E4M3 dequantization on SM120. Decode
@@ -9910,6 +10053,7 @@ The JSON file should follow this format:
       }
     }
 <
+
 Where the outer keys in `scaling_factor` are tensor parallel ranks and inner
 keys are layer indices.
 
@@ -10130,6 +10274,7 @@ only valid for the policy you selected.
       --radix-eviction-policy slru \
       --radix-eviction-policy-config '{"protected_threshold": 4}'
 <
+
 Omit the flag to accept every default. An unrecognized key fails at startup
 rather than being ignored:
 
@@ -10258,6 +10403,7 @@ activation matrix `X`:
 >text
     min_{W'} || W X - W' X ||_F^2    s.t.  ||W'||_0 <= S
 <
+
 `X` is conventionally built from prompt tokens --- a slice of C4, or a set
 of task prompts. That is a fair proxy for a typical serving workload, where
 the prompt dominates the token count.
@@ -10281,6 +10427,7 @@ reconstructs the prompt and decode activations jointly:
 >python
     X_RAC = [ X_prompt , X_decode ]
 <
+
 The solver is untouched, so this is a drop-in change to any existing
 SparseGPT or Wanda workflow.
 
@@ -10336,6 +10483,7 @@ dependency; install it separately with
 
     python -m sglang.launch_server --model-path ./rac_pruned_50
 <
+
 The example README walks through building the paper's prompt-only baseline
 from the same prompts so you can compare calibration strategies head to
 head.
@@ -10461,6 +10609,7 @@ Specify the `--reasoning-parser` option.
 
     wait_for_server(f"http://localhost:{port}")
 <
+
 Note that `--reasoning-parser` defines the parser used to interpret
 responses.
 
@@ -10548,6 +10697,7 @@ Streaming Request
     print_highlight("==== Text ====")
     print_highlight(content)
 <
+
 Optionally, you can buffer the reasoning content to the last reasoning chunk
 (or the first chunk after the reasoning content).
 
@@ -10579,6 +10729,7 @@ Optionally, you can buffer the reasoning content to the last reasoning chunk
     print_highlight("==== Text ====")
     print_highlight(content)
 <
+
 The reasoning separation is enable by default when specify . To disable it,
 set the `separate_reasoning` option to `False` in request.
 
@@ -10643,6 +10794,7 @@ SGLang Native API
     print_highlight("==== Text ====")
     print_highlight(separate_reasoning_response_json["text"])
 <
+
 [Example]
 
 [Example]Example
@@ -10688,6 +10840,7 @@ Offline Engine API
     print_highlight("==== Text ====")
     print_highlight(text)
 <
+
 [Example]
 
 [Example]Example
@@ -10819,6 +10972,7 @@ COMMON LAUNCH COMMANDS
         --model-path Qwen/Qwen2.5-VL-7B-Instruct \
         --allowed-media-domains upload.wikimedia.org raw.githubusercontent.com
 <
+
   Without `--allowed-media-domains`, HTTP(S) media from any domain remains
   allowed for backward compatibility. Do not expose that configuration to
   untrusted users. Local paths and `data:` URLs are not governed by the
@@ -15490,6 +15644,7 @@ intended prompt.
         "session_id": "agent-42"
       }'
 <
+
 When a request finishes, SGLang automatically registers its reusable cache
 leaves under the `session_id`. This reference-only workflow does not require
 an `/open_session` call.
@@ -15506,6 +15661,7 @@ cancellation paths:
       -H "Content-Type: application/json" \
       -d '{"session_id": "agent-42"}'
 <
+
 Closing removes the session's references but does not immediately free its
 KV. The KV remains reusable and returns to the normal eviction order.
 
@@ -15933,6 +16089,7 @@ A request can outlive a version change: the RL flow retracts it with
         {"version": "42", "start": 57, "end": 128}
     ]
 <
+
 - Ranges are half-open `[start, end)` over output-token indices, prompt
   excluded. The usual case is a single span.
 - `--enable-prefill-weight-versions` adds `prefill_weight_versions`, the
@@ -16010,6 +16167,7 @@ Server flag:
 >text
     --enable-deterministic-inference
 <
+
 For more details, see
 |sglang-docs-advanced_features-deterministic_inference|
 
@@ -16309,6 +16467,7 @@ Launch the server:
         --cuda-graph-max-bs-decode 8 \
         --log-level warning
 <
+
 Send a request:
 
 [Example]
@@ -16331,6 +16490,7 @@ Send a request:
 
     print(response.choices[0].message.content)
 <
+
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
 
 *docs-advanced_features-speculative_decoding-eagle-2-decoding-with-torch-compile*
@@ -16364,6 +16524,7 @@ To enable it, add `--enable-torch-compile` and optionally set
         --torch-compile-max-bs 8 \
         --log-level warning
 <
+
 Send a request:
 
 [Example]
@@ -16386,6 +16547,7 @@ Send a request:
 
     print(response.choices[0].message.content)
 <
+
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
 
 *docs-advanced_features-speculative_decoding-eagle-2-decoding-via-frequency-ranked-speculative-sampling*
@@ -16424,6 +16586,7 @@ Zhousx https://github.com/Zhou-sx.
         --dtype float16 \
         --log-level warning
 <
+
 Send a request:
 
 [Example]
@@ -16446,6 +16609,7 @@ Send a request:
 
     print(response.choices[0].message.content)
 <
+
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
 
                 *docs-advanced_features-speculative_decoding-eagle-3-decoding*
@@ -16471,6 +16635,7 @@ and choosing an appropriate model.
         --dtype float16 \
         --log-level warning
 <
+
 Send a request:
 
 [Example]
@@ -16493,6 +16658,7 @@ Send a request:
 
     print(response.choices[0].message.content)
 <
+
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
 
               *docs-advanced_features-speculative_decoding-block-verification*
@@ -16551,6 +16717,7 @@ example here (for DeepSeek MTP usage, refer to
         --cuda-graph-max-bs-decode 8 \
         --log-level warning
 <
+
 For DSA-based MTP, draft workers default to the `sgl-kernel` top-k backend.
 Use `--speculative-dsa-topk-backend` to override the draft independently of
 `--dsa-topk-backend` for the target model.
@@ -16574,6 +16741,7 @@ Send a request:
     response = requests.post(url, json=data)
     print(response.json())
 <
+
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
 
 UNO DECODING        *docs-advanced_features-speculative_decoding-uno-decoding*
@@ -16653,6 +16821,7 @@ The following command selects tree mode because `K` is greater than one:
         --host 0.0.0.0 \
         --port 30000
 <
+
 Send requests through the standard OpenAI-compatible API:
 
 [Example]
@@ -16732,6 +16901,7 @@ window-size               size. Must be >=
         --speculative-algorithm DFLASH \
         --speculative-draft-model-path z-lab/LLaMA3.1-8B-Instruct-DFlash-UltraChat
 <
+
 Send a request:
 
 [Example]
@@ -16783,6 +16953,7 @@ For example, on four NVIDIA GPUs, use TP4 with attention DP2 / TP2:
         --speculative-draft-attention-backend flashinfer \
         --cuda-graph-backend-prefill disabled
 <
+
 For DFlash2, use a matching target and selector checkpoint, such as
 `Qwen/Qwen3.8-27B` and `incoai/Qwen3.8-27B-DFlash2`. Each attention-DP group
 runs its draft within the local attention-TP group. Draft execution stays
@@ -16823,6 +16994,7 @@ placeholder.
         --speculative-algorithm DFLASH \
         --speculative-draft-model-path <your-lilicorr-draft-model>
 <
+
 Use a backend that opts out of the host `seq_lens` mirror.
 `AttentionBackend.needs_cpu_seq_lens` defaults to `True`; `fa3`, `triton`,
 `trtllm_mha`, `trtllm_mla`, `flashmla` and `dsa` set it `False`, while
@@ -16931,6 +17103,7 @@ model-quantization        draft model. Use
         --cuda-graph-max-bs-decode 8 \
         --log-level warning
 <
+
 Send a request:
 
 [Example]
@@ -16953,6 +17126,7 @@ Send a request:
 
     print(response.choices[0].message.content)
 <
+
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
 
 *docs-advanced_features-speculative_decoding-speculative-decoding-v2-overlap-scheduler*
@@ -16990,6 +17164,7 @@ Notes: ~
         --cuda-graph-max-bs-decode 8 \
         --log-level warning
 <
+
 Send a request:
 
 [Example]
@@ -17012,6 +17187,7 @@ Send a request:
 
     print(response.choices[0].message.content)
 <
+
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
 
       *docs-advanced_features-speculative_decoding-ngram-speculative-decoding*
@@ -17074,6 +17250,7 @@ Notes: ~
         --cuda-graph-max-bs-decode 8 \
         --log-level warning
 <
+
 Send a request:
 
 [Example]
@@ -17096,6 +17273,7 @@ Send a request:
 
     print(response.choices[0].message.content)
 <
+
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
 
         *docs-advanced_features-speculative_decoding-full-parameter-reference*
@@ -17227,6 +17405,7 @@ Step 1: Lower static memory fraction (most effective)
 >bash
     --mem-fraction-static 0.5   # when omitted, this value is auto-computed
 <
+
 - `--mem-fraction-static` controls the memory budget for model weights + KV
   cache pool.
 - Lowering it directly increases dynamic headroom for activations and CUDA
@@ -17245,6 +17424,7 @@ Step 2: Reduce CUDA graph batch size
     # Fewer CUDA graph captures = less memory reserved
     --cuda-graph-max-bs-decode 4   # or even 2 for tight memory situations
 <
+
 - If omitted, `--cuda-graph-max-bs-decode` is auto-selected based on GPU
   memory and TP size, and can be much larger on high-memory GPUs.
 
@@ -17301,6 +17481,7 @@ minimal configuration and scale up:
         --max-running-requests 4 \
         --log-level warning
 <
+
 Then gradually increase `--speculative-num-draft-tokens`,
 `--speculative-eagle-topk`, and `--cuda-graph-max-bs-decode`. Increase
 `--mem-fraction-static` last, only after the run is stable.
@@ -17446,6 +17627,7 @@ Using Pydantic
     capital_info = CapitalInfo.model_validate_json(response_content)
     print_highlight(f"Validated response: {capital_info.model_dump_json()}")
 <
+
 JSON Schema Directly
 
 [Example]
@@ -17656,6 +17838,7 @@ Structural Tag      *docs-advanced_features-structured_outputs-structural-tag*
 
     print_highlight(response.choices[0].message.content)
 <
+
 [Example]
 
 [Example]Example
@@ -17755,6 +17938,7 @@ Using Pydantic
     capital_info = CapitalInfo.model_validate(response_data)
     print_highlight(f"Validated response: {capital_info.model_dump_json()}")
 <
+
 JSON Schema Directly
 
 [Example]
@@ -17904,6 +18088,7 @@ Structural Tag    *docs-advanced_features-structured_outputs-structural-tag-2*
     response = requests.post(f"http://localhost:{port}/generate", json=payload)
     print_highlight(response.json())
 <
+
 [Example]
 
 [Example]Example
@@ -17952,6 +18137,7 @@ Structural Tag    *docs-advanced_features-structured_outputs-structural-tag-2*
     response = requests.post(f"http://localhost:{port}/generate", json=payload)
     print_highlight(response.json())
 <
+
 [Example]
 
 [Example]Example
@@ -18014,6 +18200,7 @@ Using Pydantic
         capital_info = CapitalInfo.model_validate_json(output["text"])
         print_highlight(f"Validated output: {capital_info.model_dump_json()}")
 <
+
 JSON Schema Directly
 
 [Example]
@@ -18141,6 +18328,7 @@ Structural Tag    *docs-advanced_features-structured_outputs-structural-tag-3*
         print_highlight("===============================")
         print_highlight(f"Prompt: {prompt}\nGenerated text: {output['text']}")
 <
+
 [Example]
 
 [Example]Example
@@ -18190,6 +18378,7 @@ Structural Tag    *docs-advanced_features-structured_outputs-structural-tag-3*
         print_highlight("===============================")
         print_highlight(f"Prompt: {prompt}\nGenerated text: {output['text']}")
 <
+
 [Example]
 
 [Example]Example
@@ -18300,6 +18489,7 @@ Using Pydantic
         f"reasoing_content: {response.choices[0].message.reasoning_content}\n\ncontent: {response.choices[0].message.content}"
     )
 <
+
 JSON Schema Directly
 
 [Example]
@@ -18580,6 +18770,7 @@ Using Pydantic
     content = response.json()["text"].split("</think>")[1]
     print_highlight(f"reasoing_content: {reasoing_content}\n\ncontent: {content}")
 <
+
 JSON Schema Directly
 
 [Example]
@@ -18715,6 +18906,7 @@ Structural Tag
     response = requests.post(f"http://localhost:{port}/generate", json=payload)
     print_highlight(response.json())
 <
+
 [Example]
 
 [Example]Example
@@ -18778,6 +18970,7 @@ Using Pydantic
         print("===============================")
         print(f"Prompt: {prompt}\nGenerated text: {output['text']}")
 <
+
 JSON Schema Directly
 
 [Example]
@@ -18861,6 +19054,7 @@ Regular expression
         print("===============================")
         print(f"Prompt: {prompt}\nGenerated text: {output['text']}")
 <
+
 [Example]
 
 [Example]Example
@@ -18903,6 +19097,7 @@ Regular expression
         print("===============================")
         print(f"Prompt: {prompt}\nGenerated text: {output['text']}")
 <
+
 [Example]
 
 [Example]Example
@@ -18940,6 +19135,7 @@ keys below are public test values, not production secrets:
       "context_history_size": 1024
     }
 <
+
 >bash
     chmod 600 /run/secrets/synthid.json
     python -m sglang.launch_server \
@@ -19012,6 +19208,7 @@ SynthID supports EAGLE and EAGLE3 with `--speculative-eagle-topk 1`,
       --watermark-algorithm synthid \
       --watermark-config /run/secrets/synthid.json
 <
+
 The watermark applies to the target distribution at verification; the draft
 model proposes as usual. Rejection sampling then emits tokens from the
 watermarked target distribution, and only accepted tokens, including the
@@ -19080,6 +19277,7 @@ preceding token context, and the token ID into a uniform value `u_i` in
 >text
     argmax over i with p_i > 0 of  log(u_i) / p_i
 <
+
 When the `u_i` are independent uniforms, this rule selects token `i` with
 probability exactly `p_i`, so a single step is distributed like ordinary
 sampling. Ties go to the lowest token ID.
@@ -19131,6 +19329,7 @@ x86 32-bit body mix and finalizer:
       value = value * 0xc2b2ae35
       return value XOR (value >> 16)
 <
+
 A key is 1 to 16 hexadecimal digits with an optional `0x` prefix,
 interpreted as an unsigned 64-bit integer; `key_lo` and `key_hi` are its low
 and high 32-bit words. For a context of `L` token IDs `c_1 ... c_L` and a
@@ -19141,6 +19340,7 @@ candidate token `t`:
     token_hash   = fmix32(mix(mix(mix(mix(0, key_lo), key_hi), context_hash), t) XOR 16)
     u            = (token_hash + 0.5) / 2^32
 <
+
 The context hash covers only the context tokens; keys enter only through the
 token hash and, in dual-key mode, through a per-context coin that chooses
 which key produces the token hash:
@@ -19150,6 +19350,7 @@ which key produces the token hash:
     threshold = floor(P * 2^32)
     key       = key A if coin < threshold else key B
 <
+
 `a_lo`/`a_hi` and `b_lo`/`b_hi` are the words of key A and key B, and `P` is
 the server's `mixing_probability`.
 
@@ -19218,6 +19419,7 @@ CUDA server:
       "enforce_all": false
     }
 <
+
 >bash
     chmod 600 /run/secrets/sglang-watermark.json
     python -m sglang.launch_server \
@@ -19296,6 +19498,7 @@ top-level request field:
         "watermark": {"enabled": true, "context_window": 4}
       }'
 <
+
 The server resolves each request as follows:
 
 Server mode         No watermark   {"enabled":    {"enabled":    {"key":
@@ -19367,6 +19570,7 @@ the in-tree detector over HTTP and reads keys only from
         max_contexts=4096,        # prefix-test length, 1 to 4096
     )
 <
+
 - `detect_tokens(token_ids, *, prompt_token_ids=())` scores completion token
   IDs.
 - `detect_text(text, tokenizer, *, prompt_token_ids=())` first encodes the
@@ -19436,6 +19640,7 @@ In an SGLang environment
     )
     print(result.combined.num_contexts, result.combined.z_score, result.combined.log_p_value)
 <
+
 To score text, pass the model's tokenizer and, when available, the prompt
 IDs:
 
@@ -19449,6 +19654,7 @@ IDs:
         prompt_token_ids=choice["prompt_token_ids"],
     )
 <
+
 For a dual-key server, pass both keys and the server's mixing probability:
 
 >python
@@ -19476,6 +19682,7 @@ install `msgspec`:
     cp -R python/sglang/srt/sampling/watermarking detector_app/watermarking
     python -m pip install msgspec
 <
+
 The copy also contains the server runtime, which imports PyTorch; nothing on
 the detector import path loads it. Run the application with `detector_app`
 on the import path and import the detector from the copied package:
@@ -19489,6 +19696,7 @@ on the import path and import the detector from the copied package:
     dual = WatermarkDetector("0123456789abcdef", key_b="fedcba9876543210")
     result = dual.detect_tokens(completion_ids, prompt_token_ids=prompt_ids)
 <
+
 Text detection needs only an object with
 `encode(text, *, add_special_tokens)` that returns a list of IDs. For
 example, with the lightweight `tokenizers` package:
@@ -19510,6 +19718,7 @@ example, with the lightweight `tokenizers` package:
     detector = WatermarkDetector("0123456789abcdef", context_window=4)
     result = detector.detect_text(text, TokenizerAdapter("Qwen/Qwen3-8B"), prompt_token_ids=prompt_ids)
 <
+
 A detector written from scratch instead of reusing this package must
 implement the |docs-advanced_features-text_watermarking-hash-contract| and
 all three |docs-advanced_features-text_watermarking-detection|: prompt
@@ -19755,6 +19964,7 @@ model's chat template:
         },
     )
 <
+
 Two things to know:
 
 - `enable_thinking` toggles the thinking mode for hybrid models such as
@@ -19785,6 +19995,7 @@ Launch the server with `--enable-strict-thinking` and a reasoning parser:
         --reasoning-parser qwen3 \
         --enable-strict-thinking
 <
+
 Strict thinking requires a grammar backend that supports token filtering.
 `xgrammar` is the default grammar backend, so no `--grammar-backend` flag is
 needed. Startup fails if the configured backend cannot filter tokens.
@@ -19833,6 +20044,7 @@ Set `max_thinking_tokens` per request, and always pair it with
         },
     )
 <
+
   Warning: ~
 
   Without `require_reasoning: true`, the grammar object starts in the
@@ -19882,6 +20094,7 @@ enforce the budget instead. Launch the server with
         --reasoning-parser qwen3 \
         --enable-custom-logit-processor
 <
+
 Pass a serialized processor class and the budget on each request. This works
 on both `/generate` and chat completions:
 
@@ -19904,6 +20117,7 @@ budget
         },
     )
 <
+
 The processor counts the tokens generated after the `<think>` start token.
 Once the budget is reached, it first forces a newline token, then forces
 `</think>`. The model may emit its own `</think>` right after the forced
@@ -20040,7 +20254,7 @@ llama3                   Llama 3.1 / 3.2 / 3.3
 llama4                   Llama 4 (e.g.
                          meta-llama/Llama-4-Scout-
                          17B-16E-Instruct)
-mistral                  Mistral (e.g.
+`mistral`                Mistral (e.g.
                          mistralai/Mistral-7B-
                          Instruct-v0.3,
                          mistralai/Mistral-Nemo-
@@ -20093,6 +20307,7 @@ Launching the Server *docs-advanced_features-tool_parser-launching-the-server*
     )
     wait_for_server(f"http://localhost:{port}")
 <
+
 Note that `--tool-call-parser` defines the parser used to interpret
 responses.
 
@@ -20424,6 +20639,7 @@ NATIVE API AND SGLANG RUNTIME (SRT)
     print("function name: ", function_call_response_json["calls"][0]["name"])
     print("function arguments: ", function_call_response_json["calls"][0]["parameters"])
 <
+
 [Example]
 
 [Example]Example
@@ -20495,6 +20711,7 @@ OFFLINE ENGINE API     *docs-advanced_features-tool_parser-offline-engine-api*
 
     # 3) If needed, perform additional logic on the parsed functions, such as automatically calling the corresponding function to obtain a return value, etc.
 <
+
 [Example]
 
 [Example]Example
@@ -20627,6 +20844,7 @@ Example: Specific Function Choice
         print_highlight(f"Called function: {tool_call.function.name}")
         print_highlight(f"Arguments: {tool_call.function.arguments}")
 <
+
 [Example]
 
 [Example]Example
@@ -20649,6 +20867,7 @@ function calls as Python code, e.g.:
 >python
     [get_current_weather(city="San Francisco", state="CA", unit="celsius")]
 <
+
 - The output is a Python list of function calls, with arguments as Python
   literals (not JSON).
 - Multiple tool calls can be returned in the same list:
@@ -20661,6 +20880,7 @@ function calls as Python code, e.g.:
     [get_current_weather(city="San Francisco", state="CA", unit="celsius"),
      get_current_weather(city="New York", state="NY", unit="fahrenheit")]
 <
+
 For more information, refer to Meta's documentation on
 Zero shot function calling
 https://github.com/meta-llama/llama-models/blob/main/models/llama4/prompt_format.md#zero-shot-function-calling---system-message.
@@ -20806,6 +21026,7 @@ For example, for `Llama-3.2-1B-Instruct`, you need:
 
     terminate_process(server_process)
 <
+
   Note: The model may still default to JSON if it was heavily finetuned on
   that format. Prompt engineering (including examples) is the only way to
   increase the chance of pythonic output if you are not using a chat
@@ -20830,6 +21051,7 @@ HOW TO SUPPORT A NEW MODEL?
            “[TOOL_CALLS]”
        ]
 <
+
 2. Create a new detector class in sglang/srt/function_call_parser.py that
    inherits from BaseFormatDetector. The detector should handle the model's
    specific function call format. For example:
@@ -20841,6 +21063,7 @@ HOW TO SUPPORT A NEW MODEL?
 >python
         class NewModelDetector(BaseFormatDetector):
 <
+
 3. Add the new detector to the MultiFormatParser class that manages all the
    format detectors.
 
@@ -20932,6 +21155,7 @@ layout needs it.
     | sink | mamba ->          | <- window_4096 -> |                 <- full |
              grow-up end          float                                grow-down end
 <
+
 The low bytes are a padding sink that every sub-pool's dummy writes land in.
 
 SUPPORTED MODELS      *docs-advanced_features-unified_memory-supported-models*
@@ -21015,6 +21239,7 @@ Platform: NVIDIA CUDA. On other platforms, read
       --tp 2 \
       --enable-unified-memory
 <
+
 `MODEL_PATH` is a Hugging Face repo id or local path of a supported hybrid
 model.
 
@@ -21326,6 +21551,7 @@ QUERYING QWEN2.5-VL MODEL
     chat_template = "qwen2-vl"
     example_image_url = "https://raw.githubusercontent.com/sgl-project/sglang/main/examples/assets/example_image.png"
 <
+
 [Example]
 
 [Example]Example
@@ -21362,6 +21588,7 @@ Basic Offline Engine API Call
 
     llm = Engine(model_path=model_path, chat_template=chat_template, log_level="warning")
 <
+
 [Example]
 
 [Example]Example
@@ -21416,6 +21643,7 @@ processes.
     model = Qwen2_5_VLForConditionalGeneration.from_pretrained(model_path).eval()
     vision = model.model.visual.cuda()
 <
+
 [Example]
 
 [Example]Example
@@ -21625,6 +21853,7 @@ for verified commands across hardware and quantizations.
         --host 0.0.0.0 \
         --port 30000
 <
+
   Note: ~
 
   - The endpoint is model-agnostic. The `/v1/messages` route is on by
@@ -21674,6 +21903,7 @@ root without a `/v1` suffix.
     # pick the text block rather than assuming content[0].
     print(next(b.text for b in message.content if b.type == "text"))
 <
+
 Example Output:
 
 [Output]
@@ -21705,6 +21935,7 @@ Set `stream=True` to receive Server-Sent Events as they are produced.
         for text in stream.text_stream:
             print(text, end="", flush=True)
 <
+
 Example Output:
 
 [Output]
@@ -21733,6 +21964,7 @@ blocks, matching the Anthropic API shape:
     )
     print(next(b.text for b in message.content if b.type == "text"))
 <
+
 Example Output:
 
 [Output]
@@ -21773,6 +22005,7 @@ launched with a `--tool-call-parser`, the model's tool calls are returned as
     print(message.stop_reason)
     print([b for b in message.content if b.type == "tool_use"])
 <
+
 Example Output:
 
 [Output]
@@ -21802,6 +22035,7 @@ accounted for.
     )
     print(resp.input_tokens)
 <
+
 Example Output:
 
 [Output]
@@ -21834,6 +22068,7 @@ export the full set and launch `claude`:
     export ANTHROPIC_DEFAULT_OPUS_MODEL="glm-5.2[1m]"     # [1m] suffix enables Claude Code's 1M-context beta
     claude
 <
+
 Each var matters:
 
 - `ANTHROPIC_BASE_URL` --- points Claude Code at your SGLang server instead
@@ -22118,6 +22353,7 @@ HEALTH CHECK                        *docs-basic_usage-native_api-health-check*
     response = requests.get(url)
     print_highlight(response.text)
 <
+
 [Example]
 
 [Example]Example
@@ -22150,6 +22386,7 @@ Parameters: ~
     curl -s -X POST "http://127.0.0.1:30000/flush_cache?timeout=30" \
       -H "Authorization: Bearer ${SGLANG_ADMIN_API_KEY}"
 <
+
 [Example]
 
 [Example]Example
@@ -22185,6 +22422,7 @@ during training (save checkpoint to disk and update weights from disk).
     assert response.json()["success"] is True
     assert response.json()["message"] == "Succeeded to update model weights."
 <
+
 [Example]
 
 [Example]Example
@@ -22205,6 +22443,7 @@ during training (save checkpoint to disk and update weights from disk).
         " (repository not found)."
     )
 <
+
 [Example]
 
 [Example]Example
@@ -22232,6 +22471,7 @@ model.
 
     wait_for_server(f"http://localhost:{port}", process=embedding_process)
 <
+
 [Example]
 
 [Example]Example
@@ -22246,6 +22486,7 @@ model.
     response_json = response.json()
     print_highlight(f"Text embedding (first 10): {response_json['embedding'][:10]}")
 <
+
 [Example]
 
 [Example]Example
@@ -22274,6 +22515,7 @@ BAAI/bge-reranker-v2-m3 https://huggingface.co/BAAI/bge-reranker-v2-m3 with
 
     wait_for_server(f"http://localhost:{port}", process=reranker_process)
 <
+
 [Example]
 
 [Example]Example
@@ -22296,6 +22538,7 @@ BAAI/bge-reranker-v2-m3 https://huggingface.co/BAAI/bge-reranker-v2-m3 with
     for item in response_json:
         print_highlight(f"Score: {item['score']:.2f} - Document: '{item['document']}'")
 <
+
 [Example]
 
 [Example]Example
@@ -22343,6 +22586,7 @@ each in the order of `label_token_ids`.
 
     wait_for_server(f"http://localhost:{port}", process=score_process)
 <
+
 [Example]
 
 [Example]Example
@@ -22368,6 +22612,7 @@ each in the order of `label_token_ids`.
     for item, scores in zip(items, response_json["scores"]):
         print_highlight(f"Item '{item}': probabilities = {[f'{s:.4f}' for s in scores]}")
 <
+
 [Example]
 
 [Example]Example
@@ -22420,6 +22665,7 @@ classify the quality of pairwise generations.
 
     wait_for_server(f"http://localhost:{port}", process=reward_process)
 <
+
 [Example]
 
 [Example]Example
@@ -22449,6 +22695,7 @@ classify the quality of pairwise generations.
     for response in responses:
         print_highlight(f"reward: {response['embedding'][0]}")
 <
+
 [Example]
 
 [Example]Example
@@ -22479,6 +22726,7 @@ more deeply.
 
     wait_for_server(f"http://localhost:{port}", process=expert_record_server_process)
 <
+
 [Example]
 
 [Example]Example
@@ -22508,6 +22756,7 @@ more deeply.
     )
     print_highlight(response)
 <
+
 [Example]
 
 [Example]Example
@@ -22536,6 +22785,7 @@ detokenization.
 
     wait_for_server(f"http://localhost:{port}", process=tokenizer_free_server_process)
 <
+
 [Example]
 
 [Example]Example
@@ -22599,6 +22849,7 @@ detokenization.
     except Exception as e:
         print_highlight(f"\nAn error occurred: {e}")
 <
+
 [Example]
 
 [Example]Example
@@ -22606,6 +22857,7 @@ detokenization.
 >python
     terminate_process(tokenizer_free_server_process)
 <
+
 `/tokenize` also accepts chat `messages` (with optional `tools` and
 `chat_template_kwargs`) in place of `prompt`. By default they are rendered
 as for a chat completion: a final assistant message becomes a user turn and
@@ -22794,6 +23046,7 @@ Streaming Asynchronous Generation
 
     asyncio.run(main())
 <
+
 [Example]
 
 [Example]Example
@@ -22814,6 +23067,7 @@ PREREQUISITES                      *docs-basic_usage-ollama_api-prerequisites*
     # Install the Ollama Python library (for Python client usage)
     pip install ollama
 <
+
   Note: ~
 
   You don't need the Ollama server installed - SGLang acts as the backend.
@@ -22839,6 +23093,7 @@ QUICK START                          *docs-basic_usage-ollama_api-quick-start*
         --port 30001 \
         --host 0.0.0.0
 <
+
   Note: ~
 
   The model name used with `ollama run` must match exactly what you passed
@@ -22853,6 +23108,7 @@ QUICK START                          *docs-basic_usage-ollama_api-quick-start*
     # Interactive chat
     OLLAMA_HOST=http://localhost:30001 ollama run "Qwen/Qwen2.5-1.5B-Instruct"
 <
+
 If connecting to a remote server behind a firewall:
 
 >bash
@@ -23069,6 +23325,7 @@ Example: Qwen3 Models
     print("-"*100)
     print("Answer:", response.choices[0].message.content)
 <
+
 ExampleOutput:
 
 [Output]
@@ -23093,6 +23350,7 @@ ExampleOutput:
 
     **Answer:** 3.
 <
+
   Note: ~
 
   Setting `"enable_thinking": False` disables reasoning for Qwen3. Omitting
@@ -23116,6 +23374,7 @@ mode, set a default when launching the server:
       --reasoning-parser qwen3 \
       --default-chat-template-kwargs '{"enable_thinking": false}'
 <
+
 `--default-chat-template-kwargs` accepts a JSON object and merges it into
 each OpenAI chat-completion request's `chat_template_kwargs`. For ordinary
 template keys such as `enable_thinking`, the precedence is:
@@ -23179,6 +23438,7 @@ words you want to bias. Here's how to get token IDs:
     # For SGLang models, you can access the tokenizer through the client
     # and get token IDs for bias
 <
+
   Tip: ~
 
   Important: The `logit_bias` parameter uses token IDs as string keys, not
@@ -23220,6 +23480,7 @@ DeepSeek-V3 models support thinking mode through the `thinking` parameter:
     print("-"*100)
     print("Answer:", response.choices[0].message.content)
 <
+
 Example Output:
 
 [Output]
@@ -23246,6 +23507,7 @@ Example Output:
     - The word is spelled: S-T-R-A-W-B-E-R-R-Y
     - The "r" appears at the 3rd, 8th, and 9th positions.
 <
+
   Note: ~
 
   DeepSeek-V3 models use the `thinking` parameter (not `enable_thinking`) to
@@ -23317,6 +23579,7 @@ template processor.
 
     print_highlight(response.choices[0].message.content)
 <
+
 Streaming mode is also supported.
 
                 *docs-basic_usage-openai_api_completions-parameter-validation*
@@ -23475,6 +23738,7 @@ are given by the `_dtype` fields (int32, int32 and float32). Set
     )
     rows = np.split(token_ids, np.cumsum(lengths)[:-1])
 <
+
 [Example]
 
 [Example]Example
@@ -23593,6 +23857,7 @@ Server Setup:
         --enable-lora \
         --lora-paths adapter_a=/path/to/adapter_a adapter_b=/path/to/adapter_b
 <
+
 For more details on LoRA serving configuration, see the
 |sglang-docs-advanced_features-lora|.
 
@@ -23612,6 +23877,7 @@ use:
         max_tokens=50,
     )
 <
+
 Backward Compatible: Using `extra_body`
 
 The old `extra_body` method is still supported for backward compatibility:
@@ -23629,6 +23895,7 @@ The old `extra_body` method is still supported for backward compatibility:
         max_tokens=50,
     )
 <
+
 Note: When both `model:adapter` and `extra_body["lora_path"]` are specified,
 the `model:adapter` syntax takes precedence.
 
@@ -23797,6 +24064,7 @@ decoded by OpenAI-compatible clients.
     base64_embedding = response.json()["data"][0]["embedding"]
     print_highlight(f"Base64 embedding: {base64_embedding[:20]}...")
 <
+
 [Example]
 
 [Example]Example
@@ -24010,6 +24278,7 @@ the model supports it.
 
     print_highlight(response.choices[0].message.content)
 <
+
 [Example]
 
 [Example]Example
@@ -24496,6 +24765,7 @@ Launch a server:
 >bash
     python -m sglang.launch_server --model-path meta-llama/Meta-Llama-3-8B-Instruct --port 30000
 <
+
 Send a request:
 
 [Example]
@@ -24517,6 +24787,7 @@ Send a request:
     )
     print(response.json())
 <
+
 Detailed example in |sglang-docs-basic_usage-send_request|.
 
 Streaming                         *docs-basic_usage-sampling_params-streaming*
@@ -24555,6 +24826,7 @@ Send a request and stream the output:
             prev = len(output)
     print("")
 <
+
 Detailed example in |sglang-docs-basic_usage-openai_api_completions|.
 
 Multimodal                       *docs-basic_usage-sampling_params-multimodal*
@@ -24568,6 +24840,7 @@ Launch a server:
 >bash
     python3 -m sglang.launch_server --model-path lmms-lab/llava-onevision-qwen2-7b-ov
 <
+
 Download an image:
 
 [Command]
@@ -24577,6 +24850,7 @@ Download an image:
 >bash
     curl -o example_image.png -L https://github.com/sgl-project/sglang/blob/main/examples/assets/example_image.png?raw=true
 <
+
 Send a request:
 
 [Example]
@@ -24601,6 +24875,7 @@ Send a request:
     )
     print(response.json())
 <
+
 The `image_data` can be a file name, a URL, or a base64 encoded string. See
 also `python/sglang/srt/utils.py:load_image`.
 
@@ -24638,6 +24913,7 @@ If instead you want to initialize the Outlines backend, you can use
     python -m sglang.launch_server --model-path meta-llama/Meta-Llama-3.1-8B-Instruct \
     --port 30000 --host 0.0.0.0 --grammar-backend [xgrammar|outlines] # xgrammar or outlines (default: xgrammar)
 <
+
 [Example]
 
 [Example]Example
@@ -24697,6 +24973,7 @@ If instead you want to initialize the Outlines backend, you can use
     )
     print(response.json())
 <
+
 Detailed example in |sglang-docs-advanced_features-structured_outputs|.
 
                      *docs-basic_usage-sampling_params-custom-logit-processor*
@@ -24714,6 +24991,7 @@ Launch a server with `--enable-custom-logit-processor` flag on.
       --port 30000 \
       --enable-custom-logit-processor
 <
+
 Define a custom logit processor that will always sample a specific token id.
 
 [Example]
@@ -24740,6 +25018,7 @@ Define a custom logit processor that will always sample a specific token id.
                 logits[i, param_dict[key]] = 0.0
             return logits
 <
+
 Send a request:
 
 [Example]
@@ -24763,6 +25042,7 @@ Send a request:
     )
     print(response.json())
 <
+
 Send an OpenAI chat completion request:
 
 [Example]
@@ -24982,6 +25262,7 @@ Streaming                          *docs-basic_usage-send_request-streaming-2*
             print(output[prev:], end="", flush=True)
             prev = len(output)
 <
+
 [Example]
 
 [Example]Example
@@ -25031,6 +25312,7 @@ SGLang downloads the model on first use:
       sglang serve Qwen/Qwen3-0.6B \
         --host 0.0.0.0 --port 30000
 <
+
 If you already installed SGLang with uv, run this in that Python environment
 instead:
 
@@ -25053,6 +25335,7 @@ launch the model with 4-bit quantization:
       --disable-decode-cuda-graph --disable-prefill-cuda-graph \
       --host 127.0.0.1 --port 30000
 <
+
 The model runs on your Mac through MLX. It downloads the weights on first
 use and quantizes them in memory when loading.
 
@@ -25069,6 +25352,7 @@ same computer and send a request:
         "max_tokens": 128
       }'
 <
+
 Look for the answer in `choices[0].message.content`. Both the model and the
 API server are running locally. Press `Ctrl+C` in the server terminal when
 you are done, or leave it running for the chat and batch examples below.
@@ -25108,6 +25392,7 @@ weights, replacing the placeholder below. Run this command on the GPU host:
         --mamba-radix-cache-strategy extra_buffer \
         --mamba-ssm-dtype float32
 <
+
 Docker downloads the image if needed. SGLang downloads the model on first
 use and starts the server. Keep this terminal open and wait for
 `The server is fired up and ready to roll!` before sending a request.
@@ -25135,6 +25420,7 @@ Already installed with uv?
         --mamba-radix-cache-strategy extra_buffer \
         --mamba-ssm-dtype float32
 <
+
   For Python environment setup, see
   |docs-get-started-install-method-1-with-pip-or-uv|.
 
@@ -25153,6 +25439,7 @@ Install the Python client in your activated environment:
 >bash
     uv pip install openai
 <
+
 Run this setup before each example in the same Python session:
 
 >python
@@ -25164,6 +25451,7 @@ Run this setup before each example in the same Python session:
     )
     model = "Qwen/Qwen3-0.6B"
 <
+
 These settings match the local Qwen3-0.6B server above. For a remote server,
 replace `localhost` with its reachable address, use its model name, and
 supply an API key if authentication is enabled.
@@ -25184,6 +25472,7 @@ Ask a question and print the answer as it arrives:
             print(chunk.choices[0].delta.content or "", end="", flush=True)
     print()
 <
+
 The terminal displays the model's explanation incrementally. You can use the
 same stream to update a chat interface.
 
@@ -25215,6 +25504,7 @@ customer feedback:
         for summary in pool.map(summarize, feedback):
             print(summary)
 <
+
 You get one summary per input, in the original order. For batch processing
 inside a Python process without an HTTP server, see the
 |sglang-docs-basic_usage-offline_engine_api|.
@@ -25296,6 +25586,7 @@ lookup.
     else:
         print("Stopped after three model turns without a final answer.")
 <
+
 You should see the lookup result followed by an answer that the order has
 shipped and is expected on Friday. The wording can vary. SGLang serves the
 model; the Python application runs the tools and manages the conversation.
@@ -25339,6 +25630,7 @@ Pull the image
 >bash
     docker pull lmsysorg/sglang:latest
 <
+
 Image options
 
 The examples use `latest`. To use another image, replace the tag in the pull
@@ -25373,6 +25665,7 @@ and add `--env HF_TOKEN` before the image name in this command.
       --ipc=host \
       lmsysorg/sglang:latest bash
 <
+
 The container shell is ready for `sglang serve`.
 
 pip / uv                    *docs-get-started-install-method-1-with-pip-or-uv*
@@ -25396,6 +25689,7 @@ https://docs.astral.sh/uv/getting-started/installation/:
     pip install --upgrade pip
     pip install uv
 <
+
 Create and activate a virtual environment:
 
 [Command]
@@ -25406,6 +25700,7 @@ Create and activate a virtual environment:
     uv venv --python 3.12
     source .venv/bin/activate
 <
+
 Install SGLang
 
 >bash
@@ -25455,6 +25750,7 @@ Optional GEMM backends       *docs-get-started-install-optional-gemm-backends*
       uv pip install halops==0.1.0 \
         -f https://www.paddlepaddle.org.cn/packages/stable/cu132/halops/
 <
+
   The `halops` wheel is cp312 Linux only (x86_64 and aarch64). When no wheel
   matches the build platform, the Docker build skips the package instead of
   failing, and the backend reports that `halops` is missing when selected.
@@ -25475,6 +25771,7 @@ GitHub releases https://github.com/sgl-project/sglang/releases as needed:
     git clone -b v0.5.23 https://github.com/sgl-project/sglang.git
     cd sglang
 <
+
 Install SGLang
 
 Install the Python package in editable mode so local source changes are
@@ -25503,6 +25800,7 @@ model directory:
 >bash
     sglang serve MODEL_PATH --host 0.0.0.0 --port 30000
 <
+
 Additional launch arguments depend on the model and your hardware.
 
 - |sglang-docs-get-started-quickstart|: Launch a model and send a request to
@@ -25596,6 +25894,7 @@ configuration.
       # Get the HTTP API endpoint
       sky status --endpoint 30000 sglang
 <
+
   3. To further scale up your deployment with autoscaling and failure
      recovery, check out the SkyServe + SGLang guide
      https://github.com/skypilot-org/skypilot/tree/master/llm/sglang#serving-llama-2-with-sglang-for-more-traffic-using-skyserve.
@@ -25692,6 +25991,7 @@ actual path on your machine:
 >bash
     export CUDA_HOME="/path/to/cuda"
 <
+
 For a versioned installation, this is typically `/usr/local/cuda-VERSION`.
 Alternatively, install FlashInfer first using the
 FlashInfer installation instructions
@@ -25729,6 +26029,7 @@ this command if you have already pulled it:
 >bash
     docker pull lmsysorg/sglang:latest
 <
+
 Start the server on the GPU host. Replace `MODEL_PATH` with your Hugging
 Face model ID (for example, `Qwen/Qwen3-0.6B`):
 
@@ -25749,12 +26050,14 @@ block if you already have an environment with SGLang installed:
     source .venv/bin/activate
     uv pip install --prerelease=allow sglang
 <
+
 Start the server in that environment. Replace `MODEL_PATH` with your Hugging
 Face model ID (for example, `Qwen/Qwen3-0.6B`):
 
 >bash
     sglang serve MODEL_PATH --host 0.0.0.0 --port 30000
 <
+
 For additional model-specific launch arguments, see the
 |sglang-cookbook-intro|. Wait for
 `The server is fired up and ready to roll!`.
@@ -25774,6 +26077,7 @@ Use the same model ID for `MODEL_PATH`:
         ]
       }'
 <
+
 Check `choices[0].message.content` for the answer. Press `Ctrl+C` in the
 server terminal to stop.
 
@@ -25820,6 +26124,7 @@ In `/etc/default/grub`, append the following to `GRUB_CMDLINE_LINUX`:
 >text
     pci=realloc=off iommu=pt
 <
+
 Afterward, run `sudo update-grub` (or your distro's equivalent) and reboot.
 
                  *docs-hardware-platforms-amd_gpu-disable-numa-auto-balancing*
@@ -25832,6 +26137,7 @@ Disable NUMA Auto-Balancing
 >bash
     sudo sh -c 'echo 0 > /proc/sys/kernel/numa_balancing'
 <
+
 You can automate or verify this change using this helpful script
 https://github.com/ROCm/triton/blob/rocm_env/scripts/amd/env_check.sh.
 
@@ -25898,6 +26204,7 @@ The steps below show how to build and use an image.
            -v $HOME/dockerx:/dockerx \
            -v /data:/data'
 <
+
    If you are using RDMA, please note that:
 
    - `--network host` and `--privileged` are required by RDMA. If you don't
@@ -25981,6 +26288,7 @@ https://github.com/ROCm/aiter. Enable it with:
 >bash
     export SGLANG_USE_AITER=1
 <
+
 Example --- serving an AWQ model:
 
 [Command]
@@ -25993,6 +26301,7 @@ Example --- serving an AWQ model:
         --trust-remote-code \
         --port 30000 --host 0.0.0.0
 <
+
 Example --- FP8 online quantization:
 
 [Command]
@@ -26030,6 +26339,7 @@ Here's an example command:
         --host 0.0.0.0 \
         --port 30000
 <
+
 Running DeepSeek-R1 on a single NDv5 MI300X VM
 https://techcommunity.microsoft.com/blog/azurehighperformancecomputingblog/running-deepseek-r1-on-a-single-ndv5-mi300x-vm/4372726
 could also be a good reference.
@@ -26077,6 +26387,7 @@ https://hub.docker.com/r/rocm/sgl-dev/tags):
     rocm/sgl-dev:*-gfx1151*
     # example: rocm/sgl-dev:v0.5.20-rocm724-gfx1151-20260924
 <
+
 The image sets `SGLANG_USE_AITER=0` (see `docker/rocm-gfx1151.Dockerfile`).
 AITER kernels are CDNA/wave64-oriented and are unsafe as defaults on
 gfx115x.
@@ -26097,6 +26408,7 @@ on the host).
       rocm/sgl-dev:v0.5.20-rocm724-gfx1151-20260924 \
       bash
 <
+
 Serving defaults on gfx1151:
 
 - LLM / SRT: `--attention-backend triton` (or rely on the gfx115
@@ -26159,6 +26471,7 @@ A3 Series               *ascend-npus-evaluation-accuracy_evaluation-a3-series*
         --entrypoint=bash \
         $IMAGE
 <
+
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
 
 USING EVALSCOPE   *ascend-npus-evaluation-accuracy_evaluation-using-evalscope*
@@ -26204,6 +26517,7 @@ Start SGLang Server
     # Start text model server
     sglang serve --model-path /home/weights/Qwen2.5-7B-Instruct --attention-backend ascend --host 0.0.0.0 --port 30000 &
 <
+
 For more details of SGLang server, refer to the
 |sglang-ascend-npus-getting-started-quick_start|
 
@@ -26224,6 +26538,7 @@ graders. EvalScope remains available for the other benchmarks below:
      --base-url http://localhost:30000/v1 \
      --num-examples 10 --max-tokens 2048
 <
+
 The run directory contains `metrics.json` and per-example predictions. Use
 the model name reported by `/v1/models`.
 
@@ -26316,6 +26631,7 @@ Execute Multimodal Accuracy Evaluation
      --eval-type openai_api \
      --datasets hallusion_bench
 <
+
 For more details, refer to the EvalScope documentation
 https://evalscope.readthedocs.io/.
 
@@ -26363,6 +26679,7 @@ certificate verification error:
     requests.exceptions.SSLError: HTTPSConnectionPool(host='www.modelscope.cn', port=443): Max retries exceeded with url: /api/v1/datasets/AI-ModelScope/ceval (Caused by SSLError(SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate in certificate chain (_ssl.c:1016)')))
     [ERROR] 2026-05-13-02:20:01 (PID:876, Device:-1, RankID:-1) ERR99999 UNKNOWN application exception
 <
+
 Temporary workaround (test only): Navigate to
 `/usr/local/python3.11.14/lib/python3.11/site-packages/requests/sessions.py`,
 find the `class Session` definition, and set `self.verify = False`.
@@ -26381,6 +26698,7 @@ self-signed certificate. Point `requests` to the proxy's CA bundle:
     # Then set the environment variable:
     export REQUESTS_CA_BUNDLE=/path/to/your-proxy-ca-bundle.crt
 <
+
   Note: ~
 
   This is a common workaround for corporate proxy environments. If it does
@@ -26402,6 +26720,7 @@ If EvalScope keeps retrying requests with errors like:
     2026-06-22 03:09:19,557 - openai._base_client - INFO: Retrying request to /chat/completions in 0.447260 seconds
     2026-06-22 03:09:26,088 - openai._base_client - INFO: Retrying request to /chat/completions in 0.992551 seconds
 <
+
 This is usually caused by the HTTP proxy intercepting requests to the local
 SGLang server. Disable the proxy with:
 
@@ -26429,11 +26748,13 @@ For this error
       Self-signed certificate encountered.
     To connect to www.modelscope.cn insecurely, use `--no-check-certificate`.
 <
+
 You can add `--no-check-certificate`
 
 >bash
     wget https://www.modelscope.cn/datasets/evalscope/MMStar/resolve/master/MMStar.tsv --no-check-certificate
 <
+
 For additional assistance, refer to SGLang GitHub Issues
 https://github.com/sgl-project/sglang/issues.
 
@@ -26497,6 +26818,7 @@ Embedding               *ascend-npus-evaluation-performance_testing-embedding*
     # The model will be automatically downloaded by sglang or set --model-path to the local path if the model is already downloaded.
     sglang serve --model-path Qwen/Qwen3-Embedding-8B --is-embedding
 <
+
   Tip: ~
 
   Add `&` at the end of the command to run the server in the background, or
@@ -26545,6 +26867,7 @@ AISBench                 *ascend-npus-evaluation-performance_testing-aisbench*
     pip3 install -r requirements/api.txt
     pip3 install -r requirements/extra.txt
 <
+
 Run `ais_bench -h` to verify.
 
   Note: ~
@@ -26608,6 +26931,7 @@ Run the following command to run a performance test against the server:
       --tokenizer-path Qwen/Qwen2.5-7B-Instruct \
       --extra-args '{"ignore_eos": true}'
 <
+
   Tip: ~
 
   If the model has already been downloaded, you can point `--tokenizer-path`
@@ -26658,6 +26982,7 @@ hardware and configuration):
     └────────────────┴─────────┴─────────┴─────────┴─────────┴─────────┴─────────┴─────────┴─────────┴─────────┘
     ...
 <
+
   Note: ~
 
   See the Evalscope Performance Testing Guide
@@ -26717,6 +27042,7 @@ First, describe the model and server settings in
         )
     ]
 <
+
   Tip: ~
 
   If the model has already been downloaded, point `path` to the local model
@@ -26751,6 +27077,7 @@ Second, configure random prompt lengths in
         }
     }
 <
+
 Run with a synthetic dataset:
 
 [Command]
@@ -26760,6 +27087,7 @@ Run with a synthetic dataset:
 >bash
     ais_bench --models vllm_api_stream_chat --datasets synthetic_gen_string -m perf
 <
+
 Example output (for illustration only --- actual results depend on your
 hardware and configuration):
 
@@ -26811,6 +27139,7 @@ hardware and configuration):
     │ Total Token Throughput   │ total   │ 516.1122 token/s │
     ╘══════════════════════════╧═════════╧══════════════════╛
 <
+
   Note: ~
 
   See the AISBench Documentation
@@ -26845,6 +27174,7 @@ benchmark.
       --num-prompts 100 \
       --max-concurrency 32
 <
+
   Note: ~
 
   `--dataset-name random` samples token IDs from the ShareGPT dataset to
@@ -27100,6 +27430,7 @@ image generation:
       --tokenizer-path Qwen/Qwen2.5-VL-7B-Instruct \
       --extra-args '{"ignore_eos": true}'
 <
+
   Tip: ~
 
   If the model has already been downloaded, you can point `--tokenizer-path`
@@ -27156,6 +27487,7 @@ configure the vision model:
         )
     ]
 <
+
   Tip: ~
 
   If the model has already been downloaded, point `path` to the local model
@@ -27174,6 +27506,7 @@ Next, download a multimodal dataset such as mmstar:
     cd mmstar
     wget https://www.modelscope.cn/datasets/evalscope/MMStar/resolve/master/MMStar.tsv
 <
+
 Run the performance test:
 
 [Command]
@@ -27183,6 +27516,7 @@ Run the performance test:
 >bash
     ais_bench --models vllm_api_stream_chat --datasets mmstar_gen -m perf
 <
+
 Example output (for illustration only --- actual results depend on your
 hardware and configuration):
 
@@ -27232,6 +27566,7 @@ hardware and configuration):
     │ Total Token Throughput  │ total   │ 659.6808 token/s │
     ╘═════════════════════════╧═════════╧══════════════════╛
 <
+
   Note: ~
 
   See the AISBench Documentation
@@ -27268,6 +27603,7 @@ random prompts with image inputs. Make sure the server is running at
       --image-count 1 \
       --image-resolution 720p
 <
+
 Example output (for illustration only --- actual results depend on your
 hardware and configuration):
 
@@ -27356,6 +27692,7 @@ embedding API directly:
       --max-prompt-length 1024 \
       --tokenizer-path Qwen/Qwen3-Embedding-8B
 <
+
   Tip: ~
 
   If the model has already been downloaded, you can point `--tokenizer-path`
@@ -27391,6 +27728,7 @@ target the `/v1/embeddings` endpoint. Make sure the server is running with
       --max-concurrency 64 \
       --request-rate 32
 <
+
   Note: ~
 
   `--dataset-name random` samples token IDs from the ShareGPT dataset; the
@@ -27453,6 +27791,7 @@ pure inference throughput without HTTP overhead:
       --random-output-len 512 \
       --num-prompts 500
 <
+
   Note: ~
 
   `--dataset-name random` samples token IDs from the ShareGPT dataset; the
@@ -27947,6 +28286,7 @@ https://github.com/conda/conda.
     conda create --name sglang_npu python=3.12
     conda activate sglang_npu
 <
+
 Note on Anaconda repository restrictions
 
 If you encounter an error like “Terms of Service have not been accepted”
@@ -27965,6 +28305,7 @@ Source Mirror):
     conda config --set show_channel_urls yes
     conda config --remove channels defaults
 <
+
 Edit the system-level conda config to remove any hardcoded defaults, e.g.,
 `vi ~/miniconda3/.condarc`. Then remove the failed environment and recreate
 it:
@@ -28037,6 +28378,7 @@ PyTorch and PyTorch Framework Adapter on Ascend
     pip install torch==$PYTORCH_VERSION torchvision==$TORCHVISION_VERSION --index-url https://download.pytorch.org/whl/cpu
     pip install torch_npu==$TORCH_NPU_VERSION --extra-index-url https://ascend.devcloud.huaweicloud.com/pypi/simple/
 <
+
 If you are using other versions of `torch` and install `torch_npu`, check
 installation guide https://github.com/Ascend/pytorch/blob/master/README.md
 
@@ -28050,6 +28392,7 @@ should print `True`, then a small tensor computed on the device:
 >bash
     python3 -c "import torch; print(torch.npu.is_available()); x = torch.arange(1, 5, dtype=torch.float32).npu(); print(x * x)"
 <
+
 The expected second line is `tensor([1., 4., 9., 16.], device='npu:0')` ---
 the squares of `1, 2, 3, 4`, computed on the device. You may also see some
 compatibility warnings caused by device differences; they are safe to
@@ -28067,6 +28410,7 @@ We provide our own implementation of Triton for Ascend.
     # On an x86_64 host, replace aarch64 with x86_64 in the wheel URL
     pip install https://github.com/triton-lang/triton-ascend/releases/download/v3.2.2/triton_ascend-3.2.2-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl
 <
+
 For installation of Triton on Ascend nightly builds or from sources, follow
 installation guide
 https://github.com/triton-lang/triton-ascend/blob/main/docs/en/installation_guide.md
@@ -28182,6 +28526,7 @@ A3 Series               *ascend-npus-getting-started-installation-a3-series-3*
 >bash
     docker pull swr.cn-southwest-2.myhuaweicloud.com/base_image/dockerhub/lmsysorg/sglang:cann9.1.0-950-B105
 <
+
 2. Build an image based on Dockerfile
 
 [Command]
@@ -28262,6 +28607,7 @@ A3 Series               *ascend-npus-getting-started-installation-a3-series-4*
         <image_name> \
         python3 -m sglang.launch_server --model-path meta-llama/Llama-3.1-8B-Instruct --attention-backend ascend
 <
+
   Tip: ~
 
   SGLang will serve on `http://127.0.0.1:30000` by default. You can change
@@ -28383,6 +28729,7 @@ A3 Series               *ascend-npus-getting-started-installation-a3-series-5*
       --host 127.0.0.1 \
       --port 30000
 <
+
 The example above uses `meta-llama/Llama-3.1-8B-Instruct`. To run another
 model, change the `--model-path` value and make sure it is listed in
 |sglang-ascend-npus-reference-support_models|.
@@ -28462,6 +28809,7 @@ A3 Series               *ascend-npus-getting-started-installation-a3-series-6*
         --host 127.0.0.1 \
         --port 30001
 <
+
 2. Launch Decode Server
 
 Model weights: set `HF_TOKEN` to download automatically, or replace the
@@ -28519,6 +28867,7 @@ A3 Series               *ascend-npus-getting-started-installation-a3-series-7*
         --host 127.0.0.1 \
         --port 30002
 <
+
 3. Launch Router
 
 The router is the `sgl-router` binary. It is pre-installed in the Docker
@@ -28539,6 +28888,7 @@ the container image and building from source.
         --host 127.0.0.1 \
         --port 30000
 <
+
   Note: ~
 
   `--worker-urls` lists the prefill and decode servers together: the router
@@ -28602,6 +28952,7 @@ A3 Series               *ascend-npus-getting-started-installation-a3-series-8*
         --enable-multimodal \
         --sampling-backend ascend
 <
+
 The example above uses `Qwen/Qwen3-VL-30B-A3B-Instruct`. For other
 multimodal models, see the multimodal section of
 |ascend-npus-reference-support_models-multimodal-language-models|.
@@ -28641,6 +28992,7 @@ Health Check           *ascend-npus-getting-started-installation-health-check*
 >bash
     curl http://127.0.0.1:30000/health
 <
+
 A successful response returns HTTP 200 with an empty body. On the PD router,
 `/health` only shows that the router is up; use `/readiness` to check that
 the prefill and decode servers are registered.
@@ -28660,6 +29012,7 @@ Generate (Native Endpoint)
         "sampling_params": {"temperature": 0, "max_new_tokens": 128}
       }'
 <
+
 The expected output should contain “Paris”.
 
  *ascend-npus-getting-started-installation-chat-completions-openai-compatible*
@@ -28677,6 +29030,7 @@ Chat Completions (OpenAI-Compatible)
         "messages": [{"role": "user", "content": "What is the capital of France?"}]
       }'
 <
+
 Some models return responses accompanied by thinking process content. To
 disable this output, configure parameters as follows:
 
@@ -28693,6 +29047,7 @@ disable this output, configure parameters as follows:
         "chat_template_kwargs": {"enable_thinking": false}
       }'
 <
+
 The expected output should contain “Paris”.
 
         *ascend-npus-getting-started-installation-multimodal-chat-completions*
@@ -28791,6 +29146,7 @@ machine. Verify with:
 >bash
     docker --version && docker info
 <
+
 If Docker is not installed, follow the official Docker installation guide
 https://docs.docker.com/engine/install/ for your operating system.
 
@@ -28867,6 +29223,7 @@ container), use that path directly like `--model-path /path/to/model`.
     # It may take several minutes to download the model on the first run
     sglang serve --model-path Qwen/Qwen2.5-7B-Instruct --attention-backend ascend &
 <
+
 Server startup may take several minutes. Once you see output like the
 following, the server is running.
 
@@ -28901,6 +29258,7 @@ You can do inference using the server:
             }
         }'
 <
+
 If the “text” field in the response contains “Paris”, the server is working
 as expected.
 
@@ -28918,6 +29276,7 @@ The SGLang server is running as a background process. You can send a
     SGLANG_PID=$(pgrep -f "sglang serve")
     kill -SIGINT $SGLANG_PID
 <
+
 Wait a few seconds for the server to shut down gracefully. The output should
 be like the following:
 
@@ -28931,6 +29290,7 @@ be like the following:
     INFO:     Application shutdown complete.
     INFO:     Finished server process [<SGLANG_PID>]
 <
+
 The server has now stopped. You can verify it with `ps -ef | grep sglang`
 --- the expected output is nothing (no matching process), then exit the
 container by pressing `Ctrl+D`.
@@ -29045,6 +29405,7 @@ Launch a server with MindSpore backend:
         --tp-size 1 \
         --dp-size 1
 <
+
 For distributed server with multiple nodes:
 
 >bash
@@ -29078,6 +29439,7 @@ Enable sglang debug logging by log-level argument.
         --attention-backend ascend \
         --log-level DEBUG
 <
+
 Enable mindspore info and debug logging by setting environments.
 
 >bash
@@ -29336,6 +29698,7 @@ Model Deployment
         fi
     done
 <
+
 [Command]
 
 [Command]Command
@@ -29660,6 +30023,7 @@ Model Deployment
         fi
     done
 <
+
 [Command]
 
 [Command]Command
@@ -29877,6 +30241,7 @@ Model Deployment
         fi
     done
 <
+
 [Command]
 
 [Command]Command
@@ -30090,6 +30455,7 @@ Model Deployment
         fi
     done
 <
+
 [Command]
 
 [Command]Command
@@ -30303,6 +30669,7 @@ Model Deployment
         fi
     done
 <
+
 [Command]
 
 [Command]Command
@@ -30514,6 +30881,7 @@ Model Deployment
         fi
     done
 <
+
 [Command]
 
 [Command]Command
@@ -30765,6 +31133,7 @@ Model Deployment
         fi
     done
 <
+
 [Command]
 
 [Command]Command
@@ -30975,6 +31344,7 @@ Model Deployment
         fi
     done
 <
+
 [Command]
 
 [Command]Command
@@ -31184,6 +31554,7 @@ Model Deployment
         fi
     done
 <
+
 [Command]
 
 [Command]Command
@@ -31436,6 +31807,7 @@ Model Deployment
         fi
     done
 <
+
 [Command]
 
 [Command]Command
@@ -31968,6 +32340,7 @@ Model Deployment  *model-deployment-best-practices-glm_5_1-model-deployment-2*
         fi
     done
 <
+
 [Command]
 
 [Command]Command
@@ -32183,6 +32556,7 @@ Model Deployment  *model-deployment-best-practices-glm_5_1-model-deployment-3*
         fi
     done
 <
+
 [Command]
 
 [Command]Command
@@ -32404,6 +32778,7 @@ Model Deployment  *model-deployment-best-practices-glm_5_1-model-deployment-4*
         fi
     done
 <
+
 [Command]
 
 [Command]Command
@@ -32620,6 +32995,7 @@ Model Deployment  *model-deployment-best-practices-glm_5_1-model-deployment-5*
         fi
     done
 <
+
 [Command]
 
 [Command]Command
@@ -32835,6 +33211,7 @@ Model Deployment  *model-deployment-best-practices-glm_5_1-model-deployment-6*
         fi
     done
 <
+
 [Command]
 
 [Command]Command
@@ -33082,6 +33459,7 @@ Model Deployment    *model-deployment-best-practices-glm_5_2-model-deployment*
         fi
     done
 <
+
 [Command]
 
 [Command]Command
@@ -33479,6 +33857,7 @@ Model Deployment
         fi
     done
 <
+
 [Command]
 
 [Command]Command
@@ -33690,6 +34069,7 @@ Model Deployment
         fi
     done
 <
+
 [Command]
 
 [Command]Command
@@ -33902,6 +34282,7 @@ Model Deployment
         fi
     done
 <
+
 [Command]
 
 [Command]Command
@@ -34109,6 +34490,7 @@ Model Deployment
         fi
     done
 <
+
 [Command]
 
 [Command]Command
@@ -35036,6 +35418,7 @@ Model Deployment
         fi
     done
 <
+
 [Command]
 
 [Command]Command
@@ -35231,6 +35614,7 @@ Model Deployment
         fi
     done
 <
+
 [Command]
 
 [Command]Command
@@ -35426,6 +35810,7 @@ Model Deployment
         fi
     done
 <
+
 [Command]
 
 [Command]Command
@@ -35621,6 +36006,7 @@ Model Deployment
         fi
     done
 <
+
 [Command]
 
 [Command]Command

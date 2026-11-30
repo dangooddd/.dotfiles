@@ -114,6 +114,7 @@ unscaled gradients as usual:
             # Updates the scale for next iteration.
             scaler.update()
 <
+
 `scaler` records that `scaler.unscale_(optimizer)` was already called for
 this optimizer this iteration, so `scaler.step(optimizer)` knows not to
 redundantly unscale gradients before (internally) calling
@@ -202,6 +203,7 @@ autocasting:
 
             optimizer.step()
 <
+
 To implement a gradient penalty with gradient scaling, the `outputs`
 Tensor(s) passed to |torch.autograd.grad| should be scaled. The resulting
     gradients will therefore be scaled, and should be unscaled before being
@@ -289,6 +291,7 @@ used this iteration have been stepped:
 
             scaler.update()
 <
+
 Each optimizer checks its gradients for infs/NaNs and makes an independent
 decision whether or not to skip the step. This may result in one optimizer
 skipping the step while the other one does not. Since step skipping occurs
@@ -366,6 +369,7 @@ definition, a safe fallback is to disable autocast and force execution in
         with autocast(device_type='cuda', dtype=torch.float16, enabled=False):
             output = imported_function(input1.float(), input2.float())
 <
+
 If you're the function's author (or can alter its definition) a better
 solution is to use the |torch.amp.custom_fwd| and |torch.amp.custom_bwd|
 decorators as shown in the relevant case below.
@@ -391,6 +395,7 @@ autocast state as `forward` (which can prevent type mismatch errors):
             a, b = ctx.saved_tensors
             return grad.mm(b.t()), a.t().mm(grad)
 <
+
 Now `MyMM` can be invoked anywhere, without disabling autocast or manually
 casting inputs:
 
@@ -424,6 +429,7 @@ this example, and locally disable autocast during `forward` and `backward`:
         def backward(ctx, grad):
             ...
 <
+
 Now `MyFloat32Func` can be invoked anywhere, without manually disabling
 autocast or casting inputs:
 
@@ -497,6 +503,7 @@ attributes starting with the prefix `_saved`.
     print(x.equal(y.grad_fn._saved_self))  # True
     print(x is y.grad_fn._saved_self)  # True
 <
+
 In the previous code, `y.grad_fn._saved_self` refers to the same Tensor
 object as `x`. But that may not always be the case. For instance:
 
@@ -506,6 +513,7 @@ object as `x`. But that may not always be the case. For instance:
     print(y.equal(y.grad_fn._saved_result))  # True
     print(y is y.grad_fn._saved_result)  # False
 <
+
 Under the hood, to prevent reference cycles, PyTorch has packed the tensor
 upon saving and unpacked it into a different tensor for reading. Here, the
 tensor you get from accessing `y.grad_fn._saved_result` is a different
@@ -581,6 +589,7 @@ different subgradients. Consider these two schemas:
     max(Tensor x, Scalar c) -> Tensor
     max.Tensor(Tensor x, Tensor y) -> Tensor
 <
+
 At equality, the first schema treats `c` as fixed, so the minimum-norm
 derivative with respect to `x` is `0`. The second schema is jointly a
 function of `x` and `y`, so its minimum-norm joint subgradient is
@@ -609,6 +618,7 @@ For example:
     loss.backward()
     print(x.grad)        # [nan, 1], not [0, 1]
 <
+
 In this example, even though we only use the masked output (which excludes
 the division by zero), autograd still computes gradients through the full
 computation graph, including the division by zero operation. This results in
@@ -629,6 +639,7 @@ To avoid this issue, there are several recommended approaches:
     loss = safe.sum()
     loss.backward()      # Produces safe gradients [0, 1]
 <
+
 2. Use MaskedTensor (experimental API):
 
 >python
@@ -642,6 +653,7 @@ To avoid this issue, there are several recommended approaches:
     loss = as_masked_tensor(y, mask).sum()
     loss.backward()      # Cleanly handles "undefined" vs "zero" gradients
 <
+
 The key principle is to prevent the division by zero operation from being
 recorded in the computation graph, rather than masking its results after the
 fact. This ensures that autograd only computes gradients through valid
@@ -875,6 +887,7 @@ example code could be:
     for p in threads:
         p.join()
 <
+
 Note that some behaviors that user should be aware of:
 
 Concurrency on CPU                         *notes-autograd-concurrency-on-cpu*
@@ -1309,6 +1322,7 @@ An example of such pair is:
     def unpack_hook(temp_file):
         return torch.load(temp_file.name)
 <
+
 Notice that the `unpack_hook` should not delete the temporary file because
 it might be called multiple times: the temporary file should be alive for as
 long as the returned `SelfDeletingTempFile` object is alive. In the above
@@ -1341,6 +1355,7 @@ prefix.
     y = x.pow(2)
     y.grad_fn._raw_saved_self.register_hooks(pack_hook, unpack_hook)
 <
+
 The `pack_hook` method is called as soon as the pair is registered. The
 `unpack_hook` method is called each time the saved tensor needs to be
 accessed, either by means of `y.grad_fn._saved_self` or during the backward
@@ -1412,6 +1427,7 @@ Example: ~
     model = Model()
     net = nn.DataParallel(model)
 <
+
 The hooks defined with this context manager are thread-local. Hence, the
 following code will not produce the desired effects because the hooks do not
 go through `DataParallel`.
@@ -1423,6 +1439,7 @@ go through `DataParallel`.
       with torch.autograd.graph.saved_tensors_hooks(pack_hook, unpack_hook):
           output = net(input)
 <
+
 Note that using those hooks disables all the optimization in place to reduce
 Tensor object creation. For example:
 
@@ -1431,6 +1448,7 @@ Tensor object creation. For example:
         x = torch.randn(5, requires_grad=True)
         y = x * x
 <
+
 Without the hooks, `x`, `y.grad_fn._saved_self` and `y.grad_fn._saved_other`
 all refer to the same tensor object. With the hooks, PyTorch will pack and
 unpack `x` into two new tensor objects that share the same storage with the
@@ -1552,6 +1570,7 @@ example:
     t.register_hook(fn)
     t.backward()
 <
+
 Furthermore, it can be helpful to know that under the hood, when hooks are
 registered to a Tensor, they actually become permanently bound to the
 grad_fn of that Tensor, so if that Tensor is then modified in-place, even
@@ -1607,6 +1626,7 @@ For Example:
     >>> y=torch.empty(  3,1,1)
     # x and y are not broadcastable, because in the 3rd trailing dimension 2 != 3
 <
+
 If two tensors `x`, `y` are “broadcastable”, the resulting tensor size is
 calculated as follows:
 
@@ -1673,6 +1693,7 @@ broadcastable and have the same number of elements. For Example:
 >python
     >>> torch.add(torch.ones(4,1), torch.randn(4))
 <
+
 would previously produce a Tensor with size: torch.Size([4,1]), but now
 produces a Tensor with size: torch.Size([4,4]). In order to help identify
 cases in your code where backwards incompatibilities introduced by
@@ -1764,6 +1785,7 @@ We can also override the global setting for a specific operator.
     torch.backends.cudnn.conv.fp32_precision = "tf32"
     torch.backends.cudnn.rnn.fp32_precision = "tf32"
 <
+
 The `fp32_precision` setting can be set to `ieee` or `tf32` for CUDA matmuls
 and cuDNN. `ieee` uses FP32 for internal computation, while `tf32` allows
 TF32 for internal computation.
@@ -1774,6 +1796,7 @@ allows cuBLAS to use its BF16x9 algorithm:
 >python
     torch.backends.cuda.matmul.fp32_precision = "bfx9"
 <
+
 This mode keeps the inputs and output in FP32 while allowing cuBLAS to
 decompose each input into three BF16 values and evaluate the resulting nine
 BF16 products with FP32 accumulation. The decomposition retains all FP32
@@ -1802,6 +1825,7 @@ fp32_precision is set to `ieee`.
     torch.backends.cudnn.conv.fp32_precision = "ieee"
     torch.backends.cudnn.rnn.fp32_precision = "ieee"
 <
+
 We can also override a generic setting for a specific backend if the
 fp32_precision is set to `ieee`.
 
@@ -1811,6 +1835,7 @@ fp32_precision is set to `ieee`.
     torch.backends.cudnn.conv.fp32_precision = "ieee"
     torch.backends.cudnn.rnn.fp32_precision = "ieee"
 <
+
 For above 2 cases, both `torch.backends.cudnn.conv.fp32_precision` and
 `torch.backends.cudnn.rnn.fp32_precision` is overridden to `ieee`.
 
@@ -1846,6 +1871,7 @@ flags can be accessed at:
     # The flag below controls whether to allow TF32 on cuDNN. This flag defaults to True.
     torch.backends.cudnn.allow_tf32 = True
 <
+
 The precision of matmuls can also be set more broadly (limited not just to
 CUDA) via |torch.set_float32_matmul_precision|. Note that besides matmuls
 and convolutions themselves, functions and nn modules that internally uses
@@ -1877,6 +1903,7 @@ benchmark data (on A100) below:
     error = (ab_fp32 - ab_full).abs().max()  # 0.0031
     relative_error = error / mean  # 0.000039
 <
+
 From the above example, we can see that with TF32 enabled, the speed is ~7x
 faster on A100, and that relative error compared to double precision is
 approximately 2 orders of magnitude larger. Note that the exact ratio of
@@ -1890,12 +1917,14 @@ disable TF32 by:
     torch.backends.cuda.matmul.allow_tf32 = False
     torch.backends.cudnn.allow_tf32 = False
 <
+
 To toggle the TF32 flags off in C++, you can do
 
 >cpp
     at::globalContext().setAllowTF32CuBLAS(false);
     at::globalContext().setAllowTF32CuDNN(false);
 <
+
 For more information about TF32, see:
 
 - TensorFloat-32
@@ -1940,12 +1969,14 @@ Some example benchmark data on V100:
           [4096, 16384, 4096]   |           6182.9        |           9656.5
     (times in microseconds).
 <
+
 If full precision reductions are needed, users can disable reduced precision
 reductions in fp16 GEMMs with:
 
 >python
     torch.backends.cuda.matmul.allow_fp16_reduced_precision_reduction = False
 <
+
 Assigning a boolean is equivalent to assigning
 `(allow_reduced_precision, True)` and sets `allow_splitk` to `True`. To
 disable both reduced precision reductions and split-k reductions, assign
@@ -1954,6 +1985,7 @@ disable both reduced precision reductions and split-k reductions, assign
 >python
     torch.backends.cuda.matmul.allow_fp16_reduced_precision_reduction = (False, False)
 <
+
 The current split-k setting can be queried with
 `torch.backends.cuda.matmul.allow_fp16_reduced_precision_reduction_split_k`.
 The combination `(True, False)` is not supported because reduced precision
@@ -1964,6 +1996,7 @@ To toggle the reduced precision reduction flags in C++, one can do
 >cpp
     at::globalContext().setAllowFP16ReductionCuBLAS(false, false);
 <
+
 The second argument is `allow_splitk` and defaults to `true` when omitted.
 
                         *notes-cuda-reduced-precision-reduction-in-bf16-gemms*
@@ -1981,6 +2014,7 @@ precision reductions in bf16 GEMMs with:
 >python
     torch.backends.cuda.matmul.allow_bf16_reduced_precision_reduction = False
 <
+
 Assigning a boolean is equivalent to assigning
 `(allow_reduced_precision, True)` and sets `allow_splitk` to `True`. To
 disable both reduced precision reductions and split-k reductions, assign
@@ -1989,6 +2023,7 @@ disable both reduced precision reductions and split-k reductions, assign
 >python
     torch.backends.cuda.matmul.allow_bf16_reduced_precision_reduction = (False, False)
 <
+
 The current split-K setting can be queried with
 `torch.backends.cuda.matmul.allow_bf16_reduced_precision_reduction_split_k`.
 The combination `(True, False)` is not supported because reduced precision
@@ -1999,6 +2034,7 @@ To toggle the reduced precision reduction flags in C++, one can do
 >cpp
     at::globalContext().setAllowBF16ReductionCuBLAS(false, false);
 <
+
 The second argument is `allow_splitk` and defaults to `true` when omitted.
 
                              *notes-cuda-full-fp16-accumulation-in-fp16-gemms*
@@ -2016,6 +2052,7 @@ This behavior can be enabled via:
 >python
     torch.backends.cuda.matmul.allow_fp16_accumulation = True
 <
+
 To toggle the reduced precision reduction flags in C++, one can do
 
 >cpp
@@ -2057,6 +2094,7 @@ should either call |torch.cuda.synchronize| before measuring, or use
     torch.cuda.synchronize()  # Wait for the events to be recorded!
     elapsed_time_ms = start_event.elapsed_time(end_event)
 <
+
 As an exception, several functions such as |torch.Tensor.to| and
 |torch.Tensor.copy_| admit an explicit `non_blocking` argument, which lets
 the caller bypass synchronization when it is unnecessary. Another exception
@@ -2087,6 +2125,7 @@ are used. For example, the following code is incorrect:
         # sum() may start execution before normal_() finishes!
         B = torch.sum(A)
 <
+
 When the “current stream” is the default stream, PyTorch automatically
 performs necessary synchronization when data is moved around, as explained
 above. However, when using non-default streams, it is the user's
@@ -2102,6 +2141,7 @@ example is:
         B = torch.sum(A)
     A.record_stream(s)  # NEW!
 <
+
 There are two new additions. The `torch.cuda.Stream.wait_stream()`
 https://docs.pytorch.org/docs/2.15/generated/torch.cuda.Stream_class.html#torch.cuda.Stream.wait_stream
 call ensures that the `normal_()` execution has finished before we start
@@ -2126,6 +2166,7 @@ dependency, e.g., as seen in this example:
         A.normal_(0.0, 1.0)
         A.record_stream(s)
 <
+
 Despite the computation on `s` not reading the contents of `A` and no other
 uses of `A`, it is still necessary to synchronize, because `A` may
 correspond to memory reallocated by the CUDA caching allocator, with pending
@@ -2204,6 +2245,7 @@ synced the default stream with all backward ops, so the following pattern:
         loss.backward()
     use grads
 <
+
 was safe as long as `use grads` happened on the default stream. In present
 PyTorch, that pattern is no longer safe. If `backward()` and `use grads` are
 in different stream contexts, you must sync the streams:
@@ -2214,6 +2256,7 @@ in different stream contexts, you must sync the streams:
     torch.cuda.current_stream().wait_stream(s)
     use grads
 <
+
 even if `use grads` is on the default stream.
 
 MEMORY MANAGEMENT                               *notes-cuda-memory-management*
@@ -2416,6 +2459,7 @@ options:
 >bash
     PYTORCH_CUDA_ALLOC_CONF=per_process_memory_fraction:0.95,throw_on_cudamalloc_oom:True
 <
+
 This is particularly useful for inference serving, where a fatal GPU OOM
 would crash the server process. With this option, the serving framework can
 catch the `OutOfMemoryError` and reject the individual request while
@@ -2459,6 +2503,7 @@ traces all the memory operations.
     }
     }
 <
+
 This can be used in python through the
 |torch.cuda.memory.CUDAPluggableAllocator|. The user is responsible for
 supplying the path to the `.so` file and the name of the alloc/free
@@ -2475,6 +2520,7 @@ functions that match the signatures specified above.
     # This will allocate memory in the device using the new allocator
     b = torch.zeros(10, device='cuda')
 <
+
 >python
     import torch
 
@@ -2592,12 +2638,14 @@ The code below shows `ncclMemAlloc` wrapped in a
     # the ncclMemAlloc allocator as backend.mem_allocator
     allocator = backend.mem_allocator
 <
+
 You can now define a new memory pool by passing this allocator to
 `torch.cuda.MemPool`:
 
 >python
     pool = torch.cuda.MemPool(allocator)
 <
+
 The pool can then be used with the |torch.cuda.use_mem_pool| context manager
 to allocate tensors into that pool:
 
@@ -2615,6 +2663,7 @@ to allocate tensors into that pool:
     torch.cuda.synchronize()
     print(tensor[0:4])
 <
+
 Note the usage of `register_mem_pool` in the above example. This is an extra
 step for NVLS reductions, where the user buffers need to be registered with
 NCCL. A user can de-register the buffers with a similar
@@ -2628,6 +2677,7 @@ returning all the memory to the system.
 >python
     del tensor, del pool
 <
+
 Users can optionally specify a `use_on_oom` bool (which is False by default)
 during MemPool creation. If true, then the CUDACachingAllocator will be able
 to use memory in this pool as a last resort instead of OOMing.
@@ -2641,6 +2691,7 @@ to use memory in this pool as a last resort instead of OOMing.
     # at the memory limit, this will succeed by using pool's memory in order to avoid the oom
     b = torch.randn(40 * 1024 * 1024, dtype=torch.uint8, device="cuda")
 <
+
 The following `torch.cuda.MemPool.use_count()` and
 `torch.cuda.MemPool.snapshot()` APIs can be used for debugging purposes:
 
@@ -2681,6 +2732,7 @@ The following `torch.cuda.MemPool.use_count()` and
         # to make a new 2 MB buffer to accommodate out_2
         assert len(pool.snapshot()) == 2
 <
+
   Note: ~
 
   - `torch.cuda.MemPool` holds a reference to the pool. When you use the
@@ -2725,6 +2777,7 @@ CUDA allocator.
     <----------------------------->
             Stride size
 <
+
 Such an allocator can maintain contiguous virtual memory addresses for the
 kernel while strategically arranging the mapping to physical memory
 addresses (e.g., through shuffling). This technique allows developers to
@@ -2920,6 +2973,7 @@ with |torch.cuda.is_available|. In the following, `args.device` results in a
     else:
         args.device = torch.device('cpu')
 <
+
   Note: ~: ~
 
   >text
@@ -2949,6 +3003,7 @@ desired device.
     x = torch.empty((8, 42), device=args.device)
     net = Network().to(device=args.device)
 <
+
 This can be used in a number of cases to produce device agnostic code. Below
 is an example when using a dataloader:
 
@@ -2957,6 +3012,7 @@ is an example when using a dataloader:
     for i, x in enumerate(train_loader):
         x = x.to(cuda0)
 <
+
 When working with multiple GPUs on a system, you can use the
 `CUDA_VISIBLE_DEVICES` environment flag to manage which GPUs are available
 to PyTorch. As mentioned above, to manually control which GPU a tensor is
@@ -2969,6 +3025,7 @@ manager.
         print("Inside device is 1")  # On device 1
     print("Outside device is still 0")  # On device 0
 <
+
 If you have a tensor and would like to create a new tensor of the same type
 on the same device, then you can use a `torch.Tensor.new_*` method (see
 |torch.Tensor|). Whilst the previously mentioned `torch.*` factory functions
@@ -3004,6 +3061,7 @@ need to be created internally during the forward pass.
 
         tensor([[ 1,  2,  3]])
 <
+
 If you want to create a tensor of the same type and size of another tensor,
 and fill it with either ones or zeros, |torch.ones_like| or
 |torch.zeros_like| are provided as convenient helper functions (which also
@@ -3163,6 +3221,7 @@ output from the capture's output tensor(s). Example:
     g.replay()
     print(static_output)  # full of 4 * 2 = 8
 <
+
 See |notes-cuda-whole-network-capture|, |notes-cuda-graphs-with-amp|, and
 |notes-cuda-multistream-capture| for realistic and advanced patterns.
 
@@ -3421,6 +3480,7 @@ the initial stream before capture ends:
         # rejoins initial stream before capture ends
         torch.cuda.current_stream().wait_stream(s)
 <
+
   Note: ~: ~
 
   >text
@@ -3455,6 +3515,7 @@ three setup steps.
     os.environ["NCCL_ASYNC_ERROR_HANDLING"] = "0"
     torch.distributed.init_process_group(...)
 <
+
 2. Before full-backward capture, DDP must be constructed in a side-stream
    context:
 
@@ -3462,6 +3523,7 @@ three setup steps.
     with torch.cuda.stream(s):
         model = DistributedDataParallel(model)
 <
+
 3. Your warmup must run at least 11 DDP-enabled eager iterations before
    capture.
 
@@ -3514,6 +3576,7 @@ pool, and can be used to share memory across graphs as shown:
     g1.replay()
     g2.replay()
 <
+
 The `pool` argument also accepts `MemPool`. If |torch.cuda.use_mem_pool| is
 used during capture, the graph retains that pool until the graph is reset or
 destroyed. |torch.cuda.CUDAGraph.pool| returns the primary capture pool,
@@ -3533,6 +3596,7 @@ while `CUDAGraph.pools()` returns all pools retained by the graph.
     primary_pool = g.pool()
     retained_pools = g.pools()
 <
+
 It's also safe to share a memory pool across separate graphs that do not
 depend on each other's outputs, provided they never run concurrently. Be
 aware that replaying one graph can clobber another graph's outputs when they
@@ -3667,6 +3731,7 @@ same.
         os.environ["MASTER_PORT"] = "29500"
         main()
 <
+
 DDP works with TorchDynamo. When used with TorchDynamo, apply the DDP model
 wrapper before compiling the model, such that torchdynamo can apply
 `DDPOptimizer` (graph-break optimizations) based on DDP bucket sizes. (See
@@ -3982,6 +4047,7 @@ backward() calling into another system (like C++, CUDA, numpy, triton).
             result = NumpyTake.apply(grad_output, ind_inv, ind, ctx.dim)
             return result, None, None, None
 <
+
 Now, to make it easier to use `NumpySort` (to hide away the intermediates we
 returned as outputs, as well as allow default args and kwargs), we create a
 new function that invokes it:
@@ -3991,6 +4057,7 @@ new function that invokes it:
         result, _, _ = NumpySort.apply(x, dim)
         return result
 <
+
 And here's a sanity check:
 
 >python
@@ -4043,6 +4110,7 @@ dx, happens in the forward pass).
             result = grad_output * dx + grad_dx * 6 * x
             return result
 <
+
 Now, to make it easier to use `NumpySort` (and hide away the intermediates
 we returned as outputs) we create a new function that invokes it:
 
@@ -4051,6 +4119,7 @@ we returned as outputs) we create a new function that invokes it:
         result, _ = MyCube.apply(x)
         return result
 <
+
 Here's a sanity check computing the second-order gradients:
 
 >python
@@ -4325,6 +4394,7 @@ Example: ~
     result = torch.vmap(numpy_sort)(x)
     assert torch.allclose(result, numpy_sort(result, 1))
 <
+
   Note: ~
 
   The vmap staticmethod should aim to preserve the semantics of the entire
@@ -4380,6 +4450,7 @@ Consider the following training loop (abridged from ):
         optimizer.step()
         total_loss += loss
 <
+
 Here, `total_loss` is accumulating history across your training loop, since
 `loss` is a differentiable variable with autograd history. You can fix this
 by writing `total_loss += float(loss)` instead.
@@ -4403,6 +4474,7 @@ The scopes of locals can be larger than you expect. For example:
     output = h(result)
     return output
 <
+
 Here, `intermediate` remains live even while `h` is executing, because its
 scope extrudes past the end of the loop. To free it earlier, you should
 `del intermediate` when you are done with it.
@@ -4455,6 +4527,7 @@ You may have some code that tries to recover from out of memory errors.
         for _ in range(batch_size):
             run_model(1)
 <
+
 But find that when you do run out of memory, your recovery code can't
 allocate either. That's because the python exception object holds a
 reference to the stack frame where the error was raised. Which prevents the
@@ -4523,6 +4596,7 @@ calls return sequences of same length. For example, you can write:
     m = MyModule().cuda()
     dp_m = nn.DataParallel(m)
 <
+
 Additionally, extra care needs to be taken when batch dimension is dim `1`
 (i.e., `batch_first=False`) with data parallelism. In this case, the first
 argument of pack_padded_sequence `padding_input` will be of shape
@@ -4646,6 +4720,7 @@ following code:
     import torch
     print(torch.xpu.is_available())  # torch.xpu is the API for Intel GPU support
 <
+
 If the output is `False`, double check driver installation for Intel GPUs.
 
 MINIMUM CODE CHANGE                  *notes-get_start_xpu-minimum-code-change*
@@ -4660,6 +4735,7 @@ If you are migrating code from `cuda`, you would change references from
     # CODE for Intel GPU
     tensor = torch.tensor([1.0, 2.0]).to("xpu")
 <
+
 The following points outline the support and limitations for PyTorch with
 Intel GPU:
 
@@ -5732,6 +5808,7 @@ for example `python.import` for PyTorch extension import.
         std::cerr << "API was used: " << event_name << std::endl;
     });
 <
+
 Note for developers: new API trigger points can be added in code with
 `C10_LOG_API_USAGE_ONCE("my_api")` in C++ or
 `torch._C._log_api_usage_once("my.api")` in Python.
@@ -5761,6 +5838,7 @@ building blocks for deep learning applications.
     # The flag below controls whether enable MKLDNN backend in PyTorch.
     torch.backends.mkldnn.enabled = True
 <
+
 Users can disable MKLDNN backend by:
 
 >python
@@ -5785,6 +5863,7 @@ computation precision for `float32` operators.
     # The flag below controls the internal computation precision for mkldnn rnn. Default ieee is float32.
     torch.backends.mkldnn.rnn.fp32_precision = "ieee"
 <
+
 Note that besides matmuls and convolutions themselves, functions and nn
 modules that internally uses matmuls or convolutions are also affected.
 These include |torch.nn.Linear|, `torch.nn._ConvNd`, |torch.cdist|,
@@ -5826,6 +5905,7 @@ benchmark data (on SPR) below:
     relative_error = error / mean  # 0.00000317
     print(error, relative_error)
 <
+
 From the above example, we can see that with BF16, the speed is ~7x faster
 on SPR, and that relative error compared to double precision is
 approximately 2 orders of magnitude larger. If full FP32 precision is
@@ -5836,6 +5916,7 @@ needed, users can disable BF16 by:
     torch.backends.mkldnn.conv.fp32_precision = 'ieee'
     torch.backends.mkldnn.rnn.fp32_precision = 'ieee'
 <
+
 To toggle the BF16 flags off in C++, you can do
 
 >cpp
@@ -5843,6 +5924,7 @@ To toggle the BF16 flags off in C++, you can do
     at::globalContext().setFloat32Precision("ieee", "mkldnn", "conv");
     at::globalContext().setFloat32Precision("ieee", "mkldnn", "rnn");
 <
+
 We can override a generic setting for a specific operator or backend if the
 fp32_precision is set to `ieee`.
 
@@ -5851,6 +5933,7 @@ fp32_precision is set to `ieee`.
     torch.backends.mkldnn.fp32_precision = "ieee"
     torch.backends.mkldnn.matmul.fp32_precision = "ieee"
 <
+
 For such case, both `torch.backends.mkldnn.fp32_precision` and
 `torch.backends.mkldnn.matmul.fp32_precision` is overridden to bf16.
 
@@ -5896,6 +5979,7 @@ its input.
       def forward(self, input):
         return (input @ self.weight) + self.bias
 <
+
 This simple module has the following fundamental characteristics of modules:
 
 - It inherits from the base Module class. All modules should subclass
@@ -5924,6 +6008,7 @@ together. Instances of this module can be constructed and called:
     m(sample_input)
     : tensor([-0.3037, -1.0413, -4.2057], grad_fn=<AddBackward0>)
 <
+
 Note that the module itself is callable, and that calling it invokes its
 `forward()` function. This name is in reference to the concepts of “forward
 pass” and “backward pass”, which apply to each module. The “forward pass” is
@@ -5953,6 +6038,7 @@ parameter's name:
     ('bias', Parameter containing:
     tensor([ 0.3634,  0.2015, -0.8525], requires_grad=True))
 <
+
 In general, the parameters registered by a module are aspects of the
 module's computation that should be “learned”. A later section of this note
 shows how to update these parameters using one of PyTorch's Optimizers.
@@ -5977,6 +6063,7 @@ multiple modules:
     net(sample_input)
     : tensor([-0.6749], grad_fn=<AddBackward0>)
 <
+
 Note that |torch.nn.Sequential| automatically feeds the output of the first
 `MyLinear` module as input into the |torch.nn.ReLU|, and the output of that
 as input into the second `MyLinear` module. As shown, it is limited to
@@ -6002,6 +6089,7 @@ For example, here's a simple neural network implemented as a custom module:
         x = self.l1(x)
         return x
 <
+
 This module is composed of two “children” or “submodules” (`l0` and `l1`)
 that define the layers of the neural network and are utilized for
 computation within the module's `forward()` method. Immediate children of a
@@ -6015,6 +6103,7 @@ module can be iterated through via a call to |torch.nn.Module.children| or
     : ('l0', MyLinear())
     ('l1', MyLinear())
 <
+
 To go deeper than just the immediate children, |torch.nn.Module.modules| and
 |torch.nn.Module.named_modules| recursively iterate through a module and its
 child modules:
@@ -6046,6 +6135,7 @@ child modules:
     ('net.l0', MyLinear())
     ('net.l1', MyLinear())
 <
+
 Sometimes, it's necessary for a module to dynamically define submodules. The
 |torch.nn.ModuleList| and |torch.nn.ModuleDict| modules are useful here;
 they register submodules from a list or dict:
@@ -6072,6 +6162,7 @@ they register submodules from a list or dict:
     sample_input = torch.randn(4)
     output = dynamic_net(sample_input, 'relu')
 <
+
 For any given module, its parameters consist of its direct parameters as
 well as the parameters of all submodules. This means that calls to
 |torch.nn.Module.parameters| and |torch.nn.Module.named_parameters| will
@@ -6107,6 +6198,7 @@ of all parameters within the network:
     ('final.bias', Parameter containing:
     tensor([0.3381], requires_grad=True))
 <
+
 It's also easy to move all parameters to a different device or change their
 precision using |torch.nn.Module.to|:
 
@@ -6120,6 +6212,7 @@ precision using |torch.nn.Module.to|:
     dynamic_net(torch.randn(5, device='cuda', dtype=torch.float64))
     : tensor([6.5166], device='cuda:0', dtype=torch.float64, grad_fn=<AddBackward0>)
 <
+
 More generally, an arbitrary function can be applied to a module and its
 submodules recursively by using the |torch.nn.Module.apply| function. For
 example, to apply custom initialization to parameters of a module and its
@@ -6137,6 +6230,7 @@ submodules:
     # Apply the function recursively on the module and its submodules.
     dynamic_net.apply(init_weights)
 <
+
 These examples show how elaborate neural networks can be formed through
 module composition and conveniently manipulated. To allow for quick and easy
 construction of neural networks with minimal boilerplate, PyTorch provides a
@@ -6183,6 +6277,7 @@ easily optimized with one of PyTorch's Optimizers from
     net.eval()
     ...
 <
+
 In this simplified example, the network learns to simply output zero, as any
 non-zero output is “penalized” according to its absolute value by employing
 |torch.abs| as a loss function. While this is not a very interesting task,
@@ -6212,6 +6307,7 @@ expected):
             [ 0.0030],
             [-0.0008]], requires_grad=True)
 <
+
 Note that the above process is done entirely while the network module is in
 “training mode”. Modules default to training mode and can be switched
 between training and evaluation modes using |torch.nn.Module.train| and
@@ -6246,6 +6342,7 @@ two modes:
     print('evaluation mode output: {}'.format(m(x)))
     : tensor([ 0.6614,  0.2669,  0.0617,  0.6213, -0.4519])
 <
+
 Training neural networks can often be tricky. For more information, check
 out:
 
@@ -6274,6 +6371,7 @@ dictionary”):
     new_net.load_state_dict(torch.load('net.pt'))
     : <All keys matched successfully>
 <
+
 A module's `state_dict` contains state that affects its computation. This
 includes, but is not limited to, the module's parameters. For some modules,
 it may be useful to have state beyond parameters that affects module
@@ -6307,6 +6405,7 @@ to be learnable. This snippet shows how to use
         self.mean = self.momentum * self.mean + (1.0 - self.momentum) * x
         return self.mean
 <
+
 Now, the current value of the running mean is considered part of the
 module's `state_dict` and will be properly restored when loading the module
 from disk:
@@ -6327,12 +6426,14 @@ from disk:
     m_loaded.load_state_dict(torch.load('mean.pt'))
     assert(torch.all(m.mean == m_loaded.mean))
 <
+
 As mentioned previously, buffers can be left out of the module's
 `state_dict` by marking them as non-persistent:
 
 >python
     self.register_buffer('unserialized_thing', torch.randn(5), persistent=False)
 <
+
 Both persistent and non-persistent buffers are affected by model-wide device
 / dtype changes applied with |torch.nn.Module.to|:
 
@@ -6340,6 +6441,7 @@ Both persistent and non-persistent buffers are affected by model-wide device
     # Moves all module parameters and buffers to the specified device / dtype
     m.to(device='cuda', dtype=torch.float64)
 <
+
 Buffers of a module can be iterated over using |torch.nn.Module.buffers| or
 |torch.nn.Module.named_buffers|.
 
@@ -6347,6 +6449,7 @@ Buffers of a module can be iterated over using |torch.nn.Module.buffers| or
     for buffer in m.named_buffers():
       print(buffer)
 <
+
 The following class demonstrates the various ways of registering parameters
 and buffers within a module:
 
@@ -6410,6 +6513,7 @@ and buffers within a module:
                                             [ 0.4452, -0.2843]])),
                   ('linear.bias', tensor([-0.3710, -0.0795, -0.3947]))])
 <
+
 For more information, check out:
 
 - Saving and loading:
@@ -6441,6 +6545,7 @@ Examples: ~
     m = torch.nn.utils.skip_init(nn.Linear, 5, 3)
     nn.init.orthogonal_(m.weight)
 <
+
 Note that the device and dtype options demonstrated above also apply to any
 floating-point buffers registered for the module:
 
@@ -6449,6 +6554,7 @@ floating-point buffers registered for the module:
     print(m.running_mean)
     : tensor([0., 0., 0.], dtype=torch.float16)
 <
+
 While module writers can use any device or dtype to initialize parameters in
 their custom modules, good practice is to use `dtype=torch.float` and
 `device='cpu'` by default as well. Optionally, you can provide full
@@ -6697,6 +6803,7 @@ The MPS backend does not support `torch.float64` (`torch.double`) or
     TypeError: Cannot convert a MPS Tensor to float64 dtype as the MPS framework
     doesn't support float64. Please use float32 instead.
 <
+
 This is a fundamental limitation of Metal Shading Language rather than an
 unimplemented PyTorch operator. Consequently,
 `PYTORCH_ENABLE_MPS_FALLBACK=1` does not apply: tensors with
@@ -6894,6 +7001,7 @@ processes:
 >bash
        python main.py --num-processes 4
 <
+
 Assuming there are N vCPUs available on the machine, executing the above
 command will generate 4 subprocesses. Each subprocess will allocate N vCPUs
 for itself, resulting in a requirement of 4*N vCPUs. However, the machine
@@ -6943,6 +7051,7 @@ https://github.com/pytorch/examples/tree/main/mnist_hogwild.
         for epoch in range(1, args.epochs + 1):
             train_epoch(epoch, args, model, device, train_loader, optimizer)
 <
+
 Set `num_thread` for each process using `torch.set_num_threads(floor(N/M))`,
 where you replace N with the number of vCPUs available and M with the chosen
 number of processes. The appropriate `num_thread` value will vary depending
@@ -7013,6 +7122,7 @@ it is representable in the original datatype. E.g.:
     a.norm()  # produces tensor(inf)
     a.double().norm()  # produces tensor(1.4142e+20, dtype=torch.float64), representable in fp32
 <
+
 Different backends may use different algorithms, reduction orders, or
 accumulation precision for the same operation. As a result, finite inputs
 near the limits of a dtype may produce finite results on one backend and
@@ -7226,11 +7336,13 @@ affected. To run a block of code in full IEEE FP32:
 >python
     torch.backends.cuda.matmul.fp32_precision = "ieee"
 <
+
 To enable TF32 on supported hardware:
 
 >python
     torch.backends.cuda.matmul.fp32_precision = "tf32"
 <
+
 For a per-shape characterization of the MI300 vs NVIDIA-TF32 numerical gap,
 see https://github.com/jeffdaily/tf32_analysis.
 
@@ -7309,6 +7421,7 @@ and CUDA):
     import torch
     torch.manual_seed(0)
 <
+
 Some PyTorch operations may use random numbers internally.
 |torch.svd_lowrank| does this, for instance. Consequently, calling it
 multiple times back-to-back with the same input arguments may give different
@@ -7340,6 +7453,7 @@ global NumPy RNG with:
     import numpy as np
     np.random.seed(0)
 <
+
 However, some applications and libraries may use NumPy Random Generator
 objects, not the global RNG
 (https://numpy.org/doc/stable/reference/random/generator.html), and those
@@ -7399,6 +7513,7 @@ For example, running the nondeterministic CUDA implementation of
     RuntimeError: index_add_cuda_ does not have a deterministic implementation, but you set
     'torch.use_deterministic_algorithms(True)'. ...
 <
+
 When |torch.bmm| is called with sparse-dense CUDA tensors it typically uses
 a nondeterministic algorithm, but when the deterministic flag is turned on,
 its alternate deterministic implementation will be used:
@@ -7594,6 +7709,7 @@ SAVING AND LOADING TENSORS    *notes-serialization-saving-and-loading-tensors*
     >>> torch.load('tensor.pt')
     tensor([1., 2.])
 <
+
 By convention, PyTorch files are typically written with a ‘.pt' or ‘.pth'
 extension.
 
@@ -7607,6 +7723,7 @@ dicts:
     >>> torch.load('tensor_dict.pt')
     {'a': tensor([1., 2.]), 'b': tensor([3., 4.])}
 <
+
 Custom data structures that include PyTorch tensors can also be saved if the
 data structure is pickle-able.
 
@@ -7626,6 +7743,7 @@ Saving tensors preserves their view relationships:
     >>> loaded_numbers
     tensor([ 1,  4,  3,  8,  5, 12,  7, 16,  9])
 <
+
 Behind the scenes, these tensors share the same “storage.” See
 |torch-tensor_view| for more on views and storage.
 
@@ -7647,6 +7765,7 @@ storage much larger than the saved tensor is written to a file:
     >>> loaded_small.storage().size()
     999
 <
+
 Instead of saving only the five values in the `small` tensor to ‘small.pt,'
 the 999 values in the storage it shares with `large` were saved and loaded.
 
@@ -7663,6 +7782,7 @@ values in the tensor:
     >>> loaded_small.storage().size()
     5
 <
+
 Since the cloned tensors are independent of each other, however, they have
 none of the view relationships the original tensors did. If both file size
 and view relationships are important when saving tensors smaller than their
@@ -7699,6 +7819,7 @@ A module's state dict contains all of its parameters and persistent buffers:
                  ('running_var', tensor([1., 1., 1.])),
                  ('num_batches_tracked', tensor(0))])
 <
+
 Instead of saving a module directly, for compatibility reasons it is
 recommended to instead save only its state dict. Python modules even have a
 function, |torch.nn.Module.load_state_dict|, to restore their states from a
@@ -7711,6 +7832,7 @@ state dict:
     >>> new_bn.load_state_dict(bn_state_dict)
     <All keys matched successfully>
 <
+
 Note that the state dict is first loaded from its file with |torch.load| and
 the state then restored with |torch.nn.Module.load_state_dict|.
 
@@ -7766,6 +7888,7 @@ In this archive, the files are ordered as such
     │   └── …
     └── version
 <
+
 The entries are as follows:
 
 - `data.pkl` is the result of pickling the object passed to `torch.save`
@@ -7825,6 +7948,7 @@ the checkpoint, enabling direct checkpoint manipulation.
         # offset of the storage in the checkpoint
         print(f"key={k}, checkpoint_offset={v.untyped_storage()._checkpoint_offset}")
 <
+
 For more information, this tutorial
 https://docs.pytorch.org/tutorials/unstable/gpu_direct_storage.html offers a
 comprehensive example of using these features to manipulate a checkpoint.
@@ -7886,6 +8010,7 @@ error like such
            `torch.serialization.safe_globals([{__name__}])` context manager to allowlist this global
            if you trust this class/function.
 <
+
 Please follow the steps in the error message and allowlist the functions or
 classes only if you trust them.
 
@@ -7919,6 +8044,7 @@ error like
     WeightsUnpickler error: Can only build Tensor, Parameter, OrderedDict or types allowlisted via `add_safe_globals`,
     but got <class 'numpy.dtype[float32]'>
 <
+
 This can be allowlisted via
 `{add_}safe_globals([type(np.dtype(np.float32))])`.
 
@@ -7928,6 +8054,7 @@ In `numpy >=1.25` you would see
     WeightsUnpickler error: Can only build Tensor, Parameter, OrderedDict or types allowlisted via `add_safe_globals`,
     but got <class 'numpy.dtypes.Float32DType'>
 <
+
 This can be allowlisted via `{add_}safe_globals([np.dtypes.Float32DType])`.
 
 Environment Variables              *notes-serialization-environment-variables*
@@ -7948,6 +8075,7 @@ UTILITY FUNCTIONS                      *notes-serialization-utility-functions*
 The following utility functions are related to serialization:
 
 torch.serialization.register_package(priority, tagger, deserializer)
+
     Registers callables for tagging and deserializing storage objects with
     an associated priority. Tagging associates a device with a storage
     object at save time while deserializing moves a storage object to an
@@ -7996,6 +8124,7 @@ torch.serialization.register_package(priority, tagger, deserializer)
                                        *torch.serialization.get_crc32_options*
 
 torch.serialization.get_crc32_options()
+
     Get whether |torch.save| computes and writes crc32 for each record.
 
     Defaults to `True`.
@@ -8006,6 +8135,7 @@ torch.serialization.get_crc32_options()
                                        *torch.serialization.set_crc32_options*
 
 torch.serialization.set_crc32_options(compute_crc32)
+
     Set whether |torch.save| computes and writes crc32 for each record.
 
       Note: ~
@@ -8020,6 +8150,7 @@ torch.serialization.set_crc32_options(compute_crc32)
                              *torch.serialization.get_default_load_endianness*
 
 torch.serialization.get_default_load_endianness()
+
     Get fallback byte order for loading files
 
     If byteorder mark is not present in saved checkpoint, this byte order is
@@ -8034,6 +8165,7 @@ torch.serialization.get_default_load_endianness()
                              *torch.serialization.set_default_load_endianness*
 
 torch.serialization.set_default_load_endianness(endianness)
+
     Set fallback byte order for loading files
 
     If byteorder mark is not present in saved checkpoint, this byte order is
@@ -8045,6 +8177,7 @@ torch.serialization.set_default_load_endianness(endianness)
                                 *torch.serialization.get_default_mmap_options*
 
 torch.serialization.get_default_mmap_options()
+
     Get default mmap options for |torch.load| with `mmap=True`.
 
     Defaults to `mmap.MAP_PRIVATE`.
@@ -8058,6 +8191,7 @@ torch.serialization.get_default_mmap_options()
                                 *torch.serialization.set_default_mmap_options*
 
 torch.serialization.set_default_mmap_options(flags)
+
     Context manager or function to set default mmap options for |torch.load|
     with `mmap=True` to flags.
 
@@ -8075,6 +8209,7 @@ torch.serialization.set_default_mmap_options(flags)
                                         *torch.serialization.add_safe_globals*
 
 torch.serialization.add_safe_globals(safe_globals)
+
     Marks the given globals as safe for `weights_only` load. For example,
     functions added to this list can be called during unpickling, classes
     could be instantiated and have state set.
@@ -8113,11 +8248,13 @@ torch.serialization.add_safe_globals(safe_globals)
                                       *torch.serialization.clear_safe_globals*
 
 torch.serialization.clear_safe_globals()
+
     Clears the list of globals that are safe for `weights_only` load.
 
                                         *torch.serialization.get_safe_globals*
 
 torch.serialization.get_safe_globals()
+
     Returns the list of user-added globals that are safe for `weights_only`
     load.
 
@@ -8127,6 +8264,7 @@ torch.serialization.get_safe_globals()
                         *torch.serialization.get_unsafe_globals_in_checkpoint*
 
 torch.serialization.get_unsafe_globals_in_checkpoint(f)
+
     Returns a list of strings of functions/classes in a `torch.save` object
     that are not safe for `weights_only`.
 
@@ -8162,6 +8300,7 @@ torch.serialization.get_unsafe_globals_in_checkpoint(f)
                                             *torch.serialization.safe_globals*
 
 class torch.serialization.safe_globals(safe_globals)
+
     Context-manager that adds certain globals as safe for `weights_only`
     load.
 
@@ -8191,6 +8330,7 @@ class torch.serialization.safe_globals(safe_globals)
                                                *torch.serialization.skip_data*
 
 class torch.serialization.skip_data(materialize_fake_tensors=False)
+
     Context-manager that skips writing/reading storage bytes for
     `torch.save` / `torch.load` calls.
 
@@ -8365,6 +8505,7 @@ Package not found in win-32 channel.
     - https://repo.continuum.io/pkgs/msys2/win-32
     - https://repo.continuum.io/pkgs/msys2/noarch
 <
+
 PyTorch doesn't work on 32-bit system. Please use Windows and Python 64-bit
 version.
 
@@ -8375,6 +8516,7 @@ Import error                                      *notes-windows-import-error*
 
     ImportError: DLL load failed: The specified module could not be found.
 <
+
 The problem is caused by the missing of the essential files. For the wheels
 package, since we didn't pack some libraries and VS2017 redistributable
 files in, please make sure you install them manually. The
@@ -8408,6 +8550,7 @@ Multiprocessing error without if-clause protection
        The "freeze_support()" line can be omitted if the program
        is not going to be frozen to produce an executable.
 <
+
 The implementation of `multiprocessing` is different on Windows, which uses
 `spawn` instead of `fork`. So we have to wrap the code with an if-clause to
 protect the code from executing multiple times. Refactor your code into the
@@ -8432,6 +8575,7 @@ Multiprocessing error “Broken pipe”
 
     BrokenPipeError: [Errno 32] Broken pipe
 <
+
 This issue happens when the child process ends before the parent process
 finishes sending data. There may be something wrong with your code. You can
 debug your code by reducing the `num_worker` of
@@ -8445,6 +8589,7 @@ Multiprocessing error “driver shut down”
 
     [windows] driver shut down
 <
+
 Please update your graphics driver. If this persists, this may be that your
 graphics card is too old or the calculation is too heavy for your card.
 Please update the TDR settings according to this post
@@ -8455,6 +8600,7 @@ CUDA IPC operations                        *notes-windows-cuda-ipc-operations*
 >python
     THCudaCheck FAIL file=torch\csrc\generic\StorageSharing.cpp line=252 error=63 : OS call failed or operation not supported on this OS
 <
+
 They are not supported on Windows. Something like doing multiprocessing on
 CUDA tensors cannot succeed, there are two alternatives for this.
 

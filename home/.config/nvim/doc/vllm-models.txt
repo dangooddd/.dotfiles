@@ -73,6 +73,7 @@ dependency:
 >bash
     pip3 install vllm[runai]
 <
+
 To run it as an OpenAI-compatible server, add the
 `--load-format runai_streamer` flag:
 
@@ -80,18 +81,21 @@ To run it as an OpenAI-compatible server, add the
     vllm serve /home/meta-llama/Llama-3.2-3B-Instruct \
         --load-format runai_streamer
 <
+
 To run model from AWS S3 object store run:
 
 >bash
     vllm serve s3://core-llm/Llama-3-8b \
         --load-format runai_streamer
 <
+
 To run model from Google Cloud Storage run:
 
 >bash
     vllm serve gs://core-llm/Llama-3-8b \
         --load-format runai_streamer
 <
+
 To run model from Azure Blob Storage run:
 
 >bash
@@ -99,6 +103,7 @@ To run model from Azure Blob Storage run:
     vllm serve az://<container>/<model-path> \
         --load-format runai_streamer
 <
+
 Authentication uses `DefaultAzureCredential`, which supports `az login`,
 managed identity, environment variables (`AZURE_CLIENT_ID`,
 `AZURE_TENANT_ID`, `AZURE_CLIENT_SECRET`), and other methods.
@@ -145,6 +150,7 @@ https://github.com/run-ai/runai-model-streamer/blob/master/docs/src/usage.md#dis
         --load-format runai_streamer \
         --model-loader-extra-config '{"distributed":true}'
 <
+
 You can tune `concurrency` that controls the level of concurrency and
 number of OS threads reading tensors from the file to the CPU buffer.
 For reading from S3, it will be the number of client instances the host
@@ -155,6 +161,7 @@ is opening to the S3 server.
         --load-format runai_streamer \
         --model-loader-extra-config '{"concurrency":16}'
 <
+
 You can control the size of the CPU Memory buffer to which tensors are
 read from the file, and limit this size. You can read further about CPU
 buffer memory limiting here
@@ -165,6 +172,7 @@ https://github.com/run-ai/runai-model-streamer/blob/master/docs/src/env-vars.md#
         --load-format runai_streamer \
         --model-loader-extra-config '{"memory_limit":5368709120}'
 <
+
   Note: ~
 
   For further instructions about tunable parameters and additional
@@ -183,6 +191,7 @@ multiple files. To use this feature, use the
 >bash
     vllm serve /path/to/sharded/model --load-format runai_streamer_sharded
 <
+
 The sharded loader expects model files to follow the same naming pattern
 as the regular sharded state loader:
 `model-rank-{rank}-part-{part}.safetensors`. You can customize this
@@ -193,6 +202,7 @@ pattern using the `pattern` parameter in `--model-loader-extra-config`:
         --load-format runai_streamer_sharded \
         --model-loader-extra-config '{"pattern":"custom-model-rank-{rank}-part-{part}.safetensors"}'
 <
+
 To create sharded model files, you can use the script provided in
 examples/features/sharded_state/save_sharded_state_offline.py
 https://github.com/vllm-project/vllm/blob/main/examples/features/sharded_state/save_sharded_state_offline.py.
@@ -208,6 +218,7 @@ regular Run:ai Model Streamer, including `concurrency` and
         --load-format runai_streamer_sharded \
         --model-loader-extra-config '{"concurrency":16, "memory_limit":5368709120}'
 <
+
   Note: ~
 
   The sharded loader is particularly efficient for tensor or pipeline
@@ -258,6 +269,7 @@ serialize and save our model at our S3 bucket example `s3://my-bucket`:
        --serialized-directory s3://my-bucket \
        --suffix v1
 <
+
 This saves the model tensors at
 `s3://my-bucket/vllm/facebook/opt-125m/v1`.
 
@@ -274,6 +286,7 @@ saved previously, you'd do:
     vllm serve s3://my-bucket/vllm/facebook/opt-125m/v1 \
         --load-format tensorizer
 <
+
 Or, with `LLM()`:
 
 >python
@@ -311,6 +324,7 @@ some arbitrary value, you would do so like this when serializing:
        --serialization-kwargs '{"limit_cpu_concurrency": 2}' \
        --suffix v1
 <
+
 As an example when customizing the loading process via
 `TensorDeserializer`, you could limit the number of concurrency readers
 during deserialization with the `num_readers` parameter in the
@@ -321,6 +335,7 @@ initializer via `model_loader_extra_config` like so:
         --load-format tensorizer \
         --model-loader-extra-config '{"deserialization_kwargs": {"num_readers": 2}}'
 <
+
 Or with `LLM()`:
 
 >python
@@ -384,6 +399,7 @@ automatically.
         generated_text = output.outputs[0].text
         print(f"Prompt: {prompt!r}, Generated text: {generated_text!r}")
 <
+
 You can optionally control the language generation by passing
 |vllm.SamplingParams|. For example, you can use greedy sampling by
 setting `temperature=0`:
@@ -400,6 +416,7 @@ setting `temperature=0`:
         generated_text = output.outputs[0].text
         print(f"Prompt: {prompt!r}, Generated text: {generated_text!r}")
 <
+
   Important: ~
 
   By default, vLLM will use sampling parameters recommended by model
@@ -1066,6 +1083,7 @@ method outputs a probability vector for each prompt.
     probs = output.outputs.probs
     print(f"Class Probabilities: {probs!r} (size={len(probs)})")
 <
+
 A code example can be found here:
 examples/basic/offline_inference/classify.py
 https://github.com/vllm-project/vllm/blob/main/examples/basic/offline_inference/classify.py
@@ -1333,6 +1351,7 @@ You can classify multiple texts by passing an array of strings:
         ]
       }'
 <
+
   Response: ~
 
   >json
@@ -1380,6 +1399,7 @@ You can also pass a string directly to the `input` field:
         "input": "Loved the new café—coffee was great."
       }'
 <
+
   Response: ~
 
   >json
@@ -1455,6 +1475,7 @@ The computation order is as follows:
     logits /= logit_sigma  # divide by sigma (scale)
     logits = activation(logits)  # e.g. sigmoid
 <
+
 Example configuration:
 
 >bash
@@ -1749,6 +1770,7 @@ outputs an embedding vector for each prompt.
     embeds = output.outputs.embedding
     print(f"Embeddings: {embeds!r} (size={len(embeds)})")
 <
+
 A code example can be found here:
 examples/basic/offline_inference/embed.py
 https://github.com/vllm-project/vllm/blob/main/examples/basic/offline_inference/embed.py
@@ -2109,6 +2131,7 @@ To serve the model:
       --max-model-len 4096 \
       --chat-template examples/pooling/embed/template/vlm2vec_phi3v.jinja
 <
+
   Important: ~
 
   Since VLM2Vec has the same model architecture as Phi-3.5-Vision, we
@@ -2159,6 +2182,7 @@ To serve the model:
       --max-model-len 8192 \
       --chat-template examples/pooling/embed/template/dse_qwen2_vl.jinja
 <
+
   Important: ~
 
   Like with VLM2Vec, we have to explicitly pass `--runner pooling`.
@@ -2214,6 +2238,7 @@ Text embedding                     *pooling_models-embed-index-text-embedding*
         "embedding_types": ["float"]
       }'
 <
+
   Response: ~
 
   >json
@@ -2279,6 +2304,7 @@ base64   Little-endian float32 encoded as base64
         "embedding_types": ["float", "binary"]
       }'
 <
+
   Response: ~
 
   >json
@@ -2406,6 +2432,7 @@ Matryoshka Embeddings by using the dimensions parameter in
     )
     print(outputs[0].outputs)
 <
+
 A code example can be found here:
 examples/pooling/embed/embed_matryoshka_fy_offline.py
 https://github.com/vllm-project/vllm/blob/main/examples/pooling/embed/embed_matryoshka_fy_offline.py
@@ -2417,6 +2444,7 @@ Use the following command to start the vLLM server.
 >bash
     vllm serve jinaai/jina-embeddings-v3 --trust-remote-code
 <
+
 You can change the output dimensions of embedding models that support
 Matryoshka Embeddings by using the dimensions parameter.
 
@@ -2431,11 +2459,13 @@ Matryoshka Embeddings by using the dimensions parameter.
         "dimensions": 32
       }'
 <
+
 Expected output:
 
 >json
     {"id":"embd-5c21fc9a5c9d4384a1b021daccaf9f64","object":"list","created":1745476417,"model":"jinaai/jina-embeddings-v3","data":[{"index":0,"object":"embedding","embedding":[-0.3828125,-0.1357421875,0.03759765625,0.125,0.21875,0.09521484375,-0.003662109375,0.1591796875,-0.130859375,-0.0869140625,-0.1982421875,0.1689453125,-0.220703125,0.1728515625,-0.2275390625,-0.0712890625,-0.162109375,-0.283203125,-0.055419921875,-0.0693359375,0.031982421875,-0.04052734375,-0.2734375,0.1826171875,-0.091796875,0.220703125,0.37890625,-0.0888671875,-0.12890625,-0.021484375,-0.0091552734375,0.23046875]}],"usage":{"prompt_tokens":8,"total_tokens":8,"completion_tokens":0,"prompt_tokens_details":null}}
 <
+
 An OpenAI client example can be found here:
 examples/pooling/embed/openai_embedding_matryoshka_fy_client.py
 https://github.com/vllm-project/vllm/blob/main/examples/pooling/embed/openai_embedding_matryoshka_fy_client.py
@@ -2937,6 +2967,7 @@ To inspect the resolved fields without loading model weights:
     inspect(PoolerConfig())
     inspect(PoolerConfig(pooling_type="CLS", use_activation=False))
 <
+
 For `intfloat/e5-small`, the first result contains `MEAN`, `ALL`, and
 `True`. The second contains `CLS`, `ALL`, and `False`. Both report the
 classification activation that the standard sequence-classification
@@ -3114,6 +3145,7 @@ Set `pooling_task="classify"` when using `LLM.encode` for (sequence)
     data = output.outputs.data
     print(f"Data: {data!r}")
 <
+
 - Token Reward Models
 
 Set `pooling_task="token_classify"` when using `LLM.encode` for token
@@ -3128,6 +3160,7 @@ Set `pooling_task="token_classify"` when using `LLM.encode` for token
     data = output.outputs.data
     print(f"Data: {data!r}")
 <
+
 - Process Reward Models
 
 Set `pooling_task="token_classify"` when using `LLM.encode` for token
@@ -3740,6 +3773,7 @@ outputs similarity scores between sentence pairs.
     score = output.outputs.score
     print(f"Score: {score}")
 <
+
 A code example can be found here:
 examples/basic/offline_inference/score.py
 https://github.com/vllm-project/vllm/blob/main/examples/basic/offline_inference/score.py
@@ -3884,6 +3918,7 @@ single sentence pair.
       "documents": "The capital of France is Paris."
     }'
 <
+
   Response: ~
 
   >json
@@ -4012,6 +4047,7 @@ To serve the model:
 >bash
     vllm serve jinaai/jina-reranker-m0
 <
+
 Since the request schema is not defined by OpenAI client, we post a
 request to the server using the lower-level `requests` library:
 
@@ -4311,6 +4347,7 @@ messages, so vLLM does the same with the saved template:
         "processing_kwargs": {"chat_template": {"add_generation_prompt": true}}
     }
 <
+
 - The default chat template is used, unless
   `processing_kwargs.chat_template.chat_template` names another template
   saved with the tokenizer (e.g. `additional_chat_templates/score.jinja`
@@ -4349,6 +4386,7 @@ Transformer module, vLLM applies the `activation_fn` saved in
           --trust-remote-code \
           --hf-overrides '{"sbert_ce_default_activation_function": "torch.nn.modules.activation.Sigmoid"}'
 <
+
   For offline inference, pass the same dict as `hf_overrides` to
   |vllm.entrypoints.llm.LLM|.
 
@@ -4387,6 +4425,7 @@ BERT-based ColBERT models work out of the box:
 >text
     vllm serve answerdotai/answerai-colbert-small-v1
 <
+
 For non-BERT backbones, use `--hf-overrides` to set the correct
 architecture:
 
@@ -4404,6 +4443,7 @@ architecture:
     vllm serve LiquidAI/LFM2-ColBERT-350M \
         --hf-overrides '{"architectures": ["ColBERTLfm2Model"]}'
 <
+
 Then you can use the rerank API:
 
 >bash
@@ -4417,6 +4457,7 @@ Then you can use the rerank API:
         ]
     }'
 <
+
 Or the score API:
 
 >bash
@@ -4426,6 +4467,7 @@ Or the score API:
         "text_2": ["Machine learning is a subset of AI.", "The weather is sunny."]
     }'
 <
+
 You can also get the raw token embeddings using the Pooling API with
 `token_embed` task:
 
@@ -4436,6 +4478,7 @@ You can also get the raw token embeddings using the Pooling API with
         "task": "token_embed"
     }'
 <
+
 An example can be found here:
 examples/pooling/score/colbert_rerank_online.py
 https://github.com/vllm-project/vllm/blob/main/examples/pooling/score/colbert_rerank_online.py
@@ -4482,6 +4525,7 @@ Use the `/rerank` API:
         ]
     }'
 <
+
 Or the `/score` API:
 
 >bash
@@ -4517,6 +4561,7 @@ Score a text query against image documents:
         ]
     }'
 <
+
 Rerank image documents by a text query:
 
 >bash
@@ -4554,6 +4599,7 @@ You can also get the raw token embeddings using the `/pooling` API with
         "task": "token_embed"
     }'
 <
+
 For image inputs via the Pooling API, use the chat-style `messages`
 field:
 
@@ -4598,6 +4644,7 @@ Start the server:
 >text
     vllm serve athrael-soju/colqwen3.5-4.5B --max-model-len 4096
 <
+
 Then you can use the rerank endpoint:
 
 >bash
@@ -4611,6 +4658,7 @@ Then you can use the rerank endpoint:
         ]
     }'
 <
+
 Or the score endpoint:
 
 >bash
@@ -4620,6 +4668,7 @@ Or the score endpoint:
         "text_2": ["The capital of France is Paris.", "Python is a programming language."]
     }'
 <
+
 An example can be found here:
 examples/pooling/score/colqwen3_5_rerank_online.py
 https://github.com/vllm-project/vllm/blob/main/examples/pooling/score/colqwen3_5_rerank_online.py
@@ -4677,6 +4726,7 @@ Start the server:
         --trust-remote-code \
         --chat-template examples/pooling/embed/template/nemotron_embed_vl.jinja
 <
+
   Note: ~
 
   The chat template bundled with this model's tokenizer is not suitable
@@ -4703,6 +4753,7 @@ Embed text queries:
         ]
     }'
 <
+
 Embed images via the chat-style `messages` field:
 
 >bash
@@ -4739,6 +4790,7 @@ Start the server:
         --runner pooling \
         --trust-remote-code
 <
+
   Note: ~
 
   The checkpoint declares its score template in its Sentence
@@ -4763,6 +4815,7 @@ Score a text query against an image document:
         ]
     }'
 <
+
 Rerank image documents by a text query:
 
 >bash
@@ -4813,6 +4866,7 @@ Serve one concrete mode by selecting its task at load time:
       --hf-overrides '{"architectures": ["BgeM3EmbeddingModel"]}' \
       --pooler-config.task <task>
 <
+
 For dense embeddings, replace `<task>` with `embed` and use the
 Embeddings API:
 
@@ -4823,6 +4877,7 @@ Embeddings API:
         "input": ["What is BGE M3?", "Definition of BM25"]
       }'
 <
+
 For lexical weights, replace `<task>` with `token_classify` and use the
 Pooling API:
 
@@ -4833,6 +4888,7 @@ Pooling API:
       "input": ["What is BGE M3?", "Definition of BM25"]
     }'
 <
+
 Due to limitations in the output schema, the output consists of a list
 of token scores for each input. Call `/tokenize` as well to pair token
 IDs with their scores. See `test_bge_m3.py`
@@ -4867,6 +4923,7 @@ load it as follows:
       --hf-overrides '{"architectures": ["BgeM3EmbeddingModel"]}' \
       --io-processor-plugin bge_m3_sparse_plugin
 <
+
 The plugin selects the internal `embed&token_classify` task so the model
 computes dense and lexical outputs together. Public requests must use
 task `plugin` and put the plugin-specific fields under `data`:
@@ -4882,6 +4939,7 @@ task `plugin` and put the plugin-specific fields under `data`:
       }
     }'
 <
+
 `embed_task` accepts `dense`, `sparse`, or `dense&sparse`. The combined
 `embed&token_classify` task is an internal execution contract for this
 plugin, not a generic Pooling API response format. Without the plugin,
@@ -5286,6 +5344,7 @@ request through `LLM.embed` for plain-text input:
     vectors = outputs[0].outputs.data  # [num_chunks, embedding_dimension]
     chunks = outputs[0].late_chunking.chunks
 <
+
 To use `LLM.encode` instead, pass the same pooling parameters and set
 `pooling_task="token_embed"`.
 
@@ -5357,6 +5416,7 @@ Start a token embedding server, for example:
     vllm serve intfloat/multilingual-e5-small \
         --runner pooling --pooler-config.task token_embed --max-model-len 512
 <
+
 Set `late_chunking_params.chunk_size` to a positive integer less than
 `2**63`:
 
@@ -5370,6 +5430,7 @@ Set `late_chunking_params.chunk_size` to a positive integer less than
           "encoding_format": "float"
         }'
 <
+
 Each response item contains `embedding`, a
 `[num_chunks, embedding_dimension]` matrix, and `late_chunking`, with
 these fields:
@@ -5427,6 +5488,7 @@ uses the server above to:
     python examples/pooling/token_embed/late_chunking_retrieval_online.py \
         --chunk-size 16 --query "Which city has museums with art collections?"
 <
+
 Add `--index-path late_chunking_index.json` to save the index. The
 example creates no index file by default.
 
@@ -5592,6 +5654,7 @@ Example                     *models-structured_decisions_models-index-example*
         "chat_template_kwargs": {"enable_thinking": false}
       }'
 <
+
 Response, with probabilities that depend on the model:
 
 >json
@@ -5629,6 +5692,7 @@ Response, with probabilities that depend on the model:
       }
     }
 <
+
 `diagnostics.label_mass` is the probability the model put on the labels
 across its whole vocabulary. A low value means most of the probability
 went to tokens that are not labels. `confidence` is the chosen option's
@@ -5668,6 +5732,7 @@ on its own:
 >json
     "joint": {"canvases": [{"questions": ["urgent", "bucket", "tone"], "width": 16, "slots": [2, 6, 11]}]}
 <
+
 - Answers can differ from per-question reads, since the slots see each
   other and the question order.
 - `usage.output_tokens` counts each canvas once, up to its last slot.
@@ -5721,6 +5786,7 @@ supported model:
 >bash
     vllm serve Qwen/Qwen3-0.6B
 <
+
 >python
     from openai import OpenAI
 
@@ -5749,6 +5815,7 @@ supported model:
     )
     print(decision.answers)
 <
+
 Use OpenAI Python SDK 3.26.0 or newer for `client.decisions.create`.
 `input` accepts a string or an array of user messages with string
 content or `input_text` parts. Answers retain question order and echo
@@ -5795,6 +5862,7 @@ pooling model.
 >bash
     vllm serve Cloudflare/clef-flash --max-model-len 16384
 <
+
 Send requests to `/v1/systemone` using `state` and `questions`, as in
 the examples above. `choice`, `noul` and `score` questions are
 supported.
@@ -5820,6 +5888,7 @@ model.
 >bash
     vllm serve Cloudflare/clef-omni
 <
+
 - A request is one read. The prompt is the one the checkpoint's
   `joint_schema_model.py` builds: the state, then every question with
   its options. A JSON state is written as compact JSON with sorted keys.
@@ -5853,6 +5922,7 @@ https://huggingface.co/vllm-sr/d3-edge (0.6B).
 >bash
     vllm serve vllm-sr/d3
 <
+
 - Each question is one read of the prompt the checkpoint's
   `d3_format.py` writes: the state, the question and one line per option
   under an answer code. A question's probabilities are the softmax of
@@ -5882,6 +5952,7 @@ serves it as a generative model.
 >bash
     vllm serve LiquidAI/d1-3B
 <
+
 - The server writes the prompt and reads the label tokens the way the
   `prompt.py` shipped with the checkpoint does, so picks and
   probabilities match `model.system_one()`. `confidence` and `usage`
@@ -5906,6 +5977,7 @@ Qwen3.5 checkpoints whose `modeling_overrides` select
 >bash
     vllm serve baselabs/mammoth-1
 <
+
 - The full attention layers read the shared prefix and the question as
   two bidirectional blocks, and each prompt is prefilled in one step.
   Chunked prefill is therefore off for every request on the server, a
@@ -5986,6 +6058,7 @@ Checking if the modeling backend is Transformers is as simple as:
     llm = LLM(model=...)  # Name or path of your model
     llm.apply_model(lambda model: print(type(model)))
 <
+
 If the printed type starts with `Transformers...` then it's using the
 Transformers model implementation!
 
@@ -6275,6 +6348,7 @@ the Hugging Face Model Hub!).
       output = llm.encode("Hello, my name is")
       print(output)
 <
+
   If vLLM successfully returns text (for generative models) or hidden
   states (for pooling models), it indicates that your model is
   supported.
@@ -6344,6 +6418,7 @@ using a proxy:
     export http_proxy=http://your.proxy.server:port
     export https_proxy=http://your.proxy.server:port
 <
+
 - Set the proxy for just the current command:
 
 >text
@@ -6352,6 +6427,7 @@ using a proxy:
     # or use vllm cmd directly
     https_proxy=http://your.proxy.server:port  vllm serve <model_name>
 <
+
 - Set the proxy in Python interpreter:
 
 >python
@@ -6375,6 +6451,7 @@ Since the API is Hugging Face-compatible, you only need to point
     export HF_ENDPOINT="http://<your-matrixhub-address>"
     vllm serve Qwen/Qwen3-0.6B
 <
+
 vLLM then downloads model weights from MatrixHub over the internal
 network instead of the public Hugging Face Hub, which is useful for
 air-gapped clusters and for avoiding repeated downloads across nodes.
@@ -6391,6 +6468,7 @@ Hugging Face Hub, set an environment variable:
 >bash
     export VLLM_USE_MODELSCOPE=True
 <
+
 And use with `trust_remote_code=True`.
 
 >python

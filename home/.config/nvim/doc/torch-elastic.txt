@@ -20,6 +20,7 @@ To launch a fault-tolerant job, run the following on all nodes.
        --rdzv-endpoint=HOST_NODE_ADDR
        YOUR_TRAINING_SCRIPT.py (--arg1 ... train script args...)
 <
+
 To launch an elastic job, run the following on at least `MIN_SIZE` nodes and
 at most `MAX_SIZE` nodes.
 
@@ -33,6 +34,7 @@ at most `MAX_SIZE` nodes.
         --rdzv-endpoint=HOST_NODE_ADDR
         YOUR_TRAINING_SCRIPT.py (--arg1 ... train script args...)
 <
+
   Note: ~
 
   TorchElastic models failures as membership changes. When a node fails,
@@ -136,6 +138,7 @@ Single-node multi-worker                *elastic-run-single-node-multi-worker*
         --nproc-per-node=$NUM_TRAINERS
         YOUR_TRAINING_SCRIPT.py (--arg1 ... train script args...)
 <
+
   Note: ~
 
   `--nproc-per-node` may be `"gpu"` (spawn one process per GPU), `"cpu"`
@@ -181,6 +184,7 @@ failures)
         --rdzv-endpoint=$HOST_NODE_ADDR
         YOUR_TRAINING_SCRIPT.py (--arg1 ... train script args...)
 <
+
 `HOST_NODE_ADDR`, in form <host>[:<port>] (e.g. node1.example.com:29400),
 specifies the node and the port on which the C10d rendezvous backend should
 be instantiated and hosted. It can be any node in your training cluster, but
@@ -203,6 +207,7 @@ Elastic (`min=1`, `max=4`, tolerates up to 3 membership changes or failures)
         --rdzv-endpoint=$HOST_NODE_ADDR
         YOUR_TRAINING_SCRIPT.py (--arg1 ... train script args...)
 <
+
 `HOST_NODE_ADDR`, in form <host>[:<port>] (e.g. node1.example.com:29400),
 specifies the node and the port on which the C10d rendezvous backend should
 be instantiated and hosted. It can be any node in your training cluster, but
@@ -227,6 +232,7 @@ used.
     # bash
     torchrun --print-completion bash > ~/.local/share/bash-completion/completions/torchrun
 <
+
 Refer to your shell's documentation for the directory it loads completions
 from; the paths above are the common defaults.
 
@@ -336,6 +342,7 @@ runs on, which is what identifies the offending host in a multi-node job:
     r12i0n8:3: python: src/psm2_nccl_net.c:756: Assertion `r->used' failed.
     r12i0n8:3: Fatal Python error: Segmentation fault
 <
+
 The template may also be set with the
 `TORCHELASTIC_LOG_LINE_PREFIX_TEMPLATE` environment variable; the command
 line option takes precedence. `--local-ranks-filter` restricts which ranks
@@ -381,6 +388,7 @@ assigned GPUs. Use the `--numa-binding` flag:
 >bash
     torchrun --numa-binding=node --nproc-per-node=8 train.py
 <
+
 See NUMA Binding
 https://docs.pytorch.org/docs/2.15/elastic/numa.html#numa-api for more
 details.
@@ -400,6 +408,7 @@ IMPORTANT NOTICES                              *elastic-run-important-notices*
     >>> import torch.distributed as dist
     >>> dist.init_process_group(backend="gloo|nccl")
 <
+
 3. In your training program, you can either use regular distributed
    functions or use |torch.nn.parallel.DistributedDataParallel| module. If
    your training program uses GPUs for training and you would like to use
@@ -412,6 +421,7 @@ IMPORTANT NOTICES                              *elastic-run-important-notices*
         model, device_ids=[local_rank], output_device=local_rank
     )
 <
+
 Please ensure that `device_ids` argument is set to be the only GPU device id
 that your code will be operating on. This is generally the local rank of the
 process. In other words, the `device_ids` needs to be
@@ -446,6 +456,7 @@ process. In other words, the `device_ids` needs to be
             if should_checkpoint:
                 save_checkpoint(checkpoint_path)
 <
+
 9. (Recommended) On worker errors, this tool will summarize the details of
    the error (e.g. time, rank, host, pid, traceback, etc). On each node, the
    first error (by timestamp) is heuristically reported as the “Root Cause”

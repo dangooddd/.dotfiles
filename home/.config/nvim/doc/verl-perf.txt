@@ -835,6 +835,7 @@ profiling is done, upload each node's directory to HDFS in one shot:
                     enable: True
                     all_ranks: True
 <
+
 Because the command runs once (after step 5 here), globbing `save_path`
 uploads each report exactly once --- there is no per-step re-upload to
 deduplicate. When you reference a variable on the command line, wrap it in
@@ -998,6 +999,7 @@ versus unpadded forward-output comparison on a CUDA or NPU device:
 >bash
     pytest -s tests/models/test_transformer.py
 <
+
 This test provides an initial numerical comparison. Before adopting the
 setting, run a short training job with the intended configuration and
 compare throughput and peak memory against the padded path.
@@ -1177,12 +1179,14 @@ training, including vision-language models.
        uv pip install /path/to/liger_kernel-0.8.4-py3-none-any.whl
        uv pip install /path/to/liger_cute_kernels-<version>-<platform>.whl
 <
+
    >yaml
        actor_rollout_ref:
          model:
            use_fused_kernels: true
            use_liger: true
 <
+
    The optional `liger-cute-kernels` wheel enables Liger's native
    CUTLASS/CuTe tensor-parallel implementation when the installed wheel
    supports the current GPU and CUDA runtime. Backend selection remains
@@ -1308,6 +1312,7 @@ and the VeOmni version pinned by verl. To enable it for the actor:
     actor_rollout_ref.actor.veomni.mixed_precision=true \
     actor_rollout_ref.actor.veomni.low_precision_reduce_scatter_comm=true
 <
+
 Only eligible multi-rank shard groups confirmed to be on the same node use
 this path; other groups retain native communication. The option only affects
 backward gradient communication; forward-only inference does not execute it.
@@ -1376,6 +1381,7 @@ To attach the Mooncake connector, set `kv_transfer_config`:
                 }
               }
 <
+
 Or as a Hydra CLI override:
 
 >bash
@@ -1410,6 +1416,7 @@ a store that other replicas may still be reading or writing. Set
       rollout:
         external_kv_cache_invalidation: salt  # default: reset
 <
+
 to salt weight versions instead of resetting the external store. Each
 request carries the engine's native `cache_salt`, set to
 `<run id>:<global_steps>`. The engine mixes it into every prefix block hash,
@@ -1593,6 +1600,7 @@ This configuration supports profiling both Training (Actor) and Inference
               profile_token_end: 46
       # ref follow actor settings
 <
+
 Agent Loop Mode Description
 
 When Rollout runs in |verl-advance-agent_loop| mode, performance data for
@@ -1753,6 +1761,7 @@ is:
 >text
     [<role>_][<scope>_][step<S>_]rank<r>[-of-<world>][_tp<..>-pp<..>-dp<..>-cp<..>]_pid<pid>_<timestamp>.json.gz
 <
+
 - `role`: the worker role (e.g. `actor`, `ref`, `value-model` for the
   critic), so results from different roles at the same rank are
   distinguishable. A colocated hybrid worker reports its combined role,
@@ -1904,6 +1913,7 @@ each trace exactly once:
         global_profiler.relocate_results=True \
         global_profiler.finish_hook_cmd='my-upload-tool "$VERL_PROFILE_SAVE_PATH"'
 <
+
 Running once is also what avoids the “N copies of the same trace” problem.
 If the command instead ran every profiled step, a directory upload would
 re-send step 1's file at step 2, again at step 3, and so on -- verl writes

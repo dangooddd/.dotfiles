@@ -21,6 +21,7 @@ your rollout configuration:
             multi_turn: True
             name: "sglang"
 <
+
 These configuration activates the sglang engine for multi-turn interaction
 during rollout.
 
@@ -38,6 +39,7 @@ configurations in a YAML file:
             type: native
         tool_schema:
 <
+
 For stateless tools that don't need `BaseTool`'s `create`/`release`
 lifecycle, see the |sglang_multiturn-multiturn-function-tool-configuration|
 section below for the simpler `@function_tool` API.
@@ -50,6 +52,7 @@ Finally, set the `tools_config_file` in your rollout config:
             tool_kwargs:
                 tools_config_file: <path_to_tool_yaml_file>
 <
+
 This allows integration of customized tool behaviors during actor rollout
 steps.
 
@@ -83,6 +86,7 @@ representations:
         # link: https://github.com/vllm-project/vllm/blob/3c545c0c3b98ee642373a308197d750d0e449403/vllm/multimodal/parse.py#L205
         return ToolResponse(image=[img1, ...], video=[video1, ...], text="..."), 0, {}
 <
+
 remeber to set `return_multi_modal_inputs: False` in your dataset config in
 order to process the multi-modal inputs in the rollout correctly. Refer to
 the |sglang_multiturn-multiturn-handling-multi-modal-inputs-in-datasets|
@@ -110,6 +114,7 @@ A typical configuration:
             agent:
                 default_agent_loop: tool_agent
 <
+
 Define your tools in `path/to/your_tools.py`. The decorator works either
 bare or with an explicit name; the function name is used as the tool name
 when bare:
@@ -135,6 +140,7 @@ when bare:
         """
         return str(eval(expression, {"__builtins__": {}}, {}))
 <
+
 A few notes on the inferred schema:
 
 - Parameter types come from the function's type annotations. Beyond the
@@ -206,6 +212,7 @@ loss mask.
     token_ids += tokenizer.encode(curr[len(prev):], add_special_tokens=False)
     loss_mask += [1] * len(token_ids)  # Mask only the new assistant tokens
 <
+
 >python
     # When using processor
     # Exclude the assistant prompt (e.g., "<|im_start|>assistant") from the loss by setting add_generation_prompt=True
@@ -216,6 +223,7 @@ loss mask.
     token_ids += curr_model_inputs["input_ids"][len(prev_model_inputs["input_ids"]):]
     loss_mask += [1] * len(token_ids)  # Mask only the new assistant tokens
 <
+
 Agent loop rollouts build these deltas with a Continuous Token builder
 selected from the model's `config.json` `model_type`. A builder that does
 not match the chat template (for example a `model_type` that falls back to
@@ -231,6 +239,7 @@ tokens, for example:
 >text
     Continuous Token builder ContinuousTokenBuilder (config.json model_type='granite') does not reproduce the chat template at multi-turn boundaries, so multi-turn rollouts would train on token sequences the template never produces:
 <
+
 Differences confined to earlier turns, for example a template that drops
 `<think>` blocks from history, are expected because generated tokens are
 kept as-is, so they only log a warning.
@@ -305,6 +314,7 @@ For example, for the following conversation:
         {"role": "assistant", "content": "<think>The tool provided a good explanation.</think>The sum of two and two is four because it is a basic arithmetic operation."}
     ]
 <
+
 1. Qwen/QwQ-32B will remove all reasoning content except the last assistant
    message after applying the chat template.
 
@@ -328,6 +338,7 @@ For example, for the following conversation:
     <|im_start|>assistant
     <think>The tool provided a good explanation.</think> The sum of two and two is four because it is a basic arithmetic operation.<|im_end|>
 <
+
 2. Qwen3 series will remove all reasoning content before the last user
    message.
 
@@ -359,6 +370,7 @@ For example, for the following conversation:
 
     The sum of two and two is four because it is a basic arithmetic operation.<|im_end|>
 <
+
 To handle this, we fall back to a fixed base conversation containing only a
 single system and user message. Since this base doesn't include assistant
 messages or reasoning content, it remains consistent across turns.
@@ -373,6 +385,7 @@ messages or reasoning content, it remains consistent across turns.
     token_ids += tokenizer.encode(curr[len(prev):], add_special_tokens=False)
     loss_mask += [1] * len(token_ids)
 <
+
 This method works well for Qwen3 series. However, Qwen/QwQ-32B currently has
 a bug in its chat template. A fix
 https://huggingface.co/Qwen/QwQ-32B/discussions/81 has been proposed but not
@@ -673,6 +686,7 @@ disk. here is an sample taken from the rollout data:
       "step": 1
     }
 <
+
 here is the readable format version:
 
 >python
@@ -728,6 +742,7 @@ here is the readable format version:
 
     #### 220000.0
 <
+
 You can also use the RolloutViewer TUI tool to view the dumped rollout data:
 
 >bash
@@ -773,6 +788,7 @@ Create a New Docker Container
         lmsysorg/sglang:dev \
         /bin/zsh
 <
+
 If you need to restart after exiting the container:
 
 >bash
@@ -959,6 +975,7 @@ To enable multi-turn reasoning, set the following fields in your config:
         multi_turn:
           enable: True
 <
+
 You must specify `retrieval_service_url` in
 `examples/sglang_multiturn/config/tool_config/search_tool_config.yaml`, and
 properly configure concurrency. For more details on concurrency, refer to
@@ -973,6 +990,7 @@ the Sandbox Fusion example:
           rate_limit: 120
           timeout: 30
 <
+
 The retriever input/output formats are as follows. If your service
 parameters match, only modify `retrieval_service_url`. You can also
 customize in `search_r1_like_utils.py`.

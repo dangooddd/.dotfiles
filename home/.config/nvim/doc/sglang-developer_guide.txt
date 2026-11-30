@@ -50,6 +50,7 @@ performance. Launch a server with `sglang.launch_server` first.
 >bash
     python3 -m sglang.benchmark.serving --backend sglang --max-concurrency 16 --num-prompts 80 --random-input-len 256 --random-output-len 32 --dataset-name random
 <
+
 `bench_one_batch_server` sends a single batch as one HTTP request to a
 running server. Due to only having a single batch, the server is never in a
 steady-state and metrics will be biased. Launch a server with
@@ -62,6 +63,7 @@ steady-state and metrics will be biased. Launch a server with
 >bash
     python3 -m sglang.benchmark.one_batch_server --base-url http://127.0.0.1:30000 --model-path meta-llama/Meta-Llama-3.1-8B-Instruct --batch-size 32 --input-len 256 --output-len 32
 <
+
 - Pass `--enable-multi-batch` and set `--batch-size` to a multiple of the
   server's `--max-running-requests` to stabilize throughput measurements.
   Surplus requests are queued by the scheduler and promoted batch-by-batch,
@@ -97,6 +99,7 @@ This measures maximum achievable throughput without any network overhead.
 >bash
     python3 -m sglang.benchmark.offline_throughput --model-path meta-llama/Meta-Llama-3.1-8B-Instruct --num-prompts 10
 <
+
 `bench_one_batch` is the lowest-level tool. It directly instantiates a
 `ModelRunner` and calls `extend()` / `decode()` on a fixed static batch,
 bypassing the scheduler entirely. The prefill and decode phases are run
@@ -140,6 +143,7 @@ Profile a server with `sglang.benchmark.serving`
     # send profiling request from client
     python -m sglang.benchmark.serving --backend sglang --model meta-llama/Llama-3.1-8B-Instruct --num-prompts 10 --sharegpt-output-len 100 --profile
 <
+
 `--profile` calls the `/start_profile` and `/stop_profile` admin endpoints,
 so the server must be launched with `SGLANG_ADMIN_API_KEY` set (or
 `--admin-api-key`) and `bench_serving` must be given the same key, which it
@@ -215,6 +219,7 @@ Important Notes      *developer_guide-benchmark_and_profiling-important-notes*
       # Profile multiple decode workers
       python -m sglang.benchmark.serving --backend sglang --model meta-llama/Llama-3.1-8B-Instruct --num-prompts 10 --profile --pd-separated --profile-decode-url http://127.0.0.1:30001 http://127.0.0.1:30003
 <
+
 - Make sure `SGLANG_TORCH_PROFILER_DIR` is set on all worker nodes before
   starting the servers
 - For more details on setting up PD disaggregation, see
@@ -258,6 +263,7 @@ You can do this by running `python3 -m sglang.profiler`. For example:
     # It will generate a profile of the above request for several decoding batches.
     python3 -m sglang.profiler
 <
+
 You can also combine the above operations into a single command
 
 [Output]
@@ -304,6 +310,7 @@ Basic usage:
         "num_steps": 10
       }'
 <
+
 Parameters: ~
 
 - `output_dir` (optional): Directory where profile traces will be saved. If
@@ -345,6 +352,7 @@ Advanced usage with `start_step`:
         "activities": ["CPU", "GPU"]
       }'
 <
+
 Continuous profiling (manual stop):
 
 [Command]
@@ -386,6 +394,7 @@ a mixed forward emits both, with `c=`/`g=` request counts. Example labels:
     step[DECODE bs=64 g_sq=64 g_sqsq=64 g_sqsk=100032 g_sk=100032]
     step[MIXED bs=66 c=2 g=64 c_sq=2048 c_sk=2048 c_sqsq=2097152 c_sqsk=2097152 g_sq=64 g_sk=65600 g_sqsq=64 g_sqsk=65600]
 <
+
 With speculative decoding (EAGLE/MTP) each request contributes multiple
 query tokens per step, so `sq` no longer equals `bs`. Both draft-decode and
 target-verify (`TARGET_VERIFY`) steps are emitted in the generation group.
@@ -395,6 +404,7 @@ For example, a verify step with 3 draft tokens across 2 requests
 >text
     step[TARGET_VERIFY bs=2 g_sq=6 g_sqsq=18 g_sqsk=90 g_sk=30]
 <
+
 [Command]
 
 [Command]Command
@@ -411,6 +421,7 @@ For example, a verify step with 3 draft tokens across 2 requests
         "detailed_annotations": true
       }'
 <
+
 The annotations only appear when profiling is active with
 `detailed_annotations` enabled, so they add no overhead on the normal
 serving path. The behavior is identical in eager and CUDA graph modes. When
@@ -434,6 +445,7 @@ the trace file.
     curl -X POST http://127.0.0.1:30000/stop_profile \
       -H "Authorization: Bearer ${SGLANG_ADMIN_API_KEY}"
 <
+
 This is only needed when you start profiling without specifying `num_steps`.
 If `num_steps` is specified, profiling will automatically stop after that
 many steps.
@@ -571,6 +583,7 @@ single combined trace) takes precedence.
     # launch the server with CUDA graph capture profiling enabled
     python -m sglang.launch_server --model-path meta-llama/Llama-3.1-8B-Instruct --enable-profile-cuda-graph
 <
+
 Behavior and output:
 
 - All traces are written to
@@ -599,6 +612,7 @@ If in any cases you encounter the following error (for example, using qwen
 >bash
     RuntimeError: !stack.empty() INTERNAL ASSERT FAILED at "/pytorch/torch/csrc/autograd/profiler_python.cpp":983, please report a bug to PyTorch. Python replay stack is empty.
 <
+
 This is likely a PyTorch Bug reported in Bug: vLLM Profiler
 https://github.com/vllm-project/vllm/issues/18240 and
 Bug: torch.profiler.profile
@@ -632,6 +646,7 @@ prompt outputs. For example, when profiling a server,
 >bash
     python -m sglang.benchmark.serving --backend sglang --model meta-llama/Llama-3.1-8B-Instruct --num-prompts 2 --sharegpt-output-len 100 --profile
 <
+
 This command sets the number of prompts to 2 with `--num-prompts` argument
 and limits the length of output sequences to 100 with
 `--sharegpt-output-len` argument, which can generate a small trace file for
@@ -697,6 +712,7 @@ usage, annotated code regions and low-level CUDA APIs and events.
        # client
        python3 -m sglang.benchmark.serving --backend sglang --num-prompts 1000 --dataset-name random --random-input 1024 --random-output 512
 <
+
    In practice, we recommend users to set `--duration` argument to a large
    value. Whenever user wants the server to stop profiling. Firstly run:
 
@@ -707,6 +723,7 @@ usage, annotated code regions and low-level CUDA APIs and events.
    >bash
        nsys sessions list
 <
+
    to get the session id in the form of `profile-XXXXX`, then run:
 
    [Command]
@@ -716,6 +733,7 @@ usage, annotated code regions and low-level CUDA APIs and events.
    >bash
        nsys stop --session=profile-XXXXX
 <
+
    to manually kill the profiler and generate `nsys-rep` files instantly.
 
 4. Use NVTX to annotate code regions, e.g. to see their execution time.
@@ -728,6 +746,7 @@ usage, annotated code regions and low-level CUDA APIs and events.
        # install nvtx
        pip install nvtx
 <
+
    [Example]
 
    [Example]Example
@@ -780,6 +799,7 @@ HTTP API while Nsight Systems is running.
            --enable-layerwise-nvtx-marker \
            --disable-decode-cuda-graph --disable-prefill-cuda-graph
 <
+
    Note: NVTX markers are not emitted for kernel launches captured by CUDA
    graphs. Use `--disable-decode-cuda-graph --disable-prefill-cuda-graph` to
    ensure all layerwise NVTX markers are emitted in the trace.
@@ -860,6 +880,7 @@ entire workload:
       -o layerwise_profile \
       python -m sglang.benchmark.serving --backend sglang --num-prompts 10
 <
+
 This approach profiles the entire client execution, including all server
 interactions. The layerwise NVTX markers will be visible in the Nsight
 Systems timeline.
@@ -875,6 +896,7 @@ Open the generated `.qdrep` file with Nsight Systems:
 >bash
     nsys-ui layerwise_profile.qdrep
 <
+
 In the Nsight Systems GUI, you'll see:
 
 - NVTX ranges: Each layer appears as a labeled range in the timeline with

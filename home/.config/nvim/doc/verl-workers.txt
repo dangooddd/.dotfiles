@@ -50,6 +50,7 @@ parallelism:
 >bash
     bash examples/sft/gsm8k/run_qwen2_5_0_5b_automodel.sh 4 /tmp/automodel_sft_test
 <
+
 See run_qwen2_5_0_5b_automodel.sh
 https://github.com/verl-project/verl/blob/main/examples/sft/gsm8k/run_qwen2_5_0_5b_automodel.sh.
 
@@ -63,6 +64,7 @@ experts backend:
 >bash
     bash examples/sft/gsm8k/run_qwen3_30b_automodel.sh 8 /tmp/automodel_sft_30b
 <
+
 See run_qwen3_30b_automodel.sh
 https://github.com/verl-project/verl/blob/main/examples/sft/gsm8k/run_qwen3_30b_automodel.sh.
 
@@ -94,6 +96,7 @@ CLASS HIERARCHY                       *workers-engine_workers-class-hierarchy*
     TrainingWorker                 # generic "one engine + optimizer + profiler" worker
     └── self.engine : BaseEngine         (fsdp / fsdp2 / megatron / automodel / veomni / torchtitan)
 <
+
 `TrainingWorker` is also used standalone for the critic, reference model,
 reward model and SFT / DPO training -- it's essentially a Ray-wrapped
 `BaseEngine` with a Tinker-like API (https://thinkingmachines.ai/tinker/)
@@ -122,6 +125,7 @@ Key RPCs                                     *workers-engine_workers-key-rpcs*
        @register(dispatch_mode=Dispatch.ONE_TO_ALL)
        def init_model(self):
 <
+
    `ONE_TO_ALL`: the driver calls `init_model` and the same routine runs on
    every worker. It builds the `TrainingWorker` (which in turn builds the
    `BaseEngine` via `EngineRegistry.new`), the rollout engine, and the
@@ -138,6 +142,7 @@ Key RPCs                                     *workers-engine_workers-key-rpcs*
        def compute_ref_log_prob(self, data: TensorDict) -> TensorDict:
            return self.ref.infer_batch(data)
 <
+
    `TrainingWorker.infer_batch` drives `BaseEngine.infer_batch` (eval mode +
    `no_grad`). The n-d dispatch function is built from the engine's actual
    parallel topology, so Megatron's PP dimension is surfaced as an extra DP
@@ -151,6 +156,7 @@ Key RPCs                                     *workers-engine_workers-key-rpcs*
        def update_actor(self, data: TensorDict) -> TensorDict:
            return self.actor.train_mini_batch(data=data)
 <
+
    `train_mini_batch` splits the batch into mini-batches, iterates over PPO
    epochs, and calls `TrainingWorker.train_batch` for each mini-batch (one
    optimizer step per mini-batch). The PPO loss or distillation loss is
@@ -162,6 +168,7 @@ Key RPCs                                     *workers-engine_workers-key-rpcs*
        @register(dispatch_mode=Dispatch.ONE_TO_ALL, blocking=False)
        async def update_weights(self, global_steps: int = None):
 <
+
    Push the freshest trainer weights to the rollout engine.
 
    - For colocated sync training (`checkpoint_engine.backend == "naive"`):
@@ -230,6 +237,7 @@ in your Hydra config:
           param_offload: False
           # ...
 <
+
 The `EngineRegistry` dispatches on `(model_type, backend, device)` -- for
 example `(language_model, fsdp2, cuda)` or
 `(language_model, megatron, npu)`:
@@ -474,6 +482,7 @@ Please always follow the following command to install SGLang with verl.
     # Currently 0.4.8, subject to updates at any time, please refer to the latest version specified in `setup.py`
     pip install -e ".[sglang]"
 <
+
 You can check the following dependencies are in your environment:
 
   Note: ~
@@ -494,6 +503,7 @@ We use Qwen/Qwen2-7B-Instruct on the gsm8k dataset for a simple test.
 >bash
     python3 examples/data_preprocess/gsm8k.py
 <
+
 2. Run the following script to conduct a PPO experiment on a single machine
    with 4 GPUs:
 
@@ -555,6 +565,7 @@ Why might there be inconsistent GPU memory?
 >python
     self.rollout = SGLangRollout(...)
 <
+
 Different workers initialize the model at different times → different memory
 usage.
 
@@ -582,6 +593,7 @@ If using:
     actor.fsdp_config.param_offload=True
     ref.fsdp_config.param_offload=True
 <
+
 Then some workers keep params on CPU while others already sharded to GPU →
 leads to asymmetric memory layout.
 
@@ -599,6 +611,7 @@ inference. Suppose we have two interconnected machines: node0 with IP
 >bash
     ray start --head --dashboard-host=0.0.0.0
 <
+
 You will see the following prompt:
 
 >bash
@@ -614,6 +627,7 @@ You will see the following prompt:
     To add another node to this Ray cluster, run
         ray start --address='10.94.16.4:6379'
 <
+
 2. Have node1 join the Ray cluster:
 
 Run the following command on node1:
@@ -621,11 +635,13 @@ Run the following command on node1:
 >bash
     ray start --address='10.94.16.4:6379'
 <
+
 Run the following command to confirm that the Ray cluster now has two nodes:
 
 >bash
     ray status
 <
+
 You can see that the cluster has two nodes with 16 GPUs:
 
 >bash
@@ -648,6 +664,7 @@ You can see that the cluster has two nodes with 16 GPUs:
      0B/3.39TiB memory
      0B/372.53GiB object_store_memory
 <
+
 3. Run the following script to train meta-llama/Llama-3.1-8B-Instruct with
    TP=16 across 2 machines using 16 GPUs:
 
@@ -770,6 +787,7 @@ backend, and selective activation checkpointing are the script defaults:
 >bash
     NUM_GPUS=4 FSDP_SIZE=4 bash tests/special_e2e/run_ppo_trainer_torchtitan.sh
 <
+
 The script also exposes `TP_SIZE`, `EP_SIZE`, `ATTN_TYPE`, `SPMD_BACKEND`,
 and `AC_MODE` as environment variables to override those defaults.
 
@@ -838,6 +856,7 @@ Install verl with TensorRT-LLM:
     pip install --upgrade pip
     pip install -e ".[trtllm]"
 <
+
   Note: ~
 
   Using the TensorRT-LLM rollout requires setting the following environment

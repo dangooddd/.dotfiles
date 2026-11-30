@@ -183,6 +183,7 @@ port: any free port can be set;
            --generation-config vllm \
            --port 8080
 <
+
 Modify the AISBench inference configuration and launch the vllm_client
 evaluation
 
@@ -221,6 +222,7 @@ according to the model configuration.
         )
     ]
 <
+
 Open another terminal to run the evaluation, and launch the evaluation
 command:
 
@@ -1794,6 +1796,7 @@ feature can be enabled with the following configuration:
 >python
     actor_rollout_ref.actor.megatron.use_mbridge=True
 <
+
 Megatron-Bridge has natively adapted a large number of mainstream model
 structures in the community. For the supported list, refer to
 supported model
@@ -2002,6 +2005,7 @@ implementations between the training and inference sides, specifically:
     weights, _ = self.weights_proj(x)
     +weights = weights * (self.n_head**-0.5) * (self.head_dim**-0.5)
 <
+
 - Redundant (extra erroneous implementation on the training side): the
   training-side Megatron implementation has an extra `rotate_activation`
   (Hadamard transform). After consulting extensive materials, this operation
@@ -2082,6 +2086,7 @@ alignment, is generally recommended in actual configuration:
     actor_rollout_ref.actor.megatron.router_replay.mode="R3" \
     actor_rollout_ref.rollout.enable_rollout_routing_replay=True \
 <
+
 For the VeOmni backend, use
 `actor_rollout_ref.actor.veomni.router_replay.mode="R3"` instead. The
 top-level `actor.router_replay` has been removed and is no longer effective.
@@ -2257,6 +2262,7 @@ corresponding model configuration to complete the automated evaluation:
 >text
     ais_bench --models vllm_api_stream_chat --datasets aime2025_gen_0_shot_chat_prompt
 <
+
 After training, the model's core capability metrics achieved stable
 improvement: the evaluation score on the AIME2025 math-reasoning dataset
 rose steadily, and continuous score gains were also achieved on the GPQA
@@ -2839,6 +2845,7 @@ Lightweight Collection of Inference Data
     actor_rollout_ref.rollout.profiler.tool_config.npu.profile_token_end=60
     # ref follow actor settings
 <
+
 Agent Loop Mode Notes:
 
 In |verl-advance-agent_loop| mode, performance data for the Rollout phase
@@ -3031,6 +3038,7 @@ vLLM Engine
 
                 # ... existing code ...
 <
+
 SGLang Engine
 
 - Reference Version: SGLang master branch
@@ -3140,6 +3148,7 @@ the micro-batch loop inside the FSDP engine's `forward_backward_batch`.
     +          # This mini batch ends
     +          self.step += 1
 <
+
 Megatron Backend
 
 The Megatron backend supports collection at Mini-Batch granularity, with the
@@ -3204,6 +3213,7 @@ Instrument the micro-batch loop inside the FSDP engine forward pass.
 
                     # ...
 <
+
 Megatron Backend
 
 Micro-Batch scheduling in the Megatron backend is managed internally by
@@ -3257,6 +3267,7 @@ In vllm-ascend, you can specify the environment variable:
 >bash
     export VLLM_ASCEND_ENABLE_MATMUL_ALLREDUCE=1
 <
+
 This enables `torch_npu.npu_mm_all_reduce_base` in the `RowParallelLinear`
 of forward computation, merging the separate `matmul` and `allreduce` into a
 single fusion operator.
@@ -3331,6 +3342,7 @@ Function prototype:
         tuning_config=None
     ) -> List[Tensor]
 <
+
 For detailed usage, refer to the linked title documentation.
 
 *dev_guide-performance-perf_tuning_on_ascend-using-fusion-operators-with-the-fsdp-backend*
@@ -3446,6 +3458,7 @@ following configuration to enable Chunked Prefill:
 >python
     actor_rollout_ref.rollout.enable_chunked_prefill=True
 <
+
 For the principle, refer to the vLLM official documentation
 https://docs.vllm.ai/en/v0.4.2/models/performance.html.
 
@@ -3457,6 +3470,7 @@ configuration:
 >python
     actor_rollout_ref.rollout.enforce_eager=False
 <
+
   Note: ~
 
   ACL Graph conflicts in principle with `taskqueue Level 2`; the two cannot
@@ -3600,6 +3614,7 @@ Install `msprobe` in the environment:
 >bash
     pip install mindstudio-probe
 <
+
 Add the determinism function at the beginning of the worker file:
 
 >python
@@ -3656,6 +3671,7 @@ Run the GPU script once with the following configuration enabled:
     'skip.rollout_tq.steps=[1,2,3]' \
     skip.rollout_tq.action=cache
 <
+
 This saves the TransferQueue trajectory cache for steps 1--3. Copy the cache
 directory to the NPU environment at the same path, keeping the experiment
 name, project name, and batch settings unchanged. JSONL rollout logs cannot
@@ -3672,6 +3688,7 @@ the previous step, and run end-to-end:
     'skip.rollout_tq.steps=[1,2,3]' \
     skip.rollout_tq.action=cache
 <
+
 Step 3: Compare metrics
 
 With the same stubbed inference input, consistent training configuration,
@@ -3701,6 +3718,7 @@ sharding still has issues and the forward pass needs to be compared.
 >python
     trainer.rollout_data_dir=/path/to/rollout_dump
 <
+
 Save the inference result of each step as a jsonl file. You can directly
 open the jsonl file to quickly confirm whether the whole-network inference
 result is garbled, which is used to scope inference precision issues.
@@ -3744,6 +3762,7 @@ PREREQUISITES  *dev_guide-precision_analysis-precision_debugger-prerequisites*
 >bash
     pip install mindstudio-probe
 <
+
 - Prepare a `config.json` for msprobe (see examples below).
 - Enable profiler for the roles you want to collect.
 
@@ -3783,6 +3802,7 @@ configure the msprobe-specific options under `global_tool_config`.
             - compute_rm_score
           strict: False
 <
+
 Notes: ~
 
 - `global_profiler.steps` is the only step filter for PrecisionDebugger.
@@ -3916,6 +3936,7 @@ Use only the required flags:
       actor_rollout_ref.actor.profiler.enable=True \
       actor_rollout_ref.ref.profiler.enable=True
 <
+
 Optional stage filter:
 
 >bash
@@ -3940,6 +3961,7 @@ Example: ~
         actor_update/step0/rank0/dump.json
         ref_compute_log_prob/step0/rank0/dump.json
 <
+
 Observed output from a real run:
 
 - Outer `step_<global_step>` directories are created by verl.
@@ -4071,6 +4093,7 @@ Example compare usage:
       --target-path /path/to/target_dump/dump.json \
       --golden-path /path/to/golden_dump/dump.json
 <
+
 You can compare:
 
 - the same stage across two runs
@@ -4183,6 +4206,7 @@ Use verl's built-in profiler:
     actor_rollout_ref.actor.profiler.tool_config.npu.level=1 \
     actor_rollout_ref.actor.profiler.tool_config.npu.analysis=true
 <
+
 ### Q2: How do I troubleshoot NPU training failures?
 
 Troubleshooting steps:
@@ -4232,6 +4256,7 @@ distributed training:
     AssertionError: Weight model.embed_tokens.weight(torch.Size([151936, 4096]), torch.float32) is too large to fit in the bucket.
     Please increase rollout.update_weights_bucket_megabytes(2048 MB).
 <
+
 Cause: The size of a weight tensor exceeds the default capacity (2048 MB) of
 the weight-transfer bucket. In verl, model weights are transferred in chunks
 through buckets (buffers). When a single weight tensor is larger than the
@@ -4257,6 +4282,7 @@ Taking `model.embed_tokens.weight` from this example:
 
     Default bucket size = 2048 MB < 2369 MB → assertion failure triggered
 <
+
 Solution: Increase the `update_weights_bucket_megabytes` parameter when
 starting training so that the bucket capacity is larger than the memory
 footprint of the largest weight tensor:
@@ -4264,6 +4290,7 @@ footprint of the largest weight tensor:
 >python
     actor_rollout_ref.rollout.checkpoint_engine.update_weights_bucket_megabytes=4096
 <
+
 Recommendations for choosing the parameter value:
 
 1. Compute the memory footprint of the largest weight tensor in the model:
@@ -4300,6 +4327,7 @@ indicating the following files cannot be found:
     FileNotFoundError: .metadata
     FileNotFoundError: metadata.json
 <
+
 Cause: The current checkpoint mechanism does not fully support non-shared
 storage. Specifically:
 
@@ -4333,6 +4361,7 @@ to all other nodes:
 
     # Repeat the above for all nodes
 <
+
 Precautions:
 
 - After every checkpoint save, you need to re-copy the metadata files,
@@ -4641,17 +4670,20 @@ follows:
     ├── patch_features() auto-executes
     └── Perform `apply_features_pre_patches` and `apply_features_patches` operations
 <
+
 The `Patch` class is the core of the entire patch system, implementing
 dynamic replacement of functions/classes
 
 >python
     class Patch:
 <
+
 The `parse_path` method implements dynamic module import and creation
 
 >python
     def parse_path(module_path, function_name, create_dummy):
 <
+
 The patch system supports stacking multiple layers of decorators
 
 >python
@@ -4664,6 +4696,7 @@ The patch system supports stacking multiple layers of decorators
         for wrapper in self.wrappers:
             final_patch_func = wrapper(final_patch_func)
 <
+
 - MindSpeedPatchesManager Class
 
 `MindSpeedPatchesManager` serves as a global singleton to manage all patches
@@ -4672,6 +4705,7 @@ The patch system supports stacking multiple layers of decorators
     class MindSpeedPatchesManager:
         patches_info: Dict[str, Patch] = {}
 <
+
 - Feature Integration Pattern
 
 Each Feature integrates into the patch system by inheriting from the
@@ -5169,6 +5203,7 @@ Trigger entry:
 >python
     from mindspeed.megatron_adaptor import repatch
 <
+
 Call chain:
 
 >text
@@ -5180,6 +5215,7 @@ Call chain:
     ├── patch_features() auto-executes
     └── Perform apply_features_pre_patches and apply_features_patches operations
 <
+
 Core components:
 
 Component                Responsibility
@@ -5710,6 +5746,7 @@ IMAGE BUILD COMMAND EXAMPLES
     # Query local images after build
     docker images
 <
+
 Notes: ~
 
 - Taking the vLLM image as an example, `Dockerfile.ascend_9.2.1_a2` is the
@@ -5737,6 +5774,7 @@ CONTAINER STARTUP COMMAND TEMPLATE
         {image_name}:{tag} \
         /bin/bash
 <
+
 Notes: ~
 
 - To mount additional local paths into the container, add
@@ -6372,6 +6410,7 @@ environment has been installed. For installation details, see the
    >bash
        python3 examples/data_preprocess/gsm8k.py --local_dataset_path /download/path/hf_data/gsm8k/
 <
+
    The following files are generated:
 
      >text
@@ -6521,21 +6560,25 @@ Download Model Weights
 >bash
     git clone https://huggingface.co/Qwen/Qwen2.5-7B-Instruct
 <
+
 Download Training Dataset
 
 >bash
     git clone https://huggingface.co/datasets/BytedTsinghua-SIA/DAPO-Math-17k
 <
+
 Download Evaluation Dataset
 
 >bash
     git clone https://huggingface.co/datasets/Maxwell-Jia/AIME_2024
 <
+
 Pre-training Data Preprocessing
 
 >bash
     python3 recipe/retool/retool_sft_preprocess.py
 <
+
 Note: ReTool-SFT is downloaded automatically, and the generated data is
 saved in the ~/ReTool-SFT/data directory by default.
 
@@ -6544,6 +6587,7 @@ Execute Pre-training Script
 >bash
     bash recipe/retool/run_qwen2_7b_sft_npu.sh # Adapt the paths in the script
 <
+
 Merge Pre-training Weights to Generate Checkpoint
 
 >bash
@@ -6551,6 +6595,7 @@ Merge Pre-training Weights to Generate Checkpoint
         --local_dir /PATH/TO/checkpoint/multiturn-sft-qwen-2.5-7b-instruct/global_step_372 \
         --target_dir /PATH/TO/checkpoint/multiturn-sft-qwen-2.5-7b-instruct/global_step_372/huggingface
 <
+
 2. Code Sandbox Preparation
 
 The open-source sandbox code and deployment reference can be found at
@@ -6561,6 +6606,7 @@ Download Sandbox Code
 >bash
     git clone -b main https://github.com/bytedance/SandboxFusion.git
 <
+
 Sandbox Installation
 
 >bash
@@ -6576,6 +6622,7 @@ Sandbox Installation
     cd ../../
     make run-online
 <
+
 3. Training
 
 The example configuration file is as follows. Create a
@@ -6794,11 +6841,13 @@ Download Model Weights
     export HF_ENDPOINT=https://hf-mirror.com
     huggingface-cli download --resume-download Qwen/Qwen3-30B-A3B --local-dir /path/to/local_dir
 <
+
 Download Dataset
 
 >bash
     git clone https://www.modelscope.cn/datasets/AI-ModelScope/DAPO-Math-17k.git
 <
+
 HuggingFace To Megatron Weight Conversion (Optional)
 
 >bash
@@ -6807,6 +6856,7 @@ HuggingFace To Megatron Weight Conversion (Optional)
         --output_path Qwen/Qwen3-30B-A3B-mcore \
         --use_cpu_initialization    # Only work for MoE models
 <
+
 Note: verl performs weight conversion between hf and mcore through
 Megatron-Bridge and MindSpeed-Bridge. You can modify the following related
 parameters to load hf weights directly.
@@ -6835,6 +6885,7 @@ your actual path configuration.
     #Save frequency, -1 means no save by default; modify this parameter if evaluation is needed
     trainer.save_freq=-1
 <
+
 For single-node tasks Qwen3-30B
 https://github.com/verl-project/verl/blob/main/examples/ascend_extras/grpo_trainer/run_qwen3_30b_a3b_megatron.sh,
 you can directly run the example script from the verl repository with bash.
@@ -6842,6 +6893,7 @@ you can directly run the example script from the verl repository with bash.
 >bash
     bash examples/grpo_trainer/run_qwen3moe-30b_sglang_megatron_npu.sh
 <
+
 If you want to scale to multiple nodes, we recommend using the following
 script to launch large-scale multi-node training.
 
@@ -6919,6 +6971,7 @@ script to launch large-scale multi-node training.
 
     sleep 600
 <
+
 DEFAULT_SH: Change to the path of the configuration sh file used for
 training.
 
@@ -6953,6 +7006,7 @@ Installation
     pip install -e .
     pip install math_verify latex2sympy2_extended
 <
+
 Download Evaluation Dataset
 
 >bash
@@ -6961,6 +7015,7 @@ Download Evaluation Dataset
     unzip math.zip
     rm math.zip
 <
+
 Modify AISBench Configuration to Enable SGLang Inference Evaluation
 
 Open the
@@ -6996,16 +7051,19 @@ file, which is the inference configuration file.
         )
     ]
 <
+
 Start sglang_server Service
 
 >bash
     python -m sglang.launch_server --model-path "/path/to/Qwen3-30B"  --tp-size 4 --dp-size 1 --port 8005
 <
+
 Start sglang_client Evaluation
 
 >bash
     ais_bench --models vllm_api_stream_chat --datasets math500_gen_0_shot_cot_chat_prompt
 <
+
 Evaluation Results
 
 After training, the model's score on Math-500 improved significantly.
@@ -7097,11 +7155,13 @@ Download Model Weights
     export HF_ENDPOINT=https://hf-mirror.com
     huggingface-cli download --resume-download Qwen/Qwen3-30B-A3B-Base --local-dir /path/to/local_dir
 <
+
 Download Dataset
 
 >bash
     git clone https://www.modelscope.cn/datasets/modelscope/gsm8k.git
 <
+
 HuggingFace To Megatron Weight Conversion (Optional)
 
 >bash
@@ -7110,6 +7170,7 @@ HuggingFace To Megatron Weight Conversion (Optional)
         --output_path Qwen/Qwen3-30B-A3B-Base-mcore \
         --use_cpu_initialization    # Only work for MoE models
 <
+
 Note: verl currently supports flexible weight conversion between hf and
 mcore using mbridge. You can modify the following related parameters to load
 hf weights directly.
@@ -7138,6 +7199,7 @@ your actual path configuration.
     #Save frequency, -1 means no save by default; modify this parameter if evaluation is needed
     trainer.save_freq=-1
 <
+
 For single-node tasks Qwen3-30B
 https://github.com/verl-project/verl/blob/release/v0.7.1/examples/grpo_trainer/run_qwen3moe-30b_grpo_megatron_vllm_npu.sh,
 you can directly run the example script from the verl repository with bash,
@@ -7146,6 +7208,7 @@ such as:
 >bash
     bash examples/grpo_trainer/run_qwen3moe-30b_grpo_megatron_vllm_npu.sh
 <
+
 If you want to scale to multiple nodes, we recommend using the following
 script to launch large-scale multi-node training.
 
@@ -7223,6 +7286,7 @@ script to launch large-scale multi-node training.
 
     sleep 600
 <
+
 DEFAULT_SH: Change to the path of the configuration sh file used for
 training.
 
@@ -7257,6 +7321,7 @@ Installation
     pip install -e .
     pip install math_verify latex2sympy2_extended
 <
+
 Download Evaluation Dataset
 
 >bash
@@ -7267,11 +7332,13 @@ Download Evaluation Dataset
     unzip aime.zip
     rm aime.zip
 <
+
 Modify AISBench Configuration to Enable vLLM Inference Evaluation
 
 >bash
     vim /examples/benchmark/ais_bench/benchmark/configs/models/vllm_api/vllm_api_general.py
 <
+
 The python file content is as follows. host_port must be consistent with the
 server's port. Modify max_seq_len and max_out_len according to the model
 configuration. The inference example is set to 2k input and 20k output:
@@ -7304,6 +7371,7 @@ configuration. The inference example is set to 2k input and 20k output:
         )
     ]
 <
+
 Start vllm_server Service
 
 Use the following command to launch the NPU server. Parameters that need to
@@ -7332,12 +7400,14 @@ training, default is 1; port: Any free port can be set;
         --generation-config vllm \
         --port 6380
 <
+
 Start vllm_client Evaluation
 
 >bash
     cd /examples/benchmark
     ais_bench --models vllm_api_general --datasets aime2024_gen
 <
+
 Evaluation Results
 
 After training, the model's score on aime2024 improved significantly.
@@ -7391,6 +7461,7 @@ In verl, you can make the following settings to run the DAPO algorithm.
 >python
     reward_model.reward_manager.name=dapo
 <
+
 - Clip-Higher `clip_ratio_low` and `clip_ratio_high` specify `ε_(low)` and
   `ε_(high)` in the DAPO objective function.
 
@@ -7398,6 +7469,7 @@ In verl, you can make the following settings to run the DAPO algorithm.
     clip_ratio_low=0.2  # Lower clip ratio bound, default value is 0.2
     clip_ratio_high=0.28 # Upper clip ratio bound, default value is 0.28
 <
+
 - Dynamic Sampling Configuration Setting `filter_groups.enable` to `True`
   filters out groups with identical outputs for the `metric`. For example,
   for the `acc` metric, it filters out groups where all outputs have
@@ -7411,6 +7483,7 @@ In verl, you can make the following settings to run the DAPO algorithm.
     algorithm.filter_groups.metric=${filter_groups_metric} # Use accuracy as the filter criterion
     algorithm.filter_groups.max_num_gen_batches=${max_num_gen_batches} # Maximum number of generation batches, the maximum number of times to repeatedly generate data
 <
+
 - Token-level Loss Setting `loss_agg_mode` to `token-mean` means computing
   the average of the (policy gradient) loss across all tokens in all
   sequences within a batch.
@@ -7419,6 +7492,7 @@ In verl, you can make the following settings to run the DAPO algorithm.
     actor_rollout_ref.actor.loss_agg_mode=${loss_agg_mode}
     # Note: "token-mean" is the default behavior.
 <
+
 - Reward Model Overlong Response Penalty Configuration Setting
   `overlong_buffer.enable` to `True` penalizes outputs whose length is too
   long but still within the hard context limit. Specifically, when the
@@ -7431,6 +7505,7 @@ In verl, you can make the following settings to run the DAPO algorithm.
     reward_model.overlong_buffer.len=${overlong_buffer_len}  # Buffer length, defines the buffer tokens, maximum penalty strength
     reward_model.overlong_buffer.penalty_factor=${overlong_penalty_factor}   # Penalty factor, maximum penalty strength
 <
+
 For the code involving these parameters, refer to:
 Recipe: Decoupled Clip and Dynamic Sampling Policy Optimization (DAPO)
 https://github.com/verl-project/verl-recipe/blob/main/dapo/README.md
@@ -7513,6 +7588,7 @@ version >= 20.04):
 >bash
     sudo apt install libjemalloc2
 <
+
 Before starting the task, execute the following command to import jemalloc
 through environment variables. First verify the file exists using find /usr
 -name libjemalloc.so.2:
@@ -7533,6 +7609,7 @@ repository
 >text
     yum install jemalloc
 <
+
 If the above methods do not install correctly, you can build and install
 from source. Download the latest stable version from the jemalloc official
 website: https://github.com/jemalloc/jemalloc/releases/
@@ -7556,6 +7633,7 @@ Global Environment Variables
     # Set the jemalloc environment variable according to the actual installation path, for example /usr/local/lib/libjemalloc.so.2 (verify the file exists using find /usr -name libjemalloc.so.2)
     export LD_PRELOAD=/usr/local/lib/libjemalloc.so.2
 <
+
 - Some models are optimized by vllm-ascend. However, in some cases, the
   optimized model may not be suitable. Setting this value to 0 disables the
   optimized model.
@@ -7563,11 +7641,13 @@ Global Environment Variables
 >bash
     export USE_OPTIMIZED_MODEL=0
 <
+
 - Enable vLLM V1
 
 >bash
     export VLLM_USE_V1=1
 <
+
 - Fallback configuration for Ascend multi-card communication. Extends the
   connection timeout to avoid training startup failures due to slow
   connections in cluster environments.
@@ -7575,6 +7655,7 @@ Global Environment Variables
 >bash
     export HCCL_CONNECT_TIMEOUT=5400
 <
+
 - Controls whether vLLM enables NZ optimization on Ascend chips
 
 >bash
@@ -7597,6 +7678,7 @@ Training
     # Save frequency, -1 means no saving by default. Modify this parameter if evaluation is needed.
     trainer.save_freq=-1
 <
+
 - For single-node Qwen3-VL-30B tasks, use the following script to launch
   training.
 
@@ -7623,6 +7705,7 @@ Training
 
     bash recipe/dapo/run_dapo_qwen3_vl_30b_fsdp2_npu.sh
 <
+
 - For multi-node Qwen3-VL-30B tasks, we recommend using the following script
   to launch large-scale multi-node training. Modify `NNODES` and
   `NPUS_PER_NODE` as needed, and update the parameters `trainer.nnodes` and
@@ -7703,6 +7786,7 @@ Training
 
     sleep 600
 <
+
 DEFAULT_SH: Modify to the configuration sh file path used for training. In
 this case, set it to the Qwen3_VL_30B
 https://github.com/verl-project/verl-recipe/blob/main/dapo/run_dapo_qwen3_vl_30b_fsdp2_npu.sh
@@ -7733,6 +7817,7 @@ OPTIMIZATION REFERENCE
     actor_rollout_ref.ref.log_prob_use_dynamic_bsz=${use_dynamic_bsz}
     actor_rollout_ref.rollout.log_prob_use_dynamic_bsz=${use_dynamic_bsz}
 <
+
 - Maximum Total Tokens per GPU When `use_dynamic_bsz=True`, the maximum
   number of tokens a single GPU can process in a micro-batch
 
@@ -7741,6 +7826,7 @@ OPTIMIZATION REFERENCE
     actor_rollout_ref.ref.log_prob_max_token_len_per_gpu=${infer_ppo_max_token_len}
     actor_rollout_ref.rollout.log_prob_max_token_len_per_gpu=${infer_ppo_max_token_len}
 <
+
 - Micro-batch Size per GPU When `use_dynamic_bsz=True`, the framework uses
   this value as the initial batch size, then adjusts up/down based on
   `ppo_max_token_len_per_gpu`
@@ -7750,6 +7836,7 @@ OPTIMIZATION REFERENCE
     actor_rollout_ref.rollout.log_prob_micro_batch_size_per_gpu=2
     actor_rollout_ref.ref.log_prob_micro_batch_size_per_gpu=2
 <
+
 - Enable FSDP2 Framework “Shard model parameters, gradients, and optimizer
   states across different GPUs” to avoid OOM from loading the full model on
   a single card.
@@ -7765,6 +7852,7 @@ OPTIMIZATION REFERENCE
     # FSDP2 only: whether to reshard after model forward pass to save memory.
     actor_rollout_ref.ref.fsdp_config.reshard_after_forward=True
 <
+
 - Enable Expert Parallel Configuration Specifies how many GPUs are used to
   compute different expert networks in parallel.
 
@@ -7816,6 +7904,7 @@ following configuration is required
     # Batch configuration
     actor_rollout_ref.rollout.n=16 \                  # Generate 16 responses per prompt (group sampling)
 <
+
 The entry function is typically `verl.trainer.main_ppo`. For a complete
 runnable example, see run_qwen3_32b_fsdp.sh
 https://verl.readthedocs.io/en/latest/_downloads/fb27de0b4f7398df583560f030a78826/run_qwen3_32b_fsdp.sh.
@@ -7880,6 +7969,7 @@ version >= 20.04):
 >bash
     sudo apt install libjemalloc2
 <
+
 Before starting the task, execute the following command to import jemalloc
 through environment variables. First verify the file exists using find /usr
 -name libjemalloc.so.2:
@@ -7900,6 +7990,7 @@ repository
 >text
     yum install jemalloc
 <
+
 If the above methods do not install correctly, you can build and install
 from source. Download the latest stable version from the jemalloc official
 website: https://github.com/jemalloc/jemalloc/releases/
@@ -7911,6 +8002,7 @@ website: https://github.com/jemalloc/jemalloc/releases/
     make
     make install
 <
+
 Before starting the task, execute the following command to import jemalloc
 through environment variables:
 
@@ -8001,6 +8093,7 @@ For the multi-node task in this practice, use the following script to launch
 
     sleep 600
 <
+
 DEFAULT_SH: Modify to the configuration sh file path used for training. In
 this case, set it to run_qwen3_32b_fsdp.sh
 https://verl.readthedocs.io/en/latest/_downloads/fb27de0b4f7398df583560f030a78826/run_qwen3_32b_fsdp.sh
@@ -8034,6 +8127,7 @@ Dynamic bsz    *model_support-examples-gspo_optimization_practice-dynamic-bsz*
     actor_ppo_max_token_len=$(((max_prompt_length + max_response_length) / sp_size))
     infer_ppo_max_token_len=$(((max_prompt_length + max_response_length) / sp_size))
 <
+
 This optimization mainly adjusts the two parameters above. Note that setting
 them too large will cause OOM.
 
@@ -8067,6 +8161,7 @@ First, let's look at enabling only ACLgraph, as follows:
     actor_rollout_ref.rollout.engine_kwargs.vllm.compilation_config.cudagraph_capture_sizes='[8,16,32,64,128]' \
     actor_rollout_ref.rollout.engine_kwargs.vllm.compilation_config.cudagraph_mode='FULL_DECODE_ONLY'
 <
+
 After `FULL_DECODE_ONLY` is successfully enabled, the following output
 appears:
 
@@ -8319,6 +8414,7 @@ each node:
 >bash
     ip -o -4 addr show scope global | awk '{print $2, $4}'
 <
+
 Select the network interface for multi-node training communication and
 record the interface name for each node. If the master node IP is already
 determined, you can also check the network interface used to access the
@@ -8328,6 +8424,7 @@ master node with the following command on each node:
     MASTER_ADDR="IP FOR MASTER NODE"
     ip route get "$MASTER_ADDR" | awk '{for (i = 1; i <= NF; i++) if ($i == "dev") {print $(i + 1); exit}}'
 <
+
 The `HCCL_SOCKET_IFNAME`, `GLOO_SOCKET_IFNAME` in subsequent configurations,
 and `SOCKET_IFNAME` in the startup script should use this network interface
 name.
@@ -8455,6 +8552,7 @@ IP:
 
     sleep 600
 <
+
 Script Configuration Parameter Description:
 
 Parameter      Description
@@ -8476,6 +8574,7 @@ Save the above script as `ray_start.sh` and execute it on all nodes:
 >bash
     bash ray_start.sh
 <
+
 Recommended execution order:
 
 1. First start the script on the master node and wait for the Ray Head
@@ -8500,6 +8599,7 @@ Command Line
 >bash
     ray status
 <
+
 Training Logs
 
 The training log output location depends on the training script pointed to
@@ -8579,6 +8679,7 @@ The scripts use the Geo3K dataset by default, which will be downloaded to
 >bash
     hf download tyzhu/geo3k --repo-type dataset --local-dir $HOME/data/geo3k
 <
+
 You can use the Hugging Face model name for the model weights, or download
 them to a local path in advance:
 
@@ -8613,6 +8714,7 @@ node IP.
 
     ray status
 <
+
 After confirming using `ray status` that the NPU resource count meets
 expectations, execute the training script on the master node.
 Qwen3.5-35B-A3B requires 16 NPU resources by default, and Qwen3.5-122B-A10B
@@ -8626,6 +8728,7 @@ Qwen3.5-35B-A3B  *model_support-examples-qwen3_5_megatron_npu-qwen3-5-35b-a3b*
 
     bash examples/grpo_trainer/run_qwen3_5_35b_megatron.sh
 <
+
 If you need to override the data path:
 
 >bash
@@ -8645,6 +8748,7 @@ Qwen3.5-122B-A10B
 
     bash examples/grpo_trainer/run_qwen3_5_122b_a10b_megatron.sh
 <
+
 If you need to override data, save path, or parallel configuration:
 
 >bash
@@ -8667,6 +8771,7 @@ Qwen3.5-397B-A17B
 
     bash examples/grpo_trainer/run_qwen3_5_397b_megatron.sh
 <
+
 If you need to override data, save path, or parallel configuration:
 
 >bash

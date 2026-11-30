@@ -123,6 +123,7 @@ Usage Example                                           *start-agentic_rl-id1*
 
     # then you can open http://<your ip address>:5000 from browser to view trace
 <
+
 Note: During training, because the model may sometimes fail to generate
 correct toolcall tags, an error message “Failed to decode tool call” will be
 output to the console, which does not indicate an abnormality in training.
@@ -251,6 +252,7 @@ alone does not install the Python `deep_ep` module.
     uv sync --frozen --extra megatron --extra vllm
     uv run --frozen --extra megatron --extra vllm python -c "import deep_ep; print(deep_ep.__file__)"
 <
+
 On a compatible MoE model and GPU fabric, enable the native dispatcher
 through Megatron's transformer configuration (example EP size: 8):
 
@@ -261,6 +263,7 @@ through Megatron's transformer configuration (example EP size: 8):
       +actor_rollout_ref.actor.megatron.override_transformer_config.moe_enable_deepep=True \
       +actor_rollout_ref.actor.megatron.override_transformer_config.moe_flex_dispatcher_backend=deepep
 <
+
 If a separate Megatron reference model is enabled, configure its EP group
 and transformer overrides as well. DeepEP 1.2.1 uses the native NVSHMEM
 transport; installing its aarch64 wheel does not establish that a particular
@@ -279,6 +282,7 @@ test run needs no preparation:
     # the script picks the extras matching the engine you ask for
     INFER_BACKEND=sglang bash examples/grpo_trainer/run_qwen3_8b_fsdp.sh
 <
+
 Each script assembles its launch command in a short block near the end, e.g.
 `examples/grpo_trainer/run_qwen3_8b_fsdp.sh`:
 
@@ -291,6 +295,7 @@ Each script assembles its launch command in a short block near the end, e.g.
     fi
     "${LAUNCH[@]}" -m verl.trainer.main_ppo "${DATA[@]}" ... "${RAY[@]}"
 <
+
 The driver runs under `uv run`, and Ray starts the TaskRunner and every
 worker actor with the same command through
 `ray_kwargs.ray_init.runtime_env.py_executable`, so every process in the job
@@ -312,6 +317,7 @@ entrypoint --- takes the same prefix. This is how CI runs (see
     $UV_RUN pytest -s tests/experimental/agent_loop
     $UV_RUN python3 -m verl.trainer.main_ppo trainer.n_gpus_per_node=8 ...
 <
+
 Keep the extras identical across the commands of one job: `uv run` syncs
 `.venv` to exactly the extras it is given, so alternating combinations
 reinstalls torch each time.
@@ -339,6 +345,7 @@ also leaves `py_executable` at its `null` default:
     # transition fallback: system python, no uv
     VERL_USE_UV=0 bash examples/grpo_trainer/run_qwen3_8b_fsdp.sh
 <
+
 NPU / trtllm and other non-uv backends already fall back to system python
 regardless of `VERL_USE_UV`: every uv branch is additionally gated on
 `[ "${DEVICE:-gpu}" = gpu ]`, so `DEVICE=npu` never reaches uv (the lockfile
@@ -405,6 +412,7 @@ To upgrade, downgrade, or pin a package (e.g. `vllm`), edit its version in
     # 3. commit the manifest and the lockfile together:
     git add pyproject.toml uv.lock
 <
+
 Package versions live under `[project.optional-dependencies]` in
 `pyproject.toml` (one block per backend); a few project-wide pins (`numpy`,
 `kernels`) and the per-engine `transformers` pins live under
@@ -426,6 +434,7 @@ To try a version without committing, install it into an existing `.venv`
     source .venv/bin/activate
     uv pip install -U vllm        # or: uv pip install vllm==<version>
 <
+
   Note: ~
 
   Upgrading `vllm` / `sglang` may require a matching `torch` (all GPU
@@ -462,6 +471,7 @@ Set up                                                  *start-install-set-up*
     # no install step: this first uv run builds .venv from the committed uv.lock
     uv run --frozen --all-packages --extra vllm --extra fsdp uv pip list
 <
+
 Then launch as in |start-install-run-a-job-or-a-test| --- the `examples/`
 scripts, or your own
 `uv run --frozen --all-packages --extra <engine> --extra <trainer> ...`.
@@ -481,6 +491,7 @@ Regenerate the lockfile after editing `pyproject.toml` (see
 >bash
     python manage_envs.py lock
 <
+
 Keep several environments side by side. Every combination reuses `.venv` by
 default, so switching combinations re-syncs it. `--name NAME` (or
 `VERL_VENV_NAME`) puts an environment in `.venv-<name>` instead, and `.venv`
@@ -491,6 +502,7 @@ becomes a symlink to the one you synced most recently:
     python manage_envs.py sync --name sglang-fsdp sglang fsdp
     source .venv/bin/activate                 # = the sglang-fsdp env
 <
+
 The same `--name` works with `run` / `shell` / `clean` / `list` (for `sync`
 / `run` put it before the extras). To point a plain `uv run` at a named
 environment, export `UV_PROJECT_ENVIRONMENT=.venv-vllm-mega`.
@@ -502,6 +514,7 @@ expect a venv on `PATH`):
     python manage_envs.py shell vllm fsdp     # sync, then a shell with .venv active
     python manage_envs.py clean               # delete the .venv and start over
 <
+
 Keep your own build of a package. If an in-house build (say a custom `ray`
 or `wandb`) must not be overwritten, list it in `VERL_UV_NO_INSTALL` and
 install it yourself afterwards; `sync` then passes uv `--no-install-package`
@@ -512,6 +525,7 @@ plus `--inexact` so it is neither replaced nor removed:
     python manage_envs.py sync vllm fsdp      # everything except ray / wandb
     uv pip install <your ray / wandb wheels>
 <
+
 Note that a plain `uv run` syncs exactly, which would undo such a curated
 environment; use `python manage_envs.py run vllm fsdp -- <cmd>` (it adds
 `--no-sync`) or an activated shell instead.
@@ -609,6 +623,7 @@ training frameworks, you can run it with the following steps:
     docker start verl
     docker exec -it verl bash
 <
+
 2. If you use the images provided, you only need to install verl itself
    without dependencies:
 
@@ -617,6 +632,7 @@ training frameworks, you can run it with the following steps:
     git clone https://github.com/verl-project/verl && cd verl
     pip3 install --no-deps -e .
 <
+
 [Optional] If you hope to switch between different frameworks, you can
 install verl with the following command:
 
@@ -710,6 +726,7 @@ Launch the container                      *start-install-launch-the-container*
       verl-rocm \
       /bin/bash
 <
+
 If you do not want to root mode and require assign yourself as the user,
 Please add `-e HOST_UID=$(id -u)` and `-e HOST_GID=$(id -g)` into the above
 docker launch script.
@@ -770,6 +787,7 @@ Submit job to ray cluster          *start-multinode-submit-job-to-ray-cluster*
         trainer.nnodes=2 \
         ...
 <
+
 2. Then you can check the job status with the following commands:
 
 - ray job list: list all jobs submitted to the cluster.
@@ -848,6 +866,7 @@ Step 3: Submit a job with SkyPilot
 >text
     workdir: .  will sync all the data in the current dir to the remote cluster.
 <
+
 >yaml
     resources:
       accelerators: L4:1 # every node has 1 L4 GPU
@@ -960,10 +979,12 @@ Step 3: Submit a job with SkyPilot
       # No commands are added to the Worker node here; the Worker's main task is to start Ray and wait for the Head node to assign tasks.
       echo "Node setup and Ray start script finished for rank $SKYPILOT_NODE_RANK."
 <
+
 >bash
     export WANDB_API_KEY=<your-wandb-api-key>
     sky launch -c verl --secret WANDB_API_KEY verl-cluster.yml
 <
+
 Check the cluster on GCP
 
 Check Ray Dashboard
@@ -1001,6 +1022,7 @@ https://slurm.schedmd.com/containers.html) available to you.
 >bash
     apptainer pull /your/dest/dir/vemlp-th2.4.0-cu124-vllm0.6.3-ray2.10-te1.7-v0.0.3.sif docker://verlai/verl:vemlp-th2.4.0-cu124-vllm0.6.3-ray2.10-te1.7-v0.0.3
 <
+
 2. Follow |verl-examples-gsm8k_example| to prepare the dataset and model
    checkpoints.
 3. Modify examples/tutorial/slurm/ray_on_slurm.slurm
@@ -1016,6 +1038,7 @@ https://slurm.schedmd.com/containers.html) available to you.
    >bash
        RAY_NETWORK_INTERFACE=ib0 sbatch examples/tutorial/slurm/ray_on_slurm.slurm
 <
+
    The interface name must exist on every allocated node. This setting
    controls Ray's network interface only. Distributed communication backends
    may need their own interface settings, for example:
@@ -1050,6 +1073,7 @@ directory as a repo with `dstack init`.
     mkdir myproject && cd myproject
     dstack init
 <
+
 Create a fleet
 
 Before submitting distributed training jobs, create a dstack fleet
@@ -1098,12 +1122,14 @@ Once the fleet is created, define a Ray cluster task, e.g. in
     volumes:
         - /checkpoints:/checkpoints
 <
+
 Now, if you run this task via dstack apply, it will automatically forward
 the Ray's dashboard port to localhost:8265.
 
 >bash
     dstack apply -f ray-cluster.dstack.yml
 <
+
 As long as the dstack apply is attached, you can use localhost:8265 to
 submit Ray jobs for execution
 
@@ -1114,6 +1140,7 @@ Before you can submit Ray jobs, ensure to install ray locally:
 >bash
     pip install ray
 <
+
 Now you can submit the training job to the Ray cluster which is available at
 `localhost:8265`:
 
@@ -1149,6 +1176,7 @@ Now you can submit the training job to the Ray cluster which is available at
         trainer.total_epochs=15 2>&1 | tee verl_demo.log \
         trainer.resume_mode=disable
 <
+
 For more details on how dstack works, check out its documentation
 https://dstack.ai/docs.
 
@@ -1178,6 +1206,7 @@ Ray Distributed Debugger VSCode Extension (Recommended)
    >bash
        export RAY_DEBUG_POST_MORTEM=1
 <
+
      Note: ~
 
      Be sure to remove any legacy flags before starting Ray:
@@ -1227,6 +1256,7 @@ Legacy Ray Debugger                      *start-multinode-legacy-ray-debugger*
     # start worker node
     RAY_DEBUG=legacy ray start --address='10.124.46.192:6379' --ray-debugger-external
 <
+
 2. Set up breakpoint in your code, and submit job to cluster. Then run
    `ray debug` to wait breakpoint:
 
@@ -1579,6 +1609,7 @@ Prerequisite:
       $UV_RUN python3 -m verl.trainer.main_ppo ... \
           ray_kwargs.ray_init.runtime_env.py_executable="${UV_RUN}"
 <
+
   That last override is what makes Ray start the TaskRunner and every worker
   actor in the same environment; the `examples/` scripts set it for you. See
   |verl-start-install| for the full uv workflow.
@@ -1679,6 +1710,7 @@ https://www.modelscope.cn instead of huggingface https://huggingface.co.
      trainer.test_freq=10 \
      trainer.total_epochs=15 2>&1 | tee verl_demo.log
 <
+
 You are expected to see the following logs, indicating training in progress.
 The key metric `val/test_score/openai/gsm8k` is computed every
 `trainer.test_freq` steps:
@@ -1687,6 +1719,7 @@ The key metric `val/test_score/openai/gsm8k` is computed every
     step:0 - timing/gen:21.470 - timing/ref:4.360 - timing/values:5.800 - actor/reward_kl_penalty:0.000 - actor/reward_kl_penalty_coeff:0.001 - timing/adv:0.109 - timing/update_critic:15.664 - critic/vf_loss:14.947 - critic/vf_clipfrac:0.000 - critic/vpred_mean:-2.056 - critic/grad_norm:1023.278 - critic/lr(1e-4):0.100 - timing/update_actor:20.314 - actor/entropy_loss:0.433 - actor/pg_loss:-0.005 - actor/pg_clipfrac:0.000 - actor/ppo_kl:0.000 - actor/grad_norm:1.992 - actor/lr(1e-4):0.010 - critic/score/mean:0.004 - critic/score/max:1.000 - critic/score/min:0.000 - critic/rewards/mean:0.004 - critic/rewards/max:1.000 - critic/rewards/min:0.000 - critic/advantages/mean:-0.000 - critic/advantages/max:2.360 - critic/advantages/min:-2.280 - critic/returns/mean:0.003 - critic/returns/max:0.000 - critic/returns/min:0.000 - critic/values/mean:-2.045 - critic/values/max:9.500 - critic/values/min:-14.000 - response_length/mean:239.133 - response_length/max:256.000 - response_length/min:77.000 - prompt_length/mean:104.883 - prompt_length/max:175.000 - prompt_length/min:68.000
     step:1 - timing/gen:23.020 - timing/ref:4.322 - timing/values:5.953 - actor/reward_kl_penalty:0.000 - actor/reward_kl_penalty:0.001 - timing/adv:0.118 - timing/update_critic:15.646 - critic/vf_loss:18.472 - critic/vf_clipfrac:0.384 - critic/vpred_mean:1.038 - critic/grad_norm:942.924 - critic/lr(1e-4):0.100 - timing/update_actor:20.526 - actor/entropy_loss:0.440 - actor/pg_loss:0.000 - actor/pg_clipfrac:0.002 - actor/ppo_kl:0.000 - actor/grad_norm:2.060 - actor/lr(1e-4):0.010 - critic/score/mean:0.000 - critic/score/max:0.000 - critic/score/min:0.000 - critic/rewards/mean:0.000 - critic/rewards/max:0.000 - critic/rewards/min:0.000 - critic/advantages/mean:0.000 - critic/advantages/max:2.702 - critic/advantages/min:-2.616 - critic/returns/mean:0.000 - critic/returns/max:0.000 - critic/returns/min:0.000 - critic/values/mean:-2.280 - critic/values/max:11.000 - critic/values/min:-16.000 - response_length/mean:232.242 - response_length/max:256.000 - response_length/min:91.000 - prompt_length/mean:102.398 - prompt_length/max:185.000 - prompt_length/min:70.000
 <
+
 Checkout `Algorithm Baselines` page for full training and validation logs
 for reference.
 
@@ -1701,6 +1734,7 @@ module, for example:
         --local_dir checkpoints/${trainer.project_name}/${trainer.experiment_name}/global_step_1/actor \
         --target_dir checkpoints/${trainer.project_name}/${trainer.experiment_name}/global_step_1/actor/huggingface
 <
+
 For more details about checkpoint and model merging, please refer to
 |advance-checkpoint-checkpoint-page|.
 
@@ -1711,6 +1745,7 @@ To enable `wandb` for experiment tracking, set the following configs:
     trainer.project_name=$YOUR_PROJECT_NAME \
     trainer.experiment_name=$YOUR_RUN_NAME \
 <
+
 If you encounter out of memory issues with HBM less than 32GB, enable the
 following configs would help:
 
@@ -1718,6 +1753,7 @@ following configs would help:
     actor_rollout_ref.actor.ppo_micro_batch_size_per_gpu=1 \
     critic.ppo_micro_batch_size_per_gpu=1 \
 <
+
 For the full set of configs, please refer to
 |examples-config-config-explain-page| for detailed explanation and
 performance tuning.

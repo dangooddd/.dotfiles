@@ -66,6 +66,7 @@ server can be started using the `vllm serve` command.
 >bash
     vllm serve <model>
 <
+
 The code for the `vllm` CLI can be found in vllm/entrypoints/cli/main.py
 https://github.com/vllm-project/vllm/blob/main/vllm/entrypoints/cli/main.py.
 
@@ -336,6 +337,7 @@ vision-language model.
   >python
       def __init__(self, *, vllm_config: VllmConfig, prefix: str = ""):
 <
+
   To avoid accidentally passing incorrect arguments, the constructor is
   now keyword-only. This ensures that the constructor will raise an
   error if old configurations are passed. vLLM developers have already
@@ -434,6 +436,7 @@ Option 1: Using `--attention-backend` (simple)
 >bash
     vllm serve <model> --attention-backend FLASH_ATTN
 <
+
 Option 2: Using `--attention-config.backend` / `-ac.backend` (structured
 config)
 
@@ -446,6 +449,7 @@ config)
     vllm serve <model> --attention-config '{"backend": "FLASH_ATTN"}'
     vllm serve <model> -ac '{"backend": "FLASH_ATTN"}'
 <
+
   Note: `--attention-backend` and `--attention-config.backend` are
   mutually exclusive. Use one or the other, not both.
 
@@ -1152,6 +1156,7 @@ the core structure for dispatching keys at runtime. The prototype is:
         num_reqs: int
         uniform: bool = False
 <
+
 where `num_tokens` can be the padded token length, and `uniform`
 indicates if all the requests have the same query lengths. Many
 attention backends only support full cudagraphs when the batches are
@@ -1278,6 +1283,7 @@ Graphs. The value is sorted in the order of the capability, i.e.,
         NEVER = 0
         """NO CUDA Graphs support"""
 <
+
 Suppose we have hybrid attention backends (e.g., in mamba mixer models).
 In that case, we seek the minimum capability of all backends to
 determine the final capability of the model, and we might resolve the
@@ -1435,6 +1441,7 @@ checkable `Protocol`:
             self, engine_client: EngineClient | None, state: State, args: Namespace
         ) -> None: ...
 <
+
 - `name`: a unique identifier used in logs and for `VLLM_PLUGINS`
   allowlisting
 - `required_tasks`: the tasks the server must support for this plugin to
@@ -1524,6 +1531,7 @@ eligible for `render` and should handle `engine_client=None` the way
         async def init_state(self, engine_client, state, args) -> None:
             state.my_engine_client = engine_client
 <
+
 A complete and tested version of this example is in-repo as
 `tests/plugins/vllm_add_dummy_endpoint_plugin` and is exercised e2e
 (including a real HTTP request) in
@@ -1541,6 +1549,7 @@ satisfying |vllm.plugins.endpoint_plugins.interface.EndpointPlugin|:
     [project.entry-points."vllm.endpoint_plugins"]
     my_admin_api = "my_pkg.endpoints:MyAdminEndpointPlugin"
 <
+
 >python
     # setup.py equivalent
     setup(
@@ -1552,6 +1561,7 @@ satisfying |vllm.plugins.endpoint_plugins.interface.EndpointPlugin|:
         },
     )
 <
+
 The entry point name (`my_admin_api` above) is independent of the
 plugin's `name` attribute. `VLLM_PLUGINS` allowlisting matches on the
 entry point name following the same convention as `vllm.general_plugins`
@@ -1595,6 +1605,7 @@ package exposing both:
     [project.entry-points."vllm.endpoint_plugins"]
     my_admin_api = "my_pkg.endpoints:MyAdminEndpointPlugin"  # adds the HTTP route
 <
+
 Do not expect a single endpoint plugin to also mutate engine/worker
 state. If your route needs a worker side method that doesn't already
 exist then add it via a paired `general_plugins` entry point.
@@ -2268,6 +2279,7 @@ following structure:
     │   └── tokenizer files (if applicable)
     └── ...
 <
+
 Each adapter directory must contain:
 
 - `adapter_config.json`: Required configuration file with the following
@@ -2344,6 +2356,7 @@ implement
 >bash
     export VLLM_PLUGINS=lora_filesystem_resolver,lora_s3_resolver
 <
+
 All listed resolvers are enabled; at request time, vLLM tries them in
 order until one succeeds.
 
@@ -2855,6 +2868,7 @@ Example output:
     vllm:time_to_first_token_seconds_bucket{le="0.1",model_name="meta-llama/Llama-3.1-8B-Instruct"} 140.0
     vllm:time_to_first_token_seconds_count{model_name="meta-llama/Llama-3.1-8B-Instruct"} 140.0
 <
+
   Note: ~
 
   The choice of histogram buckets to be most useful to users across a
@@ -2878,6 +2892,7 @@ We use this concept for the `vllm:cache_config_info` metric:
     # TYPE vllm:cache_config_info gauge
     vllm:cache_config_info{block_size="16",cache_dtype="auto",cpu_offload_gb="0",enable_prefix_caching="False",gpu_memory_utilization="0.9",...} 1.0
 <
+
 However, `prometheus_client` has
 never supported Info metrics in multiprocessing mode
 https://github.com/prometheus/client_python/pull/300 - for
@@ -2940,6 +2955,7 @@ calculate the hit interval of the past 5 minutes:
 >python
     rate(cache_query_hit[5m]) / rate(cache_query_total[5m])
 <
+
 To achieve this, we should record the queries and hits as counters in
 Prometheus, rather than recording the hit rate as a gauge.
 
@@ -2992,6 +3008,7 @@ its calculation is:
         self.metrics.first_scheduled_time = now
         self.metrics.time_in_queue = now - self.metrics.arrival_time
 <
+
 Two weeks later, Pull Request #4464
 https://github.com/vllm-project/vllm/pull/4464 added
 `vllm:request_queue_time_seconds` leaving us with:
@@ -3008,6 +3025,7 @@ https://github.com/vllm-project/vllm/pull/4464 added
             time_in_queue_requests.append(
                 seq_group.metrics.time_in_queue)
 <
+
 This seems duplicative, and one of them should be removed. The latter is
 used by the Grafana dashboard, so we should deprecate or remove the
 former.
@@ -3229,6 +3247,7 @@ OpenTelemetry trace as:
     -> gen_ai.latency.time_in_model_forward: Double(3.151565277099609)
     -> gen_ai.latency.time_in_model_execute: Double(3.6468167304992676)
 <
+
 We already have `inference_time` and `decode_time` metrics, so the
 question is whether there are sufficiently common use cases for the
 higher-resolution timings to justify the overhead.
@@ -3369,12 +3388,14 @@ dispatches to `fused_mm_input_norm_triton` on CUDA, which applies:
     y = x * weight[c] + bias[c]
       = (x * rescale_factor - image_mean[c]) / image_std[c]
 <
+
 with:
 
 >text
     weight[c] = rescale_factor / image_std[c]
     bias[c]   = -image_mean[c] / image_std[c]
 <
+
 The kernel accepts `uint8`, `float16`, `bfloat16` and `float32` inputs.
 The `uint8` path is the primary fast path: raw bytes travel to the
 device unprocessed, and the rescale factor is folded into `weight` ---
@@ -3390,6 +3411,7 @@ Optimized Data Path           *design-mm_processing-index-optimized-data-path*
     After:  CPU decode → CPU resize → uint8 pixel_values
             → PCIe (1 B/elem) → GPU fused affine (fp32 compute) → bf16
 <
+
 The transfer path Entrypoint (API server / offline LLM) → Engine
 Core(scheduler + workers) → Device Memory stays in `uint8`. On the
     device,`fused_mm_input_norm_triton` computes in fp32 internally and
@@ -3522,6 +3544,7 @@ vLLM built with CUDA 12):
     vllm serve nvidia/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-NVFP4 \
         --trust-remote-code --mm-processor-kwargs '{"device_resize": true}'
 <
+
 The API server then sends the decoded `uint8` pixels at their source
 resolution. On the GPU, CV-CUDA resizes them (bicubic, antialiased,
 `uint8` in and out) and reformats them to NCHW;
@@ -3675,6 +3698,7 @@ explain what is happening. First, a log message from vLLM:
         https://docs.vllm.ai/en/latest/usage/troubleshooting.html#python-multiprocessing
         for more information.
 <
+
 Second, Python itself will raise an exception with a nice explanation:
 
 >text
@@ -3919,6 +3943,7 @@ omitted all other runtime parameters here for simplicity.
         ... // Other side args.
     )
 <
+
 There is also a list of template arguments above the function signature
 that are determined during compilation time. `scalar_t` represents the
 data type of the query, key, and value data elements, such as FP16.
@@ -4003,6 +4028,7 @@ data.
 >cpp
     const scalar_t* q_ptr = q + seq_idx * q_stride + head_idx * HEAD_SIZE;
 <
+
 Each thread defines its own `q_ptr` which points to the assigned query
 token data on global memory. For example, if `VEC_SIZE` is 4 and
 `HEAD_SIZE` is 128, the `q_ptr` points to data that contains total of
@@ -4011,6 +4037,7 @@ token data on global memory. For example, if `VEC_SIZE` is 4 and
 >cpp
     __shared__ Q_vec q_vecs[THREAD_GROUP_SIZE][NUM_VECS_PER_THREAD];
 <
+
 Next, we need to read the global memory data pointed to by `q_ptr` into
 shared memory as `q_vecs`. It is important to note that each vecs is
 assigned to a different row. For example, if the `THREAD_GROUP_SIZE` is
@@ -4035,6 +4062,7 @@ query data and key data.
                         + kv_head_idx * kv_head_stride
                         + physical_block_offset * x;
 <
+
 Unlike `q_ptr`, `k_ptr` in each thread will point to different key token
 at different iterations. As shown above, that `k_ptr` points to key
 token data based on `k_cache` at assigned block, assigned head and
@@ -4054,6 +4082,7 @@ separately.
 >cpp
     K_vec k_vecs[NUM_VECS_PER_THREAD]
 <
+
 Next, we need to read the key token data from `k_ptr` and store them on
 register memory as `k_vecs`. We use register memory for `k_vecs` because
 it will only be accessed by one thread once, whereas `q_vecs` will be
@@ -4089,6 +4118,7 @@ Finally, we perform the dot multiplication between the `q_vecs` and each
         float qk = scale * Qk_dot<scalar_t, THREAD_GROUP_SIZE>::dot(q_vecs[thread_group_offset], k_vecs);
     }
 <
+
 As mentioned before, for each thread, it only fetches part of the query
 and key token data at a time. However, there will be a cross thread
 group reduction happen in the `Qk_dot<>::dot` . So `qk` returned here is
@@ -4133,6 +4163,7 @@ for all `qk`s that are calculated by current thread group.
         qk_max = mask ? qk_max : fmaxf(qk_max, qk);
     }
 <
+
 Please note that the `logits` here is on shared memory, so each thread
 group will set the fields for its own assigned context tokens. Overall,
 the size of logits should be number of context tokens.
@@ -4146,6 +4177,7 @@ the size of logits should be number of context tokens.
         red_smem[warp_idx] = qk_max;
     }
 <
+
 Then we need to get the reduced `qk_max` across each warp. The main idea
 is to make threads in warp to communicate with each other and get the
 final max `qk` .
@@ -4156,6 +4188,7 @@ final max `qk` .
     }
     qk_max = VLLM_SHFL_SYNC(qk_max, 0);
 <
+
 Finally, we can get the reduced `qk_max` from whole thread block by
 compare the `qk_max` from all warps in this thread block. Then we need
 to broadcast the final result to each thread.
@@ -4176,6 +4209,7 @@ entire thread block too.
     ...
     exp_sum = block_sum<NUM_WARPS>(&red_smem[NUM_WARPS], exp_sum);
 <
+
 Firstly, sum all exp values from each thread group, and meanwhile,
 convert each entry of `logits` from `qk` to `exp(qk - qk_max)`. Please
 note, the `qk_max` here is already the max `qk` across the whole thread
@@ -4188,6 +4222,7 @@ block just like the `qk_max`.
         logits[i] *= inv_sum;
     }
 <
+
 Finally, with the reduced `qk_max` and `exp_sum`, we can obtain the
 final normalized softmax result as `logits`. This `logits` variable will
 be used for dot multiplication with the value data in later steps. Now,
@@ -4223,6 +4258,7 @@ multiple outer iterations, the whole context value tokens are processed
         }
     }
 <
+
 As shown in the above pseudocode, in the outer loop, similar to `k_ptr`,
 `logits_vec` iterates over different blocks and reads `V_VEC_SIZE`
 elements from `logits`. In the inner loop, each thread reads
@@ -4258,6 +4294,7 @@ head positions of all tokens in one block.
         accs[i] = acc;
     }
 <
+
 Next, we perform reduction for `accs` across all warps, allowing each
 thread to have the accumulation of `accs` for the assigned head
 positions of all context tokens. Please note that each `accs` in every
@@ -4300,6 +4337,7 @@ final output global memory.
                     + head_idx * max_num_partitions * HEAD_SIZE
                     + partition_idx * HEAD_SIZE;
 <
+
 First, we need to define the `out_ptr` variable, which points to the
 start address of the assigned sequence and assigned head.
 
@@ -4311,6 +4349,7 @@ start address of the assigned sequence and assigned head.
         }
     }
 <
+
 Finally, we need to iterate over different assigned head positions and
 write out the corresponding accumulated result based on the `out_ptr`.
 
@@ -4472,6 +4511,7 @@ Platform plugins guidelines
            ...
        )
 <
+
    Please make sure `vllm_add_dummy_platform:register` is a callable
    function and returns the platform class's fully qualified name. for
    example:
@@ -4771,6 +4811,7 @@ tokens in the block and the tokens in the prefix before the block:
     Block 2: |<------- prefix ------>| |<--- block tokens --->|
     Block 3: |<------------------ prefix -------------------->| |<--- block tokens ---->|
 <
+
 In the example above, the KV cache in the first block can be uniquely
 identified with the token “A gentle breeze stirred”. The third block can
 be uniquely identified with the tokens in the block “laughed in the
@@ -4830,6 +4871,7 @@ the following messages:
         ]},
     ]
 <
+
 It will become the following prompt:
 
 >text
@@ -4842,6 +4884,7 @@ It will become the following prompt:
     Prompt with placeholders (<P>):
         [1, 3, 7493, 1681, 1294, 1593, 3937, 9551, <P>, <P>, ..., <P>, 4]
 <
+
 As we can see, after the tokenization, the `[IMG]` will be replaced by a
 sequence of placeholder tokens, and these placeholders will be replaced
 by image embeddings during prefill. The challenge for prefix caching to
@@ -4869,6 +4912,7 @@ blocks in the above prompt would be (assuming block size 16, and we have
         Token IDs: <p>, ..., <p>, 4
         Extra hash: <image hash>
 <
+
 In the rest of this document, we first introduce the data structure used
 for prefix caching in vLLM v1, followed by the prefix caching workflow
 of major KV cache operators (e.g., allocate, append, free, eviction).
@@ -4894,6 +4938,7 @@ compromising performance.
       "cache_salt": "your-cache-salt"
     }
 <
+
 With this setup, cache sharing is limited to users or requests that
 explicitly agree on a common salt, enabling cache reuse within a trust
 group while isolating others.
@@ -4917,6 +4962,7 @@ The basic building block is the “Block” data class (simplified):
         prev_free_block: "KVCacheBlock | None" = None
         next_free_block: "KVCacheBlock | None" = None
 <
+
 There are two design points to highlight:
 
 1. We allocate all KVCacheBlock when initializing the KV cache manager
@@ -5000,6 +5046,7 @@ ABCDEF and decoding length 3:
       Block Table: [0 (ABCD), 1 (EFGH), 2 (I)]
       Cache Blocks: 0, 1
 <
+
 Now block 0 and block 1 are cached, and we send the same request again
 (Request 2) with greedy sampling, so that it will produce exactly the
 same outputs as the Request 1:
@@ -5017,6 +5064,7 @@ same outputs as the Request 1:
       Block Table: [0 (ABCD), 3 (EFGH)]
       Cache Blocks: 0, 1, 3
 <
+
 As can be seen, block 3 is a new full block and is cached. However, it
 is redundant as block 1, meaning that we cached the same block twice. In
 v0, when detecting block 3 is duplicated, we free block 3 and let
@@ -5104,6 +5152,7 @@ In the very verbose logs, we can see:
 >text
     INFO 03-07 03:06:55 [backends.py:409] Using cache directory: ~/.cache/vllm/torch_compile_cache/1517964802/rank_0_0 for vLLM's torch.compile
 <
+
 vLLM will take all the available factors into consideration, and decide
 a directory to store all the compilation artifact. This means, you can
 directly copy the whole `~/.cache/vllm/torch_compile_cache` directory in
@@ -5357,6 +5406,7 @@ In the very verbose logs, we can also see:
     DEBUG 03-07 03:52:45 [backends.py:134] store the 15-th graph for shape None from inductor via handle ('f7fmlodmf3h3by5iiu2c4zarwoxbg4eytwr3ujdd2jphl4pospfd', '~/.cache/vllm/torch_compile_cache/1517964802/rank_0_0/inductor_cache/ly/clyfzxldfsj7ehaluis2mca2omqka4r7mgcedlf6xfjh645nw6k2.py')
     DEBUG 03-07 03:52:45 [backends.py:134] store the 16-th graph for shape None from inductor via handle ('fvj3ccoi7m34f3dnr4itmu55mmun44l5xymwhrjlwisylsk7q6jy', '~/.cache/vllm/torch_compile_cache/1517964802/rank_0_0/inductor_cache/tf/ctfftkglj7b4lcttq5cymx6cew372uoauupqn6ldsvpiucavqcjc.py')
 <
+
 This means the first piece of computation graph (with shape `None` for
 symbolic shape) is compiled by Inductor (with a key
 `fpegyiq3v3wzjzphd45wkflpabggdbjpylgr7tta4hj6uplstsiw`). The compiled
@@ -5380,6 +5430,7 @@ second time), we will see the following logs:
 >text
     DEBUG 03-07 04:00:45 [backends.py:86] Directly load the 0-th graph for shape None from inductor via handle ('fpegyiq3v3wzjzphd45wkflpabggdbjpylgr7tta4hj6uplstsiw', '~/.cache/vllm/torch_compile_cache/1517964802/rank_0_0/inductor_cache/iw/ciwzrk3ittdqatuzwonnajywvno3llvjcs2vfdldzwzozn3zi3iy.py')
 <
+
 This time, Inductor compilation is completely bypassed, and we will load
 from disk to read the compilation artifact we get from the last time.
 
@@ -5391,6 +5442,7 @@ the specific shapes, for example:
     vllm serve meta-llama/Llama-3.2-1B \
       --compilation-config '{"compile_sizes": [1, 2, 4, 8]}'
 <
+
 Then it will also compile a specific kernel just for batch size
 `1, 2, 4, 8`. At this time, all of the shapes in the computation graph
 are static and known, and we will turn on auto-tuning to tune for max
@@ -5462,6 +5514,7 @@ cudagraph. You can also override it using the config
     vllm serve meta-llama/Llama-3.2-1B \
       --compilation-config '{"cudagraph_capture_sizes": [1, 2, 4, 8]}'
 <
+
 Then it will only capture cudagraph for the specified sizes. It can be
 useful to have fine-grained control over the cudagraph capture.
 

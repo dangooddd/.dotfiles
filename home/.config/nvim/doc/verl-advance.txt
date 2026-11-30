@@ -62,6 +62,7 @@ sampling params, could do whatever user wants, such as
             """
             raise NotImplementedError
 <
+
 After running user defined loop, run method should return `AgentLoopOutput`,
 including prompt token ids, response token ids, and response mask.
 
@@ -76,6 +77,7 @@ including prompt token ids, response token ids, and response mask.
         response_mask: list[int]
         """Response mask, 1 for LLM generated token, 0 for tool response token."""
 <
+
   Note: ~
 
   AgentLoopOutput only output one trajectory for a given prompt, multiple
@@ -188,11 +190,13 @@ First, the tool parser may alter the content. For example
 >json
     {"role": "assistant", "content": "Let me call a <tool_call>...</tool_call> and get the result"}
 <
+
 After tool_calls extraction, the messages is like this:
 
 >json
     {"role": "assistant", "content": "Let me call a and get the result", "tool_calls": [{"name": "foo", "arguments": "{}"}]}
 <
+
 Encode the extracted message back is not equal to the original LLM generated
 response_ids.
 
@@ -425,6 +429,7 @@ practice this became the dominant bottleneck, so we made three changes:
                 • Update actor (forward_backward_batch + KL loss + optimizer step)
                 • (Optional) save checkpoint
 <
+
   Note: Schedulers are optional and explained later; the distillation
   objective is independent of how phases are overlapped.
 
@@ -491,6 +496,7 @@ Enable by:
     actor_rollout_ref.actor.use_dynamic_bsz=True
     actor_rollout_ref.actor.max_token_len=6000  # cap post-group token length
 <
+
 Improves utilization under variable sequence lengths.
 
 Resource Guidelines      *advance-async-on-policy-distill-resource-guidelines*
@@ -533,6 +539,7 @@ argument.
     bash start_server.sh
     # Exports ports and launches proxy + worker (default vLLM backend)
 <
+
 Verify with:
 
 >bash
@@ -554,6 +561,7 @@ Verify with:
       actor_rollout_ref.teacher.server_port=15555 \
       trainer.scheduler=one_step_off
 <
+
 (Requires a running teacher server).
 
     *advance-async-on-policy-distill-ray-job-submission-distilled-16b-example*
@@ -754,6 +762,7 @@ resolve it by switching to eager attention:
     # Instead of the default flash_attention_2
     python3 ppo_trainer.py +actor_rollout_ref.model.override_config.attn_implementation=eager
 <
+
 This override ensures your training can proceed while you investigate the
 flash attention compatibility issue.
 
@@ -816,6 +825,7 @@ HuggingFace `transformers` `TrainerCallback`:
     trainer:
       checkpoint_callback_class: my_pkg.callbacks.MyCheckpointCallback
 <
+
 The class must be importable on the driver. It is instantiated once with the
 full trainer config (`cls(config=config)`), and its `on_save` hook is
 invoked with keyword arguments:
@@ -827,6 +837,7 @@ invoked with keyword arguments:
         def on_save(self, trainer, global_step, checkpoint_dir, async_save=False, **kwargs):
             upload_to_my_storage(checkpoint_dir, step=global_step)
 <
+
 Hook semantics:
 
 - `on_save` is called after the save of a `global_step_{N}` directory and
@@ -867,6 +878,7 @@ So the inner checkpoint structure of FSDP is like:
     │   │   └── extra_state_world_size_{self.world_size}_rank_{self.rank}.pt
     └── latest_checkpointed_iteration.txt
 <
+
 All model shards, optimizers and extra states are stored together, in a
 sharded and distributed way.
 
@@ -908,6 +920,7 @@ While Megatron current checkpoint structure (layout schema v2) is:
     │   └── critic                       # same layout as actor
     └── latest_checkpointed_iteration.txt
 <
+
   Note: ~
 
   Migrating pre-v2 checkpoints. Older verl releases produced a flatter
@@ -921,6 +934,7 @@ While Megatron current checkpoint structure (layout schema v2) is:
       python scripts/migrate_megatron_checkpoint_layout.py \
           --checkpoint /path/to/global_step_N/actor
 <
+
   or migrate every step under a run with
   `--checkpoint-root /path/to/run --all-steps`. The migration defaults to
   hardlinking the old `dist_ckpt` data into the new `model/optimizer/extra`
@@ -1087,6 +1101,7 @@ model). The arguments for the merge sub-command are as follows:
                             Hugging Face repository ID to upload the model
     --private             Whether to upload the model to a private Hugging Face repository
 <
+
 Example usage for merging Megatron checkpoints:
 
 >bash
@@ -1096,6 +1111,7 @@ Example usage for merging Megatron checkpoints:
         --local_dir checkpoints/verl_megatron_gsm8k_examples/qwen2_5_0b5_megatron_saveload/global_step_1/actor \
         --target_dir /path/to/merged_hf_model
 <
+
 Example usage for distributed merging Megatron checkpoints:
 
 >bash
@@ -1105,6 +1121,7 @@ Example usage for distributed merging Megatron checkpoints:
         --local_dir checkpoints/verl_megatron_gsm8k_examples/qwen2_5_0b5_megatron_saveload/global_step_1/actor \
         --target_dir /path/to/merged_hf_model
 <
+
 Example usage for merging FSDP checkpoints:
 
 >bash
@@ -1113,6 +1130,7 @@ Example usage for merging FSDP checkpoints:
         --local_dir checkpoints/verl_fsdp_gsm8k_examples/qwen2_5_0b5_fsdp_saveload/global_step_1/actor \
         --target_dir /path/to/merged_hf_model
 <
+
 Example usage for merging VeOmni checkpoints:
 
 >bash
@@ -1122,6 +1140,7 @@ Example usage for merging VeOmni checkpoints:
         --base_model_path /path/to/DeepSeek-V4-Flash \
         --target_dir /path/to/merged_hf_model
 <
+
 The VeOmni merger also reassembles expert-parallel shards (routed experts on
 the `ep_fsdp` mesh). It streams tensors from memory-mapped rank files, so
 host memory does not need to hold the whole checkpoint. Weights are exported
@@ -1152,6 +1171,7 @@ it to v2:
     python scripts/migrate_megatron_checkpoint_layout.py \
         --checkpoint /path/to/legacy_checkpoint
 <
+
 All ranks participate in conversion. Under `torchrun`, the merger uses
 pipeline parallelism to distribute the model; MCore loads and reshards the
 stored weights. Bridge owns the parameter mappings, including QKV, MoE
@@ -1191,6 +1211,7 @@ For example, to convert a MoE model with TP2/PP2/EP4/ETP1 on 8 GPUs:
         --tp_size 2 --pp_size 2 --ep_size 4 --etp_size 1 \
         --test
 <
+
 The converter uses BF16. `--test` reloads the saved checkpoint and compares
 every parameter with the HF-loaded Bridge model. It can also verify an
 existing converter output without overwriting it.
@@ -1631,6 +1652,7 @@ the world size.
         actor_rollout_ref.rollout.checkpoint_engine.backend=delta_sharded \
         +actor_rollout_ref.rollout.checkpoint_engine.engine_kwargs.delta_sharded.encoding=indices
 <
+
 The assembled delta is bit-identical to full-gather-then-diff, so the wire
 format, the per-flush checksum, and the rollout-side receiver are all
 unchanged. Each rank computes its shard's absolute position in the full
@@ -1910,6 +1932,7 @@ Implementation details:
         def generate_sequences(self, data):
             pass
 <
+
 Here, `SampleGenerator` can be viewed as a multi-process pulled up by
 `torchrun`, with each process running the same code (SPMD).
 `SampleGenerator` needs to implement a `generate_sequences` API for the
@@ -1935,6 +1958,7 @@ API: compute reference log probability
         def infer(self, data):
             return self.model(data)
 <
+
 Actor update
 
 API: Update actor model parameters
@@ -1992,6 +2016,7 @@ initialize the multi-process `WorkerGroup` in the control process.
 
         # construct reference policy
 <
+
 As we can see, in the control process, multiple processes are wrapped into a
 `RayWorkerGroup`. Inside this `WorkerGroup`, there is a `self._workers`
 member, where each worker is a RayActor
@@ -2013,6 +2038,7 @@ is:
     output = ray.get(output)
     output = torch.cat(output)
 <
+
 Single process calling multiple processes involves the following 3 steps:
 
 1. Split the data into DP parts on the control process.
@@ -2044,12 +2070,14 @@ into the worker_group
     def generate_sequences(self, data):
         pass
 <
+
 In this way, we can directly call the method inside the worker through the
 `worker_group` on the control (driver) process (which is a single process):
 
 >python
     output = worker_group.generate_sequences(data)
 <
+
 This single line includes data splitting, data distribution and computation,
 and data collection.
 
@@ -2066,6 +2094,7 @@ which can be directly used to wrap the computations.
     def generate_sequences(self, data: DataProto) -> DataProto:
         pass
 <
+
 Here it requires the data interface to be `DataProto`. Definition of
 `DataProto` is in protocol.py
 https://github.com/verl-project/verl/blob/main/verl/protocol.py.
@@ -2107,6 +2136,7 @@ flow. It is recommended that `main_task` is also a ray remote process.
             dpo_policy.update(data)
             # logging
 <
+
 Here, different `WorkerGroups` can be placed in the same resource pool or in
 different resource pools using `create_colocated_worker_cls` similar as in
 trainer_base.py
@@ -2151,6 +2181,7 @@ DCP limit is `16384 / 4 = 4096`:
     actor_rollout_ref.actor.megatron.dynamic_context_parallel=True \
     actor_rollout_ref.actor.megatron.max_seqlen_per_dp_cp_rank=4096
 <
+
 Apply the same settings to the reference model when it uses the Megatron
 engine.
 
@@ -2216,6 +2247,7 @@ configuration:
     actor_rollout_ref.model.path=<huggingface-repo-or-local-path>
     actor_rollout_ref.actor.strategy=fsdp2
 <
+
 `FSDPEngine` resolves the appropriate Hugging Face auto-model class and
 loads the checkpoint with `from_pretrained`. The same path supplies the
 tokenizer, processor, and model configuration unless their paths are
@@ -2346,6 +2378,7 @@ Select the backend by setting `strategy=fsdp_turbo`:
     actor_rollout_ref.actor.strategy=fsdp_turbo
     actor_rollout_ref.ref.strategy=fsdp_turbo
 <
+
 The turbo-specific parallelism, memory, and model options live under
 `fsdp_config.turbo_config`. The full schema is defined in
 `verl/trainer/config/engine/fsdp.yaml`.
@@ -2368,6 +2401,7 @@ Distributed plan                 *advance-fsdp_turbo_backend-distributed-plan*
           num_to_forward_prefetch: 1
           num_to_backward_prefetch: 1
 <
+
 Key fields:
 
 - `fully_shard_parallel_size` --- number of ranks that share a single set of
@@ -2391,6 +2425,7 @@ are sharded, hooked, or re-computed. Patterns use `{*}` for integer indices:
     +actor_rollout_ref.actor.fsdp_config.turbo_config.distributed.ep_plan.dispatcher=all2all
     +actor_rollout_ref.actor.fsdp_config.turbo_config.distributed.ep_plan.use_fused_ops=True
 <
+
 - `fsdp_plan.apply_modules` --- modules to wrap with FSDP.
 - `fsdp_plan.hook_modules` --- modules whose forward hooks are managed by
   Turbo (needed for recompute overlap).
@@ -2410,6 +2445,7 @@ Memory plan                           *advance-fsdp_turbo_backend-memory-plan*
     +actor_rollout_ref.actor.fsdp_config.turbo_config.memory.recompute=True
     +actor_rollout_ref.actor.fsdp_config.turbo_config.memory.recompute_plan="['model.language_model.layers.{*}','model.visual.blocks.{*}']"
 <
+
 When `recompute=True`, activation checkpointing is applied to every module
 listed in `recompute_plan`.
 
@@ -2424,6 +2460,7 @@ fused kernels:
     +actor_rollout_ref.actor.fsdp_config.turbo_config.model.use_fused_causal_conv1d=True
     +actor_rollout_ref.actor.fsdp_config.turbo_config.model.use_fused_gdn=True
 <
+
 - `model_name_or_path` --- name of the model in Turbo's model registry
   (`qwen3_5` for the dense Qwen3.5 scripts, `qwen3_5_moe` for the MoE
   script). When the name resolves to a Turbo model class, the engine
@@ -2457,6 +2494,7 @@ Three patch lists are involved (all under `turbo_config`):
     # module_patches — replace a HF forward with a Turbo-compatible one
     +actor_rollout_ref.actor.fsdp_config.turbo_config.module_patches="[{target:transformers.models.qwen3_5_moe.modeling_qwen3_5_moe.Qwen3_5MoeModel.forward,replacement:fsdp_turbo.models.qwen.qwen3_5_moe.qwen3_5_moe_cp.qwen3_5_moe_model_forward}]"
 <
+
 Patch entry fields:
 
 - `ulysses_function_patches` / `loss_function_patches` --- each entry has a
@@ -2484,6 +2522,7 @@ FSDP-Turbo reuses verl's existing offload flags:
     actor_rollout_ref.actor.fsdp_config.param_offload=True
     actor_rollout_ref.actor.fsdp_config.optimizer_offload=True
 <
+
 When `offload_policy` or `forward_only` is `True` --- the latter is typical
 for log-prob-only workers such as the reference model --- Turbo applies
 `CPUOffloadPolicy` internally and disables verl's separate param/optimizer
@@ -2544,6 +2583,7 @@ Two GRPO example scripts are provided:
     # Qwen3.5-35B-A3B (MoE with EP)
     bash examples/grpo_trainer/run_qwen3_5_35b_fsdp_turbo.sh
 <
+
 Both scripts auto-detect NPU vs. GPU, configure HCCL environment variables
 on NPU, and pass the full Turbo plan via Hydra command-line overrides. On
 NPU they default to `fully_shard_parallel_size=16`; on GPU they default to
@@ -2566,6 +2606,7 @@ For CI, the following smoke-test scripts are available:
     # NPU nightly CI smoke test for Qwen3.5-2B (dense)
     bash tests/special_npu/nightly_ci_ascend/run_grpo_qwen3_5_2b_fsdp_turbo_npu.sh
 <
+
 Both scripts target Qwen3.5-2B on a single NPU node and hardcode the Turbo
 plan rather than auto-detecting the device. Context parallelism is disabled
 by default (`SP_SIZE=1`); export `SP_SIZE=2` to exercise the CP path. Both
@@ -2669,6 +2710,7 @@ First, set the necessary environment variables and start the Ray service.
     # Start Ray on worker nodes
     ray start --address={master_addr}:${RAY_HEAD_PORT}
 <
+
 Verification: Visit `http://master_ip:8265` to confirm Ray has started
 successfully.
 
@@ -2685,6 +2727,7 @@ hit rate, throughput, etc.):
       --homepath /usr/share/grafana \
       web > grafana.log 2>&1 &
 <
+
 Verification: Visit `http://master_ip:3000` to confirm Grafana has started
 successfully (default credentials: `admin/admin`).
 
@@ -2705,6 +2748,7 @@ storing them as time-series data:
       --web.listen-address=:${PROMETHEUS_PORT} \
       > prometheus.log 2>&1 &
 <
+
 Verification: Visit `http://master_ip:9090` to confirm Prometheus service
 has started successfully.
 
@@ -2756,6 +2800,7 @@ rollout share the same GPU pool.
         actor_rollout_ref.rollout.prometheus.enable=True \
         "$@"
 <
+
 This example uses four GPUs on one node, shared by training and rollout.
 Adjust `trainer.nnodes` and `trainer.n_gpus_per_node` for your cluster.
 
@@ -2843,6 +2888,7 @@ Clone Megatron-LM's `dev` branch and install the current verl preview glue:
     git clone -b dev https://github.com/NVIDIA/Megatron-LM.git
     pip install -e Megatron-LM/experimental/lite/examples/verl
 <
+
 Alternatively, keep the checkout outside the Python environment and set
 `MLITE_ROOT` when running a launcher. The current scripts add the preview
 paths to `PYTHONPATH` at runtime.
@@ -2859,12 +2905,14 @@ path with vLLM rollout where applicable:
     OPTIMIZER=fsdp2 \
     bash examples/sft/gsm8k/run_deepseek_v4_megatron_lite.sh
 <
+
 >bash
     MODEL_PATH=/path/to/deepseek-v4 \
     MLITE_ROOT=/path/to/Megatron-LM \
     OPTIMIZER=fsdp2 \
     bash examples/grpo_trainer/run_deepseek_v4_megatron_lite.sh
 <
+
 `OPTIMIZER` accepts `dist_opt` for the vanilla Megatron distributed
 optimizer and `fsdp2` for the preview's FSDP2 wrapper. The DeepSeek-V4
 launchers default to a 128-GPU mesh with PP4, EP8, CP4, full activation
@@ -3236,6 +3284,7 @@ Configuration for Megatron LoRA:
          freeze_vision_projection: True
          freeze_language_model: True
 <
+
 LoRA training experiment with Qwen3-8B on 8 * H200 single node comparing
 FSDP and Megatron backend (script adapted from
 examples/tuning/lora/run_qwen3_8b_fsdp.sh):
@@ -3337,6 +3386,7 @@ be abstracted as:
     # compute reward using `async_reward_manager`
     reward_batch = async_reward_manager.compute_rm_score(gen_batch)
 <
+
 Within the `RewardLoopManager`, multiple `RewardWorker` are launched across
 all nodes to enable distributed reward computation. The number of parallel
 workers can be configured via `config.reward.num_workers`.
@@ -3365,6 +3415,7 @@ only need to invoke `compute_rm_score`.
           outputs_flat = [item for sublist in outputs for item in sublist]
           ...
 <
+
 This is how the reward manager is parallelized and distributed across all
 nodes.
 
@@ -3430,6 +3481,7 @@ reward requests. The rewards can be categorized as follows:
              else:
                 return await self.reward_manager.run_single(data)
 <
+
 Each `RewardLoopWorker` will initalize one `RewardManager`, splits the batch
 into individual data items and processes them in parallel using asynchronous
 tasks.
@@ -3457,6 +3509,7 @@ Users can also customize their own `RewardManager`, inheriting from
           # your own reward manager
           ...
 <
+
 After defining it, users can specify their custom reward manager by setting
 `reward.reward_manager.name=user_costomized`.
 
@@ -3516,6 +3569,7 @@ For discriminative reward model (DisRM), we provide a simple implementation:
           rm_score = output["data"][-1]["probs"][-1]
           return {"reward_score": rm_score}
 <
+
 pass the question and the model rollout as inputs to the reward model and
 obtain a reward score. This is also the standard practice for most DisRM.
 
@@ -3575,6 +3629,7 @@ Below we provide an example of a custom reward function using GenRM.
 
        return {"score": score}
 <
+
 For hybrid reward scenarios, such as combining rule-based rewards with GenRM
 similarly as above,
 
@@ -3664,6 +3719,7 @@ the latest source version:
 >bash
     pip install "git+https://github.com/verl-project/rl-insight.git"
 <
+
 Or install a released package:
 
 >bash
@@ -3682,6 +3738,7 @@ If that machine can reach those hosts:
     rl-insight server install
     rl-insight server start
 <
+
 If it cannot (common in air-gapped or restricted clusters), download the
 archives on a networked machine first, copy them to the RL-Insight host,
 then install from a local directory that contains all three archives.
@@ -3707,6 +3764,7 @@ exactly.
     rl-insight server install --local-archive /path/to/archives
     rl-insight server start
 <
+
 `rl-insight server start` prints the detected server IP, Grafana URL, and
 related endpoints. Use that printed IP in the steps below. By default,
 RL-Insight uses:
@@ -3729,6 +3787,7 @@ be reachable from the training processes:
 >bash
     export RL_INSIGHT_SERVER_URL="http://<server-ip>:18080"
 <
+
 For a multi-node Ray cluster, add the variable to the runtime environment
 file submitted with the verl job, typically `verl/trainer/runtime_env.yaml`.
 This propagates the RL-Insight server address to workers on every node:
@@ -3737,6 +3796,7 @@ This propagates the RL-Insight server address to workers on every node:
     env_vars:
       RL_INSIGHT_SERVER_URL: "http://<server-ip>:18080"
 <
+
 If your launch script passes another file through
 `ray job submit --runtime-env`, add the variable to that file instead.
 
@@ -3751,6 +3811,7 @@ each process that uses it.
         trainer.experiment_name=ppo_rl_insight \
         ...
 <
+
 Trainer scalar metrics are reported to RL-Insight automatically through the
 logger backend.
 
@@ -3767,6 +3828,7 @@ enabled and expose the TransferQueue metrics endpoint:
         transfer_queue.metrics.enabled=True \
         ...
 <
+
 When rollout replicas or TransferQueue metrics endpoints start, verl
 registers them with RL-Insight. The generation path is also wrapped with
 RL-Insight state traces for vLLM and SGLang rollout workers.
@@ -3891,6 +3953,7 @@ Example configuration:
           token2text: False
           max_samples_per_step_per_worker: 5  # Each worker traces 5 random samples
 <
+
 Each agent loop worker independently selects up to N unique samples to trace
 per training step. For GRPO (`n > 1`), all rollouts for selected samples are
 traced. Total traces per step = max_samples_per_step_per_worker *
@@ -4056,6 +4119,7 @@ For example, this model supports this configuration:
         }
     }
 <
+
 In order to support a longer context for such models, you must override the
 model configs when starting the trainer.
 
@@ -4066,6 +4130,7 @@ PPO example:
     +actor_rollout_ref.model.override_config.rope_scaling.factor=4.0 \
     +actor_rollout_ref.model.override_config.rope_scaling.original_max_position_embeddings=32768 \
 <
+
 And for the critic model
 
 >bash
@@ -4094,6 +4159,7 @@ CONFIGURATION                             *advance-skip_manager-configuration*
         steps: [1, 2, 3]
         action: cache
 <
+
 - `enable`: enable caching and replay. The default is `false`.
 - `dump_dir`: root directory for cached trajectories.
 - `steps`: trainer `global_steps` at which caching or replay is active. An
@@ -4115,6 +4181,7 @@ For example, append these overrides to a V1 training command:
     'skip.rollout_tq.steps=[1,2,3]' \
     skip.rollout_tq.action=cache
 <
+
 Run once to populate the cache, then rerun with the same cache settings to
 replay those steps. Replayed trajectories are not a new policy rollout and
 are intended for debugging and profiling.
@@ -4157,6 +4224,7 @@ CACHE LAYOUT                               *advance-skip_manager-cache-layout*
               meta.json
             ...
 <
+
 `gen_batch_size` falls back to `data.train_batch_size` when unset. `n` is
 `actor_rollout_ref.rollout.n`.
 
@@ -4252,6 +4320,7 @@ step:
     mini-batches per PPO epoch
       = data.train_batch_size / actor_rollout_ref.actor.ppo_mini_batch_size
 <
+
 The modes differ in where this split happens. `sync` and `colocate_async`
 sample the full training batch in one controller round, then the actor
 worker divides it into PPO mini-batches. `separate_async` streams one PPO
@@ -4266,6 +4335,7 @@ mini-batches in `separate_async`:
       = trainer.v1.separate_async.parameter_sync_step
       × actor_rollout_ref.actor.ppo_mini_batch_size
 <
+
 For example, a train batch of 64 with a PPO mini-batch of 16 requires
 `parameter_sync_step=4`.
 
@@ -4406,6 +4476,7 @@ Enable step switching with:
 >python
     trainer.v1.separate_async.hybrid_rollout.enable_switch=True
 <
+
 `enable_switch` also creates the hybrid replicas: without it, no inference
 engine exists on the training GPUs at all, so warmup and validation
 generation are served by the standalone pool alone.
@@ -4429,6 +4500,7 @@ groups:
     target = round(switch_threshold_ratio × train_batch_size)
     threshold = clamp(target, one_mini_batch, train_batch_size)
 <
+
 `switch_threshold_ratio` defines the target number of prompt groups ready
 for sampling before switching to trainer. At the end of a step, if the next
 step's buffer already meets the target or is expected to reach it soon
@@ -4522,6 +4594,7 @@ Add the following overrides to an existing V1 PPO launch:
     trainer.v1.trainer_mode=colocate_async \
     trainer.v1.colocate_async.num_warmup_batches=1
 <
+
 The warmup batch starts generation before the first training step, reducing
 the initial empty-buffer wait. Fractional values are supported: e.g.
 `num_warmup_batches=1.5` with `train_batch_size=64` dispatches one full
@@ -4545,6 +4618,7 @@ nodes:
     trainer.v1.separate_async.parameter_sync_step=4 \
     trainer.v1.separate_async.num_warmup_batches=1
 <
+
 `num_warmup_batches` also accepts fractional values (see
 |advance-v1_async_trainer-colocate-async|).
 
@@ -4556,6 +4630,7 @@ existing `standalone_gpu_memory_utilization` override:
     actor_rollout_ref.rollout.gpu_memory_utilization=0.5 \
     actor_rollout_ref.rollout.standalone_gpu_memory_utilization=0.85
 <
+
 Choose both fractions for the memory available on their respective GPU
 pools. By default, `standalone_gpu_memory_utilization` follows
 `gpu_memory_utilization`. Setting it to `null` also falls back to

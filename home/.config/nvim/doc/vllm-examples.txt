@@ -315,6 +315,7 @@ you are new to Python and vLLM, you should start here.
 >bash
     python examples/basic/offline_inference/basic.py
 <
+
 The rest of the scripts include an argument parser
 https://docs.python.org/3/library/argparse.html, which you can use to
 pass any arguments that are compatible with `LLM`
@@ -324,12 +325,15 @@ running the script with `--help` for a list of all available arguments.
 >bash
     python examples/basic/offline_inference/classify.py
 <
+
 >bash
     python examples/basic/offline_inference/embed.py
 <
+
 >bash
     python examples/basic/offline_inference/score.py
 <
+
 The chat and generate scripts also accept the sampling parameters
 https://docs.vllm.ai/en/latest/api/inference_params.html#sampling-parameters:
 `max_tokens`, `temperature`, `top_p` and `top_k`.
@@ -337,6 +341,7 @@ https://docs.vllm.ai/en/latest/api/inference_params.html#sampling-parameters:
 >bash
     python examples/basic/offline_inference/chat.py
 <
+
 >bash
     python examples/basic/offline_inference/generate.py
 <
@@ -2716,6 +2721,7 @@ Custom Configuration
     # Run on XPU; scripts switch from CUDA_VISIBLE_DEVICES to ZE_AFFINITY_MASK
     DEVICE_PLATFORM=xpu GPU_E=0 GPU_PD=1 bash disagg_1e1pd_example.sh
 <
+
 `DEVICE_PLATFORM` defaults to `cuda`. Set `DEVICE_PLATFORM=xpu` when
 running these examples on Intel GPUs so the scripts use
 `ZE_AFFINITY_MASK` instead of `CUDA_VISIBLE_DEVICES` for device
@@ -2748,6 +2754,7 @@ the following flag to the encoder instance:
 >bash
     --allowed-local-media-path $MEDIA_PATH
 <
+
 The vllm instances and `disagg_encoder_proxy` supports local URIs with
 `{"url": "file://'"$MEDIA_PATH_FILENAME"'}` as multimodal inputs. Each
 URI is passed unchanged from the `disagg_encoder_proxy` to the encoder
@@ -2783,6 +2790,7 @@ To enable filesystem encoder disaggregation, add:
         }
     }'
 <
+
 `$EC_SHARED_STORAGE_PATH` is the path where the EC connector temporarily
 stores the cache.
 
@@ -2841,6 +2849,7 @@ not expose them publicly.
     export ADMIN_API_KEY="your-admin-key"
     python disagg_epd_proxy.py --port 8000 --dynamic-registration
 <
+
 Omit the static server URL flags and register every stage. The roles
 determine the topology: `encode` + `prefill_decode` gives E+PD; `encode`
 + `prefill` + `decode` gives E+P+D. Standalone `decode` always requires
@@ -2861,6 +2870,7 @@ URL:
         -H "X-API-Key: $ADMIN_API_KEY" -H 'Content-Type: application/json' \
         -d '{"role":"prefill_decode","url":"http://pd-host:8002"}'
 <
+
 For E+P+D, register P with `role: "prefill"` and D with
 `role: "decode"`. Example and NIXL EC connectors need no additional
 registration fields. For Mooncake, register `ec_zmq_addrs` on the EC
@@ -2878,6 +2888,7 @@ remaining TP ranks itself. For example, DP=2, TP=2, `ec_port=19019`:
       "ec_zmq_addrs": ["tcp://pd-host:19019", "tcp://pd-host:19021"]
     }
 <
+
 The proxy selects one consumer replica and uses it for both the encoder
 push and the consumer HTTP request. Standalone D does not need EC
 control addresses. Port allocation and avoiding collisions remain the
@@ -2891,6 +2902,7 @@ Inspect or remove instances without restarting the proxy:
         'http://proxy-host:8000/instances?url=http://e-host:8001' \
         -H "X-API-Key: $ADMIN_API_KEY"
 <
+
 Registration is idempotent. The proxy probes registered instances every
 `--probe-interval` seconds (default 5), with `--probe-timeout` seconds
 per probe (default 2). After `--fail-threshold` consecutive failures
@@ -2926,6 +2938,7 @@ image limit. For example, for encoders configured with
         --prefill-servers-urls disable \
         --decode-servers-urls "http://pd1:8003"
 <
+
 Example usage: For E + PD setup:
 
 >bash
@@ -2934,6 +2947,7 @@ Example usage: For E + PD setup:
           --prefill-servers-urls "disable" \
           --decode-servers-urls "http://pd1:8003,http://pd2:8004"
 <
+
 For E + P + D setup:
 
 >bash
@@ -8200,6 +8214,7 @@ Run `cd disagg_prefill_lmcache_v1` to get into
 >bash
     bash disagg_example_nixl.sh
 <
+
 to run disaggregated prefill and benchmark the performance.
 
 Components                            *disaggregated-lmcache-index-components*
@@ -10485,12 +10500,14 @@ example:
     vllm serve mistralai/Mistral-7B-v0.1 \
         --logging-config '{"log_level":"DEBUG","configure_logging":true}'
 <
+
 Fields can also be set individually with dotted arguments:
 
 >bash
     vllm serve mistralai/Mistral-7B-v0.1 \
         --logging-config.log_level DEBUG
 <
+
 The built-in `text` formatter is selected by default. To emit one JSON
 object per vLLM and Uvicorn log record, select the built-in `json`
 formatter:
@@ -10499,6 +10516,7 @@ formatter:
     vllm serve mistralai/Mistral-7B-v0.1 \
         --logging-config.formatter json
 <
+
 The built-in JSON output includes `asctime`, `levelname`, `name`,
 `processName`, `process`, `message`, and `vllm_process_name`.
 `processName` is Python's process name, `vllm_process_name` identifies
@@ -10606,6 +10624,7 @@ Finally, run vLLM with the custom logging configuration JSON file:
     vllm serve mistralai/Mistral-7B-v0.1 --max-model-len 2048 \
         --logging-config.pylogging_config_file /path/to/logging_config.json
 <
+
 With this custom configuration, each vLLM and Uvicorn log record is one
 JSON object. The example selects `vllm_process_name` and `process`
 explicitly; both fields are also present in the built-in JSON output
@@ -10691,6 +10710,7 @@ logger configures a handler.
     vllm serve mistralai/Mistral-7B-v0.1 --max-model-len 2048 \
         --logging-config.configure_logging false
 <
+
 For legacy launch scripts, `VLLM_CONFIGURE_LOGGING=0` has the same
 effect.
 
@@ -10709,6 +10729,7 @@ Disable access logs for health and metrics endpoints:
     vllm serve mistralai/Mistral-7B-v0.1 --max-model-len 2048 \
         --disable-access-log-for-endpoints /health,/metrics,/ping
 <
+
 Common endpoints to consider filtering:
 
 Endpoint  Description             Typical Caller
@@ -11915,6 +11936,7 @@ or create your own batch file in your working directory.
 >bash
     wget https://raw.githubusercontent.com/vllm-project/vllm/main/examples/features/openai_batch/openai_example_batch.jsonl
 <
+
 Once you've created your batch file it should look like this
 
 >bash
@@ -11936,6 +11958,7 @@ results to a file called `results.jsonl`
         -o results.jsonl \
         --model meta-llama/Meta-Llama-3-8B-Instruct
 <
+
 or use command-line:
 
 >bash
@@ -11981,6 +12004,7 @@ you can run
         -o results.jsonl \
         --model meta-llama/Meta-Llama-3-8B-Instruct
 <
+
 or use command-line:
 
 >bash
@@ -12018,6 +12042,7 @@ or create your own batch file in your working directory.
 >bash
     wget https://raw.githubusercontent.com/vllm-project/vllm/main/examples/features/openai_batch/openai_example_batch.jsonl
 <
+
 Once you've created your batch file it should look like this
 
 >bash
@@ -12025,6 +12050,7 @@ Once you've created your batch file it should look like this
     {"custom_id": "request-1", "method": "POST", "url": "/v1/chat/completions", "body": {"model": "meta-llama/Meta-Llama-3-8B-Instruct", "messages": [{"role": "system", "content": "You are a helpful assistant."},{"role": "user", "content": "Hello world!"}],"max_completion_tokens": 1000}}
     {"custom_id": "request-2", "method": "POST", "url": "/v1/chat/completions", "body": {"model": "meta-llama/Meta-Llama-3-8B-Instruct", "messages": [{"role": "system", "content": "You are an unhelpful assistant."},{"role": "user", "content": "Hello world!"}],"max_completion_tokens": 1000}}
 <
+
 Now upload your batch file to your S3 bucket.
 
 >bash
@@ -12083,6 +12109,7 @@ https://github.com/awsdocs/aws-doc-sdk-examples/blob/main/python/example_code/s3
     print(f"{input_url=}")
     print(f"{output_url=}")
 <
+
 This script should output
 
 >text
@@ -12102,6 +12129,7 @@ previous section.
         -o "https://s3.us-west-2.amazonaws.com/MY_BUCKET/MY_OUTPUT_FILE.jsonl?AWSAccessKeyId=ABCDEFGHIJKLMNOPQRST&Signature=abcdefghijklmnopqrstuvwxyz12345&Expires=1715800091" \
         --model meta-llama/Meta-Llama-3-8B-Instruct
 <
+
 or use command-line:
 
 >bash
@@ -12138,6 +12166,7 @@ Add embedding requests to your batch file. The following is an example:
     {"custom_id": "request-1", "method": "POST", "url": "/v1/embeddings", "body": {"model": "intfloat/e5-mistral-7b-instruct", "input": "You are a helpful assistant."}}
     {"custom_id": "request-2", "method": "POST", "url": "/v1/embeddings", "body": {"model": "intfloat/e5-mistral-7b-instruct", "input": "You are an unhelpful assistant."}}
 <
+
 You can even mix chat completion and embedding requests in the batch
 file, as long as the model you are using supports both chat completion
 and embeddings (note that all requests must use the same model).
@@ -12174,6 +12203,7 @@ Add score requests to your batch file. The following is an example:
     {"custom_id": "request-1", "method": "POST", "url": "/v1/score", "body": {"model": "BAAI/bge-reranker-v2-m3", "queries": "What is the capital of France?", "documents": ["The capital of Brazil is Brasilia.", "The capital of France is Paris."]}}
     {"custom_id": "request-2", "method": "POST", "url": "/v1/score", "body": {"model": "BAAI/bge-reranker-v2-m3", "queries": "What is the capital of France?", "documents": ["The capital of Brazil is Brasilia.", "The capital of France is Paris."]}}
 <
+
 You can mix chat completion, embedding, and score requests in the batch
 file, as long as the model you are using supports them all (note that
 all requests must use the same model).
@@ -13438,6 +13468,7 @@ distribution per question with a standard error over a few noise draws.
         {"role": "user", "content": "{\"ticket\": \"Everything is down and we have a demo at noon.\"}"}
       ]}'
 <
+
 The attention backend is picked as for Gemma 4: FlashAttention 4 on
 every layer when available, otherwise Triton. FlashInfer cannot serve
 this model (a batch mixes causal prefill with bidirectional denoising),
@@ -13474,6 +13505,7 @@ URLs.
       "state": {"ticket": "Everything is down and we have a demo at noon."},
       "questions": {"urgent": {"type": "noul", "instructions": "Does the customer need a reply within the hour?"}}}'
 <
+
 `"think": N` in the schema lets the model write up to N tokens in its
 thought channel before the read. The thought is an ordinary generation
 with the chat template's thinking marker on, and the read then runs with
@@ -15051,12 +15083,14 @@ your choice.
 >bash
     vllm serve Qwen/Qwen2.5-3B-Instruct
 <
+
 To serve a reasoning model, you can use the following command:
 
 >bash
     vllm serve deepseek-ai/DeepSeek-R1-Distill-Qwen-7B \
         --reasoning-parser deepseek_r1
 <
+
 If you want to run this script standalone with `uv`, you can use the
 following:
 
@@ -15064,6 +15098,7 @@ following:
     uvx --from git+https://github.com/vllm-project/vllm#subdirectory=examples/features/structured_outputs \
         structured-outputs
 <
+
 See |vllm-features-structured_outputs-index-2| for more information.
 
   Tip: ~
@@ -15078,11 +15113,13 @@ Run all constraints, non-streaming:
 >bash
     uv run structured_outputs_offline.py
 <
+
 Run all constraints, streaming:
 
 >bash
     uv run structured_outputs_offline.py --stream
 <
+
 Run certain constraints, for example `structural_tag` and `regex`,
 streaming:
 
@@ -15091,6 +15128,7 @@ streaming:
         --constraint structural_tag regex \
         --stream
 <
+
 Run all constraints, with reasoning models and streaming:
 
 >bash
@@ -22770,6 +22808,7 @@ https://github.com/vllm-project/vllm/tree/main/examples/observability/openteleme
        export JAEGER_IP=$(docker inspect   --format '{{ .NetworkSettings.IPAddress }}' jaeger)
        export OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=grpc://$JAEGER_IP:4317
 <
+
    Then set vLLM's service name for OpenTelemetry, enable insecure
    connections to Jaeger and run vLLM:
 
@@ -22898,11 +22937,13 @@ server. Launch via the entrypoint:
     vllm serve mistralai/Mistral-7B-v0.1 \
         --max-model-len 2048
 <
+
 Launch Prometheus and Grafana servers with `docker compose`:
 
 >bash
     docker compose up
 <
+
 Submit some sample requests to the server:
 
 >bash
@@ -22916,6 +22957,7 @@ Submit some sample requests to the server:
         --dataset-path ShareGPT_V3_unfiltered_cleaned_split.json \
         --request-rate 3.0
 <
+
 Navigating to `http://localhost:8000/metrics`
 http://localhost:8000/metrics will show the raw Prometheus metrics being
 exposed by vLLM.

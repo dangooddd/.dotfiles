@@ -36,6 +36,7 @@ pause_generation                    *training-async_rl-index-pause_generation*
 >python
     await engine.pause_generation(mode="keep", clear_cache=True)
 <
+
 The `mode` parameter controls how in-flight requests are handled, and
 whether new requests are admitted while paused:
 
@@ -73,6 +74,7 @@ resume_generation                  *training-async_rl-index-resume_generation*
 >python
     await engine.resume_generation()
 <
+
 Resumes the scheduler after a pause. Any requests frozen with
 `mode="keep"` will continue generating.
 
@@ -146,6 +148,7 @@ span per label over its output-token indexes. A request paused with
         # The tokens in [span.start, span.end) were sampled by weights `span.version`.
         print(span.version, completion.token_ids[span.start : span.end])
 <
+
 The offsets cover the whole output, so with streamed delta outputs,
 collect the tokens before slicing. `/inference/v1/generate` returns the
 same list on each choice; see
@@ -317,6 +320,7 @@ online quantization method implementation should look like this:
             # Prevent duplicate processing (e.g., during weight reload)
             layer._already_called_process_weights_after_loading = True
 <
+
 With runtime weight updates, |vllm-training-direct_reload-index| is the
 default where it applies; layerwise reload serves the configurations it
 refuses and `VLLM_RELOAD_MODE=layerwise`.
@@ -348,6 +352,7 @@ interface can be called using the following code:
     llm = LLM("Qwen/Qwen3-0.6B")
     llm.collective_rpc("reload_weights")
 <
+
 This interface also allows specifying a `weights_path` which can be used
 to select a checkpoint path to load from:
 
@@ -365,6 +370,7 @@ to select a checkpoint path to load from:
     llm.collective_rpc("reload_weights", kwargs={"weights_path": add_path})
     llm.generate("3 4 = ")  # 7
 <
+
 Finally, a `weights_iterator` can be provided directly. This iterator
 can be lazy or eagerly defined.
 
@@ -513,6 +519,7 @@ QUICK START              *training-prompt_token_id_logprobs-index-quick-start*
     # scores.shape == (len(response_ids), K)
     # scores[i, j] = log p(student_topk_ids[i][j] | prompt_ids + response_ids[:i])
 <
+
 The same parameters are accepted by the `/inference/v1/generate` HTTP
 endpoint (Python and Rust frontends), which returns the matrix as a
 base64-encoded `.npy` float32 array:
@@ -523,6 +530,7 @@ base64-encoded `.npy` float32 array:
 
     scores = np.load(io.BytesIO(base64.b64decode(response["prompt_token_id_logprobs"])))
 <
+
 `prompt_logprob_token_ids` is an integer array or a list of lists with
 exactly `prompt_len - 1 - prompt_logprob_start` rows; shorter rows are
 padded with `-1`, and every `-1` entry scores `-inf`. Pass an `int32`
@@ -613,6 +621,7 @@ forward pass reuses the rollout's routing.
     vllm serve Qwen/Qwen3-30B-A3B --enable-return-routed-experts
     # offline: LLM("Qwen/Qwen3-30B-A3B", enable_return_routed_experts=True)
 <
+
 The flag sets `AuxOutputConfig.enable_return_routed_experts` (full form:
 `--aux-output-config '{"enable_return_routed_experts": true, "max_bytes": N}'`).
 There is no per-request on/off switch.
@@ -866,6 +875,7 @@ QUICK START                         *training-sampling_mask-index-quick-start*
         --return-sampling-mask \
         --logprobs-mode processed_logprobs
 <
+
 >python
     from vllm import LLM, SamplingParams
 
@@ -879,6 +889,7 @@ QUICK START                         *training-sampling_mask-index-quick-start*
     # mask.token_ids: [[187, 326, 512], [42, 88], ...]
     #   mask.token_ids[i] = token IDs in the sampling support for generated token i
 <
+
 The mask is also available via the `/inference/v1/generate` HTTP
 endpoint:
 
@@ -891,6 +902,7 @@ endpoint:
       }]
     }
 <
+
 With `stream=true`, each chunk carries the masks of the tokens it emits.
 
 REQUIREMENTS                       *training-sampling_mask-index-requirements*
@@ -946,6 +958,7 @@ the training framework using the mask:
     masked_logits = logits.masked_fill(~keep, float("-inf"))
     log_prob = log_softmax(masked_logits)[sampled_token_id]
 <
+
 Both sides normalize over the same token set, so the importance ratio is
 consistent.
 
@@ -960,9 +973,11 @@ returns this through the ordinary `logprobs` parameter:
 >bash
     vllm serve <model> --logprobs-mode processed_logprobs --max-logprobs 128
 <
+
 >json
     {"sampling_params": {"temperature": 1.0, "top_p": 0.9, "logprobs": 128}}
 <
+
 Each position then carries the sampled token's logprob and the top-128
 `(token_id, logprob)` pairs, normalized over the post-truncation
 support:
@@ -973,6 +988,7 @@ support:
                       {"token": "token_id:13", "logprob": -0.632},
                       {"token": "token_id:0",  "logprob": -9999.0}, ...]}
 <
+
 - `--max-logprobs` defaults to 20; raise it to the requested `k`.
 - Tokens outside the support are returned as `-9999.0` with arbitrary
   IDs; drop them. The finite entries are the sampling mask when it has
@@ -1058,6 +1074,7 @@ the training GPUs.
         vllm_mode="colocate",
     )
 <
+
 Some trainers also support vLLM sleep mode, which offloads parameters
 and caches to GPU RAM during training, helping reduce memory usage.
 Learn more in the memory optimization docs
@@ -1199,6 +1216,7 @@ ParamMeta: ownership and layout
         mesh_shape: tuple[int, ...] | None = None        # row-major over owners; default (len(owners),)
         placements: tuple[Placement, ...] | None = None  # one per mesh axis; None = replicated
 <
+
 - `owners` are global trainer ranks, the `rank` on
   |vllm.distributed.weight_transfer.base.TrainerInitInfo|.
 - `placements` are `Replicate()` or `Shard(dim)`, one per mesh axis, and
@@ -1280,6 +1298,7 @@ sends its own layers:
                 if meta.name in params:
                     yield meta.name, materialize_full_tensor(params[meta.name])
 <
+
 Each engine's page says which ownership layouts it can send.
 
 VLLMWeightSyncClient       *weight_transfer-base-index-2-vllmweightsyncclient*
@@ -1304,6 +1323,7 @@ the inference side goes through them.
         def update_weights(self, update_info: dict[str, Any]) -> None: ...
         def finish_weight_update(self, weight_version: str | None = None) -> None: ...
 <
+
 It is a `@runtime_checkable` structural `Protocol` (PEP 544), which is
 what makes adapting cheap: any object with those four methods already
 satisfies it. An existing wrapper in your framework can usually become a
@@ -1345,6 +1365,7 @@ Custom weight sync clients can be implemented like so:
             if weight_version is not None:
                 self.pool.broadcast_rpc("update_weight_version", weight_version)
 <
+
 Two things to get right in any adapter:
 
 - Reach every replica, and block until all of them are done. A weight
@@ -1416,6 +1437,7 @@ base class holds the one field every backend needs.
         def is_sender(self) -> bool:
             return self.rank == 0
 <
+
 - `rank` is this trainer process's rank, supplied explicitly. The engine
   does not read it from a global process group, which is ambiguous once
   several groups (FSDP / TP / PP / EP) exist. Rank 0 is always the
@@ -1523,6 +1545,7 @@ Implementing a Custom Trainer Engine
                 ...                            # transmit
             self.client.finish_weight_update()
 <
+
 Two things to get right, both of which have bitten the built-in
 backends:
 
@@ -1653,6 +1676,7 @@ using plain dictionaries.
         update_info={"names": [...], "dtype_names": [...], "shapes": [...]}
     )
 <
+
 Using a built-in client, you never construct these by hand ---
 |vllm.distributed.weight_transfer.clients.RayVLLMWeightSyncClient| wraps
 the dicts for you, and
@@ -1747,6 +1771,7 @@ Implementing a Custom Engine
         MyWeightTransferEngine,
     )
 <
+
 Once registered, users select your backend via
 `WeightTransferConfig(backend="my_backend")`.
 
@@ -1770,6 +1795,7 @@ communicators) when they aren't needed.
         model=model,
     )
 <
+
 vLLM calls this for you during worker startup; you only need it directly
 when embedding the engine in your own worker.
 
@@ -1862,6 +1888,7 @@ handshake.
         weight_transfer_config=WeightTransferConfig(backend="nccl"),
     )
 <
+
 Or, for online serving:
 
 >bash
@@ -1899,6 +1926,7 @@ Build the engine once, then call `send_weights()` once per sync:
         train_one_step(model)
         engine.send_weights()
 <
+
 `send_weights()` drives start → update → finish on the inference side
 and the data-plane transfer, including any concurrency the backend needs
 (NCCL, for example, must run the workers' `update_weights` at the same
@@ -1996,6 +2024,7 @@ after the update. Get it with:
     git fetch origin vllm-state-transition-verifier
     git checkout FETCH_HEAD -- tools/state_transition_verifier
 <
+
 and start from `tools/state_transition_verifier/README.md`.
 
 API ENDPOINTS                   *training-weight_transfer-index-api-endpoints*
@@ -2121,9 +2150,11 @@ INFERENCE SIDE                      *weight_transfer-ipc-index-inference-side*
 
     llm = LLM(model="my-model", weight_transfer_config=WeightTransferConfig(backend="ipc"))
 <
+
 >bash
     vllm serve my-model --weight-transfer-config '{"backend": "ipc"}'
 <
+
 IPC needs no data-plane rendezvous, so `init_transfer_engine` opens no
 channel --- it only records the `packed` flag the trainer ships at the
 handshake, which `receive_weights` then reads. Whether a transfer is
@@ -2147,6 +2178,7 @@ TRAINER SIDE                          *weight_transfer-ipc-index-trainer-side*
 
     engine.send_weights()   # once per sync
 <
+
 `send_weights()` drives `start_weight_update`, the transfer itself, and
 `finish_weight_update`, and holds strong references to the IPC-shared
 copies until after the post-send barrier --- the consumer's views would
@@ -2210,6 +2242,7 @@ transfer with bounded GPU memory:
         source=ModuleSource(model),
     )
 <
+
 On a multi-rank trainer the producer reuses one buffer across chunks, so
 packed mode carries a per-chunk barrier across ranks: without it, a rank
 could overwrite its buffer while its colocated worker is still reading
@@ -2391,6 +2424,7 @@ CONFIGURATION                        *weight_transfer-m2n-index-configuration*
         weight_transfer_config=WeightTransferConfig(backend="nccl_m2n"),
     )
 <
+
 >bash
     vllm serve my-model --weight-transfer-config '{"backend": "nccl_m2n"}'
 <
@@ -2430,6 +2464,7 @@ case: it reads each parameter's device mesh and placements.
     # Each round, on every trainer rank:
     engine.send_weights()
 <
+
 `send_weights()` drives the whole round --- `start_weight_update`,
 `update_weights`, `finish_weight_update`. Every rank in the communicator
 must be inside the same reshard, so `update_weights` has to be in flight
@@ -2540,6 +2575,7 @@ Install ModelExpress from the `main` branch on every worker:
 >bash
     uv pip install "git+https://github.com/ai-dynamo/modelexpress@main#subdirectory=modelexpress_client/python"
 <
+
 The backend is registered natively and loaded only when selected;
 `VLLM_PLUGINS=modelexpress` is not required for weight transfer. If the
 plugin is enabled, it preserves the native registration and uses the
@@ -2551,6 +2587,7 @@ same engine implementation.
 
     llm = LLM(model="my-model", weight_transfer_config=WeightTransferConfig(backend="modelexpress"))
 <
+
 >bash
     vllm serve /models/launch \
         --load-format safetensors \
@@ -2677,6 +2714,7 @@ After the target version is READY, pause generation and call
 >json
     {"update_info": {"version_id": "policy-v1"}}
 <
+
 Call `POST /finish_weight_update` only after the update succeeds, then
 resume inference. The staged handle is retained until finish or
 shutdown. Staging and installation failures propagate; do not resume a
@@ -2735,9 +2773,11 @@ init handshake.
 
     llm = LLM(model="my-model", weight_transfer_config=WeightTransferConfig(backend="nccl"))
 <
+
 >bash
     vllm serve my-model --weight-transfer-config '{"backend": "nccl"}'
 <
+
 Nothing else is required: `init_weight_transfer_engine`,
 `start_weight_update`, `update_weights`, and `finish_weight_update` are
 all driven remotely by the trainer engine.
@@ -2766,6 +2806,7 @@ TRAINER SIDE                         *weight_transfer-nccl-index-trainer-side*
 
     engine.send_weights()   # once per sync
 <
+
 `trainer_init` drives the whole handshake: it kicks off the inference
 side's `init_weight_transfer_engine` (through the client) on a side
 thread while opening the trainer's own rank-0 endpoint, since both ends
@@ -3037,6 +3078,7 @@ no-op.
     ]
     engine.send_weights(patches)
 <
+
 Each `send_weights(patches)` call owns a complete one-shot `start` /
 `update` / `finish` lifecycle.
 
@@ -3050,6 +3092,7 @@ session state:
         engine.send_weight_chunk(patches)
     client.finish_weight_update()
 <
+
 Sparse NCCL sends only `O(nnz)` indices and values, in batches of at
 most 512 MiB (a larger patch travels alone). Workers validate and apply
 each batch before receiving the next, so an invalid batch fails after
@@ -3205,6 +3248,7 @@ names --- the embeddings before the first layer, the final norm and
     ...
     group N+1   model.norm.weight, lm_head.weight
 <
+
 The layer is the unit of everything that follows: the trainer gathers a
 layer, publishes it (immediately pullable), and moves on to the next
 while the consumers pull the one it just published. Once every consumer
@@ -3262,6 +3306,7 @@ memory per worker is therefore exactly:
 >python
     min(S, stream_count) * K * rounded_slot_size
 <
+
 where `rounded_slot_size` is the largest packed chunk the worker pulls,
 rounded up to a multiple of 256 MiB (or the `buffer_presize_gb` floor,
 if larger). The pool is allocated in GPU memory for GPU staging. For
@@ -3317,11 +3362,13 @@ INFERENCE SIDE              *weight_transfer-sharded_rdt-index-inference-side*
         distributed_executor_backend="ray",
     )
 <
+
 >bash
     vllm serve my-model \
       --distributed-executor-backend ray \
       --weight-transfer-config '{"backend": "sharded_rdt"}'
 <
+
 Everything else --- which producers exist, how the model splits into
 layer groups, the ownership table --- arrives from the trainer at the
 init handshake.
@@ -3372,6 +3419,7 @@ TRAINER SIDE                  *weight_transfer-sharded_rdt-index-trainer-side*
 
     engine.send_weights()   # once per sync, on every trainer rank
 <
+
 `trainer_init` and `send_weights` run on every trainer rank: each one
 owns a serve actor and takes part in the gathers, while only rank 0
 drives the inference-side handshake. Any

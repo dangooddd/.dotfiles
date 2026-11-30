@@ -68,6 +68,7 @@ one directory:
         --input /path/to/input-directory \
         --output-prefix /path/to/output/merged
 <
+
 Target at least 10 GB per file. This reduces the number of file descriptors,
 metadata lookups, and index-building work at initialization.
 
@@ -87,6 +88,7 @@ recommended workflow for large jobs:
         --seq-length <seq-length> \
         ...
 <
+
 If your later training job does not set `--global-batch-size`, or you are
 preparing the cache on a machine that does not match the future training
 topology, also pass:
@@ -94,6 +96,7 @@ topology, also pass:
 >bash
     --prepare-cache-world-size <future-world-size>
 <
+
 This keeps the prepared cache aligned with the sample counts expected by
 training.
 
@@ -337,6 +340,7 @@ data.
         --workers-to-check 4 8 16 32 \
         --max-documents 50000
 <
+
 Required arguments
 
 The following table lists the arguments required for worker optimization:
@@ -387,6 +391,7 @@ Requires the `gigatoken` package (`pip install gigatoken`).
         --use-gigatoken \
         --append-eod
 <
+
 Key Differences from `preprocess_data.py`
 
                  preprocess_data.py             preprocess_data_fast.py
@@ -477,6 +482,7 @@ Pass `--deterministic-mode` to any Megatron training entry point (e.g.
       --deterministic-mode \
       <other args ...>
 <
+
 When enabled, Megatron applies the env vars and config overrides below via
 `megatron.training.determinism.apply_determinism_to_args` (called from
 `validate_args`).
@@ -870,6 +876,7 @@ at a trusted, complete checkpoint for the output iteration:
       --merge-ignore-non-model-state \
       --merge-balance-rank-work
 <
+
 The common-state checkpoint supplies common state and model `_extra_state`,
 so they remain aligned to one source. If it records an iteration, that
 iteration must equal `--output-iteration`. Run the same command with
@@ -893,6 +900,7 @@ Manual mode takes explicit `PATH:WEIGHT` inputs:
       --merge-output /checkpoints/merged/manual \
       --output-iteration 2000
 <
+
 Use `--normalize` when the manual weights should be normalized before
 merging. Without `--normalize`, the weights are used exactly as provided,
 including unnormalized and negative weights (allowed for subtractive merges;
@@ -920,6 +928,7 @@ inclusive iterations, and computes weights from a schedule:
       --min-iteration-interval 1000 \
       --merge-output /checkpoints/merged/minus_sqrt
 <
+
 The target `--end-checkpoint` must exist. Passing `--end-checkpoint` without
 `--start-checkpoint` does not enter range mode; the CLI will treat
 `--merge-inputs` as manual `PATH:WEIGHT` entries. Minimum-interval filtering
@@ -1076,6 +1085,7 @@ Manual two-checkpoint blend, written as a standalone output directory:
         /checkpoints/run_a/iter_0005000:0.5 \
       --merge-output /checkpoints/merged/blend
 <
+
 Range mode merge with a `minus-sqrt` schedule, published as an `iter_*`
 checkpoint with a latest marker:
 
@@ -1088,6 +1098,7 @@ checkpoint with a latest marker:
       --min-iteration-interval 1000 \
       --merge-output /checkpoints/merged/wsm
 <
+
 Multi-rank merge for faster reads on large checkpoints (parallelism comes
 from the launched world size, not from GPUs):
 
@@ -1099,6 +1110,7 @@ from the launched world size, not from GPUs):
       --merge-style linear \
       --merge-output /checkpoints/merged/linear
 <
+
 Source-chunk-balanced multi-rank manual merge for large same-layout
 checkpoints with skewed source chunk assignment:
 
@@ -1110,6 +1122,7 @@ checkpoints with skewed source chunk assignment:
       --merge-output /checkpoints/merged/balanced \
       --merge-balance-rank-work
 <
+
 Multi-node CPU merge with `torchrun`. Each process is one gloo rank/reader;
 no GPU allocation or NCCL setup is required:
 
@@ -1128,6 +1141,7 @@ no GPU allocation or NCCL setup is required:
         --merge-output /checkpoints/merged/wsm \
         --output-iteration 5000
 <
+
 Slurm `sbatch` construction for a multi-node CPU merge. Each Slurm task is
 one gloo rank/reader; adjust the account, partition, node count, and task
 count for the target cluster:
@@ -1417,6 +1431,7 @@ Example --- MoE model, capture attention and router:
     # Optionally restrict captured modules (default: capture whole layer, but not working for MoE dynamic shapes)
     --cuda-graph-modules attn moe_router moe_preprocess
 <
+
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
 
 *user-guide-features-cuda_graph-cuda-graph-transformer-engine-implementation-cuda-graph-impl-transformer-engine*
@@ -1467,6 +1482,7 @@ Usage                                     *user-guide-features-cuda_graph-id1*
     --cuda-graph-impl transformer_engine \
     --cuda-graph-modules attn moe_router moe_preprocess
 <
+
 The same training `--cuda-graph-modules` options apply as for `local`, and
 the default is likewise whole-layer training capture when the flag is
 omitted.
@@ -1498,6 +1514,7 @@ Example                               *user-guide-features-cuda_graph-example*
     --cuda-graph-impl full_iteration \
     --no-check-for-nan-in-loss-and-grad
 <
+
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
 
                 *user-guide-features-cuda_graph-common-configuration-examples*
@@ -1532,6 +1549,7 @@ using `transformer_engine` (`local` works the same way):
     --cuda-graph-impl transformer_engine \
     --cuda-graph-modules attn moe_router moe_preprocess
 <
+
 With paged stash (currently available only on `dev`; see
 `docs/user-guide/features/paged_stash.md` on the `dev` branch), expert
 dispatch shapes become static (pre-sized via
@@ -1546,6 +1564,7 @@ graphs to be used on MoE models as well:
     --moe-expert-rank-capacity-factor <float> \
     --moe-paged-stash
 <
+
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
 
 ADDITIONAL NOTES             *user-guide-features-cuda_graph-additional-notes*
@@ -1802,6 +1821,7 @@ Tuning Parameters
     # local full-iteration CUDA graphs (full_iteration in cuda_graph_scope); see prose below.
     --fine-grained-offloading-max-inflight-offloads <N>
 <
+
 `TransformerConfig.fine_grained_offloading_max_inflight_offloads` caps, per
 offload group (for example `moe_act`, `qkv_linear`), how many D2H copies may
 be in flight before a main-stream `wait_event`. `0` waits after each
@@ -1854,6 +1874,7 @@ enabled, the following constraints apply:
     # Optional: defer D2H enqueue for offloads *outside* cuda_graph_scope (MoE experts; see below)
     --delay-offload-until-cuda-graph
 <
+
 `--delay-offload-until-cuda-graph`
 (`TransformerConfig.delay_offload_until_cuda_graph`)
 
@@ -1922,6 +1943,7 @@ Offloading and recomputation are complementary:
     --fine-grained-activation-offloading
     --offload-modules core_attn attn_proj expert_fc1
 <
+
 ┌──────────────────────────────────────────────────────────────────────┐
 │   Attention path                      Expert (MoE) path              │
 │       input                                                          │
@@ -2004,6 +2026,7 @@ Offload/Reload Flow
     │   on d2h_stream     │    to pinned CPU   │   on h2d_stream       │
     └─────────────────────┘                    └───────────────────────┘
 <
+
 1. `group_start`: Registers a new tensor group and hooks into
    `saved_tensors_hooks` to intercept `save_for_backward`.
 2. Forward execution: All tensors saved by autograd within the group are
@@ -2263,6 +2286,7 @@ Minimum config:
     --fp8-amax-history-len 1024 \
     --fp8-amax-compute-algo max
 <
+
 Optional knobs: `--fp8-margin` (default `0`), `--fp8-param-gather`,
 `--fp8-wgrad` (set to `False` to keep `wgrad` in higher precision).
 
@@ -2287,6 +2311,7 @@ Minimum config:
     --fp8-recipe tensorwise \
     --fp8-param-gather
 <
+
 When to use:
 
 - You want a simpler, history-free FP8 recipe on Hopper/Ada/Blackwell.
@@ -2311,6 +2336,7 @@ Minimum config:
     --fp8-param-gather \
     --reuse-grad-buf-for-mxfp8-param-ag
 <
+
 `--reuse-grad-buf-for-mxfp8-param-ag` reuses the gradient buffer for the
 parameter all-gather and is strongly recommended whenever you combine
 `mxfp8` with `--fp8-param-gather` --- Megatron will warn otherwise (see
@@ -2343,6 +2369,7 @@ Minimum config:
     --fp8-recipe blockwise \
     --fp8-param-gather
 <
+
 When to use:
 
 - You are reproducing or fine-tuning a model trained with the DeepSeek FP8
@@ -2365,6 +2392,7 @@ Minimum config:
     --fp4-format e2m1 \
     --fp4-param-gather
 <
+
 Requires Transformer Engine ≥ `2.7.0.dev0`.
 
 When to use:
@@ -2455,6 +2483,7 @@ Hopper / H100 --- fastest stable FP8
     --fp8-param-gather \
     --use-distributed-optimizer
 <
+
 Use `delayed` instead of `tensorwise` if you also need optimizer CPU
 offload.
 
@@ -2494,6 +2523,7 @@ FP8 with optimizer CPU offload
     --use-distributed-optimizer \
     --optimizer-cpu-offload
 <
+
 Only `delayed` is supported with CPU offload --- Megatron enforces this in
 `arguments.py`.
 
@@ -2850,6 +2880,7 @@ Megatron-FSDP is bundled with Megatron-Core, which can be installed via
     cd Megatron-LM
     pip install --no-build-isolation .[mlm,dev]
 <
+
 To import Megatron-FSDP in Python:
 
 >python
@@ -2864,6 +2895,7 @@ API:
 >bash
     pip install megatron-fsdp
 <
+
 To import Megatron-FSDP in Python:
 
 >python
@@ -2928,6 +2960,7 @@ FSDP with very few lines of code.
     fsdp_model.load_state_dict(ckpt["model"], strict=False)
     optimizer.load_state_dict(ckpt["optimizer"])
 <
+
   ℹ️ `fully_shard` is an experimental API. Please check back for updates as
   we fine-tune our user experience! For more examples using `fully_shard`
   for Megatron-FSDP, refer to our suite of unit tests:
@@ -2946,6 +2979,7 @@ Megatron, use the following arguments:
     --data-parallel-sharding-strategy {no_shard, optim, optim_grads, optim_grads_params}
     --ckpt-format fsdp_dtensor
 <
+
   ℹ️ Loading a `fsdp_dtensor` checkpoint raises an error if the checkpoint
   cannot supply every model weight the model asks for. Unlike `torch_dist`,
   the default `--dist-ckpt-strictness assume_ok_unexpected` behaves like
@@ -3053,11 +3087,13 @@ Torch checkpoints:
     options:
       -h, --help            show this help message and exit
 <
+
 For example:
 
 >bash
     python -m torch.distributed.checkpoint.format_utils dcp_to_torch dcp_ckpt/ torch_ckpt.pt
 <
+
 or:
 
 >python
@@ -3072,6 +3108,7 @@ or:
     # Convert torch.save model checkpoint back to DCP format.
     torch_save_to_dcp(TORCH_SAVE_CHECKPOINT_PATH, f"{CHECKPOINT_DIR}_new")
 <
+
 Torch Save checkpoints can then be converted into HuggingFace SafeTensors or
 other checkpoint formats for distribution.
 
@@ -3090,12 +3127,14 @@ mapping when training with 3D-parallel (DDP, TP, PP) and/or EP:
 >bash
     --dump-param-to-param-group-map /path/to/param_to_param_group_map
 <
+
 and convert the map to a `param_to_param_group_map.json` JSON file in the
 `/path/to/param_to_param_group_map` directory:
 
 >bash
     python tools/checkpoint/checkpoint_inspector.py print-torch-dcp-in-json /path/to/param_to_param_group_map
 <
+
   ℹ️ If you already have a `torch_dist` checkpoint, simply specify the
   `--dump-param-to-param-group-map /path/to/param_to_param_group_map` flag
   and run a trivial training or checkpointing experiment to create the
@@ -3112,6 +3151,7 @@ using the `param_to_param_group_map.json`:
         /path/to/output_fsdp_dtensor_checkpoint/ \
         --param-to-param-group-map-json /path/to/param_to_param_group_map.json
 <
+
   ℹ️ For multi-node conversion tasks, please refer to the DeepSeek-V3
   example script (`sbatch_checkpoint_convert.sh`) in
   Megatron-LM/examples/megatron_fsdp
@@ -4475,6 +4515,7 @@ following arguments to your megatron training script:
     ## Set token dispatcher
     --moe-token-dispatcher-type alltoall
 <
+
 Detailed documentation for each feature is available in the
 |user-guide-features-moe-feature-documentation| section.
 
@@ -4960,6 +5001,7 @@ Usage
     --fine-grained-activation-offloading
     --offload-modules expert_fc1 moe_act # Choices: attn_norm, qkv_linear, core_attn, attn_proj, mlp_norm, expert_fc1, moe_act, fused_group_mlp
 <
+
 For more details, see
 `docs/user-guide/features/fine_grained_activation_offloading.md`
 
@@ -5130,6 +5172,7 @@ Example Configuration          *user-guide-features-moe-example-configuration*
     --fp8-param-gather
     --reuse-grad-buf-for-mxfp8-param-ag
 <
+
   Note: For blockwise and MXFP8 recipes with current scaling, training loss
   curves show negligible difference compared to BF16 baselines.
 
@@ -5153,11 +5196,13 @@ following YAML configuration:
       fwd_num_comm_sms: 40
       bwd_num_comm_sms: 28
 <
+
 The equivalent backend-specific CLI value is a JSON object:
 
 >bash
     --moe-megakernel-backend mok --moe-megakernel-backend-config '{"fwd_num_comm_sms": 40, "bwd_num_comm_sms": 28}'
 <
+
 MOK is an optional dependency, imported only when the backend is selected.
 The ARM64 development image already installs the supported
 MCore integration snapshot
@@ -5690,6 +5735,7 @@ TUNING (PAGED STASHING ONLY)
     # Host spill (0 = off); same sign rule as CUDA
     --moe-paged-stash-buffer-size-factor-cpu 0.0
 <
+
 The copy/pop kernels use fixed launch sizes based on the current CUDA
 device: 4096 elements per program per iteration and at most 8192 programs on
 Rubin (SM107), and 1024 elements and at most 2048 programs on other GPUs.
@@ -5740,6 +5786,7 @@ following:
     --pipeline-model-parallel-size 16
     --pipeline-model-parallel-layout "Et*3|(tt|)*29,m|L"
 <
+
 The table below shows one possible rank map for that layout:
 
 PP \ VPP rank           0                                          1
@@ -5834,6 +5881,7 @@ Save tokenizer configuration for reuse:
         chat_template="{% for message in messages %}{{ message.content }}{% endfor %}",
     )
 <
+
 The metadata is saved as `tokenizer_metadata.json` in the tokenizer
 directory.
 
@@ -5960,6 +6008,7 @@ Enable it by passing `use_gigatoken=True` when building the tokenizer, or
         use_gigatoken=True,
     )
 <
+
 Requires the `gigatoken` package (`pip install gigatoken`). If
 `use_gigatoken=True` and the package isn't installed, tokenizer construction
 raises `ModuleNotFoundError`.
@@ -5973,6 +6022,7 @@ of token-id documents instead of looping document-by-document:
 >python
     encoded_docs = tokenizer.tokenize_files("data.jsonl", field="text")
 <
+
 `tokenize_files()` is only supported for the `huggingface` and `megatron`
 tokenizer libraries, and only when the tokenizer was constructed with
 `use_gigatoken=True`.
@@ -6007,6 +6057,7 @@ The tokenizer system works with Megatron-LM training scripts:
         --mock-data \
         ...
 <
+
 >bash
     # Null tokenizer for pretraining with pretokenized data (no tokenizer files needed)
     torchrun --nproc_per_node=8 pretrain_gpt.py \
@@ -6015,6 +6066,7 @@ The tokenizer system works with Megatron-LM training scripts:
         --data-path /path/to/pretokenized_data \
         ...
 <
+
 >bash
     # Hugging Face tokenizer with metadata
     torchrun --nproc_per_node=8 pretrain_gpt.py \
@@ -6341,6 +6393,7 @@ HybridModel has the eight-layer pattern `*-*-*-*-`:
         --hybrid-layer-pattern '*-*-*-*-' \
         --reset-iterations
 <
+
 Always quote the pattern because `*` and `|` have special meaning to a
 shell. `--input-format auto` and `--output-format auto` are the defaults:
 the tool detects the source backend and writes the same backend.
@@ -6416,6 +6469,7 @@ looks like this:
     +     --load /path/to/gpt-checkpoints \  # first launch; switch to the save directory later
     +     --save /path/to/new-training-checkpoints
 <
+
 For Option B, point `--pretrained-checkpoint` at the converted hybrid
 checkpoint instead.
 
@@ -6652,6 +6706,7 @@ Local development with console exporter
     export MEGATRON_OTEL_EXPORTER=console
     python examples/run_simple_mcore_train_loop.py
 <
+
 Spans and metrics print to stdout.
 
 Local collector       *user-guide-observability-configuration-local-collector*
@@ -6664,6 +6719,7 @@ Collector, or a backend such as Jaeger that accepts OTLP directly:
     export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317
     torchrun --nproc_per_node=8 pretrain_gpt.py ...
 <
+
 For a local stack to send this to, see lens: sending telemetry to a backend
 https://github.com/NVIDIA-NeMo/Lens/blob/main/docs/observability/backends.md.
 
@@ -6711,6 +6767,7 @@ Simple block --- `span_cm`
         with span_cm("megatron.my_custom_op", tracer=telemetry.tracer, param_count=1e9):
             ...  # your code
 <
+
 `span_cm` always creates a span when telemetry is active --- good for cold
 paths.
 
@@ -6729,6 +6786,7 @@ For hot paths where you want minimal cost when the group is disabled:
         if span is not None:
             span.set_attribute("megatron.my_custom.result", result)
 <
+
 `managed_span` yields `None` when the group is disabled; the body still
 runs. Check `if span is not None` before setting attributes.
 
@@ -6745,6 +6803,7 @@ so the code runs when lens isn't installed:
         from megatron.core.telemetry.fallbacks import managed_span as _otel_managed_span
         from megatron.core.telemetry.fallbacks import is_span_group_enabled as _otel_sg_enabled
 <
+
 `megatron/core/telemetry/fallbacks.py` re-exports from `nemo.lens.fallbacks`
 when lens is installed, otherwise provides inline no-ops.
 
@@ -6844,6 +6903,7 @@ following the pattern in `megatron/core/telemetry/training_metrics.py`:
         if my_new_value_ms is not None:
             i["my_new_metric"].record(my_new_value_ms)
 <
+
 Call `record_training_metrics(meter=handle.meter, my_new_value_ms=42.0)`
 only on the export rank (check `handle.is_exporting`).
 
@@ -6925,6 +6985,7 @@ QUICK START                       *user-guide-observability-index-quick-start*
 
     torchrun --nproc_per_node=8 pretrain_gpt.py ...
 <
+
 With `default` span groups, Megatron emits a handful of coarse spans per
 iteration and a steady stream of training metrics. Switch to `per_step` for
 profiling individual steps, or `all` for fine-grained debugging.
@@ -7057,6 +7118,7 @@ it to filter in Grafana:
 >text
     {nemo_run_id="<id>", __name__=~"megatron_training_.*"}
 <
+
 Or to compare two runs:
 
 >text
@@ -7129,6 +7191,7 @@ Without correlation:
       megatron.p2p.recv_forward
       megatron.microbatch.forward [microbatch 0]
 <
+
 Rank 0 sends a tensor to rank 1, but there's nothing in the trace that shows
 this relationship. Jaeger treats them as unrelated activities.
 
@@ -7157,6 +7220,7 @@ After integration
       megatron.pp.recv_forward.linked [LINK to rank 0's train_step context]
       ...
 <
+
 All PP stages of a given step share a single `trace_id`. Each stage's
 `megatron.pp.recv_forward.linked` shows a link back to the broadcast context
 --- visible in Jaeger's span detail panel.
@@ -7487,6 +7551,7 @@ Replicate the model across GPUs and split the batch.
     torchrun --nproc_per_node=8 pretrain_gpt.py \
         --data-parallel-sharding-strategy no_shard
 <
+
 Each GPU has a full copy of the model and processes a portion of the batch.
 
 *user-guide-parallelism-guide-megatron-fully-sharded-data-parallel-megatron-fsdp*
@@ -7501,6 +7566,7 @@ reduce memory utilization.
     --ckpt-format fsdp_dtensor
     --init-model-with-meta-device
 <
+
 Sharding Strategies
 
 `--data-parallel-sharding-strategy` supports the following options:
@@ -7540,6 +7606,7 @@ dimensions.
     --tensor-model-parallel-size 4  # 4-way tensor parallelism
     --sequence-parallel              # Enable sequence parallelism (recommended)
 <
+
 When to Use
 
 - Model layers do not fit on a single GPU
@@ -7555,6 +7622,7 @@ Split model layers across GPUs vertically (by depth).
     --pipeline-model-parallel-size 8              # 8 pipeline stages
     --num-layers-per-virtual-pipeline-stage 4     # Virtual pipeline for load balancing
 <
+
 When to Use
 
 - Very deep models (50+ layers)
@@ -7569,6 +7637,7 @@ Split long sequences across GPUs for efficient long-context training.
     --context-parallel-size 2           # 2-way context parallelism
     --cp-comm-type p2p                  # Communication type
 <
+
 When to Use
 
 - Long sequences (8K+ tokens)
@@ -7587,6 +7656,7 @@ Distribute experts across GPUs in Mixture-of-Experts models.
     --num-experts 64                # 64 experts per MoE layer
     --moe-grouped-gemm              # Optimize expert computation
 <
+
 Important: When combining EP with TP, you must enable Sequence Parallelism:
 
 >bash
@@ -7672,6 +7742,7 @@ Recommended for all multi-GPU training:
 >bash
     --use-distributed-optimizer
 <
+
 Benefits
 
 - Faster checkpointing
@@ -7685,6 +7756,7 @@ Always enable when using TP:
 >bash
     --sequence-parallel
 <
+
 Reduces activation memory by sharding sequence dimension in LayerNorm and
 Dropout.
 
@@ -7736,6 +7808,7 @@ Use the basic training loop with mock data to get started:
     # Distributed training on 2 GPUs with mock data
     torchrun --nproc_per_node=2 examples/run_simple_mcore_train_loop.py
 <
+
 This example:
 
 - Runs on two GPUs
@@ -7753,6 +7826,7 @@ Train the LLaMA-3 8B model with FP8 mixed precision on eight GPUs:
 >bash
     ./examples/llama/train_llama3_8b_h100_fp8.sh
 <
+
 Configuration
 
 - Eight GPUs

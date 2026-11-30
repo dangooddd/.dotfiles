@@ -30,6 +30,7 @@ architecture-specific tags, use `latest-x86_64` / `latest-aarch64` or
         vllm/vllm-openai:latest \
         --model Qwen/Qwen3-0.6B
 <
+
 This image can also be used with other container engines such as Podman
 https://podman.io/.
 
@@ -42,6 +43,7 @@ https://podman.io/.
     docker.io/vllm/vllm-openai:latest \
     --model Qwen/Qwen3-0.6B
 <
+
 You can add any other |vllm-configuration-engine_args-index| you need
 after the image tag (`vllm/vllm-openai:latest`).
 
@@ -118,6 +120,7 @@ environment variable to `1` or `true` when running the container:
         --env "VLLM_ENABLE_CUDA_COMPATIBILITY=1" \
         vllm/vllm-openai <args...>
 <
+
 This will automatically configure `LD_LIBRARY_PATH` to point to the
 compatibility libraries before loading PyTorch and other dependencies.
 
@@ -156,6 +159,7 @@ ROCm 10.0 images use zstd-compressed layers; pulling them needs Docker
         vllm/vllm-openai-rocm:<tag> \
         --model Qwen/Qwen3-0.6B
 <
+
 To use the docker image as base for development, you can launch it in
 interactive session through overriding the entrypoint.
 
@@ -224,6 +228,7 @@ vllm/vllm-openai-xpu https://hub.docker.com/r/vllm/vllm-openai-xpu/tags.
         vllm/vllm-openai-xpu:<tag> \
         --model Qwen/Qwen3-0.6B
 <
+
 To use the docker image as base for development, you can launch it in
 interactive session through overriding the entrypoint.
 
@@ -319,6 +324,7 @@ Triton, and AOT artifacts from the second container onward:
         vllm/vllm-openai:latest \
         meta-llama/Llama-3.1-8B-Instruct
 <
+
 See |configuration-optimization-index-faster-startup| for the mechanism
 and for what invalidates the cache.
 
@@ -335,6 +341,7 @@ compatibility. It is also prepared to run as the built-in `vllm` user
         vllm/vllm-openai:latest \
         meta-llama/Llama-3.1-8B-Instruct
 <
+
 When mounting model or cache volumes for a non-root container, mount
 writable paths under `/home/vllm` instead of `/root`. For example, mount
 the Hugging Face cache at `/home/vllm/.cache/huggingface` and make the
@@ -348,6 +355,7 @@ mounted directory writable by group 0.
         vllm/vllm-openai:latest \
         meta-llama/Llama-3.1-8B-Instruct
 <
+
 To build an image that defaults to the non-root `vllm` user, use the
 opt-in `vllm-openai-nonroot` target:
 
@@ -361,6 +369,7 @@ opt-in `vllm-openai-nonroot` target:
         vllm-openai-nonroot:local \
         meta-llama/Llama-3.1-8B-Instruct
 <
+
 The `vllm-openai-nonroot` target also supports OpenShift-style arbitrary
 UIDs when the runtime UID is a member of group 0. In Kubernetes
 manifests, set the container security context accordingly and keep
@@ -373,6 +382,7 @@ mounted cache/model paths writable by group 0:
       runAsGroup: 0
       fsGroup: 0
 <
+
 Runtime UIDs outside group 0 are not part of the documented support
 matrix because they may be unable to write to `/home/vllm` or
 `/opt/uv/cache`.
@@ -392,6 +402,7 @@ build vLLM:
         --tag vllm/vllm-openai \
         --file docker/Dockerfile
 <
+
   Note: ~
 
   By default vLLM will build for all GPU types for widest distribution.
@@ -489,6 +500,7 @@ command.
   >bash
       docker run --rm --privileged multiarch/qemu-user-static --reset -p yes
 <
+
   After setting up QEMU, you can use the `--platform "linux/arm64"` flag
   in your `docker build` command.
 
@@ -589,6 +601,7 @@ matching CUDA packages.
   >bash
       --env "TRITON_PTXAS_BLACKWELL_PATH=/usr/local/lib/python3.14/dist-packages/triton/backends/nvidia/bin/ptxas-blackwell"
 <
+
   The path is for the default `PYTHON_VERSION` (3.14). Triton uses this
   ptxas for every SM90-and-newer GPU.
 
@@ -604,6 +617,7 @@ To run vLLM with the custom-built Docker image:
         --env "HF_TOKEN=<secret>" \
         vllm/vllm-openai <args...>
 <
+
 The argument `vllm/vllm-openai` specifies the image to run, and should
 be replaced with the name of the custom-built image (the `-t` tag from
 the build command).
@@ -639,6 +653,7 @@ itself is compiled:
     STACK_IMAGE=vllm/vllm-openai-rocm:base-nightly RUNTIME=vllm/vllm-openai-rocm:base-nightly \
         TAG=vllm/vllm-openai-rocm docker buildx bake -f docker/docker-bake-rocm.hcl vllm-openai
 <
+
 Without `STACK_IMAGE` and `RUNTIME`, the ROCm stack and every dependency
 are built from source as well, which takes several hours. To compile
 vLLM only for your GPU, add for example
@@ -664,6 +679,7 @@ To run vLLM with the custom-built Docker image:
         --ipc=host \
         vllm/vllm-openai-rocm <args...>
 <
+
 The argument `vllm/vllm-openai-rocm` specifies the image to run, and
 should be replaced with the name of the custom-built image (the `-t` tag
 from the build command).
@@ -896,6 +912,7 @@ https://kubernetes.io/docs/tasks/manage-gpus/scheduling-gpus/.
        stringData:
          token: "REPLACE_WITH_TOKEN"
 <
+
    Next to create the deployment file for vLLM to run the model server.
    The following example deploys the `Mistral-7B-Instruct-v0.3` model.
 
@@ -1088,6 +1105,7 @@ https://kubernetes.io/docs/tasks/manage-gpus/scheduling-gpus/.
        kubectl apply -f deployment.yaml
        kubectl apply -f service.yaml
 <
+
    To test the deployment, run the following `curl` command:
 
    >bash
@@ -1100,6 +1118,7 @@ https://kubernetes.io/docs/tasks/manage-gpus/scheduling-gpus/.
                "temperature": 0
              }'
 <
+
    If the service is correctly deployed, you should receive a response
    from the vLLM model.
 
@@ -1111,6 +1130,7 @@ flag. This requires the optional gRPC dependencies:
 >bash
     pip install vllm[grpc]
 <
+
 When using `--grpc`, the server exposes the standard
 gRPC Health Checking Protocol
 https://github.com/grpc/grpc/blob/master/doc/health-checking.md
@@ -1143,6 +1163,7 @@ and replace `httpGet` probes with `grpc` probes:
         initialDelaySeconds: 120
         periodSeconds: 5
 <
+
   Note: ~
 
   The gRPC health service checks the engine status on every probe. If
@@ -1199,6 +1220,7 @@ shutdown starts, so probes see the endpoint as unavailable while
         port: 50051
         service: readiness
 <
+
 A paused or sleeping pod leaves the endpoints of its Services, so send
 resume, wake-up, and weight-update calls to the pod directly, for
 example through a headless Service with
@@ -1256,6 +1278,7 @@ currently in the vllm root directory.
 >bash
     export vllm_root=`pwd`
 <
+
 Create a file named `Dockerfile.nginx`:
 
 >dockerfile
@@ -1264,6 +1287,7 @@ Create a file named `Dockerfile.nginx`:
     EXPOSE 80
     CMD ["nginx", "-g", "daemon off;"]
 <
+
 Build the container:
 
 >bash
@@ -1305,6 +1329,7 @@ BUILD VLLM CONTAINER             *deployment-nginx-index-build-vllm-container*
     cd $vllm_root
     docker build -f docker/Dockerfile . --tag vllm
 <
+
 If you are behind proxy, you can pass the proxy settings to the docker
 build command as shown below:
 
@@ -1391,6 +1416,7 @@ VERIFY THAT VLLM SERVERS ARE READY
     docker logs vllm0 | grep Uvicorn
     docker logs vllm1 | grep Uvicorn
 <
+
 Both outputs should look like this:
 
 >text

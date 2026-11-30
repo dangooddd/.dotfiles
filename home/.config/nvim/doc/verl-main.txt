@@ -46,6 +46,7 @@ After defining your tools, you can set the tool agent loop in config:
     actor_rollout_ref.rollout.multi_turn.function_tool_path=path/to/your_tools.py # function-based tool path
     actor_rollout_ref.rollout.multi_turn.tool_config_path=path/to/your_tools.yaml # class-based tool path
 <
+
 For more details, see:
 
 - |verl-sglang_multiturn-multiturn|
@@ -81,11 +82,13 @@ method.
             """
             ...
 <
+
 After defining MyAgentLoop, you can set the agent loop class in config:
 
 >python
     actor_rollout_ref.rollout.agent.agent_loop_config_path=path/to/your_agent.yaml
 <
+
 For more details, see: |verl-advance-agent_loop|.
 
 *extend_guide-i-m-doing-async-training-how-do-i-customize-my-own-replay-buffer-sampling-strategy*
@@ -117,6 +120,7 @@ want to customize it to meet their own needs. To do so, inherit from
             """
             ...
 <
+
 After defining UserCustomReplayBuffer, you can set the custom sampler in
 config:
 
@@ -163,6 +167,7 @@ class name (the class must be importable on the driver):
 >python
     trainer.checkpoint_callback_class=my_package.module.MyCheckpointCallback
 <
+
 The hook runs on the driver after each checkpoint save in the v1 PPO
 trainer. See |advance-checkpoint-checkpoint-page| for the full hook
 semantics.
@@ -210,6 +215,7 @@ your own agent framework, the only requirement is:
             """
             ...
 <
+
 After defining MyAgentLoopManager, you can set the agent loop manager class
 in config:
 
@@ -275,6 +281,7 @@ https://github.com/verl-project/vexact/blob/main/vexact/integrations/verl/regist
     # Register VeXact rollout base (for hybrid mode with device mesh)
     _ROLLOUT_REGISTRY[("vexact", "async")] = "vexact.integrations.verl.rollout.ServerAdapter"
 <
+
 And user can set the environment variable to load vexact:
 
 >bash
@@ -312,12 +319,14 @@ https://github.com/verl-project/verl-hardware-plugin/blob/main/verl_hardware_plu
     register_all_platforms()
     register_all_engines()
 <
+
 And user can set the environment variable to load your own training
 framework:
 
 >bash
     export VERL_USE_EXTERNAL_MODULES=verl_hardware_plugin
 <
+
 For more details, see: |verl-workers-model_engine|
 
 *extend_guide-i-m-a-hardware-vendor-how-do-i-extend-verl-to-support-my-own-chip*
@@ -537,6 +546,7 @@ the model, it has to call
     for worker in actor_rollout_ref_wg:
         worker.init_model.remote()
 <
+
 If the controller process wants to generate sequences, it has to call
 
 >python
@@ -549,6 +559,7 @@ If the controller process wants to generate sequences, it has to call
         output_dp_lst.append(output_future)
     output = torch.cat(ray.get(output_dp_lst), dim=0)
 <
+
 We observe that controller process calling worker group methods in general
 can be divided into 3 parts:
 
@@ -567,6 +578,7 @@ single call from the controller process.
     # on the driver
     output = actor_rollout_ref_wg.generate_sequences(data)
 <
+
 We decorate the method of the worker with a `register` that explicitly
 defines how the input data should be split and dispatched to each worker,
 and how the output data should be collected and concatenated by the
@@ -653,6 +665,7 @@ Important code files in the repository are organized as below:
     tests  # integration and unit tests
     .github  # the configuration of continuous integration tests
 <
+
 [|hybrid_flow-id1|]
 HybridFlow: A Flexible and Efficient RLHF Framework:
 https://arxiv.org/abs/2409.19256v2
@@ -743,6 +756,7 @@ https://github.com/verl-project/verl/blob/main/verl/workers/engine_workers.py
             prompts = prompts.to(torch.cuda.current_device())
             ...
 <
+
 The `@register` decorator adds metadata to the `generate_sequences` method.
 Currently, it doesn't alter functionality, but attaches attributes via a
 magic key (`MAGIC_ATTR`):
@@ -766,6 +780,7 @@ https://github.com/verl-project/verl/blob/c59ab2f4788f9a910836a9f2f53dcdb62dfa31
 
         return decorator
 <
+
 As the code shows, values of `dispatch_mode`, `execute_mode` and `blocking`
 is attached the `generate_sequences` method.
 
@@ -786,6 +801,7 @@ https://github.com/verl-project/verl/blob/4ae9a0fdab229f75f080e9478807783ed4c971
     resource_pool = RayResourcePool(process_on_nodes=[config.trainer.n_gpus_per_node] * config.trainer.nnodes)
     wg = RayWorkerGroup(resource_pool=resource_pool, ray_cls_with_init=ray_cls_with_init)
 <
+
 During the initialization
 https://github.com/verl-project/verl/blob/c59ab2f4788f9a910836a9f2f53dcdb62dfa314e/verl/single_controller/ray/base.py#L184
 of `RayWorkerGroup`, two key steps occur:
@@ -815,6 +831,7 @@ https://github.com/verl-project/verl/blob/c59ab2f4788f9a910836a9f2f53dcdb62dfa31
                 continue  # Skip properties
             <<<to be continue 1>>>
 <
+
 When a method has the `MAGIC_ATTR`, the attributes set by `@register` are
 extracted:
 
@@ -828,6 +845,7 @@ extracted:
 
         <<<to be continue 2>>>
 <
+
 As show in the flow chart above, these attributes are fed into
 `func_generator`. However, `func_generator` takes `method_name`,
 `dispatch_fn`, `collect_fn`, `execute_fn`, `blocking`. We need to find the
@@ -849,6 +867,7 @@ https://github.com/verl-project/verl/blob/c59ab2f4788f9a910836a9f2f53dcdb62dfa31
         ...
     }
 <
+
 Similarly, the `execute_fn` is selected by `execute_mode` and extracted by:
 
 >python
@@ -866,6 +885,7 @@ Similarly, the `execute_fn` is selected by `execute_mode` and extracted by:
         raise
     <<<to be continue 3>>>
 <
+
 In this `generate_sequences` cases: -
 `dispatch_mode = Dispatch.DP_COMPUTE_PROTO` -
 `dispatch_fn = dispatch_dp_compute_data_proto` -
@@ -891,6 +911,7 @@ equals the number of Workers attached to the `worker_group`:
         kwargs = {k: [v] * worker_group.world_size for k, v in kwargs.items()}
         return args, kwargs
 <
+
 `dispatch_fn` of `DP_COMPUTE_PROTO` is dispatch_dp_compute_data_proto
 https://github.com/verl-project/verl/blob/c59ab2f4788f9a910836a9f2f53dcdb62dfa314e/verl/single_controller/base/decorator.py#L350,
 which uses `DataProto.chunk` to split a large `DataProto` into N smaller
@@ -909,6 +930,7 @@ which uses `DataProto.chunk` to split a large `DataProto` into N smaller
         )
         return splitted_args, splitted_kwargs
 <
+
 The `collect_fn` follows the same pattern and process a batch (list) of
 returned value from all workers of a `WorkerGroup` and merge it into a list
 as `collect_all_to_all` does or a large `DataProto` as
@@ -935,6 +957,7 @@ added to the `WorkerGroup` instance:
     except Exception as e:
         raise ValueError(f"Fail to set method_name {method_name}") from e
 <
+
 This makes the method invocable via the `WorkerGroup` interface.
 
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
@@ -949,12 +972,14 @@ like:
     rollout = Rollout()
     rollout.generate_sequences(batch)
 <
+
 With `verl`, the multiprocess program becomes:
 
 >python
     rollout = RayWorkerGroup(resource_pool=[4], RayClassWithArgs(Rollout))
     rollout.generate_sequences(batch)
 <
+
 call_chain_of_generate_sequences
 
 Behind this simple call: - `dispatch_fn` splits input across workers -

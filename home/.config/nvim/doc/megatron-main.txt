@@ -95,6 +95,7 @@ https://github.com/NVIDIA-NeMo/Megatron-Bridge/blob/main/examples/conversion/con
       --torch-dtype bfloat16 \
       --device-map auto
 <
+
 After this conversion, we are ready to load the checkpoints into a Megatron
 GPT model.
 
@@ -246,6 +247,7 @@ https://github.com/NVIDIA-NeMo/Megatron-Bridge/blob/main/examples/conversion/con
       --torch-dtype bfloat16 \
       --device-map auto
 <
+
 After this conversion, we are ready to load the checkpoints into a Megatron
 GPT model.
 
@@ -283,6 +285,7 @@ for Llama 3.0:
     --swiglu \
     --bf16 \
 <
+
 For Llama3.1 please use the following arguments:
 
 >text
@@ -352,6 +355,7 @@ https://github.com/NVIDIA-NeMo/Megatron-Bridge/blob/main/examples/conversion/con
       --torch-dtype bfloat16 \
       --device-map auto
 <
+
 After this conversion, we are ready to load the checkpoints into a Megatron
 GPT model.
 
@@ -811,6 +815,7 @@ and advanced features:
         if llm.is_primary_rank:
             results = llm.generate(prompts, SamplingParams(num_tokens_to_generate=64))
 <
+
   Mode and class compatibility: `MegatronAsyncLLM` requires
   `use_coordinator=True` (direct async is rejected at `__init__`).
   `MegatronLLM` supports both. So the three supported combinations are:
@@ -863,6 +868,7 @@ A minimal version:
         for r in results:
             print(r.generated_text)
 <
+
 `generate` accepts a single prompt or a batch, as strings or pre-tokenized
 token-id lists:
 
@@ -965,6 +971,7 @@ settings.
         return_log_probs=True,        # needed for RL: importance weights / KL
     )
 <
+
   `prompt_tokens` is no longer echoed by default. The engine drops prompt
   token ids before serializing a finished request, which saves the
   transmission cost for long prompts. `prompt_length` is always reported.
@@ -1058,6 +1065,7 @@ logging_step_interval
         enable_chunked_prefill=True,
     )
 <
+
 Some inference-relevant switches live on the model's `TransformerConfig`
 rather than `InferenceConfig`, because they must be set when you build the
 model: `batch_invariant_mode` (and `batch_invariant_backend` /
@@ -1121,6 +1129,7 @@ when a feature such as MoE router replay requires it:
         async_sched_mode=AsyncScheduleMode.LEGACY,   # or the string "legacy"
     )
 <
+
 The equivalent command-line option is
 `--inference-dynamic-batching-async-sched-mode legacy`.
 
@@ -1149,6 +1158,7 @@ and requires coordinator mode.
 >python
     sp = SamplingParams(num_tokens_to_generate=256, streaming=True, streaming_interval=4)
 <
+
 `streaming_interval` is the minimum number of unsent tokens per partial
 reply (an integer >= 1); raise it to trade latency for fewer messages.
 
@@ -1165,6 +1175,7 @@ requires a Hugging Face fast tokenizer; other tokenizers get an HTTP 400.
       -d '{"model": "EMPTY", "stream": true,
            "messages": [{"role": "user", "content": "Write a haiku about GPUs"}]}'
 <
+
 Programmatically, stream through `InferenceClient.add_request_streaming`,
 which returns an async iterator yielding
 `{"partial": {"request_id", "new_tokens"}}` frames followed by exactly one
@@ -1224,6 +1235,7 @@ https://github.com/NVIDIA/Megatron-LM/blob/main/examples/inference/run_inference
 
     asyncio.run(main())
 <
+
 `ServeConfig` fields: `host` (`"0.0.0.0"`), `port` (`5000`), `parsers` (`[]`
 --- response/reasoning/tool parsers, named by their registry keys:
 `deepseek-r1-reasoning`, `nemotron-v3-reasoning`, `qwen3-coder-tool`),
@@ -1244,6 +1256,7 @@ The same call works from a synchronous launcher:
                      inference_config=inference_config) as llm:
         llm.serve(ServeConfig(port=5000), blocking=True)
 <
+
 To launch the server using the wrapper:
 
 >bash
@@ -1252,6 +1265,7 @@ To launch the server using the wrapper:
         --hf-home /path/to/hf_home \
         --checkpoint /path/to/nemotron-3b-hybrid-moe
 <
+
 To verify that the server is ready, verify that you receive the following
 output:
 
@@ -1259,6 +1273,7 @@ output:
     INFO:root:Inference co-ordinator is ready to receive requests!
     INFO:hypercorn.error:Running on http://0.0.0.0:5000 (CTRL + C to quit)
 <
+
 Then query it with any OpenAI-compatible client. Chat templates, tool
 calling, and reasoning parsers are supported.
 
@@ -1273,6 +1288,7 @@ calling, and reasoning parsers are supported.
       -H "Content-Type: application/json" \
       -d '{"model": "EMPTY", "messages": [{"role": "user", "content": "Hi!"}]}'
 <
+
 >python
     from openai import OpenAI
 
@@ -1283,6 +1299,7 @@ calling, and reasoning parsers are supported.
     )
     print(resp.choices[0].message.content)
 <
+
   The dynamic server returns `"model": "EMPTY"` and does not validate the
   request `model` field. You can pass anything you like. Refer to
   |mcore-inference-user-guide-known-limitations|.
@@ -1310,6 +1327,7 @@ through the resharding module rather than through the inference API:
     llm.resume()
     llm.unpause()
 <
+
 The transport is selected by `refit_method`, exposed on the command line as
 `--refit-method`:
 
@@ -1354,6 +1372,7 @@ to `GPTInferenceWrapper`:
     )
     results = llm.generate(prompt, sampling_params, multi_modal_data={"image": image_bytes})
 <
+
 `multi_modal_data` follows vLLM's modality-dictionary shape; `"image"`
 accepts raw bytes, a list of raw bytes, or a preprocessed tensor dictionary.
 Batched prompts take one dictionary per prompt.
@@ -1422,6 +1441,7 @@ Pipeline Anatomy                 *mcore-inference-user-guide-pipeline-anatomy*
             │
     DynamicInferenceEngine     # add_request / step loop, coordinator integration
 <
+
 You can reach any of these from a constructed `llm` through `llm.context`,
 `llm.controller`, and `llm.engine`. Or build them explicitly, which is
 exactly what `MegatronLLM` and `MegatronAsyncLLM` do internally:
@@ -1508,6 +1528,7 @@ custom arrival schedules, batch-drain modes, or suspend and resume policies:
             finished.finalize_text(tokenizer)
             print(finished.request_id, finished.generated_text)
 <
+
 The engine owns checkpoint records internally and returns one flat,
 token-complete `DynamicInferenceRequest` per finished request. Its
 `generated_text` starts as `None`; direct low-level callers decode the
@@ -1563,6 +1584,7 @@ Run the offline example across modes:
     bash examples/inference/run_offline_inference.sh \
         --hf-token <HF_TOKEN> --checkpoint /path/to/qwen-1.5b --mode async --use-coordinator
 <
+
 All supported modes produce numerically identical generated text. Note that
 the example script's `--use-coordinator` flag defaults to off (direct mode),
 which is the opposite of the `MegatronLLM` constructor default.

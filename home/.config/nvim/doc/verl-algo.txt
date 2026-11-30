@@ -19,6 +19,7 @@ Assuming GSM8k/math dataset is preprocessed via:
 >bash
     python3 examples/data_preprocess/*.py
 <
+
 Refer to the table below to reproduce RL training from different pre-trained
 checkpoints. Below is the performance on the GSM8k dataset if not specified
 otherwise. More comprehensive benchmark results areavailable in the recipe
@@ -156,6 +157,7 @@ QUICKSTART                                              *algo-dapo-quickstart*
 >bash
     bash prepare_dapo_data.sh # This downloads the datasets to ${HOME}/verl/data by default
 <
+
 2. Submit the job to the Ray cluster from any machine:
 
 >bash
@@ -214,6 +216,7 @@ An example configuration:
         clip_ratio_low: 0.2
         clip_ratio_high: 0.28
 <
+
 `clip_ratio_low` and `clip_ratio_high` specify the `ε_(low)` and `ε_(high)`
 in the DAPO objective.
 
@@ -240,6 +243,7 @@ An example configuration:
         metric: acc # score / seq_reward / seq_final_reward / ...
         max_num_gen_batches: 10 # Non-positive values mean no upper limit
 <
+
 Setting `filter_groups.enable` to `True` will filter out groups whose
 outputs' `metric` are all the same, e.g., for `acc`, groups whose outputs'
 accuracies are all 1 or 0.
@@ -280,6 +284,7 @@ An example configuration:
         loss_agg_mode: "token-mean" # / "seq-mean-token-sum" / "seq-mean-token-mean"
         # NOTE: "token-mean" is the default behavior
 <
+
 Setting `loss_agg_mode` to `token-mean` will mean the (policy gradient) loss
 across all the tokens in all the sequences in a mini-batch.
 
@@ -311,6 +316,7 @@ An example configuration:
         len: 4096
         penalty_factor: 1.0
 <
+
 Setting `overlong_buffer.enable` to `True` will penalize the outputs whose
 lengths are overlong but still within the hard context limit.
 
@@ -380,11 +386,13 @@ Last updated: 02/25/2026.
 >bash
     bash prepare_dapo_data.sh # This downloads the datasets to ${HOME}/verl/data by default
 <
+
 2. Prepare the model:
 
 >bash
     hf download Qwen/Qwen3-30B-A3B-Base --local-dir ${HOME}/verl/models/Qwen3-30B-A3B-Base
 <
+
 3. Run the script:
 
 >bash
@@ -506,6 +514,7 @@ taking the KL-Cov approach as an example, you can simply run:
     conda activate your_env
     bash recipe/dapo/7b_kl_cov.sh
 <
+
 While for training Qwen2.5-32B on multi nodes, you can run the following
 commands:
 
@@ -772,6 +781,7 @@ https://github.com/eric-haibin-lin/verl-data/blob/experiments/gsm8k/qwen2-7b-fsd
 >bash
     bash examples/grpo_trainer/run_qwen3_8b_fsdp.sh
 <
+
 For more reference performance, please see
 https://verl.readthedocs.io/en/latest/algo/baseline.html
 
@@ -1020,6 +1030,7 @@ add the others.
     +distillation.teacher_models.teacher_model2.key=hiyouga/geometry3k
     +distillation.teacher_models.teacher_model2.model_path=Qwen/Qwen3-VL-4B-Instruct
 <
+
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
 
                            *algo-opd-distillation-teacher-models-name-key-str*
@@ -1224,6 +1235,7 @@ resource pool, and specify the teacher model and inference server settings:
                 name: vllm
                 gpu_memory_utilization: 0.8
 <
+
 The teacher must share the student's tokenizer and vocabulary. This is
 usually true for models from the same family, such as a `Qwen3-8B` student
 and a `Qwen3-32B` teacher.
@@ -1302,6 +1314,7 @@ policy-gradient distillation:
           topk: 128
           use_policy_gradient: false
 <
+
 To use the tail-aware coarse-grained objective without any additional
 overhead in the teacher log-probability computation (the teacher request and
 payload are unchanged):
@@ -1315,6 +1328,7 @@ payload are unchanged):
           tail_mass_eps: 1.0e-6
           use_policy_gradient: false
 <
+
 Do not use `forward_kl_topk` or `forward_kl_topk_tail` with
 `use_policy_gradient=true`. These top-`k` losses contain distributional
 information for many teacher-preferred tokens, but a policy-gradient update
@@ -1347,6 +1361,7 @@ clipping range:
           clip_ratio_low: 0.2
           clip_ratio_high: 0.28
 <
+
 Currently, only `policy_loss_mode=vanilla` is supported. Other policy-loss
 modes, such as `dppo_tv`, require additional parameters and are not
 implemented for OPD.
@@ -1373,6 +1388,7 @@ To combine task rewards with distillation:
           use_task_rewards: true
           distillation_loss_coef: 1.5
 <
+
 When `use_task_rewards=false`, the PPO/GRPO task-reward loss is zeroed and
 the update optimizes only the distillation loss.
 
@@ -1411,6 +1427,7 @@ model path, replica count, and inference configuration.
        shuffle: true
        reward_fn_key: data_source
 <
+
 In this example, the teacher pool has `8 * 2 = 16` GPUs. Assuming
 `data_parallel_size=1` and `pipeline_model_parallel_size=1`, the teacher
 footprints are:
@@ -1433,12 +1450,14 @@ expected number of nodes implied by its `per_replica_world_size`:
 >python
     per_replica_world_size = tensor_model_parallel_size * data_parallel_size * pipeline_model_parallel_size
 <
+
 With `n_gpus_per_node=8`, the example above aligns cleanly:
 
 >text
     node 0: [gsm8k replica 0: 2 GPUs] [gsm8k replica 1: 2 GPUs] [geo3k replica 0: 4 GPUs]
     node 1: [geo3k replica 1: 4 GPUs] [geo3k replica 2: 4 GPUs]
 <
+
 No replica crosses a node boundary unless its `per_replica_world_size`
 requires multiple nodes.
 
@@ -1457,6 +1476,7 @@ becomes
     node 0: [a_0: 0,1,2] [a_1: 3,4,5] [b_0: 6,7,...
     node 1:                                     ...,8,9,10] [b_1: 11,12,13,14,15]
 <
+
 Replica `b_0` spans bundles `[6, 11)` --- straddling node 0 (bundles 6, 7)
 and node 1 (bundles 8, 9, 10). A 5-GPU replica with `n_gpus_per_node=8` is
 expected to fit on a single node (`ceil(5 / 8) = 1`), so
@@ -1837,6 +1857,7 @@ cumulative variance weights `W_t`. The optimal baseline per token is
     W_t = Σ_{j=1}^t (1 - 2π_j + Σπ_j²),
     Σπ_j² = exp(logsumexp(2·logits_j) - 2·logsumexp(logits_j)).
 <
+
 The final advantage is `(G_t - B*_t) · mask_t`, so padding tokens stay at
 zero.
 
@@ -1893,6 +1914,7 @@ from the variance identity
 >python
     Var(ĝ) = E[||ĝ||²] - ||E[ĝ]||²,
 <
+
 which states that the variance of any stochastic gradient equals the mean
 squared magnitude minus the squared norm of its expectation.
 
@@ -1901,12 +1923,14 @@ For a trajectory `τ`, the policy-gradient estimator is
 >text
     ĝ(τ) = ∇ log π_θ(τ) · A(τ),        A(τ) = R(τ) - B.
 <
+
 The logit-gradient proxy approximates the squared gradient norm without an
 extra backward pass:
 
 >text
     ||ĝ(τ)||² ≈ Ŵ(τ) · A(τ)²,
 <
+
 where `Ŵ(τ)` is the realized energy built. Given a mini-batch `{τ_i}` of
 size `N`, we decompose its statistics into three diagnostics:
 
@@ -2074,6 +2098,7 @@ https://github.com/eric-haibin-lin/verl-data/blob/experiments/gsm8k/Qwen2.5-0.5B
       actor_rollout_ref.actor.ppo_micro_batch_size=2 \
       critic.ppo_micro_batch_size=2
 <
+
 Reference performance with verl v0.2:
 
 Model                          Method             Score  Link
@@ -2641,6 +2666,7 @@ Configuration:
 >python
     config = RolloutCorrectionConfig.decoupled_token_is(threshold=2.0)
 <
+
 Components:
 
 - Operating Mode: Decoupled (3 policies)
@@ -2658,6 +2684,7 @@ Equivalent YAML:
         rollout_rs: null
         bypass_mode: false # Decoupled mode
 <
+
 Properties:
 
 - Independent truncation per token
@@ -2681,6 +2708,7 @@ Configuration:
 >python
     config = RolloutCorrectionConfig.decoupled_seq_is(threshold=2.0)
 <
+
 Components:
 
 - Operating Mode: Decoupled (3 policies)
@@ -2698,6 +2726,7 @@ Equivalent YAML:
         rollout_rs: null
         bypass_mode: false # Decoupled mode
 <
+
 Properties:
 
 - Multiplicative aggregation across sequence
@@ -2720,6 +2749,7 @@ Configuration:
 >python
     config = RolloutCorrectionConfig.decoupled_seq_is_rs(is_threshold=2.0, rs_threshold="0.5_2.0")
 <
+
 Components:
 
 - Operating Mode: Decoupled (3 policies)
@@ -2738,6 +2768,7 @@ Equivalent YAML:
         rollout_rs_threshold: 0.5_2.0
         bypass_mode: false # Decoupled mode
 <
+
 Properties:
 
 - Double mechanism: IS reweighting (Seq-TIS) + rejection filtering (Seq-MIS)
@@ -2766,6 +2797,7 @@ Configuration:
 >python
     config = RolloutCorrectionConfig.bypass_ppo_clip()
 <
+
 Components:
 
 - Operating Mode: Bypass (2 policies: π_rollout = π_old, π_θ)
@@ -2782,6 +2814,7 @@ Equivalent YAML:
       bypass_mode: true
       loss_type: ppo_clip
 <
+
 Properties:
 
 - PPO clipped objective in bypass mode
@@ -2814,6 +2847,7 @@ Configuration:
 >python
     config = RolloutCorrectionConfig.bypass_pg_is(threshold=2.0)
 <
+
 Components:
 
 - Operating Mode: Bypass (2 policies: π_rollout, π_θ)
@@ -2832,6 +2866,7 @@ Equivalent YAML:
       bypass_mode: true
       loss_type: reinforce # REINFORCE with explicit IS weights
 <
+
 Properties:
 
 - REINFORCE loss with explicit IS weights (no PPO clipping)
@@ -2854,6 +2889,7 @@ Configuration:
     config = RolloutCorrectionConfig.bypass_pg_token_tis_sc(threshold=2.0)                          # + token-TIS
     config = RolloutCorrectionConfig.bypass_pg_token_icepop_sc(threshold=5.0, threshold_lower=0.5)  # + token-IcePop
 <
+
 Components:
 
 - Operating Mode: Bypass (2 policies: π_rollout, π_θ)
@@ -2875,6 +2911,7 @@ Equivalent YAML:
         rollout_is_threshold: 2.0
         score_centering: true
 <
+
 Properties:
 
 - Centers the policy-gradient score to address the drift term
@@ -2979,6 +3016,7 @@ Python:
         rollout_rs_threshold=2.0,
     )
 <
+
 Properties: Per-token IS weights + per-token RS mask.
 
 2. Pure Token RS (`token_rs`)       *algo-rollout_corr-pure-token-rs-token-rs*
@@ -2994,6 +3032,7 @@ Python:
         rollout_rs_threshold=2.0,
     )
 <
+
 Properties: Token-level RS mask, no IS reweighting.
 
 3. Pure Sequence RS (`seq_rs`)     *algo-rollout_corr-pure-sequence-rs-seq-rs*
@@ -3009,6 +3048,7 @@ Python:
         rollout_rs_threshold="0.5_2.0",
     )
 <
+
 Properties: Sequence-level RS mask, no IS reweighting.
 
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
@@ -3181,6 +3221,7 @@ This workflow uses bypass mode for efficiency.
           bypass_mode: true # Bypass mode (recommended)
           loss_type: ppo_clip # Default: PPO clipped objective
 <
+
    Monitor `rollout_corr/kl`, `rollout_corr/log_ppl_abs_diff`,
    `rollout_corr/chi2_token` to assess off-policy gap.
 
@@ -3194,6 +3235,7 @@ This workflow uses bypass mode for efficiency.
           bypass_mode: true # Bypass mode
           loss_type: ppo_clip # or "reinforce" for explicit IS weights
 <
+
    This excludes outliers from training without modifying gradients.
 
 3. Enable full IS correction (with REINFORCE loss) once comfortable with
@@ -3576,6 +3618,7 @@ Start with the basic token-level truncate configuration:
 >bash
     bash examples/rollout_correction/run_qwen2_5_7b_fsdp.sh
 <
+
 Monitor metrics for 1-2 epochs before adjusting parameters.
 
 CONFIGURATION EXAMPLES              *algo-rollout_corr-configuration-examples*
@@ -3627,6 +3670,7 @@ Example 5: Bypass Mode with PPO-clip (Default)
         bypass_mode: true # Skip old_log_prob computation
         loss_type: ppo_clip # PPO clipped objective (default)
 <
+
 Skips expensive `actor.compute_log_prob()` forward pass. PPO ratio =
 π_θ/π_rollout handles IS.
 
@@ -3641,6 +3685,7 @@ Example 6: Bypass Mode with REINFORCE
       bypass_mode: true
       loss_type: reinforce # REINFORCE with explicit IS weights
 <
+
 No PPO clipping, pure policy gradient with IS correction
 
     *algo-rollout_corr-example-7-bypass-mode-with-ppo-clip-rejection-sampling*
@@ -3655,6 +3700,7 @@ Example 7: Bypass Mode with PPO-clip + Rejection Sampling
       bypass_mode: true
       loss_type: ppo_clip # PPO clipped objective (IS handled by ratio)
 <
+
 PPO clipping with rejection sampling. IS handled by PPO ratio (no explicit
 IS weights).
 
@@ -3741,6 +3787,7 @@ Example: Plot IS weight distribution
         plt.savefig('rollout_is_metrics.png', dpi=150)
         print("Saved plot to rollout_is_metrics.png")
 <
+
 Example: Metric collection during training
 
 >python
@@ -3787,6 +3834,7 @@ Run the test suite to verify everything works:
     # Integration tests (if pytest is available)
     pytest tests/trainer/ppo/test_rollout_corr_integration.py -v
 <
+
 Expected output: All tests pass ✓
 
 ADDITIONAL RESOURCES                  *algo-rollout_corr-additional-resources*
@@ -4000,6 +4048,7 @@ recipe, based on the provided test log using GSM8K and Qwen2.5-3B-Instruct.
        # Install verl with sglang extras
        python3 -m uv pip install -e ".[sglang]"
 <
+
    Note: If `flash-attn` installation fails, try the manual steps again or
    consult its documentation.
 
@@ -4153,6 +4202,7 @@ based on verl's evaluation framework.
     export CUDA_VISIBLE_DEVICES=0,1,2,3
     bash recipe/sppo/run_qwen2.5-7b_rm.sh
 <
+
 Note that the installation would occasionally fail to install flash-attn. If
 this happens, you can install it manually by running:
 

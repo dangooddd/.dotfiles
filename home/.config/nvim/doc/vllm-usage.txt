@@ -89,6 +89,7 @@ You can start the server using Python, or using
 >bash
     vllm serve unsloth/Llama-3.2-1B-Instruct
 <
+
 Then query the endpoint to get the latest metrics from the server:
 
   Output: ~
@@ -427,6 +428,7 @@ the request-phase histograms, whose smallest default boundary is 0.3s:
     vllm serve Qwen/Qwen3-0.6B \
         --custom-histogram-buckets '{"request_latency": [0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 5.0, 30.0]}'
 <
+
 Each family key overrides a group of related histograms:
 
 Family key               Histograms
@@ -1535,6 +1537,7 @@ of environment variable names to exclude from propagation:
       "MY_INTERNAL_SERVICE_KEY"
     ]
 <
+
 Any variable listed here will not be copied from the driver to workers.
 
                           *usage-security-index-2-minimize-driver-environment*
@@ -1823,6 +1826,7 @@ each. It is on by default and logged once per model:
       linear    |    96 | DeepGemmFp8BlockScaledMMKernel                                | model.layers.[0-47].self_attn.{qkv_proj,o_proj}
       moe       |    48 | TrtLlmFp8ExpertsMonolithic [w=float8_e4m3fn, a=float8_e4m3fn] | model.layers.[0-47].mlp.experts.routed_experts
 <
+
 Each row is one backend: the kind of layer, how many layers run it, the
 kernel or attention backend selected, and the layer names with index
 ranges collapsed. Unquantized linear layers show their weight dtype
@@ -1878,6 +1882,7 @@ after model warmup and reports an error such as:
 >text
     RuntimeError: GPU<->CPU sync detected - avoid it or wrap with gpu_sync_allowed()
 <
+
 For dots.ocr, you can check image inference at TP=1 or TP=2. For
 example, start a two-GPU server with:
 
@@ -1888,6 +1893,7 @@ example, start a two-GPU server with:
         --max-model-len 4096 \
         --limit-mm-per-prompt '{"image": 1}'
 <
+
 Send an image request after the server is ready so that the check
 exercises the vision encoder. A text-only request does not run this part
 of the model. See |features-multimodal_inputs-index-online-serving| for
@@ -1914,6 +1920,7 @@ are executed in a subprocess. You will experience something like:
                           ^^^^^^^^^^^^^
     bdb.BdbQuit
 <
+
 One solution is using forked-pdb
 https://github.com/Lightning-AI/forked-pdb. Install with
 `pip install fpdb` and set a breakpoint with something like:
@@ -1921,6 +1928,7 @@ https://github.com/Lightning-AI/forked-pdb. Install with
 >python
     __import__('fpdb').ForkedPdb().set_trace()
 <
+
 Another option is to disable multiprocessing entirely, with the
 `VLLM_ENABLE_V1_MULTIPROCESSING` environment variable. This keeps the
 scheduler in the same process, so you can use stock `pdb` breakpoints:
@@ -2032,6 +2040,7 @@ number of GPUs you want to use:
 >bash
     NCCL_DEBUG=TRACE torchrun --nproc-per-node=<number-of-GPUs> test.py
 <
+
 If you are testing with multi-nodes, adjust `--nproc-per-node` and
 `--nnodes` according to your setup and set `MASTER_ADDR` to the correct
 IP address and port of the master node (e.g., `10.0.0.1:29400`),
@@ -2044,6 +2053,7 @@ reachable from all nodes. Then, run:
         --rdzv_endpoint=$MASTER_ADDR \
         --node-rank $NODE_RANK test.py
 <
+
 Set `MASTER_ADDR` to the IP address and port of the master node (e.g.,
 `10.0.0.1:29400`), reachable from all nodes. Set `NODE_RANK` to `0` on
 the master node and `1`, `2`, ... on the workers. Adjust
@@ -2085,6 +2095,7 @@ If you have seen a warning in your logs like this:
         https://docs.vllm.ai/en/latest/usage/troubleshooting.html#python-multiprocessing
         for more information.
 <
+
 or an error from Python that looks like this:
 
   Logs: ~
@@ -2117,6 +2128,7 @@ then you must update your Python code to guard usage of `vllm` behind a
 
     llm = vllm.LLM(...)
 <
+
 try this instead:
 
 >python
@@ -2168,6 +2180,7 @@ If you see an error like:
         raise ValueError(
     ValueError: Model architectures ['<arch>'] failed to be inspected. Please check the logs for more details.
 <
+
 It means that vLLM failed to import the model file. Usually, it is
 related to missing dependencies or outdated binaries in the vLLM build.
 Please read the logs carefully to determine the root cause of the error.
@@ -2183,6 +2196,7 @@ If you see an error like:
         for arch in architectures:
     TypeError: 'NoneType' object is not iterable
 <
+
 or:
 
 >text
@@ -2190,6 +2204,7 @@ or:
         raise ValueError(
     ValueError: Model architectures ['<arch>'] are not supported for now. Supported architectures: [...]
 <
+
 But you are sure that the model is in the
 |vllm-models-supported_models-index|, there may be some issue with
 vLLM's model resolution. In that case, please follow
@@ -2230,6 +2245,7 @@ look like this:
      RuntimeError: NCCL error: unhandled system error (run with NCCL_DEBUG=INFO for details)
     ...
 <
+
 This indicates vLLM failed to initialize the NCCL communicator, possibly
 due to a missing `IPC_LOCK` linux capability or an unmounted `/dev/shm`.
 Refer to |serving-parallelism_scaling-index-enabling-gpudirect-rdma| for
@@ -2285,6 +2301,7 @@ script that initializes CUDA via vLLM:
     print(f"CUDA device count: {torch.accelerator.device_count()}")
     EOF
 <
+
 Note that we use CUDA 12.9 as an example here, and you may want to
 install a higher version of cuda-compat package in case vLLM's default
 CUDA version goes higher.
@@ -2308,6 +2325,7 @@ If you use triton kernels with cuda 13, you might see an error like
         raise self._format_exception(outputs) from None
     vllm.v1.engine.exceptions.EngineDeadError: EngineCore encountered an issue. See stack trace (above) for the root cause.
 <
+
 It means that the ptxas in the triton bundle is not compatible with your
 device. You need to set `TRITON_PTXAS_PATH` environment variable to use
 cuda toolkit's ptxas manually instead:

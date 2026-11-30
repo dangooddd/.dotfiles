@@ -257,22 +257,26 @@ as running:
 >bash
     curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 <
+
 Or you can easily update it with the following command:
 
 >bash
     rustup update
 <
+
 Once rust is installed, we can start retrieving the sources for 🤗
 Tokenizers:
 
 >bash
     git clone https://github.com/huggingface/tokenizers
 <
+
 Then we go into the python bindings folder:
 
 >bash
     cd tokenizers/bindings/python
 <
+
 At this point you should have your virtual environment already
 activated. In order to compile 🤗 Tokenizers, you need to:
 
@@ -325,18 +329,21 @@ normalization and removing accents as an example:
     from tokenizers.normalizers import NFD, StripAccents
     normalizer = normalizers.Sequence([NFD(), StripAccents()])
 <
+
 You can manually test that normalizer by applying it to any string:
 
 >python
     normalizer.normalize_str("Héllò hôw are ü?")
     # "Hello how are u?"
 <
+
 When building a `Tokenizer`, you can customize its normalizer by just
 changing the corresponding attribute:
 
 >python
     tokenizer.normalizer = normalizer
 <
+
 Of course, if you change the way a tokenizer applies normalization, you
 should probably retrain it from scratch afterward.
 
@@ -360,6 +367,7 @@ pre-tokenizer:
     #  ("?", (18, 19)), ("I", (20, 21)), ("'", (21, 22)), ('m', (22, 23)), ("fine", (24, 28)),
     #  (",", (28, 29)), ("thank", (30, 35)), ("you", (36, 39)), (".", (39, 40))]
 <
+
 The output is a list of tuples, with each tuple containing one word and
 its span in the original sentence (which is used to determine the final
 `offsets` of our `Encoding`). Note that splitting on punctuation will
@@ -376,12 +384,14 @@ separating numbers in their individual digits:
     pre_tokenizer.pre_tokenize_str("Call 911!")
     # [("Call", (0, 4)), ("9", (5, 6)), ("1", (6, 7)), ("1", (7, 8)), ("!", (8, 9))]
 <
+
 As we saw in the `quicktour`, you can customize the pre-tokenizer of a
 `Tokenizer` by just changing the corresponding attribute:
 
 >python
     tokenizer.pre_tokenizer = pre_tokenizer
 <
+
 Of course, if you change the way the pre-tokenizer, you should probably
 retrain your tokenizer from scratch afterward.
 
@@ -427,6 +437,7 @@ model:
         special_tokens=[("[CLS]", 1), ("[SEP]", 2)],
     )
 <
+
 Note that contrarily to the pre-tokenizer or the normalizer, you don't
 need to retrain a tokenizer after changing its post-processor.
 
@@ -442,6 +453,7 @@ model:
     from tokenizers.models import WordPiece
     bert_tokenizer = Tokenizer(WordPiece(unk_token="[UNK]"))
 <
+
 Then we know that BERT preprocesses texts by removing accents and
 lowercasing. We also use a unicode normalizer:
 
@@ -450,12 +462,14 @@ lowercasing. We also use a unicode normalizer:
     from tokenizers.normalizers import NFD, Lowercase, StripAccents
     bert_tokenizer.normalizer = normalizers.Sequence([NFD(), Lowercase(), StripAccents()])
 <
+
 The pre-tokenizer is just splitting on whitespace and punctuation:
 
 >python
     from tokenizers.pre_tokenizers import Whitespace
     bert_tokenizer.pre_tokenizer = Whitespace()
 <
+
 And the post-processing uses the template we saw in the previous
 section:
 
@@ -470,6 +484,7 @@ section:
         ],
     )
 <
+
 We can use this tokenizer and train on it on wikitext like in the
 `quicktour`:
 
@@ -499,6 +514,7 @@ tokens with spaces:
     tokenizer.decode([1, 27253, 16, 93, 11, 5097, 5, 7961, 5112, 6218, 0, 35, 2])
     # "Hello , y ' all ! How are you ?"
 <
+
 If you used a model that added special characters to represent subtokens
 of a given “word” (like the `"##"` in WordPiece) you will need to
 customize the `decoder` to treat them properly. If we take our previous
@@ -511,6 +527,7 @@ customize the `decoder` to treat them properly. If we take our previous
     bert_tokenizer.decode(output.ids)
     # "welcome to the tok ##eni ##zer ##s library ."
 <
+
 But by changing it to a proper decoder, we get:
 
 >python
@@ -563,6 +580,7 @@ instantiate one with a BPE model:
     from tokenizers.models import BPE
     tokenizer = Tokenizer(BPE(unk_token="[UNK]"))
 <
+
 To train our tokenizer on the wikitext files, we will need to
 instantiate a trainer, in this case a `BpeTrainer`
 
@@ -570,6 +588,7 @@ instantiate a trainer, in this case a `BpeTrainer`
     from tokenizers.trainers import BpeTrainer
     trainer = BpeTrainer(special_tokens=["[UNK]", "[CLS]", "[SEP]", "[PAD]", "[MASK]"])
 <
+
 We can set the training arguments like `vocab_size` or `min_frequency`
 (here left at their default values of 30,000 and 0) but the most
 important part is to give the `special_tokens` we plan to use later on
@@ -594,6 +613,7 @@ splitting on whitespace.
     from tokenizers.pre_tokenizers import Whitespace
     tokenizer.pre_tokenizer = Whitespace()
 <
+
 Now, we can just call the `Tokenizer.train` method with any list of
 files we want to use:
 
@@ -601,6 +621,7 @@ files we want to use:
     files = [f"data/wikitext-103-raw/wiki.{split}.raw" for split in ["test", "train", "valid"]]
     tokenizer.train(files, trainer)
 <
+
 This should only take a few seconds to train our tokenizer on the full
 wikitext dataset! To save the tokenizer in one file that contains all
 its configuration and vocabulary, just use the `Tokenizer.save` method:
@@ -608,6 +629,7 @@ its configuration and vocabulary, just use the `Tokenizer.save` method:
 >python
     tokenizer.save("data/tokenizer-wiki.json")
 <
+
 and you can reload your tokenizer from that file with the
 `Tokenizer.from_file` `classmethod`:
 
@@ -623,6 +645,7 @@ with the `Tokenizer.encode` method:
 >python
     output = tokenizer.encode("Hello, y'all! How are you 😁 ?")
 <
+
 This applied the full pipeline of the tokenizer on the text, returning
 an `Encoding` object. To learn more about this pipeline, and how to
 apply (or customize) parts of it, check out this page
@@ -636,6 +659,7 @@ segmentation of your text in tokens:
     print(output.tokens)
     # ["Hello", ",", "y", "'", "all", "!", "How", "are", "you", "[UNK]", "?"]
 <
+
 Similarly, the `ids` attribute will contain the index of each of those
 tokens in the tokenizer's vocabulary:
 
@@ -643,6 +667,7 @@ tokens in the tokenizer's vocabulary:
     print(output.ids)
     # [27253, 16, 93, 11, 5097, 5, 7961, 5112, 6218, 0, 35]
 <
+
 An important feature of the 🤗 Tokenizers library is that it comes with
 full alignment tracking, meaning you can always get the part of your
 original sentence that corresponds to a given token. Those are stored in
@@ -655,6 +680,7 @@ the offset at the index:
     print(output.offsets[9])
     # (26, 27)
 <
+
 and those are the indices that correspond to the emoji in the original
 sentence:
 
@@ -680,6 +706,7 @@ double-check, we can use the `Tokenizer.token_to_id` method:
     tokenizer.token_to_id("[SEP]")
     # 2
 <
+
 Here is how we can set the post-processing to give us the traditional
 BERT inputs:
 
@@ -694,6 +721,7 @@ BERT inputs:
         ],
     )
 <
+
 Let's go over this snippet of code in more details. First we specify the
 template for single sentences: those should have the form
 `"[CLS] $A [SEP]"` where `$A` represents our sentence.
@@ -717,6 +745,7 @@ as before:
     print(output.tokens)
     # ["[CLS]", "Hello", ",", "y", "'", "all", "!", "How", "are", "you", "[UNK]", "?", "[SEP]"]
 <
+
 To check the results on a pair of sentences, we just pass the two
 sentences to `Tokenizer.encode`:
 
@@ -725,12 +754,14 @@ sentences to `Tokenizer.encode`:
     print(output.tokens)
     # ["[CLS]", "Hello", ",", "y", "'", "all", "!", "[SEP]", "How", "are", "you", "[UNK]", "?", "[SEP]"]
 <
+
 You can then check the type IDs attributed to each token is correct with
 
 >python
     print(output.type_ids)
     # [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1]
 <
+
 If you save your tokenizer with `Tokenizer.save`, the post-processor
 will be saved along.
 
@@ -743,6 +774,7 @@ your texts by batches by using the `Tokenizer.encode_batch` method:
 >python
     output = tokenizer.encode_batch(["Hello, y'all!", "How are you 😁 ?"])
 <
+
 The output is then a list of `Encoding` objects like the ones we saw
 before. You can process together as many texts as you like, as long as
 it fits in memory.
@@ -756,6 +788,7 @@ sentences B:
         [["Hello, y'all!", "How are you 😁 ?"], ["Hello to you too!", "I'm fine, thank you!"]]
     )
 <
+
 When encoding multiple sentences, you can automatically pad the outputs
 to the longest sentence present by using `Tokenizer.enable_padding`,
 with the `pad_token` and its ID (which we can double-check the id for
@@ -764,6 +797,7 @@ the padding token with `Tokenizer.token_to_id` like before):
 >python
     tokenizer.enable_padding(pad_id=3, pad_token="[PAD]")
 <
+
 We can set the `direction` of the padding (defaults to the right) or a
 given `length` if we want to pad every sample to that specific number
 (here we leave it unset to pad to the size of the longest text).
@@ -773,6 +807,7 @@ given `length` if we want to pad every sample to that specific number
     print(output[1].tokens)
     # ["[CLS]", "How", "are", "you", "[UNK]", "?", "[SEP]", "[PAD]"]
 <
+
 In this case, the `attention mask` generated by the tokenizer takes the
 padding into account:
 
@@ -806,6 +841,7 @@ classic pretrained BERT tokenizer:
 
     tokenizer = BertWordPieceTokenizer("bert-base-uncased-vocab.txt", lowercase=True)
 <
+
 as long as you have downloaded the file `bert-base-uncased-vocab.txt`
 with
 
@@ -835,6 +871,7 @@ For all the examples listed below, we'll use the same
         special_tokens=["<PAD>", "<BOS>", "<EOS>"],
     )
 <
+
 This tokenizer is based on the |tokenizers.models.Unigram| model. It
 takes care of normalizing the input using the NFKC Unicode normalization
 method, and uses a |tokenizers.pre_tokenizers.ByteLevel| pre-tokenizer
@@ -861,6 +898,7 @@ is by using a `List`{.interpreted-text role=“obj”}:
     ]
     tokenizer.train_from_iterator(data, trainer=trainer)
 <
+
 Easy, right? You can use anything working as an iterator here, be it a
 `List`{.interpreted-text role=“obj”}, `Tuple`{.interpreted-text
 role=“obj”}, or a `np.Array`{.interpreted-text role=“obj”}. Anything
@@ -880,6 +918,7 @@ Let's start by loading our dataset:
     import datasets  # type: ignore[import-not-found]
     dataset = datasets.load_dataset("Salesforce/wikitext", "wikitext-103-raw-v1", split="train+test+validation")
 <
+
 The next step is to build an iterator over this dataset. The easiest way
 to do this is probably by using a generator:
 
@@ -890,6 +929,7 @@ to do this is probably by using a generator:
         for batch in tok_dataset.iter(batch_size):
             yield batch["text"]
 <
+
 As you can see here, for improved efficiency we can actually provide a
 batch of examples used to train, instead of iterating over them one by
 one. By doing so, we can expect performances very similar to those we
@@ -902,6 +942,7 @@ length of the dataset:
 >python
     tokenizer.train_from_iterator(batch_iterator(), trainer=trainer, length=len(dataset))
 <
+
 And that's it!
 
 USING GZIP FILES                       *training_from_memory-using-gzip-files*
@@ -914,6 +955,7 @@ simple to train on such files:
     with gzip.open("data/my-file.0.gz", "rt") as f:
         tokenizer.train_from_iterator(f, trainer=trainer)
 <
+
 Now if we wanted to train from multiple gzip files, it wouldn't be much
 harder:
 
@@ -926,6 +968,7 @@ harder:
                     yield line
     tokenizer.train_from_iterator(gzip_iterator(), trainer=trainer)
 <
+
 And voilà!
 
  vim:tw=78:ts=8:ft=help:norl:

@@ -46,6 +46,7 @@ To initialize the DeepSpeed engine:
                                                          model=model,
                                                          model_parameters=params)
 <
+
 `deepspeed.initialize` ensures that all of the necessary setup required for
 distributed data parallel or mixed precision training are done appropriately
 under the hood. In addition to wrapping the model, DeepSpeed can construct
@@ -60,11 +61,13 @@ If you already have a distributed environment setup, you'd need to replace:
 >python
     torch.distributed.init_process_group(...)
 <
+
 with:
 
 >python
     deepspeed.init_distributed()
 <
+
 The default is to use the NCCL backend, which DeepSpeed has been thoroughly
 tested with, but you can also override the default
 https://deepspeed.readthedocs.io/en/latest/initialize.html#distributed-initialization.
@@ -92,6 +95,7 @@ backward propagation (`backward`), and weight updates (`step`).
         #weight update
         model_engine.step()
 <
+
 Under the hood, DeepSpeed automatically performs the necessary operations
 required for distributed data parallel training, in mixed precision, with a
 pre-defined learning rate scheduler:
@@ -151,6 +155,7 @@ identify a checkpoint:
             ckpt_id = loss.item()
             model_engine.save_checkpoint(args.save_dir, ckpt_id, client_sd = client_sd)
 <
+
 DeepSpeed can automatically save and restore the model, optimizer, and the
 learning rate scheduler states while hiding away these details from the
 user. However, the user may want to save additional data that are unique to
@@ -215,6 +220,7 @@ example,
     worker-1 slots=4
     worker-2 slots=4
 <
+
 specifies that two machines named worker-1 and worker-2 each have four GPUs
 to use for training.
 
@@ -230,6 +236,7 @@ nodes and GPUs specified in `myhostfile`:
     deepspeed --hostfile=myhostfile <client_entry.py> <client args> \
       --deepspeed --deepspeed_config ds_config.json
 <
+
 Alternatively, DeepSpeed allows you to restrict distributed training of your
 model to a subset of the available nodes and GPUs. This feature is enabled
 through two command line arguments: `--num_nodes` and `--num_gpus`. For
@@ -241,6 +248,7 @@ the following command:
         <client_entry.py> <client args> \
         --deepspeed --deepspeed_config ds_config.json
 <
+
 You can instead include or exclude specific resources using the `--include`
 and `--exclude` flags. For example, to use all available resources except
 GPU 0 on node worker-2 and GPUs 0 and 1 on worker-3:
@@ -250,6 +258,7 @@ GPU 0 on node worker-2 and GPUs 0 and 1 on worker-3:
         <client_entry.py> <client args> \
         --deepspeed --deepspeed_config ds_config.json
 <
+
 Similarly, you can use only GPUs 0 and 1 on worker-2:
 
 >bash
@@ -276,6 +285,7 @@ nodes. The command should be structured as follows:
         <client_entry.py> <client args> \
         --deepspeed --deepspeed_config ds_config.json
 <
+
 - `--hostfile=myhostfile`: Specifies the hostfile that contains information
   about the nodes and GPUs.
 - `--no_ssh`: Enables the no-SSH mode.
@@ -318,6 +328,7 @@ prior to training. The user can simply add these variables to a
     NCCL_IB_DISABLE=1
     NCCL_SOCKET_IFNAME=eth0
 <
+
 DeepSpeed will then make sure that these environment variables are set when
 launching each process on every node across their training job.
 
@@ -362,6 +373,7 @@ would work to launch just on devices 0 and 1 of the current node:
 >bash
     deepspeed --include localhost:0,1 ...
 <
+
 >bash
     CUDA_VISIBLE_DEVICES=0,1 deepspeed ...
 <

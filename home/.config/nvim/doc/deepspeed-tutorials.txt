@@ -45,6 +45,7 @@ Below is an example of the new method:
     )
     output = pipe('Input String')
 <
+
 Previously, to run inference with only tensor parallelism for the models
 that don't have kernel injection support, you could pass an injection policy
 that showed the two specific linear layers on a Transformer Encoder/Decoder
@@ -75,6 +76,7 @@ Below, we show an example of this previous method:
     )
     output = pipe('Input String')
 <
+
 With automatic tensor parallelism, we do not need to provide the injection
 policy for supported models. The injection policy will be determined at
 runtime and applied automatically.
@@ -99,6 +101,7 @@ parallelism. Set the `test_performance` flag to collect performance data:
 >bash
     deepspeed --num_gpus <num_gpus> DeepSpeedExamples/inference/huggingface/text-generation/inference-test.py --name <model> --batch_size <batch_size> --test_performance
 <
+
 To enable tensor parallelism, you need to use the flag `ds_inference` for
 the compatible models:
 
@@ -282,6 +285,7 @@ does not change.
         engine.backward(outputs.loss)
         engine.step()
 <
+
 Compatibility note: For backward compatibility, you can still call
 `set_autotp_mode(training=True)` and `deepspeed.tp_model_init(...)`, but
 they are not required when the DeepSpeed config provides the necessary
@@ -304,6 +308,7 @@ in the DeepSpeed config:
         }
     }
 <
+
 For the list of available presets, see supported models
 https://deepspeed.readthedocs.io/en/latest/training.html#autotp-supported-models.
 
@@ -334,6 +339,7 @@ For models that define a `tp_plan`, you only need a minimal config:
         "tensor_parallel": { "autotp_size": 4 }
     }
 <
+
 DeepSpeed will read the model's `tp_plan` at initialization and convert it
 to internal partition rules. The supported types are `colwise`, `rowwise`,
 and `colwise_gather_output`(`colwise_rep`). The gathered column styles shard
@@ -396,6 +402,7 @@ computing cross entropy. To keep an output vocabulary sharded, enable
         }
     }
 <
+
 DeepSpeed then keeps `lm_head` (or `embed_out`) local to each TP rank and
 installs a pure-PyTorch distributed causal-LM loss through the model's
 `loss_function` hook. The loss computes a numerically stable distributed
@@ -509,6 +516,7 @@ the vocabulary as well:
         "vocab_parallel_embedding": true
     }
 <
+
 Each rank keeps 1/tp of the rows, looks up the tokens that fall in its rows,
 and the partial results are summed over the tensor-parallel group. The model
 must return an `nn.Embedding` from `get_input_embeddings()`. The option
@@ -548,6 +556,7 @@ vocabulary block at a time. Only one block of logits is alive at a time:
                                                vocab_start_index=head.vocab_start_index,
                                                vocab_end_index=head.vocab_end_index)
 <
+
 The call replaces both `head(hidden)` and the loss: it all-reduces the
 hidden gradient over the TP group in backward, as the column-parallel head
 would. It supports `none`, `sum` and `mean` reductions. Tokens whose target
@@ -575,6 +584,7 @@ HuggingFace causal-LM forward:
         }
     }
 <
+
 When the model is called in training mode with `labels`, the
 vocabulary-parallel head hands its input to the installed `loss_function`
 instead of projecting it, and the loss runs the fused projection.
@@ -664,6 +674,7 @@ all-gather the full vocabulary:
 
     loss = (token_kl * mask).sum() / mask.sum()
 <
+
 Every op returns an fp32 per-token tensor that is identical on all TP ranks;
 masking and reduction are left to the caller. `vocab_parallel_logprobs`
 accepts one token id per position or a trailing top-k dimension, and returns
@@ -912,6 +923,7 @@ HF examples require installing the `transformers` package from source:
         cd transformers
         pip install .
 <
+
 The `datasets` package can be installed by `pip install datasets`
 
 Below are the versions used in this test.
@@ -946,6 +958,7 @@ Train script:
         --output_dir ${OUTPUT_DIR} \
         --overwrite_output_dir
 <
+
 DeepSpeed configuration file:
 
 >json
@@ -1117,6 +1130,7 @@ argument passed to `add_config_arguments()` is obtained from the
     parser = deepspeed.add_config_arguments(parser)
     args = parser.parse_args()
 <
+
 Similar to this, all the options with their corresponding description are
 available in `utils.py`.
 
@@ -1207,6 +1221,7 @@ script.
         help='Use DeepSpeed transformer kernel to accelerate.'
     )
 <
+
 In the `BertEncoder` class of the modeling source file, DeepSpeed
 transformer kernel is created as below when it is enabled by using
 `--deepspeed_transformer_kernel` argument.
@@ -1241,6 +1256,7 @@ transformer kernel is created as below when it is enabled by using
             for _ in range(config.num_hidden_layers)
         ])
 <
+
 All configuration settings come from the DeepSpeed configuration file and
 command arguments and thus we must pass the `args` variable to here in this
 model.
@@ -1277,6 +1293,7 @@ Here, we show the two model examples:
     bert-large-uncased-whole-word-masking-config.json
     bert-large-uncased-whole-word-masking-pytorch_model.bin
 <
+
 >text
     [test/tensorflow]
     bert_config.json
@@ -1284,6 +1301,7 @@ Here, we show the two model examples:
     bert_model.ckpt.index
     bert_model.ckpt.meta
 <
+
 There are three arguments used for loading these two types of checkpoints.
 
 1. `--model_file`, points to the pretrained model file.
@@ -1303,6 +1321,7 @@ examples.
     --ckpt_type HF \
     --origin_bert_config_file test/huggingface/bert-large-uncased-whole-word-masking-config.json \
 <
+
 >text
     [TensorFlow]
 
@@ -1310,6 +1329,7 @@ examples.
     --ckpt_type TF \
     --origin_bert_config_file /test/tensorflow/bert_config.json \
 <
+
 Note: ~
 
 1. `--deepspeed_transformer_kernel` flag is required for using HuggingFace
@@ -1544,6 +1564,7 @@ optimizer (specified from the command option).
                                              dist_init_required=False)
         return model, optimizer
 <
+
 Note that for Bing BERT, the raw model is kept in `model.network`, so we
 pass `model.network` as a parameter instead of just model.
 
@@ -1568,6 +1589,7 @@ the model engine.
         else:
             loss.backward()
 <
+
 The `step()` function in DeepSpeed engine updates the model parameters as
 well as the learning rate. Zeroing the gradients is handled automatically by
 DeepSpeed after the weights have been updated after each step.
@@ -1591,6 +1613,7 @@ state.
     def save_checkpoint(self, save_dir, tag, client_state={})
     def load_checkpoint(self, load_dir, tag)
 <
+
 In `train.py`, we use DeepSpeed's checkpointing API in the
 `checkpoint_model()` function as below, where we collect the client model
 states and pass them to the model engine by calling `save_checkpoint()`:
@@ -1610,6 +1633,7 @@ states and pass them to the model engine by calling `save_checkpoint()`:
 
         return
 <
+
 In the `load_training_checkpoint()` function, we use DeepSpeed's loading
 checkpoint API and return the states for the client model:
 
@@ -1657,6 +1681,7 @@ parameters, and whether enabling training with FP16.
       }
     }
 <
+
 In particular, this sample json is specifying the following configuration
 parameters to DeepSpeed:
 
@@ -1685,6 +1710,7 @@ argument `--deepspeed_transformer_kernel` in `utils.py`, we can set it as
                          action='store_true',
                          help='Use DeepSpeed transformer kernel to accelerate.')
 <
+
 Then in the `BertEncoder` class of the modeling source file, instantiate
 transformer layers using DeepSpeed transformer kernel as below.
 
@@ -1720,6 +1746,7 @@ transformer layers using DeepSpeed transformer kernel as below.
              layer = BertLayer(config)
          self.layer = nn.ModuleList([copy.deepcopy(layer) for _ in range(config.num_hidden_layers)])
 <
+
 All configuration settings come from the DeepSpeed configuration file and
 command arguments and thus we must pass the `args` variable to here in this
 model.
@@ -1771,6 +1798,7 @@ each would be:
         --deepspeed_transformer_kernel \
         --output_dir <output_directory>
 <
+
 See the |deepspeed-getting-started-index| guide for more information on
 launching DeepSpeed.
 
@@ -1895,6 +1923,7 @@ file. Refer to |docs-config-json-index-communication-logging| for details.
       "debug": false
     }
 <
+
 There are currently two ways to view communication log records:
 
 1. Print all communication operations with `verbose` config option. See
@@ -1914,6 +1943,7 @@ is an example snippet of `verbose` output:
     [2022-06-26 01:39:56,470] [INFO] [logging.py:69:log_dist] [Rank 0] rank=0 | comm op: all_gather_into_tensor | time (ms): 0.11 | msg size: 6.0 MB | algbw (Gbps): 954.41  | busbw (Gbps): 894.76
     [2022-06-26 01:39:56,471] [INFO] [logging.py:69:log_dist] [Rank 0] rank=0 | comm op: all_gather_into_tensor | time (ms): 0.08 | msg size: 6.0 MB | algbw (Gbps): 1293.47  | busbw (Gbps): 1212.63
 <
+
 For advanced users, the `debug` option will append the calling function of
 each communication operation to that operation's `log_name`. See
 |tutorials-comms-logging-index-log-summaries| for an example of a
@@ -1965,6 +1995,7 @@ example:
         # Step 3: Call `deepspeed.comm.log_summary()`
         dist.log_summary()
 <
+
 The following is a truncated example output of
 `deepspeed.comm.log_summary()` at the end of 10 iterations of
 Megatron-DeepSpeed with ZeRO-3:
@@ -1977,6 +2008,7 @@ Megatron-DeepSpeed with ZeRO-3:
     reduce_scatter_tensor
                         678.86 MB           40                  602.29              9.69                1468.06             1376.31
 <
+
 And the following is a call to `deepspeed.comm.log_summary` under the same
 configuration with `debug` enabled:
 
@@ -1988,6 +2020,7 @@ configuration with `debug` enabled:
     reduce_scatter_tensor | [Caller Func: reduce_scatter_fn]
                         678.86 MB           80                  1527.17             13.94               1211.75             1136.01
 <
+
 Straggler effect can be shown by supplying optional argument
 `show_straggler=True` to `deepspeed.comm.log_summary()` call. Straggler
 effect is defined as the time a rank waits for the slowest rank to start
@@ -1997,6 +2030,7 @@ collective time among all ranks, compute straggler effect as follows:
 >python
     straggler = sum(t_collectives - allreduce(t_collectives, MIN))
 <
+
 Print straggler effect with the following `log_summary` call in the example
 above:
 
@@ -2247,6 +2281,7 @@ One can run our GPT finetuning example by:
     DeepSpeedExamples/data_efficiency/gpt_finetuning$ bash ./bash_script/run_base_random_ltd.sh
     DeepSpeedExamples/data_efficiency/gpt_finetuning$ bash ./bash_script/run_medium_random_ltd.sh
 <
+
 And the reference final result is:
 
 >text
@@ -2256,6 +2291,7 @@ And the reference final result is:
     For run_medium_random_ltd.sh:
     End of training epoch 3 step 1373 consumed_token 2147024 best perplexity 17.332243199130996 time 0.4661190489927928 hr
 <
+
 One can run our ViT finetuning example by:
 
 >text
@@ -2263,6 +2299,7 @@ One can run our ViT finetuning example by:
     DeepSpeedExamples/data_efficiency/vit_finetuning$ bash ./bash_script/run_cifar.sh
     DeepSpeedExamples/data_efficiency/vit_finetuning$ bash ./bash_script/run_imagenet.sh
 <
+
 And the reference final result is:
 
 >text
@@ -2423,6 +2460,7 @@ following:
     [WARNING]  async_io: please install the libaio-dev package with apt
     [WARNING]  If libaio is already installed (perhaps from source), try setting the CFLAGS and LDFLAGS environment variables to where it can be found.
 <
+
 To enable `gds` operator, you will need to install NVIDIA GDS by consulting
 the appropriate guide for bare-metal systems
 https://docs.nvidia.com/gpudirect-storage/troubleshooting-guide/index.html
@@ -2443,11 +2481,13 @@ efficient. The first step to use DeepNVMe is to create a desired handle.
     from deepspeed.ops.op_builder import AsyncIOBuilder
     aio_handle = AsyncIOBuilder().load().aio_handle()
 <
+
 >python
     ### Create gds_handle
     from deepspeed.ops.op_builder import GDSBuilder
     gds_handle = GDSBuilder().load().gds_handle()
 <
+
 For simplicity, the above examples illustrate handle creation using default
 parameters. We expect that handles created with default parameters to
 provide good performance in most environments. However, you can see
@@ -2477,6 +2517,7 @@ You can see the available APIs in a Python shell via tab completion on an
     h.async_pread(             h.free_cpu_locked_tensor(  h.get_overlap_events(      h.get_single_submit(       h.new_cpu_locked_tensor(   h.pwrite(                  h.sync_pread(              h.wait(
     h.async_pwrite(            h.get_block_size(          h.get_queue_depth(         h.get_intra_op_parallelism(        h.pread(                   h.read(                    h.sync_pwrite(             h.write(
 <
+
 The APIs of interest for performing I/O operations are those named with
 `pread` and `pwrite` substrings. For brevity, we will focus on the file
 write APIs, namely `sync_pwrite`, `async_pwrite`, and `pwrite`. We will
@@ -2531,6 +2572,7 @@ CUDA tensor to a local NVMe file.
     >>> os.path.getsize('/local_nvme/test_1GB.pt')
     1073741824
 <
+
 Warning for non-blocking I/O operations: To avoid data races and
 corruptions, `.wait()` must be carefully used to serialize the writing of
 source tensors, and the reading of destination tensors. For example, the
@@ -2544,6 +2586,7 @@ corrupt `/local_nvme/test_1GB.pt`.
     >>> h.async_pwrite(t,'/local_nvme/test_1GB.pt')
     >>> t += 1 # <--- Data race; avoid by preceding with `h.wait()`
 <
+
 Similar safety problems apply to reading the destination tensor of a
 non-blocking file read without `.wait()` synchronization.
 
@@ -2603,6 +2646,7 @@ NVMe file.
     >>> os.path.getsize('/local_nvme/test_1GB.pt')
     1073741824
 <
+
 You can also allocate page-locked host tensors directly through the
 standalone `pin_memory` operator, which pins CPU memory (`posix_memalign` +
 `mlock`). This is useful on CPU-only hosts or when you want a pinned buffer
@@ -2620,6 +2664,7 @@ can still skip bounce buffers for them.
     >>> pin.free_cpu_locked_tensor(t)
     True
 <
+
 The `pin_handle` exposes `new_cpu_locked_tensor(num_elem, example_tensor)`,
 `free_cpu_locked_tensor(tensor)`, and `is_pinned(tensor)`. The same methods
 remain available on DeepNVMe I/O handles as thin wrappers, so existing code
@@ -2740,6 +2785,7 @@ tuning.
        }
     }
 <
+
 The above tuning was executed on a Lambda workstation equipped with two
 NVIDIA A6000-48GB GPUs, 252GB of DRAM, and a CS3040 NVMe 2TB SDD
 https://www.pny.com/CS3040-M2-NVMe-SSD?sku=M280CS3040-2TB-RB with peak read
@@ -2756,6 +2802,7 @@ by using an `aio_handle` configured as below.
                                                overlap_events=True,
                                                intra_op_parallelism=8)
 <
+
 The full command line options of `ds_nvme_tune` can be obtained via the
 normal `-h` or `--help`.
 
@@ -2833,6 +2880,7 @@ operation:
 >bash
     export CUBLAS_WORKSPACE_CONFIG=:4096:8
 <
+
 >json
     {
         "train_micro_batch_size_per_gpu": 2,
@@ -2840,6 +2888,7 @@ operation:
         "zero_optimization": {"stage": 2}
     }
 <
+
 Parsing does not change input configuration or process-global PyTorch
 settings. Engine initialization enables strict deterministic algorithms,
 disables TF32 and cuDNN benchmarking, and enables deterministic cuDNN
@@ -2944,6 +2993,7 @@ https://github.com/deepspeedai/Megatron-DeepSpeed code repo.
                         query_layer, key_layer, value_layer, attention_mask)
         ...
 <
+
 with:
 
 >python
@@ -2960,6 +3010,7 @@ with:
         context_layer = self.dist_attn(query_layer, key_layer, value_layer, attention_mask)
         ...
 <
+
 `DistributedAttention(..., validate_shards=True)` enables an opt-in
 shard-length diagnostic. All ranks in the sequence parallel group must
 enable it consistently and enter each forward call. It compares query, key,
@@ -3000,6 +3051,7 @@ flag adds no padding.
         """Get the sequence parallel group the caller rank belongs to."""
         return _SEQUENCE_PARALLEL_GROUP
 <
+
 In the Megatron-DeepSpeed example, to enable sequence parallelism, set the
 degree of parallelism using the --ds-sequence-parallel-size argument. You
 also need to ensure that the number of attention heads is divisible by this
@@ -3010,6 +3062,7 @@ training GPT-3 like models with very long sequences:
     Megatron-DeepSpeed/examples_deepspeed/sequence_parallel$ bash ds_pretrain_gpt_1.3B_seq_parallel_32k.sh
     Megatron-DeepSpeed/examples_deepspeed/sequence_parallel$ bash ds_pretrain_gpt_30B_seq_parallel_32k.sh
 <
+
 Please note that our sequence parallelism feature is currently incompatible
 with Megatron-LM's tensor or pipeline parallelism.
 
@@ -3040,6 +3093,7 @@ NVIDIA Turing, Ampere, Ada, or Hopper GPUs.
     pip install cmake
     pip install .
 <
+
 >bash
     # install
     cd ${WORK_DIR}
@@ -3047,6 +3101,7 @@ NVIDIA Turing, Ampere, Ada, or Hopper GPUs.
     cd flash-attention
     python -m pip install .
 <
+
 You may also want to ensure your model configuration is compliant with
 FlashAttention's requirements. For instance, to achieve optimal performance,
 the head size should be divisible by 8. Refer to the FlashAttention
@@ -3190,6 +3245,7 @@ size `80`:
     )
     ------------------------------------------------------------------------------
 <
+
 In the summary profile, the DeepSpeed Flops Profiler outputs the number of
 parameters, floating-point operations (flops), FLOPS, latency, and
 throughput in samples/second of the model. This profile shows how much
@@ -3634,6 +3690,7 @@ implementation with DeepSpeed's inference-optimized Transformer layer.
     pipe = pipeline("text-generation", model=model, tokenizer=tokenizer)
     output = pipe('Input String')
 <
+
 To run inference with only model-parallelism for the models that we don't
 support kernels, you can pass an injection policy that shows the two
 specific linear layers on a Transformer Encoder/Decoder layer: 1) the
@@ -3679,6 +3736,7 @@ Megatron-LM checkpoint trained using MP=2.
         ],
     }
 <
+
 For models that are trained with DeepSpeed, the checkpoint `json` file only
 requires storing the path to the model checkpoints.
 
@@ -3690,6 +3748,7 @@ requires storing the path to the model checkpoints.
         "checkpoints": "path_to_checkpoints",
     }
 <
+
   DeepSpeed supports running different MP degree for inference than from
   training. For example, a model trained without any MP can be run with
   MP=2, or a model trained with MP=4 can be inferenced without any MP.
@@ -3734,6 +3793,7 @@ HuggingFace `pipeline` for generating text using the GPT-NEO-2.7B model.
     if not torch.distributed.is_initialized() or torch.distributed.get_rank() == 0:
         print(string)
 <
+
 The above script modifies the model in HuggingFace text-generation pipeline
 to use DeepSpeed inference. Note that here we can run the inference on
 multiple GPUs using the model-parallel tensor-slicing across GPUs even
@@ -3743,6 +3803,7 @@ checkpoint is also a single GPU checkpoint. To run the client simply run:
 >bash
     deepspeed --num_gpus 2 gpt-neo-2.7b-generation.py
 <
+
 Below is an output of the generated text. You can try other prompt and see
 how this model generates text.
 
@@ -3776,6 +3837,7 @@ quantization remains supported.
                                                            mlp_extra_grouping)
                                     )
 <
+
 Congratulations! You have completed DeepSpeed inference Tutorial.
 
 ----------------------------------------------------------------------------
@@ -4021,6 +4083,7 @@ We use `deepspeed.initialize` to create `model_engine`, `optimizer` and LR
                    dist_init_required=True,
                    collate_fn=None):
 <
+
 For the Megatron-LM GPT2 model, we initialize DeepSpeed in its
 `setup_model_and_optimizer()` function as below, to pass the raw `model`,
 `optimizer`, `args`, `lr_scheduler` and `mpu`.
@@ -4047,6 +4110,7 @@ For the Megatron-LM GPT2 model, we initialize DeepSpeed in its
                 dist_init_required=False
            )
 <
+
 Note that when FP16 is enabled, Megatron-LM GPT2 adds a wrapper to the
 `Adam` optimizer. DeepSpeed has its own FP16 Optimizer, so we need to pass
 the `Adam` optimizer to DeepSpeed directly without any wrapper. We return
@@ -4101,6 +4165,7 @@ model engine.
                 else:
                     loss.backward()
 <
+
 Zeroing the gradients is handled automatically by DeepSpeed after the
 weights have been updated using a mini-batch.
 
@@ -4124,6 +4189,7 @@ accumulation boundaries. So we skip the allreduce communication.
                                            fp32_allreduce=args.fp32_allreduce)
                     timers('allreduce').stop()
 <
+
 (B) We also skip updating master gradients, since DeepSpeed addresses it
 internally.
 
@@ -4185,6 +4251,7 @@ handle the states from both the client model and its own internal.
     def save_checkpoint(self, save_dir, tag, client_state={})
     def load_checkpoint(self, load_dir, tag)
 <
+
 To use DeepSpeed, we need to update `utils.py` in which Megatron-LM GPT2
 saves and loads checkpoints.
 
@@ -4208,6 +4275,7 @@ engine by calling DeepSpeed's `save_checkpoint()`.
 
          model.save_checkpoint(args.save, iteration, client_state = sd)
 <
+
 In Megatron-LM GPT2's `save_checkpoint()` function, add the following lines
 to invoke the above function for DeepSpeed.
 
@@ -4220,6 +4288,7 @@ to invoke the above function for DeepSpeed.
          else:
             ......
 <
+
 In the `load_checkpoint()` function, use DeepSpeed checkpoint loading API as
 below, and return the states for the client model.
 
@@ -4270,6 +4339,7 @@ a) Replace in `pretrain_gpt.py` :
         mpu.model_parallel_cuda_manual_seed =
                         deepspeed.checkpointing.model_parallel_cuda_manual_seed
 <
+
 b) Replace in `mpu/transformer.py`:
 
 >python
@@ -4278,6 +4348,7 @@ b) Replace in `mpu/transformer.py`:
         get_cuda_rng_tracker = deepspeed.checkpointing.get_cuda_rng_tracker
         checkpoint = deepspeed.checkpointing.checkpoint
 <
+
 With these replacements, various DeepSpeed activation checkpointing
 optimizations such as activation partitioning, contiguous checkpointing, and
 CPU checkpointing, can be specified either with
@@ -4436,6 +4507,7 @@ enabled is shown below:
         }
     }
 <
+
 Note that for multi-node training, the `"zero_hpz_partition_size"` should be
 set to the number of GPUs per node. For example, if you have 8 GPUs per
 node, then `"zero_hpz_partition_size"` should be set to 8. For single-node
@@ -4466,6 +4538,7 @@ script is shown below:
     model.optimizer.quantize_nontrainable_params()
     # ...
 <
+
 Congratulations! You have completed the Mixed Precision ZeRO++ tutorial.
 
 ----------------------------------------------------------------------------
@@ -4656,6 +4729,7 @@ for every other layers:
            --fp16 \
            --ds-inference \
 <
+
 To evaluate the performance of PR-MoE, we use the two model structures,
 `'standard'` and `'residual'` and the configuration parameters as shown in
 the table below. Since we cannot fit the non-expert part of the 24B+MoE-128
@@ -4756,6 +4830,7 @@ does not need to call this anymore.
 >python
     deepspeed.utils.groups.initialize(ep_size="desired expert-parallel world size")
 <
+
 Instead, the MoE layer API now accepts `ep_size` as an argument in addition
 to `num_experts`. This new API allows users to create MoE models, which can
 have a different number of experts and a different expert parallelism degree
@@ -4781,6 +4856,7 @@ Original model config
 >python
         self.fc3 = nn.Linear(84, 10)
 <
+
 Updated with MoE Layers
 
 >python
@@ -4813,11 +4889,13 @@ expert-parallel world as follows.
     EP_WORLD_SIZE = 2
     EXPERTS = [8]
 <
+
 The model code needs to use the `deepspeed.moe.layer.MoE` API as follows.
 
 >python
     self.experts = deepspeed.moe.layer.MoE(hidden_size=input_dim, expert=ExpertModule(), num_experts=EXPERTS, ep_size=EP_WORLD_SIZE)
 <
+
 With the above code, the DeepSpeed runtime will be set to train an MoE model
 with a total of 8 experts on 4 GPUs in 4 experts/GPU mode. We call this the
 E + D mode as described earlier in the table.
@@ -4836,6 +4914,7 @@ E + D mode as described earlier in the table.
     fc3 = MoE(hidden_size=84, expert=self.fc3, num_experts=EXPERTS, ep_size=EP_WORLD_SIZE, k=1)
     fc4 = torch.nn.Linear(84, 10)
 <
+
 For a runnable end-to-end example that covers both the standard MoE
 architecture, as well as the PR-MoE model, please look at the
 cifar10 example
@@ -4861,6 +4940,7 @@ The relevant function that creates these param groups is as follows.
 
         return split_params_into_different_moe_groups_for_optimizer(parameters)
 <
+
 The above param groups can then be fed to the ZeRO stage-2 optimizer as
 follows.
 
@@ -4872,6 +4952,7 @@ follows.
     model_engine, optimizer, trainloader, __ = deepspeed.initialize(
         args=args, model=net, model_parameters=parameters, training_data=trainset)
 <
+
 We are working on automating this functionality in the DeepSpeed ZeRO
 optimizer so the model training code can be simplified further.
 
@@ -4891,6 +4972,7 @@ with ZeRO-Offload (stage 2) and MoE, please set the `ds_config` flags
           "cpu_offload": true
       }
 <
+
 An additional optimization to save memory for extremely large model training
 on limited number of GPUs has also been introduced. Please enable that using
 the following config flag to the fp16 optimizer in `ds_config`.
@@ -4987,6 +5069,7 @@ the following field to DeepSpeed's configuration json file. Refer to
       }
     }
 <
+
 DeepSpeed will automatically log to all available and enabled monitoring
 backends listed in the config, and will generate live monitoring views such
 as those listed above.
@@ -5108,6 +5191,7 @@ takes the form:
             x = layer(x)
         return x
 <
+
 PyTorch's `torch.nn.Sequential`
 https://pytorch.org/docs/stable/generated/torch.nn.Sequential.html is a
 convenient container for expressing pipeline parallel models and can be
@@ -5122,6 +5206,7 @@ parallelized by DeepSpeed with no modification:
     from deepspeed.pipe import PipelineModule
     net = PipelineModule(layers=net, num_stages=2)
 <
+
 `PipelineModule` uses its `layers` argument as the sequence of layers that
 comprise the model. After initialization, `net` is divided into two pipeline
 stages and its layers moved to the corresponding GPUs. If more than two GPUs
@@ -5161,6 +5246,7 @@ https://pytorch.org/docs/1.2.0/_modules/torchvision/models/alexnet.html:
             x = self.classifier(x)
             return x
 <
+
 `AlexNet` is mostly a composition of several `Sequential` submodules. We can
 turn this into a `PipelineModule` by flattening its submodules into a single
 sequence of layers:
@@ -5180,6 +5266,7 @@ sequence of layers:
     net = AlexNetPipe()
     net = PipelineModule(layers=net.to_layers(), num_stages=2)
 <
+
 Note: the `lambda` in the middle of `layers` above is not a
 `torch.nn.Module` type. Any object that implements `__call__()` can be a
 layer in a `PipelineModule`: this allows for convenient data transformations
@@ -5203,6 +5290,7 @@ Transformer blocks:
 
     stack = [ TransformerBlock() for _ in range(num_layers) ]
 <
+
 Two modifications to `TransformerBlock` are required:
 
 1. The arguments must be collected into a `tuple`.
@@ -5231,6 +5319,7 @@ batch of training data is consumed and the model weights updated.
     train_iter = iter(train_loader)
     loss = engine.train_batch(data_iter=train_iter)
 <
+
 The above `train_batch()` example is equivalent to the following with
 traditional data parallel DeepSpeed:
 
@@ -5270,6 +5359,7 @@ pipeline training loop becomes:
     for step in range(args.steps):
         loss = engine.train_batch()
 <
+
 Of course, DeepSpeed will work with any data loader that you wish to use.
 Data loaders should be constructed by the first and last stages in the
 pipeline. Each worker should load micro-batches of size
@@ -5391,6 +5481,7 @@ the number of GPUs in the pipeline.
     engine, _, _, _ = deepspeed.initialize(config=config, model=net, model_parameters=net.parameters())
     loss = engine.train_batch(data_iter=train_iter)
 <
+
 `deepspeed.initialize()` selects the DualPipeV engine when it is given a
 `DualPipeVModule`. `train_batch()`, `eval_batch()`, activation
 checkpointing, and saving and loading checkpoints are used as with
@@ -5517,6 +5608,7 @@ the model's operators. For example:
 
     print(prof.key_averages().table(sort_by="self_cuda_memory_usage", row_limit=10))
 <
+
 `self` memory corresponds to the memory allocated (released) by the
 operator, excluding the children calls to the other operators.
 
@@ -5660,6 +5752,7 @@ hardcoded dataset:
 
         model.backward(loss)
 <
+
 Now to train:
 
 >bash
@@ -5669,6 +5762,7 @@ Now to train:
     2: loss=tensor(10.3818, device='cuda:0', grad_fn=<DivBackward0>)
     3: loss=tensor(10.3818, device='cuda:0', grad_fn=<DivBackward0>)
 <
+
 This example has been derived from the UlyssesSP unit test
 https://github.com/deepspeedai/DeepSpeed/blob/master/tests/unit/ulysses_alst/test_ulysses_sp_hf.py.
 
@@ -5690,6 +5784,7 @@ adapter into HF Transformers.
         seq_length_is_variable=True,
     )
 <
+
 It also creates nccl process groups encapsulated by the `mpu` object it
 returns.
 
@@ -5713,6 +5808,7 @@ on the incoming batch's shapes - in which case you don't need to set
         seq_length_is_variable=True,
     )
 <
+
 If, however, all your batches have an identical sequence length, then you'd
 save a few microseconds per run with using the
 `seq_length_is_variable=False` code path, which will pre-measure all shapes
@@ -5725,6 +5821,7 @@ once and re-use them in all runs:
         seq_length_is_variable=False,
     )
 <
+
 If you pass `seq_length`, remember that it has to be divisible by
 `sequence_parallel_size`. And of course, this also applies to all batches,
 even if you use `seq_length_is_variable=True`.
@@ -5741,6 +5838,7 @@ UlyssesSPDataLoaderAdapter
         device=model.device,
     )
 <
+
 This takes an existing DataLoader object and returns a new one that will
 shard the batches on the sequence dimension and synchronize all GPUs of the
 replica to return to each rank only its corresponding sequence shard.
@@ -5765,6 +5863,7 @@ gradients right we need to use a differentiable `all_gather`
         total_good_tokens = sum(good_tokens_per_rank)
         loss = total_loss / max(total_good_tokens, 1)
 <
+
 In theory you could just average `losses_per_rank`, but the system supports
 variable sequence length so the last rank is likely to have a shorter
 sequence length and also use cases like SFT may have a variable number of
@@ -5800,6 +5899,7 @@ When calculating loss in an unsharded batch we end up with (shift left):
     labels   : [1 2 3 4 5 6 7    8   ]
     shiftedl : [2 3 4 5 6 7 8 -100]
 <
+
 When sharded we lose label 5 once shifted:
 
 >text
@@ -5807,6 +5907,7 @@ When sharded we lose label 5 once shifted:
     labels   : [1 2 3    4] [5 6 7    8]
     shiftedl : [2 3 4 -100] [6 7 8 -100]
 <
+
 So a new API was added in HF transformers to support pre-shifted labels, and
 then we end up with the correct labels passed to the loss function for each
 shard:
@@ -5873,6 +5974,7 @@ version of it:
 
             return loss
 <
+
 You can see the full version here
 https://github.com/snowflakedb/ArcticTraining/blob/main/arctic_training/trainer/sft_trainer.py#L45.
 
@@ -5920,6 +6022,7 @@ https://github.com/deepspeedai/DeepSpeed/blob/master/tests/unit/ulysses_alst/tes
     from transformers.models.llama import modeling_llama
     modeling_llama.LlamaMLP.forward = tiled_mlp_forward_common
 <
+
 You can of course come up with a different way of computing the number of
 shards to be used.
 
@@ -5934,6 +6037,7 @@ https://github.com/snowflakedb/ArcticTraining/blob/75758c863beff1c8a5c4e4987ba01
     from arctic_training.monkey_patches import monkey_patch_checkpoint_function_with_cpu_offload
     monkey_patch_checkpoint_function_with_cpu_offload()
 <
+
 For non-reentrant checkpointing (`use_reentrant=False`, the HF Transformers
 default) DeepSpeed provides a context manager that offloads only the
 checkpointed hidden-state inputs to pinned CPU memory on a side stream:
@@ -5948,6 +6052,7 @@ checkpointed hidden-state inputs to pinned CPU memory on a side stream:
         loss = model(**batch).loss
         loss.backward()
 <
+
 Re-use one manager and wrap each training step (forward+backward) in it;
 `backward()` must run inside the same context as forward. Requires
 `transformers`: the marker identifying checkpoint inputs is installed on
@@ -5975,6 +6080,7 @@ Before launching your script add:
 >bash
     export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 <
+
 This will help with minimizing memory fragmentation and will allow a longer
 sequence length.
 
@@ -6030,6 +6136,7 @@ exercise, we will use 256K context and mini batch of one.
     ### Main configs
     seq_len=262144 # need to be power of 2
 <
+
 For 6.7B model, we will enable ZeRO-3, Ulysses, activation checkpointing
 with CPU offloading first reach a decent GPU memory efficiency, then users
 can configure the following arguments:
@@ -6076,6 +6183,7 @@ multiplying by the weights, because `inf * 0` produces `NaN`:
     mean_loss = (losses * weights).sum() / weights.sum()
     print(mean_loss.item())  # 3.5
 <
+
 This preserves nonzero loss weights, including fractional weights, and
 normalizes by the SP-global valid loss-weight sum even when one rank has no
 valid tokens; the returned mask needs no further all-reduce.
@@ -6085,6 +6193,7 @@ Megatron-DeepSpeed Configuration Changes
 
 1. An example snippet of megatron-deepspeed configurations with all
    Ulysses-Offload features enable is shown below:
+
    >text
         megatron_options="\
         --ds-sequence-parallel-fpdt \
@@ -6092,15 +6201,19 @@ Megatron-DeepSpeed Configuration Changes
         --ds-sequence-parallel-fpdt-offloading \
         --ds-sequence-parallel-size 4"
 <
+
 2. FPDT requires Flash Attention, and also supports Rotary Position
    Embedding (RoPE):
+
    >text
         --use-flash-attn-v2 \
         --use-rotary-position-embeddings \
         --rotary-percent 0.25 \
         --rotary-position-embeddings-theta 100000000 \
 <
+
 3. We also enable CPU checkpointing to reduce activation memory footprints:
+
    >text
         if [ "${activation_checkpoint}" = "true" ]; then
         deepspeed_options="${deepspeed_options} \
@@ -6169,6 +6282,7 @@ DeepSpeed checkpoint API from your training script:
 >python
     engine.save_checkpoint(save_dir, tag=tag)
 <
+
 This is the same save call used for AutoTP and AutoEP training runs. AutoTP
 checkpoints include Universal Checkpoint metadata that describes
 tensor-parallel parameter layouts. AutoEP checkpoints also use the normal
@@ -6186,6 +6300,7 @@ Once you have a ZeRO checkpoint, convert it to Universal format with the
       --input_folder /path/to/ds_checkpoint \
       --output_folder /path/to/universal_checkpoint
 <
+
 This script processes the saved ZeRO checkpoint and writes a Universal
 checkpoint to the output folder. Pass the `--help` flag to see additional
 options.
@@ -6208,12 +6323,14 @@ Checkpoint loading in your DeepSpeed config:
       }
     }
 <
+
 Then load the converted checkpoint through the normal DeepSpeed checkpoint
 API:
 
 >python
     engine.load_checkpoint("/path/to/universal_checkpoint", tag=tag)
 <
+
 The target run still needs the DeepSpeed parallelism configuration that
 matches the model and topology you want to use for resumed training.
 
@@ -6377,6 +6494,7 @@ To enable ZenFlow, simply add a `zenflow` section under the existing
       }
     }
 <
+
 Each field in the `zenflow` block controls selective gradient update
 behavior:
 
@@ -6419,6 +6537,7 @@ To run the example:
     cd DeepSpeedExamples/training/DeepSpeed-ZenFlow
     bash finetune_gpt_glue.sh
 <
+
 Refer to the `README.md` in the folder for setup instructions, dataset
 preparation, and configuration details.
 
@@ -6495,6 +6614,7 @@ the following set of changes:
            --deepspeed_config ds_zero_offload.config \
            --checkpoint-activations
 <
+
 Most of the flags in the changes above should be familiar if you have
 stepped through the Megatron-LM |deepspeed-tutorials-megatron-index|.
 
@@ -6525,6 +6645,7 @@ to enable ZeRO-Offload is shown below:
         }
     }
 <
+
 As seen above, in addition to setting the stage field to 2 (to enable ZeRO
 stage 2, but stage 1 also works), we also need to set the offload_optimizer
 device to cpu to enable ZeRO-Offload optimizations. In addition, we can set
@@ -6655,6 +6776,7 @@ modifications to the deepspeed launch script:
            --batch-size 1 \
            --deepspeed_config ds_zero_stage_1.config \
 <
+
 Training this model without ZeRO fails with an out-of-memory (OOM) error as
 shown below:
 
@@ -6673,6 +6795,7 @@ update the DeepSpeed JSON config file as below:
         }
     }
 <
+
 As seen above, we set two fields in the `zero_optimization` key.
 Specifically we set the `stage` field to 1, and the optional
 `reduce_bucket_size` for gradient reduction to 500M. With ZeRO stage 1
@@ -6706,6 +6829,7 @@ model configuration changes to the DeepSpeed launch script.
            --deepspeed_config ds_zero_stage_2.config \
            --checkpoint-activations
 <
+
 Next, we need to update the DeepSpeed JSON configuration, as shown below, to
 enable ZeRO stage 2 optimizations:
 
@@ -6721,6 +6845,7 @@ enable ZeRO stage 2 optimizations:
         }
     }
 <
+
 In the above changes, we have set the `stage` field to 2, and configured
 other optimization knobs that are available in ZeRO stage 2. For example, we
 have enabled `contiguous_gradients` to reduce memory fragmentation during
@@ -6768,6 +6893,7 @@ Offloading can be enabled inside the DeepSpeed configuration:
        }
     }
 <
+
 ZeRO-Infinity vs ZeRO-Offload: DeepSpeed first included offloading
 capabilities with ZeRO-Offload, a system for offloading optimizer and
 gradient states to CPU memory within ZeRO-2. ZeRO-Infinity is the next
@@ -6855,6 +6981,7 @@ forwards the returned `bias` parameter without accumulating.
          init_method=init_method,
          skip_bias_add=True)
 <
+
 Note that we scale `in_splits` and `out_splits` proportionally with
 `input_size` and `output_size`. This results in tiles of fixed size
 `[hidden/tile_factor, hidden/tile_factor]`.
@@ -6881,12 +7008,14 @@ can do for getting fp16 weights:
             "stage3_gather_16bit_weights_on_model_save": true
         },
 <
+
 And then save the model using:
 
 >python
                 if self.deepspeed:
                     self.deepspeed.save_16bit_model(output_dir, output_file)
 <
+
 Because it requires consolidation of the weights on one GPU it can be slow
 and memory demanding, so only use this feature when needed.
 
@@ -6905,6 +7034,7 @@ is an example of its usage:
     Detected checkpoint of type zero stage 3, world_size: 2
     Saving fp32 state dict to pytorch_model.bin (total_numel=60506624)
 <
+
 The `zero_to_fp32.py` script gets created automatically when you save a
 checkpoint.
 
@@ -6915,6 +7045,7 @@ To reduce the exported checkpoint size, use the accompanying
 >bash
     $ ./zero_to_torch.py . checkpoint-bf16 --dtype bfloat16
 <
+
 The conversion reconstructs the ZeRO master weights in fp32, casts each
 output shard immediately before it is saved, and plans shard sizes using the
 selected dtype. Shared parameters remain shared in the exported state dict.
@@ -6930,6 +7061,7 @@ The same functionality is available from Python:
         dtype=torch.bfloat16,
     )
 <
+
 Questions and maintenance: @gaoxiaomo https://github.com/gaoxiaomo.
 
 Note: fp32 conversion currently uses about 2x the final checkpoint size in
@@ -6945,6 +7077,7 @@ the following at the end of the training:
         from deepspeed.utils.zero_to_fp32 import load_state_dict_from_zero_checkpoint
         fp32_model = load_state_dict_from_zero_checkpoint(deepspeed.module, checkpoint_dir)
 <
+
 Beware, that the model will be good for saving, but no longer good for
 continuing the training and will require a `deepspeed.initialize()` anew.
 
@@ -6954,6 +7087,7 @@ If you just want the `state_dict`, you can do:
         from deepspeed.utils.zero_to_fp32 import get_fp32_state_dict_from_zero_checkpoint
         state_dict = get_fp32_state_dict_from_zero_checkpoint(checkpoint_dir)
 <
+
 Congratulations! You have completed the ZeRO tutorial.
 
 ----------------------------------------------------------------------------
@@ -7034,6 +7168,7 @@ optimization enable is shown below:
         }
     }
 <
+
 Finally, to launch your experiment, issue the following command:
 
 >python
@@ -7051,6 +7186,7 @@ Finally, to launch your experiment, issue the following command:
            --fp16 \
            --checkpoint-activations
 <
+
 See more details on Megatron-DeepSpeed |deepspeed-tutorials-megatron-index|
 examples on how to launch a Megatron-DeepSpeed job.
 

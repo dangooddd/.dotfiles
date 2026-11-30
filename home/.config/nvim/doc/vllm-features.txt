@@ -51,6 +51,7 @@ following hold:
         --prefix-match-unit 64 \
         --enable-mamba-shared-prefix-checkpoint
 <
+
 `--prefix-match-unit` is required. It sets the granularity at which
 prefix-cache keys are computed. When unset it defaults to the greatest
 common divisor of the prefix-cacheable KV cache group block sizes. For
@@ -88,6 +89,7 @@ tokens:
         --enable-prefix-caching \
         --speculative-config '{"method":"mtp","num_speculative_tokens":3}'
 <
+
 `--enable-prefix-caching` also caches Mamba states at block boundaries.
 To use ReplaySSM without prefix caching, replace this flag with
 `--no-enable-prefix-caching`. To disable speculative decoding, remove
@@ -191,6 +193,7 @@ Select this backend using Qwen/Qwen3-1.7B model as an example:
         attention_config={"backend": "TRITON_ATTN"},
     )
 <
+
 Or via the CLI:
 
 >bash
@@ -216,6 +219,7 @@ To start a vLLM server with batch invariance enabled:
 >bash
     VLLM_BATCH_INVARIANT=1 vllm serve meta-llama/Llama-3.1-8B-Instruct
 <
+
 Then use the OpenAI-compatible client:
 
 >python
@@ -505,6 +509,7 @@ producer `--ec-transfer-config`, preserving its P2P settings:
       }
     }
 <
+
 Prefill keeps its existing
 |vllm.distributed.ec_transfer.ec_connector.mooncake_ec_connector.ECMooncakeConnector|
 consumer configuration and does not need a Store client.
@@ -524,12 +529,14 @@ to zero:
       "local_buffer_size": "4GB"
     }
 <
+
 Replace the addresses with your Store endpoints and set the path on each
 Encoder before starting vLLM:
 
 >bash
     export MOONCAKE_CONFIG_PATH=/path/to/mooncake_config.json
 <
+
 This connects to an existing Store; it does not start the storage
 services. For Store setup and tenant configuration, see the
 |features-mooncake_store_connector_usage-index-prerequisites|.
@@ -630,6 +637,7 @@ be visible to any code which has access to
 >python
     SamplingParams(extra_args={"your_custom_arg_name": 67})
 <
+
 This allows arguments which are not already part of
 |vllm.sampling_params.SamplingParams| to be passed into
 |vllm.entrypoints.llm.LLM| as part of a request.
@@ -651,6 +659,7 @@ REST API request:
             "vllm_xargs": {"your_custom_arg": 67}
         }'
 <
+
 Furthermore, OpenAI SDK users can access `vllm_xargs` via the
 `extra_body` argument:
 
@@ -665,6 +674,7 @@ Furthermore, OpenAI SDK users can access `vllm_xargs` via the
         }
     )
 <
+
   Note: ~
 
   `vllm_xargs` is assigned to `SamplingParams.extra_args` under the
@@ -859,6 +869,7 @@ following syntax
 >bash
     vllm serve ... --logits-processors <logits processor 1> <logits processor 2> ...
 <
+
 The only requirements on the FQCN are
 
 1. Python's `importlib.import_module()` must be able to resolve the
@@ -1135,6 +1146,7 @@ root:
     GPU_E=0 GPU_PD=1 MOONCAKE_EC_PROTOCOL=tcp \
         bash tests/v1/ec_connector/integration/run_epd_mooncake_ec_full_pipeline.sh
 <
+
 The script uses `Qwen/Qwen2.5-VL-3B-Instruct` by default, runs a
 single-GPU baseline, and compares the disaggregated outputs against it.
 Set `MODEL` to use another model or `MOONCAKE_EC_PROTOCOL=rdma` to use
@@ -1274,6 +1286,7 @@ Now supports 9 types of connectors:
 >bash
     --kv-transfer-config '{"kv_connector":"NixlConnector","kv_role":"kv_both", "kv_buffer_device":"cuda", "kv_connector_extra_config":{"backends":["UCX", "GDS"]}}'
 <
+
 - MooncakeConnector: refer to
   examples/disaggregated/mooncake_connector/run_mooncake_connector.sh
   https://github.com/vllm-project/vllm/blob/main/examples/disaggregated/mooncake_connector/run_mooncake_connector.sh
@@ -1292,6 +1305,7 @@ Now supports 9 types of connectors:
 >bash
     --kv-transfer-config '{"kv_connector":"MultiConnector","kv_role":"kv_both","kv_connector_extra_config":{"connectors":[{"kv_connector":"NixlConnector","kv_role":"kv_both"},{"kv_connector":"ExampleConnector","kv_role":"kv_both","kv_connector_extra_config":{"shared_storage_path":"local_storage"}}]}}'
 <
+
 - OffloadingConnector: enable offloading of KV data to CPU memory,
   customizing the CPU block size (in tokens) and total CPU memory bytes
   to allocate:
@@ -1299,6 +1313,7 @@ Now supports 9 types of connectors:
 >bash
     --kv-transfer-config '{"kv_connector":"OffloadingConnector","kv_role":"kv_both","kv_connector_extra_config":{"block_size": 64, "cpu_bytes_to_use": 1000000000}}'
 <
+
 For multi-tier offloading (e.g., CPU + filesystem tier) and the full
 configuration reference, see the
 |vllm-features-kv_offloading_usage-index|.
@@ -1356,6 +1371,7 @@ coordinate the transfer:
         extra_body={"kv_transfer_params": {"do_remote_prefill": True, "prompt_token_ids": ids}},
     )
 <
+
 If `messages` has non-text content, or `echo` or `return_prompt_text` is
 set, the ids are ignored and `messages` is rendered instead, so it must
 match the prefill request. Otherwise
@@ -1488,6 +1504,7 @@ Local CPU-tier offload only, within a single engine instance:
       "ec_connector_extra_config": {"ec_cpu_bytes": 1073741824}
     }'
 <
+
 - `ec_role="ec_both"`: the same process offloads to and reloads from the
   CPU tier.
 - The tier is one mmap region
@@ -1515,6 +1532,7 @@ Producer --- offloads to its CPU tier and serves reads from consumers:
       "ec_connector_extra_config": {"ec_enable_nixl": true, "ec_cpu_bytes": 1073741824}
     }'
 <
+
 `ec_role="ec_producer"` alone already enables mm_encoder_only on the
 multimodal config, so vllm_config.is_mm_encoder_only is True (skips the
 language model, sampler, and pooler); add `--mm-encoder-only` only if
@@ -1540,6 +1558,7 @@ Orchestration flow        *features-ec_cpu_connector-index-orchestration-flow*
 >python
     {mm_hash: {"metadata": {...}, "peer_host": str, "peer_port": int, "size_bytes": int}}
 <
+
 surfaced to the caller as `ec_transfer_params`
 (`RequestOutput.ec_transfer_params` /
 `EngineCoreOutput.ec_transfer_params`). `metadata` carries the
@@ -1849,6 +1868,7 @@ scarce):
     vllm serve deepseek-ai/DeepSeek-V4.1-Flash \
       --engram-config.cpu_offload false
 <
+
 CPU offload requires a GPU with UVA support; vLLM fails fast when it is
 unavailable.
 
@@ -1865,6 +1885,7 @@ weights and the KV cache:
 >bash
     vllm serve <qwen4exp-checkpoint> --engram-config '{"disk_offload": true}'
 <
+
 It applies only to Qwen4Exp on CUDA and takes precedence over
 `cpu_offload`.
 
@@ -1910,6 +1931,7 @@ a much smaller table footprint:
       --tensor-parallel-size 2 --data-parallel-size 4 \
       --engram-config '{"embedding_across_dp": true}'
 <
+
 `embedding_across_dp` is not supported with elastic expert parallelism
 yet. Qwen4Exp PLE tables are ETP-sharded instead and honor only
 `cpu_offload`, `disk_offload` and, on NVIDIA, `dp_shared_memory`.
@@ -1959,6 +1981,7 @@ owner:
     --engram-config.peer_group_size 18 \
     --engram-config.peer_group_store "$HOME/engram-peers/$SLURM_JOB_ID/store"
 <
+
 `peer_group_size` is the sum of the engines' GPU counts.
 `peer_group_store` is a file the engines meet through once at startup:
 give every engine the same path, reachable by all of them (a shared
@@ -2125,6 +2148,7 @@ disabled by default:
     vllm serve MiniMaxAI/MiniMax-M3 \
         --hf-overrides '{"text_config": {"use_index_cache": true, "index_topk_freq": 4}}'
 <
+
 Layers that reuse top-k indices do not allocate a separate index-key
 cache, except on the NVFP4 K/V path where fused cache insertion still
 uses it. Each layer retains its main K/V cache and trained parameters.
@@ -2150,6 +2174,7 @@ Using `index_topk_freq` (compute every N layers):
     vllm serve deepseek-ai/DeepSeek-V3.2 \
         --hf-overrides '{"use_index_cache": true, "index_topk_freq": 4}' ...
 <
+
 Using `index_topk_pattern` (explicit per-layer control):
 
 >bash
@@ -2316,6 +2341,7 @@ the artifact:
     docker exec vllm-snapshot vllm snapshot restore \
       /snapshots/qwen3-0.6b --host 0.0.0.0 --port 8000
 <
+
 Keep that container and its mounts available while the snapshot is in
 use. Stop and remove it only after the restored API server is no longer
 needed.
@@ -2592,6 +2618,7 @@ cache. Set it to `0` to disable external loading for the request:
       }
     }
 <
+
 GPU prefix-cache reuse remains enabled, and tokens beyond the aligned
 load cap are recomputed. Omitting the field leaves loading uncapped. The
 value must be a non-negative integer; invalid values are ignored.
@@ -2674,6 +2701,7 @@ tier-specific keys.
         }
       }'
 <
+
 Secondary tiers are not supported yet on engines whose workers span
 several nodes; such an engine fails at startup.
 
@@ -2922,6 +2950,7 @@ Having a single, well-defined representation enables several things:
         }
       }'
 <
+
 Enable it on every instance that shares a secondary tier. The canonical
 format identity (format version and KV layout family) is part of the
 storage namespace, so canonical and direct-layout blocks never mix; an
@@ -3042,6 +3071,7 @@ it directly:
       "cache_policy_module_path": "my_package.my_module"
     }
 <
+
 Custom policies must implement `insert(self, key, chunk, req_context)`.
 The request context provides each key's token position through
 `get_offload_key_position(key)` so a policy can establish prefix
@@ -3073,6 +3103,7 @@ instead of repeating the module path in every config:
 
     CachePolicyFactory.register_cache_policy("my_policy", "my_package.my_module", "MyCachePolicy")
 <
+
 Then set `"eviction_policy": "my_policy"` in
 `kv_connector_extra_config`, the same as `"lru"`/`"arc"`. This only
 takes effect within the process that ran the `register_cache_policy`
@@ -3222,6 +3253,7 @@ subdirectories to limit directory fan-out:
           <hh>_g<group_idx>/      # next 2 hex chars + KV cache group index
             <hash_hex>.bin        # full block hash (in hex)
 <
+
 `config.json` records the run (block size, number of KV groups, etc.)
 and is written on first start. Each rank writes blocks under its own
 `_r<rank>` sibling directory, so multiple ranks can safely share the
@@ -3318,6 +3350,7 @@ engine of a specific vendor:
       "backend_params": {"accelerated": true, "type": "dell"}
     }
 <
+
 `type` selects the vendor-specific accelerated engine registered in the
 NIXL OBJ plugin; which values are available depends on the installed
 NIXL release (`dell` is the engine shipped in NIXL 1.5.2). `accelerated`
@@ -3579,6 +3612,7 @@ Minimal examples (values that would appear in the request's
         }
     }
 <
+
 Runtime handshake for a P2P (or P/D) pull, once the orchestrator has set
 the keys above:
 
@@ -3640,6 +3674,7 @@ fork or patch required --- and point the tier config at it directly:
       ]
     }
 <
+
 `type` is checked against the built-in registry first; if it isn't a
 registered name, vLLM imports `module_path` and looks up `type` as a
 class name in that module.
@@ -3720,6 +3755,7 @@ caches with Linux HugeTLB pages (Linux 5.14 or newer):
       }
     }
 <
+
 Reserve enough pages on the host for every rank, rounding each rank's
 cache size up to a whole page. Containers also need a matching hugetlb
 allowance, for example Kubernetes `hugepages-1Gi`. If the pool or the
@@ -3754,6 +3790,7 @@ collective during initialization.
       }
     }
 <
+
 The example count must be adjusted for the model, KV layout, and
 parallelism. The configured byte budget remains an upper bound: startup
 fails if the requested count exceeds a worker's capacity. For the `disk`
@@ -3806,6 +3843,7 @@ overhead. First we download the adapter(s) and save them locally with
 
     sql_lora_path = snapshot_download(repo_id="jeeejeee/llama32-3b-text2sql-spider")
 <
+
 Then we instantiate the base model and pass in the `enable_lora=True`
 flag:
 
@@ -3815,6 +3853,7 @@ flag:
 
     llm = LLM(model="meta-llama/Llama-3.2-3B-Instruct", enable_lora=True)
 <
+
 We can now submit the prompts and call `llm.generate` with the
 `lora_request` parameter. The first parameter of
 |vllm.lora.request.LoRARequest| is a human identifiable name, the second
@@ -3858,6 +3897,7 @@ specify each LoRA module when we kick off the server:
         --enable-lora \
         --lora-modules sql-lora=jeeejeee/llama32-3b-text2sql-spider
 <
+
 The server entrypoint accepts all other LoRA configuration parameters
 (`max_loras`, `max_lora_rank`, `max_cpu_loras`, etc.), which will apply
 to all forthcoming requests. Upon querying the `/models` endpoint, we
@@ -3943,6 +3983,7 @@ Example request to load a LoRA adapter:
         "lora_path": "/path/to/sql-lora-adapter"
     }'
 <
+
 Upon a successful request, the API will respond with a `200 OK` status
 code from `vllm serve`, and `curl` returns the response body:
 `Success: LoRA adapter 'sql_adapter' added successfully`. If an error
@@ -4051,6 +4092,7 @@ Alternatively, follow these example steps to implement your own plugin:
        s3_resolver = S3LoRAResolver()
        LoRAResolverRegistry.register_resolver("s3_resolver", s3_resolver)
 <
+
    For more details, refer to the |vllm-design-plugin_system-index|.
 
 In-Place LoRA Reloading        *features-lora-index-2-in-place-lora-reloading*
@@ -4087,6 +4129,7 @@ example:
 >bash
     --lora-modules  sql-lora=jeeejeee/llama32-3b-text2sql-spider
 <
+
 This would only include the `name` and `path` for each LoRA module, but
 did not provide a way to specify a `base_model_name`. Now, you can
 specify a base_model_name alongside the name and path using JSON format.
@@ -4095,6 +4138,7 @@ For example:
 >bash
     --lora-modules '{"name": "sql-lora", "path": "jeeejeee/llama32-3b-text2sql-spider", "base_model_name": "meta-llama/Llama-3.2-3B-Instruct"}'
 <
+
 To provide the backward compatibility support, you can still use the old
 key-value format (name=path), but the `base_model_name` will remain
 unspecified in that case.
@@ -4119,6 +4163,7 @@ Server startup (static modules):
             '{"name": "lora-2d", "path": "jeeejeee/qwen36-35ba3b-2d-weights-poken-lora", "is_3d_lora_weight": false}' \
             '{"name": "lora-3d", "path": "jeeejeee/qwen36-35ba3b-moe-all-linear-poken-lora", "is_3d_lora_weight": true}'
 <
+
 Dynamic load via `/v1/load_lora_adapter`:
 
 >bash
@@ -4130,6 +4175,7 @@ Dynamic load via `/v1/load_lora_adapter`:
         "is_3d_lora_weight": true
     }'
 <
+
   You must know your adapter's layout: ~
 
   Under `--enable-mixed-moe-lora-format`, vLLM trusts whatever
@@ -4310,6 +4356,7 @@ modalities to LoRA model IDs. For example, when starting the server:
         --default-mm-loras '{"audio":"ibm-granite/granite-speech-3.3-2b"}' \
         --max-lora-rank 64
 <
+
 Note: Default multimodal LoRAs are currently only available for
 `.generate` and chat completions.
 
@@ -4331,6 +4378,7 @@ labels:
 >bash
     vllm serve model --enable-lora --max-lora-cls-labels 8
 <
+
 The equivalent |vllm.entrypoints.llm.LLM| argument is
 `max_lora_cls_labels`. It defaults to the base model's `num_labels`, and
 each request returns its adapter's number of labels.
@@ -4385,6 +4433,7 @@ performance tuning when you only need LoRA on specific layers:
     # Apply LoRA to multiple specific modules
     vllm serve model --enable-lora --lora-target-modules o_proj qkv_proj down_proj
 <
+
 When `--lora-target-modules` is not specified, LoRA will be applied to
 all supported modules in the model. This parameter accepts module
 suffixes (the last component of the module name), such as `o_proj`,
@@ -4444,6 +4493,7 @@ Proxy                          *features-mooncake_connector_usage-index-proxy*
 >bash
     python examples/disaggregated/mooncake_connector/mooncake_connector_proxy.py --prefill http://192.168.0.2:8010 --decode http://192.168.0.3:8020
 <
+
 Now you can send requests to the proxy server through port 8000.
 
 For multimodal Encode-Prefill-Decode (encoder embeddings rather than KV
@@ -4645,6 +4695,7 @@ Install Mooncake Transfer Engine:
     # CUDA 12
     uv pip install mooncake-transfer-engine
 <
+
 The two wheels are the same release built against different CUDA majors.
 Importing the wrong one fails with
 `libcudart.so.<major>: cannot open shared object file`.
@@ -4698,6 +4749,7 @@ Prefill+Decode (consumer)
         }
       }'
 <
+
 `--enable-mm-embeds` lets the PD instance inject transferred embeddings
 instead of re-running the vision encoder.
 
@@ -4712,6 +4764,7 @@ Proxy                       *features-mooncake_ec_connector_usage-index-proxy*
       --decode-servers-urls http://127.0.0.1:19537 \
       --ec-consumer-zmq-addrs tcp://127.0.0.1:19019
 <
+
 `--ec-consumer-zmq-addrs` must align with `--decode-servers-urls` (the
 combined PD instances). For data-parallel consumers, list each replica
 consecutively and set `--ec-consumer-dp-size`.
@@ -4728,6 +4781,7 @@ Correctness script
     MOONCAKE_EC_PROTOCOL=rdma \
       bash tests/v1/ec_connector/integration/run_epd_mooncake_ec_full_pipeline.sh
 <
+
 The TCP path sets `MC_FORCE_TCP=1` so Transfer Engine does not
 auto-select RDMA when an HCA is present.
 
@@ -4831,6 +4885,7 @@ Install mooncake through pip:
 >bash
     uv pip install mooncake-transfer-engine
 <
+
 Refer to the Mooncake official repository
 https://github.com/kvcache-ai/Mooncake for more installation
 instructions and building from source.
@@ -4844,6 +4899,7 @@ store. Start it before launching vLLM:
 >bash
     mooncake_master --port 50051
 <
+
 Default ports:
 
 - RPC: 50051
@@ -4867,6 +4923,7 @@ Create a JSON configuration file (e.g., `mooncake_config.json`):
       "enable_offload": false
     }
 <
+
 - `mode`: Topology selection. `"embedded"` (default, PR-40900 baseline)
   has each vLLM rank contribute `global_segment_size` to the pool
   in-process. `"standalone-store"` makes ranks pure requesters --- an
@@ -4950,6 +5007,7 @@ distributed store. Prefiller Node:
             }
         }'
 <
+
 Decoder Node:
 
 >bash
@@ -4977,6 +5035,7 @@ Decoder Node:
             }
         }'
 <
+
 `reuse_pd_transfer_engine` makes the store share the TransferEngine that
 `MooncakeConnector` initialized in the same worker, so each worker runs
 one engine instead of two. `MooncakeConnector` must be listed first. The
@@ -5021,6 +5080,7 @@ derived from their least common multiple:
         }
     }
 <
+
 Every prefiller and decoder that shares these entries must use the same
 list. The example selects Store TP 4: a TP4 endpoint maps each rank to
 one Store shard, while TP2 endpoints map each rank to two Store shards.
@@ -5050,6 +5110,7 @@ object and metadata overhead:
         }
     }
 <
+
 The configured size applies to Attention Store objects. It must be a
 multiple of `prefix_match_unit`, divide every local Attention page, and
 align with each layer's stored states. Sharing endpoints must use the
@@ -5120,11 +5181,13 @@ Example `mooncake_config.json` for the vLLM side:
       "enable_offload": true
     }
 <
+
 Steer this rank to the local owner segment with:
 
 >bash
     export MOONCAKE_PREFERRED_SEGMENT=127.0.0.1:50053
 <
+
 The owner's SSD directory, on-disk eviction policy, and the DirectIO
 staging buffer size are controlled on the `mooncake_client` side via the
 standard Mooncake environment variables
@@ -5157,6 +5220,7 @@ deployments should use separate Mooncake tenant namespaces:
       "tenant_id": "tenant-a"
     }
 <
+
 Strict isolation requires a Mooncake master started with
 `--enable_multi_tenants=true` and a tenant quota policy that registers
 each tenant. Non-default `tenant_id` also requires a Mooncake version
@@ -5209,6 +5273,7 @@ enabled.
       "kv_transfer_params": {"max_offload_tokens": 0}
     }
 <
+
 Positive integers cap writes at that token offset. For example,
 `max_offload_tokens=100` stores only complete blocks and checkpoints
 within the first 100 tokens. Partial-tail attention proofs must also fit
@@ -5382,6 +5447,7 @@ validation below.
         --size-gib 64 \
         --numa-nodes auto
 <
+
 The provider example
 https://github.com/vllm-project/vllm/blob/main/examples/disaggregated/mooncake_store/egm_provider.py
 owns the EGM allocation and stays alive until SIGINT or SIGTERM. Its
@@ -5411,12 +5477,14 @@ On the requester node, create `mooncake_egm_requester.json`:
       "enable_offload": false
     }
 <
+
 Replace the master address and export the file path in each requester
 shell:
 
 >bash
     export MOONCAKE_CONFIG_PATH="${PWD}/mooncake_egm_requester.json"
 <
+
 The requester uses the existing positional Store `setup()` API. Do not
 put `enable_egm_store_pool` or `egm_numa_nodes` in the vLLM JSON: only
 the external provider owns and configures EGM capacity. Keep the
@@ -5442,6 +5510,7 @@ Start instance A on requester GPU 0:
           }
         }'
 <
+
 Start instance B in another shell with the same command and environment,
 changing `CUDA_VISIBLE_DEVICES` to `1`, `--port` to `8200`, and
 `lookup_rpc_port` to `51002`. The lookup value distinguishes their local
@@ -5469,6 +5538,7 @@ create a prompt longer than one KV block and submit it to A:
         --data-binary @egm-request.json > egm-a.json
     curl --fail http://127.0.0.1:8100/metrics > egm-a-metrics.txt
 <
+
 Before using B, inspect A's metrics or connector logs for completed
 `save_put` operations with `status="ok"`, positive transferred bytes and
 no failed keys. Saves are asynchronous; an HTTP response alone does not
@@ -5482,6 +5552,7 @@ operations finish. Then send the identical request as B's first request:
     curl --fail http://127.0.0.1:8200/metrics > egm-b-metrics.txt
     jq '{usage, token_ids: .choices[0].token_ids}' egm-a.json egm-b.json
 <
+
 Require successful `load_get` operations on B as well as positive
 `usage.prompt_tokens_details.cached_tokens`. The relevant metrics are
 `vllm:mooncake_store_operation_bytes_total` and
@@ -5534,6 +5605,7 @@ nodes, and any other vLLM process pointed at the same Mooncake store):
 >bash
     PYTHONHASHSEED=<shared-value> vllm serve ...
 <
+
 Set `kv_load_failure_policy="recompute"` in the KV transfer
 configuration to recompute failed remote loads locally. The existing
 `"fail"` policy terminates affected requests. Transfer completion is
@@ -5559,6 +5631,7 @@ Manual installation: MoRI wheel can be installed with
 >bash
     pip install amd_mori
 <
+
 Refer to the Dockerfile.rocm_base
 https://github.com/vllm-project/vllm/blob/main/docker/Dockerfile.rocm_base
 for more information, or official MoRI repository
@@ -5648,6 +5721,7 @@ Docker:
       --kv-connector moriio \
       --vllm-discovery-address "0.0.0.0:36367"
 <
+
 Manual install:
 
 >bash
@@ -5657,6 +5731,7 @@ Manual install:
       --kv-connector moriio \
       --vllm-discovery-address "0.0.0.0:36367"
 <
+
 Alternatively, you can use the reference implementation proxy shipped
 with vLLM:
 
@@ -5948,6 +6023,7 @@ Problem: vLLM fails to launch with the following log:
     ...
     ker: /app/mori/src/io/rdma/backend_impl.cpp: mori::io::RdmaManager::RdmaManager(const RdmaBackendConfig, application::RdmaContext *): Assertion `availDevices.size() > 0' failed.
 <
+
 Fix: The installed RDMA userspace libraries do not match the driver and
 firmware version installed on the host. You must install NIC userspace
 libraries corresponding to your RDMA kernel module and firmware version.
@@ -6022,6 +6098,7 @@ preprocessor has been removed. Enable the Rust frontend explicitly:
 >bash
     VLLM_USE_RUST_FRONTEND=1 vllm serve zai-org/GLM-5.3-Flash
 <
+
 You can also use `vllm-rs serve zai-org/GLM-5.3-Flash`. Selecting
 `--tokenizer-mode glm5_next` alone does not enable the Rust frontend.
 Python |vllm.entrypoints.llm.LLM| and the Python API server reject
@@ -6310,6 +6387,7 @@ two task-specific prompt formats:
     print("query:", query_out)
     print("caption:", caption_out)
 <
+
   Note: ~
 
   The native Moondream3 model also has `detect` and `point` skills.
@@ -6384,6 +6462,7 @@ as shown in this example using Qwen2.5-VL:
           generated_text = o.outputs[0].text
           print(generated_text)
 <
+
     Note: ~
 
     'process_vision_info' is only applicable to Qwen2.5-VL and similar
@@ -6412,6 +6491,7 @@ training-free algorithm:
     vllm serve Qwen/Qwen3-VL-8B-Instruct \
         --video-pruning-rate 0.75 --video-pruning-method vidcom2
 <
+
   Note: ~
 
   `evs` is supported by all models implementing multimodal pruning;
@@ -6474,6 +6554,7 @@ minimize cutting through speech.
     # Combine results
     full_transcription = " ".join(transcriptions)
 <
+
 The `split_audio` function:
 
 - Expects 1D mono audio (`load_audio` downmixes by default)
@@ -6524,6 +6605,7 @@ Example with stereo audio:
         "multi_modal_data": {"audio": (audio.numpy(), sr)},
     })
 <
+
 No manual conversion is needed - vLLM handles the channel normalization
 automatically based on the model's requirements.
 
@@ -6753,6 +6835,7 @@ First, launch the OpenAI-compatible server:
     vllm serve microsoft/Phi-3.5-vision-instruct --runner generate \
       --trust-remote-code --max-model-len 4096 --limit-mm-per-prompt.image 2
 <
+
 Then, you can use the OpenAI client as follows:
 
   Code: ~
@@ -6896,6 +6979,7 @@ First, launch the OpenAI-compatible server:
 >bash
     vllm serve llava-hf/llava-onevision-qwen2-0.5b-ov-hf --runner generate --max-model-len 8192
 <
+
 Then, you can use the OpenAI client as follows:
 
   Code: ~
@@ -6976,6 +7060,7 @@ Select the backend by passing the `backend` parameter via
     vllm serve Qwen/Qwen3-VL-30B-A3B-Instruct \
       --media-io-kwargs '{"video": {"backend": "torchcodec"}}'
 <
+
 TorchCodec-specific parameters:
 
 The following parameters only apply to the `torchcodec` backend:
@@ -6994,6 +7079,7 @@ The following parameters only apply to the `torchcodec` backend:
     vllm serve Qwen/Qwen3-VL-30B-A3B-Instruct \
       --media-io-kwargs '{"video": {"backend": "torchcodec", "seek_mode": "approximate", "num_ffmpeg_threads": 4}}'
 <
+
 PyNvVideoCodec-specific parameters:
 
 - `hw_decoders`: Maximum number of concurrent hardware decoder slots
@@ -7014,6 +7100,7 @@ PyNvVideoCodec-specific parameters:
     vllm serve Qwen/Qwen3-VL-30B-A3B-Instruct \
       --media-io-kwargs '{"video": {"backend": "pynvvideocodec", "hw_decoders": 2}}'
 <
+
 To sample the keyframes nearest to the uniform frame positions:
 
 >bash
@@ -7038,6 +7125,7 @@ To enable video frame recovery, pass the `frame_recovery` parameter via
     vllm serve Qwen/Qwen3-VL-30B-A3B-Instruct \
       --media-io-kwargs '{"video": {"frame_recovery": true}}'
 <
+
 Parameters: ~
     - `frame_recovery`: Boolean flag to enable forward-scan recovery. When `true`, failed frames are recovered using the next available frame within the dynamic window (up to the next target frame). Default is `false`.
 
@@ -7085,6 +7173,7 @@ workload-appropriate VRAM budget. For example, to reserve 1 GiB:
     vllm serve Qwen/Qwen3-VL-30B-A3B-Instruct \
       --mm-ipc-gpu-memory-gb 1
 <
+
 Alternatively, select it with `--media-io-kwargs`:
 
 >bash
@@ -7092,6 +7181,7 @@ Alternatively, select it with `--media-io-kwargs`:
       --media-io-kwargs '{"video": {"backend": "pynvvideocodec"}}' \
       --mm-ipc-gpu-memory-gb 1
 <
+
 Choose a budget large enough for the largest sampled video that a single
 API server process must decode. When using multiple API server
 processes, vLLM divides the configured budget evenly among them.
@@ -7112,6 +7202,7 @@ Install the backend (Linux x86-64 only):
 >bash
     pip install vllm[deepstream]
 <
+
 The pip wheel bundles the DeepStream libraries but still relies on a few
 system packages that pip cannot install. On Ubuntu:
 
@@ -7121,18 +7212,21 @@ system packages that pip cannot install. On Ubuntu:
       gstreamer1.0-plugins-bad gstreamer1.0-libav \
       python3-gi python3-gst-1.0 libv4l-0 cuda-libraries-13-0
 <
+
 Select the backend either with an environment variable:
 
 >bash
     export VLLM_VIDEO_LOADER_BACKEND=deepstream
     vllm serve Qwen/Qwen3-VL-30B-A3B-Instruct
 <
+
 or per request via `--media-io-kwargs`:
 
 >bash
     vllm serve Qwen/Qwen3-VL-30B-A3B-Instruct \
       --media-io-kwargs '{"video": {"backend": "deepstream"}}'
 <
+
 Parameters: ~
     - `pool_size`: Number of GPU decode workers in the process-wide decode pool (clamped to `[1, 16]`). When unset it defaults to `VLLM_MEDIA_LOADING_THREAD_COUNT` (default `8`). The pool is a singleton, so the first request's value wins.
 
@@ -7255,6 +7349,7 @@ torchcodec     TorchCodec for JPEG, PNG, WebP and AVIF, returning CHW uint8
     vllm serve Qwen/Qwen2.5-VL-7B-Instruct \
       --media-io-kwargs '{"image": {"image_backend": "torchcodec"}}'
 <
+
 The `torchcodec` backend decodes faster than Pillow, and the HF image
 processor receives a tensor directly, skipping its PIL-to-tensor
 conversion. The pixel values are identical to the `pil` backend. Images
@@ -7279,6 +7374,7 @@ First, launch the OpenAI-compatible server:
 >bash
     vllm serve fixie-ai/ultravox-v0_5-llama-3_2-1b
 <
+
 Then, you can use the OpenAI client as follows:
 
   Code: ~
@@ -7401,6 +7497,7 @@ Select the backend per server via `--media-io-kwargs`:
     vllm serve mistralai/Voxtral-Mini-3B-2507 \
       --media-io-kwargs '{"audio": {"audio_backend": "soundfile"}}'
 <
+
   Tip: ~
 
   `pyav` drives FFmpeg through a per-frame Python generator, so under
@@ -7874,6 +7971,7 @@ environment variables:
     export UCX_TLS=all  # or specify specific transports like "rc,ud,sm,^cuda_ipc" ..etc
     export UCX_NET_DEVICES=all  # or specify network devices like "mlx5_0:1,mlx5_1:1"
 <
+
   Tip: ~
 
   When using UCX as the transport backend, NCCL environment variables
@@ -7901,6 +7999,7 @@ Example: using LIBFABRIC backend
         "kv_connector_extra_config":{"backends":["LIBFABRIC"]}
       }'
 <
+
 You can also pass JSON keys individually using dotted arguments, and you
 can append list elements using `+`:
 
@@ -7910,6 +8009,7 @@ can append list elements using `+`:
       --kv-transfer-config.kv_role kv_producer \
       --kv-transfer-config.kv_connector_extra_config.backends+ LIBFABRIC
 <
+
   Note: ~
 
   Backend availability depends on how NIXL was built and what plugins
@@ -7952,6 +8052,7 @@ decode process, for example:
     mkdir -p /dev/nvidia-caps-imex-channels
     mknod /dev/nvidia-caps-imex-channels/channel0 c "$major" 0
 <
+
 Check the transport with `UCX_PROTO_INFO=y`: KV reads should show
 `cuda_ipc`, not `tcp`. Transfers across hosts use RDMA and need no
 channel: pass `--enable-extensible-kv-cache` to keep the feature on.
@@ -8125,6 +8226,7 @@ P knows which blocks to pull from D.
         Proxy-->>Client: response
         end
 <
+
 Turn 1 (cache miss):
 
 1. Client sends a chat request with a `conversation_id` to the proxy.
@@ -8183,6 +8285,7 @@ Enable bidirectional KV transfer by setting `bidirectional_kv_xfer` in
         }
       }'
 <
+
 Additional configuration options in `kv_connector_extra_config`:
 
 Parameter               Default  Description
@@ -8209,6 +8312,7 @@ across conversation turns:
       --prefiller-host <P_IP> --prefiller-port 8100 \
       --decoder-host <D_IP> --decoder-port 8200
 <
+
 The proxy supports multiple P and D instances via round-robin:
 
 >bash
@@ -8249,6 +8353,7 @@ back to full recomputation.
         ]
       }'
 <
+
   Note: ~
 
   The `conversation_id` field is a non-standard extension to the OpenAI
@@ -8356,6 +8461,7 @@ Proxy for Multiple Instances
       --decoder-hosts ${IP3} ${IP4} \
       --decoder-ports 8000 8000
 <
+
 For multi-host DP deployment, only need to provide the host/port of the
 head instances.
 
@@ -8438,6 +8544,7 @@ transfer activity for the last reporting interval. Example output:
     Avg MB per transfer=2.25, Throughput (MB/s)=1629.549, Avg number of descriptors=72.0,
     Num failed transfers=0, Num KV expired reqs=0
 <
+
 The table below describes each field. All timing values cover only the
 successful transfers recorded in the current interval; failures are
 reported as interval counts in the same line and via Prometheus (see
@@ -8601,6 +8708,7 @@ Start the server with `--enable-per-request-metrics`:
 >bash
     vllm serve meta-llama/Llama-3.1-8B-Instruct --enable-per-request-metrics
 <
+
 When this flag is set, supported API responses include metrics for each
 attributable request.
 
@@ -8672,6 +8780,7 @@ that request.
 EXAMPLE REQUEST           *features-per_request_metrics-index-example-request*
 
 Non-streamingStreaming
+
 >python
     from openai import OpenAI
 
@@ -8685,6 +8794,7 @@ Non-streamingStreaming
     print(response.usage)
     print(response.model_extra.get("metrics"))
 <
+
 In streaming responses, metrics are attached to the final usage chunk
 (the chunk sent after all content chunks). That chunk is only emitted
 when usage reporting is enabled with
@@ -8786,6 +8896,7 @@ Launch one weight cache daemon per GPU with a single command:
 >bash
     vllm preload --model meta-llama/Llama-3.1-8B-Instruct --tensor-parallel-size 4
 <
+
 The daemon process loads, post-processes and warms up the weights once,
 then publishes their final state and waits for engines. Each rank binds
 its Unix socket only after that state is ready, so engines connecting
@@ -8798,6 +8909,7 @@ Then start (or restart) engines with the `ipc_cache` load format:
         --tensor-parallel-size 4 \
         --load-format ipc_cache
 <
+
 The daemon itself must load from disk (or seed from a peer replica, see
 below); passing `--load-format ipc_cache` or `peer_cache` to
 `vllm preload` is an error.
@@ -8820,6 +8932,7 @@ For example:
     vllm preload --model /path/to/model --weight-cache-backend vmm_ipc
     vllm serve /path/to/model --load-format ipc_cache
 <
+
 The `ipc_cache` loader does not configure the backend again through
 `--model-loader-extra-config`. It negotiates with the daemon and accepts
 the backend named in its response.
@@ -8913,6 +9026,7 @@ binding its socket, then writes the cache:
 >bash
     vllm preload --model /path/to/model --tensor-parallel-size 4
 <
+
 After warmup and state capture, the daemon releases its communication
 resources and, on CUDA, cached cuBLAS workspaces before accepting engine
 connections. The state's storages remain resident for sharing through
@@ -8938,6 +9052,7 @@ Source replica:
         --seed-listen-host 0.0.0.0 --seed-listen-port 29600 \
         --seed-token "$TOKEN" --warmup-cache-stores mooncake
 <
+
 Mirror replica (possibly on another node):
 
 >bash
@@ -8946,6 +9061,7 @@ Mirror replica (possibly on another node):
         --seed-source-host <source-host> --seed-source-port 29600 \
         --seed-token "$TOKEN" --warmup-cache-stores mooncake
 <
+
 Each rank binds and dials `base_port + group offset + its global rank`,
 so one `host:base_port` pair covers a whole single-node replica,
 including the draft daemon group when speculative decoding is
@@ -9025,6 +9141,7 @@ IPC on one host (`peer_ipc`):
         --weight-cache-socket-dir /run/vllm-b \
         --weight-cache-seed /run/vllm-a/vllm_weight_cache_<hash0>.sock,/run/vllm-a/vllm_weight_cache_<hash1>.sock,/run/vllm-a/vllm_weight_cache_<hash2>.sock,/run/vllm-a/vllm_weight_cache_<hash3>.sock
 <
+
 `--weight-cache-seed` takes one source target socket per local GPU, in
 device order, and rank i of the mirror is filled from rank i of the
 source --- the cache fingerprints are compared first, so a mismatched
@@ -9070,6 +9187,7 @@ listener, and both sides need the same shared token:
     vllm preload --model /path/to/model --tensor-parallel-size 8 \
         --weight-cache-seed 10.0.0.1:29700 --seed-token "$TOKEN"
 <
+
 For a multi-node source, pass one `host:base_port` per source node,
 comma separated in `node_rank` order (for example,
 `10.0.0.1:29700,10.0.0.2:29700`). A single `host:base_port` remains the
@@ -9108,6 +9226,7 @@ https://github.com/kvcache-ai/Mooncake distributed store. Point
     vllm preload --model /path/to/model --tensor-parallel-size 4 \
         --warmup-cache-stores mooncake
 <
+
 After tuning, each daemon publishes its per-rank autotune table to every
 configured store under keys of the form
 `vllm-warmup-cache/<kind>/<config-hash>/<filename>`, in addition to
@@ -9191,6 +9310,7 @@ launcher per node with a shared rendezvous: reuse the `--nnodes` /
         --nnodes 2 --node-rank 1 --master-addr 10.0.0.1 \
         --weight-cache-master-port 29600
 <
+
 For data parallelism (e.g. a TP1 x DP16 x EP decode fleet), run one
 launcher per node with the engine's DP placement flags. Local GPU `i`
 serves DP rank `start_rank + i // tp_size` and TP rank `i % tp_size`,
@@ -9206,6 +9326,7 @@ shards are laid out exactly as in the engine:
         --data-parallel-start-rank 4r --data-parallel-address 10.0.0.1 \
         --weight-cache-master-port 29600
 <
+
 Data parallelism also combines with multi-node tensor parallelism: pass
 both flag sets. Each node then serves a contiguous block of the
 `dp_size * tp_size` global ranks.
@@ -9498,6 +9619,7 @@ interleaved with text:
       ]
     }
 <
+
 Each `prompt_embeds` content part contains a `data` field with a
 base64-encoded `torch.Tensor` of shape `(num_tokens, hidden_size)`.
 Multiple `prompt_embeds` parts can appear in any message, in any
@@ -9532,6 +9654,7 @@ Assistant messages can also pass a single `prompt_embeds` part as
       ]
     }
 <
+
 The tensor represents only the reasoning content. Use a chat template
 that renders `reasoning` (or its legacy alias `reasoning_content`); the
 server inserts the reasoning delimiters through the template. This uses
@@ -9552,6 +9675,7 @@ First, launch the OpenAI-compatible server:
     vllm serve meta-llama/Llama-3.2-1B-Instruct --runner generate \
       --max-model-len 4096 --enable-prompt-embeds
 <
+
 Then, you can use the OpenAI client as follows:
 
 examples/features/prompt_embed/prompt_embed_inference_with_openai_client.py
@@ -9582,6 +9706,7 @@ https://huggingface.co/models?search=awq.
 >bash
     pip install autoawq
 <
+
 After installing AutoAWQ, you are ready to quantize a model. Please
 refer to the AutoAWQ documentation
 https://casper-hansen.github.io/AutoAWQ/examples/#basic-quantization for
@@ -9625,6 +9750,7 @@ command:
         --model TheBloke/Llama-2-7b-Chat-AWQ \
         --quantization auto_awq
 <
+
 AWQ models are also supported directly through the LLM entrypoint:
 
   Code: ~
@@ -9670,6 +9796,7 @@ backends explicitly with:
         --linear-backend b12x \
         --moe-backend b12x
 <
+
 Only pass `--moe-backend b12x` for a compatible packed-weight MoE model.
 The linear and MoE backends can be selected independently.
 
@@ -9739,6 +9866,7 @@ before using BitsAndBytes with vLLM:
 >bash
     uv pip install vllm-bnb-plugin
 <
+
 vLLM reads the model's config file and supports both in-flight
 quantization and pre-quantized checkpoint.
 
@@ -10063,6 +10191,7 @@ selecting the backend for the current platform:
         --mm-encoder-attn-backend ROCM_AITER_FA \
         --mm-encoder-attn-dtype fp8
 <
+
 By default (no scale file), dynamic scaling is used: a 16-entry circular
 buffer of observed Q/K/V amax values drives per-forward scale updates.
 This matches BF16 accuracy without any calibration but adds a small
@@ -10090,6 +10219,7 @@ and reuse them to avoid the dynamic overhead:
         --mm-encoder-attn-dtype fp8 \
         --mm-encoder-fp8-scale-path /path/to/scales.json
 <
+
 Saved scales are multiplied by `--mm-encoder-fp8-scale-save-margin`
 (default `1.5`) to leave headroom against activation outliers not
 present in the calibration set. The default has been validated to
@@ -10104,6 +10234,7 @@ SCALE FILE FORMAT          *quantization-fp8_vit_attn-index-scale-file-format*
         "visual.blocks.1.attn.attn": {"q": 218.0, "k": 195.0, "v": 207.0}
     }
 <
+
 Keys `q_scale` / `k_scale` / `v_scale` are accepted as aliases.
 
 PERFORMANCE                      *quantization-fp8_vit_attn-index-performance*
@@ -10177,6 +10308,7 @@ https://github.com/vllm-project/vllm-gguf-plugin:
 >bash
     uv pip install vllm-gguf-plugin
 <
+
 To run a GGUF model with vLLM, you can use the `repo_id:quant_type`
 format to load directly from HuggingFace. For example, to load a Q4_K_M
 quantized model from unsloth/Qwen3-0.6B-GGUF
@@ -10186,6 +10318,7 @@ https://huggingface.co/unsloth/Qwen3-0.6B-GGUF:
     # We recommend using the tokenizer from base model to avoid long-time and buggy tokenizer conversion.
     vllm serve unsloth/Qwen3-0.6B-GGUF:Q4_K_M --tokenizer Qwen/Qwen3-0.6B
 <
+
 You can also add `--tensor-parallel-size 2` to enable tensor parallelism
 inference with 2 GPUs:
 
@@ -10194,12 +10327,14 @@ inference with 2 GPUs:
        --tokenizer Qwen/Qwen3-0.6B \
        --tensor-parallel-size 2
 <
+
 Alternatively, you can download and use a local GGUF file:
 
 >bash
     wget https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf
     vllm serve ./Qwen3-0.6B-Q4_K_M.gguf --tokenizer Qwen/Qwen3-0.6B
 <
+
   Warning: ~
 
   We recommend using the tokenizer from base model instead of GGUF
@@ -10216,6 +10351,7 @@ config and pass it as hf-config-path
        --tokenizer Qwen/Qwen3-0.6B \
        --hf-config-path Qwen/Qwen3-0.6B
 <
+
 You can also use the GGUF model directly through the LLM entrypoint:
 
   Code: ~
@@ -10563,6 +10699,7 @@ the transform separately before the selected kernel.
       VLLM_HUMMING_INPUT_QUANT_CONFIG='{"dtype":"int8"}' \
         vllm serve <model> --quantization humming
 <
+
   Use `{"dtype":"float8e4m3"}` for FP8 activations. Checkpoints that
   declare 8-bit activations, such as compressed-tensors W4A8, select a
   kernel that supports them automatically.
@@ -10583,6 +10720,7 @@ with, and it is logged once as a warning:
 >text
     MarlinExperts runs QuantKey(...) activations as unquantized. Set VLLM_STRICT_QUANT_SCHEME=1 to forbid this fallback.
 <
+
 Set `VLLM_STRICT_QUANT_SCHEME=1` (default `0`) to forbid these
 fallbacks. Kernel selection then skips kernels that would not run the
 requested activation quantization and continues down the priority list,
@@ -10813,6 +10951,7 @@ to skip MoE quantization:
             # Return the MoE quantization configuration
             ...
 <
+
 See existing implementations like
 |vllm.model_executor.layers.quantization.fp8.Fp8MoEMethod| in
 `vllm/model_executor/layers/quantization/fp8.py` for reference.
@@ -10830,6 +10969,7 @@ Once registered, you can use your custom quantization method with vLLM:
     # Use the custom quantization method
     llm = LLM(model="your-model", quantization="my_quant")
 <
+
 For more information on the plugin system, see the
 |vllm-design-plugin_system-index|.
 
@@ -10907,6 +11047,7 @@ SELECTING A BACKEND           *quantization-kernels-index-selecting-a-backend*
 >bash
     vllm serve <model> --linear-backend marlin
 <
+
 `linear_backend_per_quant` in `--kernel-config` sets the backend for one
 quantization type and takes precedence over `--linear-backend`. Other
 types keep their setting:
@@ -10915,6 +11056,7 @@ types keep their setting:
     vllm serve <model> \
       --kernel-config '{"linear_backend_per_quant":{"nvfp4_w4a16":"humming"}}'
 <
+
 Its keys are:
 
 Quantization type    linear_backend_per_quant key       Platforms
@@ -11002,11 +11144,13 @@ https://github.com/vllm-project/llm-compressor/ library:
 >bash
     (venv-llm-compressor) pip install llmcompressor
 <
+
 Additionally, install `vllm` and `lm-evaluation-harness` for evaluation:
 
 >bash
     (venv-vllm) pip install vllm "lm-eval[api]>=0.4.12"
 <
+
 Please use separate environments for vLLM and llm-compressor as they
 might not work together.
 
@@ -11078,6 +11222,7 @@ Load and run the model in `vllm`:
     result = llm.generate("Hello my name is")
     print(result[0].outputs[0].text)
 <
+
 Evaluate accuracy with `lm_eval` (for example on 250 samples of
 `gsm8k`):
 
@@ -11095,6 +11240,7 @@ Evaluate accuracy with `lm_eval` (for example on 250 samples of
       --model_args pretrained=$MODEL,add_bos_token=True \
       --tasks gsm8k  --num_fewshot 5 --batch_size auto --limit 250
 <
+
 Here's an example of the resulting scores:
 
 >text
@@ -11210,11 +11356,13 @@ llm-compressor https://github.com/vllm-project/llm-compressor/ library:
 >bash
     (venv-llm-compressor) pip install llmcompressor
 <
+
 Additionally, install `vllm` and `lm-evaluation-harness` for evaluation:
 
 >bash
     (venv-vllm) pip install vllm "lm-eval[api]>=0.4.12"
 <
+
 Please use separate environments for vLLM and llm-compressor as they
 might not work together.
 
@@ -11296,6 +11444,7 @@ Now, apply the quantization algorithms:
     model.save_pretrained(SAVE_DIR, save_compressed=True)
     tokenizer.save_pretrained(SAVE_DIR)
 <
+
 This process creates a W4A16 model with weights quantized to 4-bit
 integers.
 
@@ -11308,6 +11457,7 @@ After quantization, you can load and run the model in vLLM:
 
     llm = LLM("./Meta-Llama-3-8B-Instruct-W4A16-G128")
 <
+
 To evaluate accuracy, you can use `lm_eval`:
 
 >bash
@@ -11318,6 +11468,7 @@ To evaluate accuracy, you can use `lm_eval`:
       --limit 250 \
       --batch_size 'auto'
 <
+
   Note: ~
 
   Quantized models can be sensitive to the presence of the `bos` token.
@@ -11401,11 +11552,13 @@ llm-compressor https://github.com/vllm-project/llm-compressor/ library.
 >bash
     (venv-llm-compressor) pip install llmcompressor
 <
+
 Additionally, install `vllm` and `lm-evaluation-harness` for evaluation:
 
 >bash
     (venv-vllm) pip install vllm "lm-eval[api]>=0.4.12"
 <
+
 Please use separate environments for vLLM and llm-compressor as they
 might not work together.
 
@@ -11473,6 +11626,7 @@ Use groupwise for best accuracy, and channelwise for best inference
 performance.
 
 GroupwiseChannelwise
+
 >python
     from llmcompressor import oneshot
     from llmcompressor.modifiers.quantization import GPTQModifier
@@ -11501,6 +11655,7 @@ GroupwiseChannelwise
     model.save_pretrained(SAVE_DIR, save_compressed=True)
     tokenizer.save_pretrained(SAVE_DIR)
 <
+
 >python
     from llmcompressor import oneshot
     from llmcompressor.modifiers.quantization import GPTQModifier
@@ -11560,6 +11715,7 @@ After quantization, you can load and run the model in vLLM:
 
     llm = LLM("./Meta-Llama-3-8B-Instruct-W4A8-G128-Dynamic-Per-Token")
 <
+
 To evaluate accuracy, you can use `lm_eval`:
 
 >bash
@@ -11570,6 +11726,7 @@ To evaluate accuracy, you can use `lm_eval`:
         --limit 250 \
         --batch_size 'auto'
 <
+
 After quantization, you can load and run the model in vLLM:
 
 >python
@@ -11577,6 +11734,7 @@ After quantization, you can load and run the model in vLLM:
 
     llm = LLM("./Meta-Llama-3-8B-Instruct-W4A8-Channelwise-Dynamic-Per-Token")
 <
+
 To evaluate accuracy, you can use `lm_eval`:
 
 >bash
@@ -11587,6 +11745,7 @@ To evaluate accuracy, you can use `lm_eval`:
         --limit 250 \
         --batch_size 'auto'
 <
+
   Note: ~
 
   Quantized models can be sensitive to the presence of the `bos` token.
@@ -11642,11 +11801,13 @@ llm-compressor https://github.com/vllm-project/llm-compressor/ library:
 >bash
     (venv-llm-compressor) pip install llmcompressor
 <
+
 Additionally, install `vllm` and `lm-evaluation-harness` for evaluation:
 
 >bash
     (venv-vllm) pip install vllm "lm-eval[api]>=0.4.12"
 <
+
 Please use separate environments for vLLM and llm-compressor as they
 might not work together.
 
@@ -11732,6 +11893,7 @@ Now, apply the quantization algorithms:
     model.save_pretrained(SAVE_DIR, save_compressed=True)
     tokenizer.save_pretrained(SAVE_DIR)
 <
+
 This process creates a W8A8 model with weights and activations quantized
 to 8-bit integers.
 
@@ -11744,6 +11906,7 @@ After quantization, you can load and run the model in vLLM:
 
     llm = LLM("./Meta-Llama-3-8B-Instruct-W8A8-Dynamic-Per-Token")
 <
+
 To evaluate accuracy, you can use `lm_eval`:
 
 >bash
@@ -11754,6 +11917,7 @@ To evaluate accuracy, you can use `lm_eval`:
       --limit 250 \
       --batch_size 'auto'
 <
+
   Note: ~
 
   Quantized models can be sensitive to the presence of the `bos` token.
@@ -11927,6 +12091,7 @@ checkpoint using the export API:
             export_dir,  # The directory where the exported files will be stored.
         )
 <
+
 The quantized checkpoint can then be deployed with vLLM. As an example,
 the following code shows how to deploy
 `nvidia/Llama-3.1-8B-Instruct-FP8`, which is the FP8 quantized
@@ -12021,6 +12186,7 @@ Pass a scheme name to the `quantization` parameter:
         quantization_config={"linear": {"activation": None, "weight": None}}
     )
 <
+
 Or with the CLI:
 
 >bash
@@ -12035,6 +12201,7 @@ Or with the CLI:
 
     vllm serve Qwen/Qwen3.6-35B-A3B --quantization lut_b_moe
 <
+
   Note: ~
 
   `--cpu-offload-gb` does not offload the weights that online
@@ -12153,6 +12320,7 @@ Schema                                    *quantization-online-index-2-schema*
         activation: <name>
       ignore: [<layer-name-or-regex-or-fnmatch-pattern>, ...]
 <
+
 `linear` and `moe` accept a full `{weight, activation}` dict, or a bare
 string. A string resolves first against the `--quantization` shorthands
 (taking the matching layer-kind slot), then against `QUANT_KEY_NAMES` as
@@ -12189,6 +12357,7 @@ For example, to enable MXFP4 MoE weights along MXFP8 activations:
     vllm serve Qwen/Qwen3.5-35B-A3B --quantization online \
         --quantization-config '{"moe":{"weight":"mxfp4","activation":"mxfp8"}}'
 <
+
 For pre-quantized models, the supported activation overrides are
 specific to each weight quantization type; today this is for example
 available for MXFP4 MoE checkpoints where you can opt into e.g. FP8
@@ -12197,6 +12366,7 @@ activations:
 >bash
     vllm serve openai/gpt-oss-20b --quantization-config.moe.activation mxfp8
 <
+
 Combine with `--moe-backend` to pin a specific kernel family.
 
 For MXFP4 linear layers on RDNA3/RDNA3.5 (gfx11), `int8_per_group_32`
@@ -12207,6 +12377,7 @@ MXFP4 activation quantization:
 >bash
     vllm serve <mxfp4-model> --quantization-config.linear.activation int8_per_group_32
 <
+
 Likewise, for int4 (GPTQ, AWQ, compressed-tensors WNA16) MoE checkpoints
 on RDNA3/RDNA3.5 (gfx11), `int8_per_group_32` selects the
 `rdna3_int4_int8` MoE backend, which decodes batches of up to 64 tokens
@@ -12259,6 +12430,7 @@ per-channel-weight/per-token-activation FP8 at load time:
       --linear-backend auto \
       --quantization-config.linear fp8_per_channel
 <
+
 Similarly, for example, NVFP4 MoE checkpoints can be re-quantized to any
 online MoE method, for example compressed-tensors NVFP4 experts to
 online MXFP4:
@@ -12267,6 +12439,7 @@ online MXFP4:
     vllm serve RedHatAI/Qwen3-30B-A3B-NVFP4 \
       --quantization-config '{"targets":{"*mlp.experts*":"mxfp4"}}'
 <
+
 For ModelOpt NVFP4 checkpoints, `--quantization mxfp4` retains the
 checkpoint loader and, by default, converts eligible linear and MoE
 layers, including attention projections and router gates. Use `targets`
@@ -12276,6 +12449,7 @@ to select specific layers instead, for example:
     vllm serve ricursiveAI/Ripple-65B-Preview-NVFP4 \
       --quantization mxfp4 --quantization-config '{"targets":{"*mlp*":"mxfp4"}}'
 <
+
 Unconverted checkpoint-quantized layers require native support for their
 checkpoint format. NVFP4-to-MXFP4 conversion can reduce accuracy;
 validate it per model or consider MXFP8 for dense and attention linears.
@@ -12308,6 +12482,7 @@ For example:
     vllm serve amd/Qwen3.5-35B-A3B-MXFP4 \
       --quantization-config.linear mxfp8
 <
+
 adds MXFP8 quantization to the dense linear layers of a Quark checkpoint
 where only MOE experts are quantized.
 
@@ -12320,6 +12495,7 @@ OCP MXFP4 at load, so every MoE layer runs the same AITER W4A4 experts
     vllm serve amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4 \
       --quantization-config '{"targets":{"*layers.0.feed_forward.experts*":"mxfp4","*layers.61.feed_forward.experts*":"mxfp4"}}'
 <
+
   Info: ~
 
   `quantization_config.ignore` is an online-only exclusion: the original
@@ -12365,6 +12541,7 @@ asym"}                   input channels, BF16      or null. Runs on the
     vllm serve amd/Qwen3.6-35B-A3B-Quark-UINT4-G128 \
         --quantization-config '{"targets":{"re:.*lm_head$":{"weight":"int4_per_group_32_asym"}}}'
 <
+
 - The checkpoint must leave the lm_head unquantized: online
   re-quantization of a checkpoint-quantized lm_head raises
   `NotImplementedError`.
@@ -12414,6 +12591,7 @@ fields not set fall back to the shorthand defaults.
         },
     )
 <
+
 Or,
 
 >python
@@ -12455,6 +12633,7 @@ https://docs.python.org/3/library/fnmatch.html#fnmatch.fnmatch:
         },
     )
 <
+
   Note: ~
 
   For fused layers (e.g., `qkv_proj` which fuses `q_proj`, `k_proj`,
@@ -12497,6 +12676,7 @@ Example: ~
         },
     )
 <
+
 Or with the CLI:
 
 >bash
@@ -12504,6 +12684,7 @@ Or with the CLI:
       --quantization online \
       --quantization-config '{"targets":{"model.layers.0.self_attn.o_proj":"fp8_per_tensor","re:.*self_attn\\.qkv_proj.*":"mxfp8","*mlp.experts*":"mxfp4"}}'
 <
+
   Info: ~
 
   - `targets` is mutually exclusive with online `linear` and `moe`: set
@@ -12620,6 +12801,7 @@ layer indices or layer-type names:
       --kv-cache-dtype fp8 \
       --kv-cache-dtype-skip-layers 0 1 23
 <
+
 When skipped layers create a mixed-precision KV cache, vLLM
 automatically clears newly allocated attention blocks before use. With
 pipeline parallelism, this behavior is coordinated across all stages,
@@ -12634,6 +12816,7 @@ Programmatic usage:
         kv_cache_dtype_skip_layers=["sliding_window"],
     )
 <
+
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
 
 EXAMPLES                       *quantization-quantized_kvcache-index-examples*
@@ -12655,6 +12838,7 @@ All quantization scales are set to 1.0.
     out = llm.generate(prompt, sampling_params)[0].outputs[0].text
     print(out)
 <
+
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
 
 *quantization-quantized_kvcache-index-2-recommended-calibration-using-a-dataset-with-llm-compressor*
@@ -12752,6 +12936,7 @@ Example: Quantize Llama Attention & KV Cache to FP8
     if __name__ == "__main__":
         main()
 <
+
 For more detailed and up-to-date examples, see the
 `llm-compressor` official examples
 https://github.com/vllm-project/llm-compressor/tree/main/examples/quantization_kv_cache.
@@ -12777,6 +12962,7 @@ of Quark can be installed with pip:
 >bash
     pip install amd-quark
 <
+
 You can refer to Quark installation guide
 https://quark.docs.amd.com/latest/install.html for more installation
 details.
@@ -13062,6 +13248,7 @@ Example usage, after installing the latest AMD Quark release:
     # or, for a model using fp6 activations and fp4 weights:
     vllm serve fxmarty/qwen1.5_moe_a2.7b_chat_w_fp4_a_fp6_e2m3 --tensor-parallel-size 1
 <
+
 A simulation of the matrix multiplication execution in MXFP4/MXFP6 can
 be run on devices that do not support OCP MX operations natively (e.g.
 AMD Instinct MI325, MI300 and MI250), dequantizing weights from FP4/FP6
@@ -13082,6 +13269,7 @@ as an example:
         --model_export hf_format \
         --group_size 32
 <
+
 The current integration supports
 all combination of FP4, FP6_E3M2, FP6_E2M3
 https://github.com/vllm-project/vllm/blob/main/vllm/model_executor/layers/quantization/utils/ocp_mx_utils.py
@@ -13250,6 +13438,7 @@ existing config and merges it automatically:
         tensor_parallel_size=8,
     )
 <
+
 The plugin can be disabled with `QUARK_DISABLE_VLLM_PLUGIN=1`, and it
 steps aside automatically if another platform plugin (e.g. ATOM) has
 already taken over the backend.
@@ -13399,6 +13588,7 @@ extracting reasoning content from the model output.
     vllm serve deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B \
         --reasoning-parser deepseek_r1
 <
+
 Next, make a request to the model that should return the reasoning
 content in the response.
 
@@ -13623,6 +13813,7 @@ that only recognizes `low`, `high` and `max`:
     vllm serve <model> \
         --reasoning-effort-map '{"minimal": "low", "medium": "low", "xhigh": "max"}'
 <
+
 The map applies to the effort set through the Chat Completions
 (`reasoning_effort`), Responses (`reasoning.effort`) and Anthropic
 Messages (`output_config.effort`) APIs. Efforts that are not listed pass
@@ -13703,6 +13894,7 @@ Online Serving               *features-reasoning_outputs-index-online-serving*
         --reasoning-parser qwen3 \
         --reasoning-config '{"reasoning_start_str": "<think>", "reasoning_end_str": "I have to give the solution based on the reasoning directly now.</think>"}'
 <
+
 Then make a request with `thinking_token_budget` to limit the reasoning
 tokens:
 
@@ -13717,6 +13909,7 @@ tokens:
         "thinking_token_budget": 10
       }'
 <
+
 The Responses API (`/v1/responses`) accepts the same
 `thinking_token_budget` field.
 
@@ -13831,6 +14024,7 @@ Chat Completions API   *features-reasoning_outputs-index-chat-completions-api*
     assert msg.content  # Content is still present
     assert not getattr(msg, "reasoning", None)  # Reasoning is suppressed
 <
+
 Streaming works the same way, reasoning deltas are omitted from chunks:
 
 >python
@@ -14129,6 +14323,7 @@ Python API                              *features-sleep_mode-index-python-api*
     # Wake up the engine (restore weights)
     llm.wake_up()
 <
+
 >python
     # Sleep level 2
     # Put the engine to sleep (level=2: discard parameters and KV cache)
@@ -14204,6 +14399,7 @@ parameter names:
     VLLM_SERVER_DEV_MODE=1 vllm serve deepseek-ai/DeepSeek-V4.1-Flash --enable-sleep-mode \
         --sleep-preserve-parameter-names '*.engram.embed_tokens.weight*'
 <
+
 CPU-offloaded tables remain on CPU without an extra backup copy.
 Engram's |features-engram-index-cpu-offload| is configured separately;
 this option preserves the frozen tables across level-2 sleep and weight
@@ -14217,6 +14413,7 @@ To retain a frozen drafter while updating only target weights, use
         --speculative-config '{"method":"mtp","num_speculative_tokens":3}' \
         --sleep-preserve-parameter-names 'draft.*'
 <
+
 vLLM selects all draft-private parameters internally; you do not need to
 list them individually. Use `draft.<name>` to select specific draft
 parameters. Parameters shared with the target are excluded from the
@@ -14262,6 +14459,7 @@ wake-up load those blocks instead of recomputing them:
     llm.sleep(level=1, reset_connector=False)
     llm.wake_up()
 <
+
 Block hashes do not cover the weights. If the weights may change before
 the wake-up, keep the default, or give requests a `cache_salt` per
 weight version so that blocks computed with older weights are never
@@ -14302,6 +14500,7 @@ graphs; otherwise it has no effect.
 >python
     llm = LLM("Qwen/Qwen3-8B", enable_sleep_mode=True, sleep_mode_offload_cudagraph=True)
 <
+
 or
 `vllm serve <model> --enable-sleep-mode --sleep-mode-offload-cudagraph`.
 
@@ -14324,6 +14523,7 @@ warning is logged and the memory stays on the GPU.
 >python
     llm = LLM("Qwen/Qwen3-8B", enable_sleep_mode=True, enable_nccl_comm_suspend=True)
 <
+
 or `vllm serve <model> --enable-sleep-mode --enable-nccl-comm-suspend`.
 
                      *features-sleep_mode-index-choosing-a-sleep-mode-backend*
@@ -14337,6 +14537,7 @@ backends with `SleepModeBackendFactory.register_backend` from a
 >python
     llm = LLM("Qwen/Qwen3-8B", enable_sleep_mode=True, sleep_mode_backend="my_backend")
 <
+
 or
 `vllm serve <model> --enable-sleep-mode --sleep-mode-backend my_backend`.
 
@@ -14362,12 +14563,14 @@ endpoints, and these endpoints should not be exposed to users.
       --enable-sleep-mode \
       --port 8000
 <
+
 Below is an example of how to sleep and wake up a model in level 1.
 
 >bash
     curl -X POST 'http://localhost:8000/sleep?level=1'
     curl -X POST 'http://localhost:8000/wake_up'
 <
+
 And this is an example of how to sleep and wake up a model in level 2.
 
 >bash
@@ -14379,6 +14582,7 @@ And this is an example of how to sleep and wake up a model in level 2.
     # Reallocate KV cache
     curl -X POST 'http://localhost:8000/wake_up?tags=kv_cache'
 <
+
 To release only KV cache memory, wait for the level 0 pause to complete
 before calling the release endpoint. The same resident-memory and
 backend requirements as the Python API apply.
@@ -14443,6 +14647,7 @@ For example:
     llm.sleep(level=1)
     llm.wake_up()
 <
+
 This experimental implementation requires Linux, NVIDIA driver
 checkpoint APIs, and dedicated worker processes. It uses an external
 helper to call `cuCheckpointProcessLock`,
@@ -14489,6 +14694,7 @@ addresses. The executor checks each rank's actual suspension state.
     export VLLM_ALLREDUCE_USE_FLASHINFER=1
     export VLLM_FLASHINFER_ALLREDUCE_BACKEND=trtllm
 <
+
 FlashInfer must provide stable-address workspace `checkpoint_prepare`
 and `checkpoint_restore` methods. The executor calls existing worker
 hooks around the driver checkpoint. Disabling standalone FlashInfer
@@ -14761,6 +14967,7 @@ It is off by default. Enable it in the speculative config with
         "enable_adaptive_verification": true
       }'
 <
+
 Or with DFlash on MiMo-V2.5-Pro, whose drafter ships in the checkpoint's
 `dflash/` subdirectory:
 
@@ -14776,6 +14983,7 @@ Or with DFlash on MiMo-V2.5-Pro, whose drafter ships in the checkpoint's
         "enable_adaptive_verification": true
       }'
 <
+
 Set `enable_adaptive_verification: false` to verify the full block for
 every request.
 
@@ -14895,6 +15103,7 @@ decoding with a draft model, speculating 5 tokens at a time.
         generated_text = output.outputs[0].text
         print(f"Prompt: {prompt!r}, Generated text: {generated_text!r}")
 <
+
 To perform the equivalent launch in online mode, use the following
 server-side code:
 
@@ -14907,6 +15116,7 @@ server-side code:
         --max-model-len 2048 \
         --speculative-config '{"model": "Qwen/Qwen3-0.6B", "num_speculative_tokens": 5, "method": "draft_model"}'
 <
+
 The code used to request completions as a client remains unchanged:
 
   Code: ~
@@ -14998,6 +15208,7 @@ tokens are used. For e.g.,
         ]
       }'
 <
+
 implies that:
 
 - K=3 will be used when the concurrency is in range [1, 64]
@@ -15226,6 +15437,7 @@ OFFLINE EXAMPLE
             print(f"token_ids: {obj['token_ids'].shape}")
             print(f"hidden_states: {obj['hidden_states'].shape}")
 <
+
 A complete example is available at
 `examples/features/speculative_decoding/extract_hidden_states_offline.py`
 https://github.com/vllm-project/vllm/blob/main/examples/features/speculative_decoding/extract_hidden_states_offline.py.
@@ -15368,6 +15580,7 @@ USAGE                                   *speculative_decoding-fly-index-usage*
         },
     )
 <
+
 FLy requires at least two speculative tokens. `fly_window_size` is the
 number of subsequent native acceptance decisions checked; it must be
 smaller than `num_speculative_tokens` and defaults to
@@ -15413,6 +15626,7 @@ FLy's verification cost:
         "fly_entropy_top_k": 3,
     }
 <
+
 The same `fly_window_size < num_speculative_tokens` constraint applies.
 This mode is only supported by ModelRunner V2.
 
@@ -15596,6 +15810,7 @@ serving path. Checkpoint metadata selects the DSpine model.
         "num_speculative_tokens": 15
       }'
 <
+
 Set `num_speculative_tokens` to the checkpoint's block size minus one.
 Draft sampling defaults to `greedy`; set `draft_sample_method` to
 `probabilistic` for probabilistic proposals. Set
@@ -15654,6 +15869,7 @@ A custom speculator consists of:
 
         register_speculative_method("my_spec", "my_package.config.MySpeculatorConfig")
 <
+
 >bash
     vllm serve <target-model> \
       --speculative-config '{
@@ -15663,6 +15879,7 @@ A custom speculator consists of:
         "speculator_options": {"my_option": 1}
       }'
 <
+
 The speculator reads its options from
 `vllm_config.speculative_config.speculator_options`. Once set up,
 `speculative_config.custom_method` is the registered name (`"my_spec"`),
@@ -15691,6 +15908,7 @@ JSON object on the CLI:
         "num_speculative_tokens": 5
       }'
 <
+
 The same keys are accepted from Python via
 `LLM(..., speculative_config={...})`. The tables below highlight common
 user-facing keys accepted in this JSON object; they are not an
@@ -16022,6 +16240,7 @@ For a checkpoint trained with block size 16:
     vllm serve /path/to/target --dtype bfloat16 \
         --speculative-config '{"method":"dflash","model":"/path/to/lilicorr","num_speculative_tokens":15,"draft_sample_method":"probabilistic"}'
 <
+
 We strongly recommend explicitly setting `num_speculative_tokens` to the
 checkpoint's trained `block_size - 1` (for example, `15` for
 `block_size=16`). The trained block includes one anchor position. Other
@@ -16118,6 +16337,7 @@ Use `"method": "mtp"` when serving Gemma 4 with an assistant checkpoint:
         --max-model-len 8192 \
         --speculative-config '{"method":"mtp","model":"gg-hf-am/gemma-4-E2B-it-assistant","num_speculative_tokens":1}'
 <
+
 The E2B, E4B, 12B, 26B-A4B, and 31B Gemma 4 IT assistant checkpoints are
 supported. Tower-based variants use `model_type: gemma4_assistant` and
 the encoder-free Gemma 4 Unified variant (12B) uses
@@ -16378,6 +16598,7 @@ ADAPTIVE VERIFICATION
         },
     )
 <
+
   Use adaptive verification at higher concurrency: ~
 
   Verifying every draft slot costs compute once the GPU is no longer
@@ -16621,6 +16842,7 @@ You can also use structured outputs with for reasoning models.
 >bash
     vllm serve deepseek-ai/DeepSeek-R1-Distill-Qwen-7B --reasoning-parser deepseek_r1
 <
+
 Note that you can use reasoning with any provided structured outputs
 feature. The following uses one with JSON schema:
 
@@ -16692,11 +16914,13 @@ these boundaries. For example, replace a text-only `</think>` element:
 >json
     {"type": "const_string", "value": "</think>"}
 <
+
 with the dedicated-token element:
 
 >json
     {"type": "token", "token": "</think>"}
 <
+
 Both can decode to `</think>`, but only the second requires its
 dedicated token ID. Apply the same approach to each boundary that the
 configured parser expects as a dedicated token. Compose these elements
@@ -16771,6 +16995,7 @@ using Pydantic models:
     Name: Cameron
     Age: 28
 <
+
 Here is a more complex example using nested Pydantic models to handle a
 step-by-step math solution:
 
@@ -16815,6 +17040,7 @@ Output:
     Step #2: explanation="Next, let's isolate 'x' by dividing both sides of the equation by 8." output='8x / 8 = -29 / 8'
     Answer: x = -29/8
 <
+
 An example of using `structural_tag` can be found here:
 examples/features/structured_outputs
 https://github.com/vllm-project/vllm/blob/main/examples/features/structured_outputs/README.md
@@ -16875,6 +17101,7 @@ chat template from the vLLM examples directory:
         --tool-call-parser llama3_json \
         --chat-template examples/tool_chat_template_llama3.1_json.jinja
 <
+
 Next, make a request that triggers the model to use the available tools:
 
   Code: ~
@@ -16927,6 +17154,7 @@ Example output:
     Arguments: {"location": "San Francisco, CA", "unit": "fahrenheit"}
     Result: Getting the weather for San Francisco, CA in fahrenheit...
 <
+
 This example demonstrates:
 
 - Setting up the server with tool calling enabled
@@ -17111,6 +17339,7 @@ parameter  Additionally pin argument schemas for every tool, as if every tool
 >bash
     vllm serve ... --tool-strict-level function
 <
+
 When the option is unset, the tool parser's default level applies:
 `function` for `glm47`, `auto` for the other parsers. Passing
 `--tool-strict-level auto` overrides a parser default.
@@ -17176,6 +17405,7 @@ checkpoint's Hugging Face metadata rather than model-specific code:
         --tool-call-parser hf \
         --reasoning-parser hf
 <
+
 Either parser can be selected on its own. Startup fails if the tokenizer
 has no `response_template`, or if it lacks the `thinking` or
 `tool_calls` field the selected parser needs. The `hf` parser cannot be
@@ -17216,6 +17446,7 @@ metadata, so the `beam` parser reads it like the `hf` parser does:
         --tool-call-parser beam \
         --reasoning-parser beam
 <
+
 Unlike `hf`, the `beam` parser also constrains its output. For strict
 tools, required or named tool choice, and structured outputs, it derives
 a structural-tag grammar from the template. The grammar follows the
@@ -17628,6 +17859,7 @@ and `<end_function_call>` tags:
 >text
     <start_function_call>call:get_weather{location:<escape>London<escape>}<end_function_call>
 <
+
 The model is designed to be fine-tuned for specific function-calling
 tasks for best results.
 
@@ -17792,6 +18024,7 @@ Francisco and Seattle by generating:
 >python
     [get_weather(city='San Francisco', metric='celsius'), get_weather(city='Seattle', metric='celsius')]
 <
+
 Limitations:
 
 - The model must not generate both text and tool calls in the same
@@ -17981,6 +18214,7 @@ size:
     export UMBP_DRAM_CAPACITY=$((512 * 1024**3))
     umbp_standalone_server
 <
+
 The server needs the same GPU access as the engines (`/dev/kfd`,
 `/dev/dri`) and must share their host IPC namespace. In containers, run
 it in the engine container or with `--ipc=host` and the same device
@@ -18163,6 +18397,7 @@ startup:
     vllm serve MODEL \
       --watermark-config '{"algorithm":"gumbel","key":42}'
 <
+
 To keep the key off the command line, read it from a file instead, for
 example a mounted Docker or Kubernetes secret:
 
@@ -18170,6 +18405,7 @@ example a mounted Docker or Kubernetes secret:
     vllm serve MODEL \
       --watermark-config '{"algorithm":"gumbel","key_file":"/secrets/watermark_key"}'
 <
+
 The file holds the key as a decimal integer; surrounding whitespace is
 ignored. vLLM reads it once at startup. Set either `key` or `key_file`,
 not both.
@@ -18194,6 +18430,7 @@ Requests can opt out without changing the engine-level algorithm or key:
 
     sampling_params = SamplingParams(watermarking=False)
 <
+
 The Python OpenAI-compatible APIs and the Rust chat/completions APIs
 accept the same optional `watermarking` request field. The Rust token
 API accepts it in `sampling_params`, and the Rust gRPC `GenerateRequest`
@@ -18445,6 +18682,7 @@ weights:
     result = GumbelWatermarkDetector(key=42, prf="philox").detect(token_ids)
     print(result.p_value, result.is_watermarked)
 <
+
 The detection configuration must match the generation configuration,
 including the tokenizer, PRF, watermarking algorithm, algorithm-specific
 watermarking configuration, and key. In practice, this information is
@@ -18473,11 +18711,13 @@ A minimal HTTP detector is available in
     python examples/basic/online_serving/watermark_detection_server.py \
       --tokenizer MODEL --key 42 --prf philox
 <
+
 >bash
     curl http://localhost:8000/detect \
       -H 'Content-Type: application/json' \
       -d '{"text":"Text to inspect"}'
 <
+
 Scores and p-values expose information about the per-token watermark
 signal. Repeated queries can use this information to construct text that
 imitates watermarked output or to modify watermarked text so it is no

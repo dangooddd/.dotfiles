@@ -59,6 +59,7 @@ DeepSeek-V4.1-Flash model:
       --no-enable-prefix-caching \
       --enforce-eager
 <
+
 This configuration requires PP=DP=DCP=1 and does not support
 microbatching, speculative decoding, KV transfer, prefix caching,
 MegaMoE, or the ROCm monokernel. TP and PCP multiply, so TP=2 with PCP=2
@@ -244,6 +245,7 @@ This will run DP=4, TP=2 on a single 8-GPU node:
 >bash
     vllm serve $MODEL --data-parallel-size 4 --tensor-parallel-size 2
 <
+
 This will run DP=4 with DP ranks 0 and 1 on the head node and ranks 2
 and 3 on the second node:
 
@@ -256,6 +258,7 @@ and 3 on the second node:
                       --data-parallel-start-rank 2 \
                       --data-parallel-address 10.99.48.128 --data-parallel-rpc-port 13345
 <
+
 This will run DP=4 with only the API server on the first node and all
 engines on the second node:
 
@@ -267,6 +270,7 @@ engines on the second node:
     vllm serve $MODEL --headless --data-parallel-size 4 --data-parallel-size-local 4 \
                       --data-parallel-address 10.99.48.128 --data-parallel-rpc-port 13345
 <
+
 This DP mode can also be used with Ray by specifying
 `--data-parallel-backend=ray`:
 
@@ -274,6 +278,7 @@ This DP mode can also be used with Ray by specifying
     vllm serve $MODEL --data-parallel-size 4 --data-parallel-size-local 2 \
                       --data-parallel-backend=ray
 <
+
 There are several notable differences when using Ray:
 
 - A single launch command (on any node) is needed to start all local and
@@ -356,6 +361,7 @@ rank:
     CUDA_VISIBLE_DEVICES=1 vllm serve $MODEL --data-parallel-size 2 --data-parallel-rank 1 \
                                              --port 8001
 <
+
 For multi-node cases, the address/port of rank 0 must also be specified:
 
 >bash
@@ -366,6 +372,7 @@ For multi-node cases, the address/port of rank 0 must also be specified:
     vllm serve $MODEL --data-parallel-size 2 --data-parallel-rank 1 \
                       --data-parallel-address 10.99.48.128 --data-parallel-rpc-port 13345
 <
+
 When using `--data-parallel-external-lb` with `--nnodes`, the data
 parallel rank can be inferred from `--node-rank` only when `--nnodes` is
 evenly divisible by `--data-parallel-size`. If it is not evenly
@@ -563,6 +570,7 @@ automatically calculated as:
 >text
     EP_SIZE = TP_SIZE × DP_SIZE
 <
+
 Where:
 
 - `TP_SIZE`: Tensor parallel size
@@ -633,6 +641,7 @@ supported, and MoRI EPv1 otherwise.
         --enable-expert-parallel \
         --all2all-backend mori
 <
+
 `VLLM_MORI_EP_V2` selects the MoRI version:
 
 VLLM_MORI_EP_V2  Behavior
@@ -826,6 +835,7 @@ Network Configuration
   >bash
       export GLOO_SOCKET_IFNAME=eth0
 <
+
   This ensures torch distributed group discovery uses Ethernet instead
   of InfiniBand for initial setup.
 
@@ -929,6 +939,7 @@ For example:
       --enable-eplb \
       --eplb-config '{"window_size":1000,"step_interval":3000,"num_redundant_experts":2,"log_balancedness":true}'
 <
+
   Prefer individual arguments instead of JSON?: ~
 
   >bash
@@ -987,6 +998,7 @@ Single node deployment with EPLB enabled:
         --enable-eplb \                  # Enable load balancer
         --eplb-config '{"window_size":1000,"step_interval":3000,"num_redundant_experts":2,"log_balancedness":true}'
 <
+
 For multi-node deployment, add these EPLB flags to each node's command.
 We recommend setting `--eplb-config '{"num_redundant_experts":32}'` to
 32 in large scale use cases so the most popular experts are always
@@ -1265,6 +1277,7 @@ Start vLLM with a tool-calling capable model - here's an example using
 >bash
     vllm serve openai/gpt-oss-120b --served-model-name my-model --enable-auto-tool-choice --tool-call-parser openai
 <
+
 For other models, you'll need to enable tool calling explicitly with
 `--enable-auto-tool-choice` and the right `--tool-call-parser`. Refer to
 the |vllm-features-tool_calling-index| for the correct flags for your
@@ -1285,6 +1298,7 @@ server:
     ANTHROPIC_DEFAULT_HAIKU_MODEL=my-model \
     claude
 <
+
 The environment variables:
 
 Variable                        Description
@@ -1397,6 +1411,7 @@ Start vLLM with a tool-calling capable model - here's an example using
 >bash
     vllm serve Qwen/Qwen3.6-27B --port 8000 --tensor-parallel-size 8 --max-model-len 262144 --reasoning-parser qwen3 --enable-auto-tool-choice --tool-call-parser qwen3_coder
 <
+
 For other models, you'll need to enable tool calling explicitly with
 `--enable-auto-tool-choice` and the right `--tool-call-parser`. Refer to
 the |vllm-features-tool_calling-index| for the correct flags for your
@@ -1417,6 +1432,7 @@ Create or edit this file to point Codex at your vLLM server:
     base_url = "http://localhost:8000/v1"
     wire_api = "responses"
 <
+
 The configuration fields:
 
 Field                   Description
@@ -1455,6 +1471,7 @@ Once Codex is configured, launch it in your project directory:
 >bash
     codex
 <
+
 Try a simple prompt to verify the connection, such as asking it to
 explain a file in your project. If the model responds correctly, your
 setup is working. You can now use Codex with your vLLM-served model for
@@ -1484,6 +1501,7 @@ To install LangChain, run
 >bash
     pip install langchain langchain_community -q
 <
+
 To run inference on a single or multiple GPUs, use `VLLM` class from
 `langchain`.
 
@@ -1521,6 +1539,7 @@ To install LlamaIndex, run
 >bash
     pip install llama-index-llms-vllm -q
 <
+
 To run inference on a single or multiple GPUs, use `Vllm` class from
 `llamaindex`.
 
@@ -1534,6 +1553,7 @@ To run inference on a single or multiple GPUs, use `Vllm` class from
         vllm_kwargs={"gpu_memory_utilization": 0.5},
     )
 <
+
 Please refer to this Tutorial
 https://docs.llamaindex.ai/en/latest/examples/llm/vllm/ for more
 details.
@@ -1740,6 +1760,7 @@ PIPELINE                            *online_serving-derenderer-index-pipeline*
      completion)            │               token-out engine)          ▲        compatible)
                             └─────────────── request + prompt_tokens ──┘
 <
+
 The derender step needs more than the engine's `token_ids`. It also
 consumes the original `chat_request`/`completion_request` and
 `prompt_tokens` carried over from the render step (see
@@ -2210,6 +2231,7 @@ Launch the two servers first:
     vllm launch render meta-llama/Llama-3.2-1B-Instruct --port 8100
     vllm serve meta-llama/Llama-3.2-1B-Instruct --tokens-only --port 8200
 <
+
 >python
     import httpx
 
@@ -2249,6 +2271,7 @@ Launch the two servers first:
 
     print(response["choices"][0]["message"]["content"])
 <
+
 Passing `chat_request` lets the derenderer run the configured tool and
 reasoning parsers. This means `response["choices"][0]["message"]`
 carries the same `content` / `reasoning` / `tool_calls` split a
@@ -2319,6 +2342,7 @@ call streams too. Each generate chunk goes through derender with the
                 if chunk.get("usage"):
                     print(f"\n{chunk['usage']}")
 <
+
 With a tool or reasoning parser configured, `delta` also carries
 `reasoning` and `tool_calls`, the same deltas `/v1/chat/completions`
 streams for those tokens.
@@ -2385,6 +2409,7 @@ EXAMPLE                      *online_serving-generative_scoring-index-example*
         "label_token_ids": [9454, 2753]
       }'
 <
+
 Here, each item is appended to the query to form prompts like
 `"Is this city the capital of France? Paris"`, `"... London"`, etc. The
 model then predicts the next token, and the score reflects the
@@ -2744,6 +2769,7 @@ requests will error.
 >bash
     vllm serve <model> --chat-template ./path-to-chat-template.jinja
 <
+
 vLLM community provides a set of chat templates for popular models. You
 can find them under the examples
 https://github.com/vllm-project/vllm/tree/main/examples directory.
@@ -2765,6 +2791,7 @@ field. An example is provided below:
         ],
     )
 <
+
 Most chat templates for LLMs expect the `content` field to be a string,
 but there are some newer models like `meta-llama/Llama-Guard-3-1B` that
 expect the content to be formatted according to the OpenAI schema in the
@@ -2882,6 +2909,7 @@ vLLM, then start the server with the
       --dtype auto \
       --api-key token-abc123
 <
+
 To call the server, in your preferred text editor, create a script that
 uses an HTTP client. Include any messages that you want to send to the
 model. Then run that script. Below is an example script using the
@@ -3814,6 +3842,7 @@ enabled:
 >bash
     vllm serve meta-llama/Llama-3.1-8B-Instruct --enable-scale-out
 <
+
 Send a Responses request and use `jq` to extract the `token_ids` field:
 
 >bash
@@ -3825,6 +3854,7 @@ Send a Responses request and use `jq` to extract the `token_ids` field:
             "max_output_tokens": 32
         }' | jq '.token_ids'
 <
+
 To count the rendered prompt tokens for this text request, replace the
 `jq` filter with `'.token_ids | length'`. The endpoint returns the full
 `GenerateRequest`; `jq` filters the response on the client. Keep the
@@ -3868,6 +3898,7 @@ token. With `sampling_params.logprobs` set and `output_mode: "tokens"`
       }
     }
 <
+
 - `content` has one entry per generated token, in generation order.
 - `top_logprobs` is a list, not a dict: JSON turns dict keys into
   strings and the ordering would be implicit. It follows the engine's
@@ -4007,6 +4038,7 @@ the encode worker:
         note over P: prefill
         P-->>Client: generated output
 <
+
 A single worker can instead take the full response at
 `/inference/v1/generate`.
 
@@ -4043,6 +4075,7 @@ media from the client:
         note over P: prefill
         P-->>Client: generated output
 <
+
 `mm_metadata` is always set in this response, so
 `/inference/v1/generate` rejects it without `ec_transfer_params`.
 
@@ -4071,6 +4104,7 @@ The response is for routing only:
         Client->>W: Original request with media
         W-->>Client: generated output
 <
+
 Do not forward this response to `/inference/v1/generate`, which reads a
 null `kwargs_data` as every item being cached.
 
@@ -4155,6 +4189,7 @@ can split a multimodal render response. The render step returns both
 
     print(prefill_response["choices"][0]["token_ids"])
 <
+
 Single-process clients can keep passing the full render response to
 `/inference/v1/generate` unchanged; `mm_metadata` is optional and
 ignored when `kwargs_data` is present.
@@ -4182,6 +4217,7 @@ blobs are truncated below for readability.
       }
     }
 <
+
 Forward `kwargs_data` to the encode worker. Keep `mm_metadata` for
 prefill.
 
@@ -4373,6 +4409,7 @@ and `hf-audio/MOSS-Transcribe-Diarize-HF` with
       "usage": {"type": "duration", "seconds": 7}
     }
 <
+
 With `stream=true`, `diarized_json` returns server-sent events. Each
 finalized segment produces a `transcript.text.delta` event with a
 `segment_id`, followed by a `transcript.text.segment` event with the
@@ -4554,6 +4591,7 @@ The following |api-index-inference-parameters| are supported.
         presence_penalty: float | None = 0.0
         """The presence penalty to use for sampling."""
 <
+
 The following extra parameters are supported:
 
 >python
@@ -4693,6 +4731,7 @@ ENABLING THE ENDPOINT (`--enable-scale-out`, `--tokens-only`)
       -H "Content-Type: application/json" \
       -d '{"token_ids": [151644, 872, 198], "sampling_params": {"max_tokens": 32, "logprobs": 1}}'
 <
+
 A full client is in examples/scale_out/token_generation_client.py
 https://github.com/vllm-project/vllm/blob/main/examples/scale_out/token_generation_client.py.
 
@@ -4936,6 +4975,7 @@ generation order, so a request that crossed one weight update gets two:
       {"version": "v8", "start": 57, "end": 128}
     ]
 <
+
 - With `stream: true`, only the last chunk of each choice carries the
   list, including the last chunk after an abort. Its offsets cover the
   whole output. Earlier chunks carry `null` or omit the field.
@@ -4997,6 +5037,7 @@ per new image, and sends the earlier images as `features`:
         "return_token_ids": True,
     }).json()
 <
+
 With `return_token_ids`, the response carries `mm_hashes` next to
 `mm_placeholders`: the processor cache key of each item, in the same
 order. Pass them back unchanged rather than building keys yourself
@@ -5023,6 +5064,7 @@ when `--api-key` is set, like `/inference/v1/generate`.
       -H "Content-Type: application/json" \
       -d '{"request_ids": ["generate-tokens-42"]}'
 <
+
 The request ID is the `request_id` the server returned: the
 `X-Request-Id` header or body `request_id` you sent, prefixed with
 `generate-tokens-`. A missing `request_ids` returns a 400. The response
@@ -5077,6 +5119,7 @@ USAGE                                *online_serving-trace_replay-index-usage*
     ):
         print(f"token={token}  logprob={logprob[token].logprob:.4f}")
 <
+
 The output tokens will always be `[15, 284, 1026, 374]`. The logprobs
 reflect the model's true probability for each forced token under the
 current inference configuration.
@@ -5152,6 +5195,7 @@ Look for log messages like:
     INFO 07-23 13:56:04 [kv_cache_utils.py:775] GPU KV cache size: 643,232 tokens
     INFO 07-23 13:56:04 [kv_cache_utils.py:779] Maximum concurrency for 40,960 tokens per request: 15.70x
 <
+
 The `GPU KV cache size` line reports the total number of tokens that can
 be stored in the GPU KV cache at once. The `Maximum concurrency` line
 provides an estimate of how many requests can be served concurrently if
@@ -5205,6 +5249,7 @@ to run inference on 4 GPUs:
     llm = LLM("facebook/opt-13b", tensor_parallel_size=4)
     output = llm.generate("San Francisco is a")
 <
+
 For multi-GPU serving, include `--tensor-parallel-size` when starting
 the server. For example, to run the API server on 4 GPUs:
 
@@ -5212,6 +5257,7 @@ the server. For example, to run the API server on 4 GPUs:
     vllm serve facebook/opt-13b \
          --tensor-parallel-size 4
 <
+
 To enable pipeline parallelism, add `--pipeline-parallel-size`. For
 example, to run the API server on 8 GPUs with pipeline parallelism and
 tensor parallelism:
@@ -5252,6 +5298,7 @@ Ray-based execution, for example:
 >bash
     pip install ray
 <
+
 For details, see the Ray documentation
 https://docs.ray.io/en/latest/index.html.
 
@@ -5276,6 +5323,7 @@ Choose one node as the head node and run:
                     /path/to/the/huggingface/home/in/this/node \
                     -e VLLM_HOST_IP=<HEAD_NODE_IP>
 <
+
 On each worker node, run:
 
 >bash
@@ -5286,6 +5334,7 @@ On each worker node, run:
                     /path/to/the/huggingface/home/in/this/node \
                     -e VLLM_HOST_IP=<WORKER_NODE_IP>
 <
+
 Note that `VLLM_HOST_IP` is unique for each worker. Keep the shells
 running these commands open; closing any shell terminates the cluster.
 Ensure that all nodes can communicate with each other through their IP
@@ -5335,6 +5384,7 @@ to 2:
         --pipeline-parallel-size 2 \
         --distributed-executor-backend ray
 <
+
 Alternatively, you can set `tensor_parallel_size` to the total number of
 GPUs in the cluster:
 
@@ -5359,6 +5409,7 @@ Choose one node as the head node and run:
       --nnodes 2 --node-rank 0 \
       --master-addr <HEAD_NODE_IP>
 <
+
 On the other worker node, run:
 
 >bash
@@ -5406,6 +5457,7 @@ If you use Docker, set up the container as follows:
         -v /dev/shm:/dev/shm \
         vllm/vllm-openai
 <
+
 If you use Kubernetes, set up the pod spec as follows:
 
 >yaml
@@ -5431,6 +5483,7 @@ If you use Kubernetes, set up the pod spec as follows:
             medium: Memory
     ...
 <
+
   Confirm GPUDirect RDMA operation: ~
 
   To confirm your InfiniBand card is using GPUDirect RDMA, run vLLM with

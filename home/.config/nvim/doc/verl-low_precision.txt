@@ -62,12 +62,14 @@ Enable in config file:
         moe: FP8_BLOCK     # routed experts
         ignore: []         # extra "re:" patterns kept in BF16
 <
+
 Or via command line:
 
 >python
     actor_rollout_ref.rollout.quantization.linear=FP8_BLOCK \
     actor_rollout_ref.rollout.quantization.moe=FP8_BLOCK
 <
+
 Routers, `lm_head`, embeddings, vision towers and MTP layers stay in BF16 by
 default, as do layers whose weight shape is not a multiple of the 128x128
 block. To provide a complete compressed-tensors `quantization_config`
@@ -194,6 +196,7 @@ The rollout KV cache can also be stored in FP8 by passing vLLM's
 >bash
     +actor_rollout_ref.rollout.engine_kwargs.vllm.kv_cache_dtype=fp8_e4m3
 <
+
 - Only the rollout side changes. Training-side core attention stays in BF16,
   so the extra train/rollout mismatch is corrected by TIS like the rest of
   the FP8 rollout error.
@@ -345,6 +348,7 @@ CONFIGURATION                          *low_precision-mxfp4_qat-configuration*
       enable: True
       mode: mxfp4        # mxfp4_mxfp8 also trains the dense layers with MXFP8 QAT (vLLM: linear: MXFP8)
 <
+
 Notes: ~
 
 - `lm_head`, the token embedding, MoE routers and every dense layer stay in
@@ -480,6 +484,7 @@ CONFIGURATION                              *low_precision-mxfp8-configuration*
       linear: MXFP8
       moe: MXFP8
 <
+
 Notes: ~
 
 - Weights stay in BF16 (`fp8_param` is not supported); only the GEMM inputs
@@ -684,6 +689,7 @@ CONFIGURATION                              *low_precision-nvfp4-configuration*
           moe: NVFP4   # activations quantized per token, as in training
           ignore: ["re:.*layers\\.(0|1|44|45|46|47)\\.mlp\\.experts\\..*"]  # same layers, 48-layer model
 <
+
 - `fp4` applies only to the routed experts and cannot be combined with
   `qat`. Training quantizes their activations per token in the forward pass
   and runs the backward GEMMs on the dequantized forward operands;
@@ -738,6 +744,7 @@ keeping the first two and last four of the 48 layers in BF16;
     PRECISION_MODE=real_nvfp4 EXP_NAME=qwen3-nvfp4 NNODES=8 \
       bash examples/real_nvfp4/run_qwen3_30b_megatron.sh
 <
+
 See the example README
 https://github.com/verl-project/verl/blob/main/examples/real_nvfp4/README.md
 for the dataset format, runtime environment and tests.
@@ -966,6 +973,7 @@ Rollout quantization                  *low_precision-qat-rollout-quantization*
           ignore: []          # extra layers kept in BF16: exact names or "re:<regex>"
           config_file: null   # path to a compressed-tensors quantization_config JSON
 <
+
 - When `linear`, `moe` and `config_file` are all `null` (the default), the
   rollout runs in the model's native precision.
 - `linear` and `moe` can be set independently. Setting one of them to `null`
@@ -993,6 +1001,7 @@ From the command line:
     actor_rollout_ref.rollout.quantization.linear=FP8_BLOCK \
     actor_rollout_ref.rollout.quantization.moe=FP8_BLOCK
 <
+
 For Qwen3.5 MXFP8:
 
 >python
@@ -1047,6 +1056,7 @@ rollout preset:
             enable: true
             mode: fp8   # FP8_BLOCK -> fp8, MXFP8 -> mxfp8, MXFP4 -> mxfp4, NVFP4 -> nvfp4
 <
+
 QAT requires a quantized rollout: set `rollout.quantization` or use a
 checkpoint with a native `quantization_config` that verl supports for export
 and refit. verl checks at startup that the QAT mode matches the effective
@@ -1133,6 +1143,7 @@ run:
         --qat-ignore '*linear_attn.in_proj_a' --qat-ignore '*linear_attn.in_proj_b' \
         --r3-router-replay
 <
+
 Pass `--engine sglang` for SGLang, and any extra Hydra overrides as trailing
 arguments. Reference `k3_kl` on Qwen3.5-35B-A3B (EP=8; vLLM and Blackwell
 SGLang rollout TP=2; Blackwell SGLang uses the default CUDA Graph

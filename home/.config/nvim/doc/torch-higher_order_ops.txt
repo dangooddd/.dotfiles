@@ -30,6 +30,7 @@ seen as implemented as follows:
             result.append(carry)
         return torch.stack(result, dim=dim)
 <
+
 Because `combine_fn` is required to be associative, the computation can be
 parallelized using a tree-reduction algorithm rather than executed
 sequentially. This enables efficient GPU implementations for operations like
@@ -57,6 +58,7 @@ sum:
     cumsum = associative_scan(add, xs, dim=0, combine_mode="generic")
     print(cumsum)
 <
+
 Here is an example computing a cumulative product:
 
 >python
@@ -67,6 +69,7 @@ Here is an example computing a cumulative product:
     cumprod = associative_scan(mul, xs, dim=0, combine_mode="generic")
     print(cumprod)
 <
+
 We can export the model with associative_scan for further transformations
 and deployment. This example uses dynamic shapes to allow variable sequence
 length:
@@ -85,6 +88,7 @@ length:
     ep = torch.export.export(mod, (inp,), dynamic_shapes={"xs": {0: dim_seq}})
     print(ep)
 <
+
 >python
     ExportedProgram:
         class GraphModule(torch.nn.Module):
@@ -117,6 +121,7 @@ length:
         # outputs
         movedim_1: USER_OUTPUT
 <
+
 Notice that `torch.associative_scan` is lowered to
 `torch.ops.higher_order.associative_scan`, and the combine function becomes
 a sub-graph attribute of the top-level graph module.
@@ -134,6 +139,7 @@ API REFERENCE                *higher_order_ops-associative_scan-api-reference*
 
 torch._higher_order_ops.associative_scan.associative_scan(combine_fn, xs,
     dim, reverse=False, combine_mode='pointwise')
+
     Performs an inclusive scan with an associative combine function.
 
       Warning: ~
@@ -214,6 +220,7 @@ as follows.
         else:
             return false_fn(*operands)
 <
+
 Its unique power lies in its ability of expressing data-dependent control
 flow: it lowers to a conditional operator (`torch.ops.higher_order.cond`),
 which preserves predicate, true function and false functions. This unlocks
@@ -255,6 +262,7 @@ Below is an example that uses cond to branch based on input shape:
 
     dyn_shape_mod = DynamicShapeCondPredicate()
 <
+
 We can eagerly run the model and expect the results vary based on input
 shape:
 
@@ -264,6 +272,7 @@ shape:
     print(dyn_shape_mod(inp), false_fn(inp))
     print(dyn_shape_mod(inp2), true_fn(inp2))
 <
+
 We can export the model for further transformations and deployment. This
 gives us an exported program as shown below:
 
@@ -276,6 +285,7 @@ gives us an exported program as shown below:
     )
     print(ep)
 <
+
 Notice that `torch.cond` is lowered to `torch.ops.higher_order.cond`, its
 predicate becomes a Symbolic expression over the shape of input, and branch
 functions becomes two sub-graph attributes of the top level graph module.
@@ -333,6 +343,7 @@ There are several useful invariants for `torch.ops.higher_order.cond`:
 API REFERENCE                            *higher_order_ops-cond-api-reference*
 
 torch._higher_order_ops.cond.cond(pred, true_fn, false_fn, operands=())
+
     Conditionally applies true_fn or false_fn.
 
       Warning: ~
@@ -357,6 +368,7 @@ torch._higher_order_ops.cond.cond(pred, true_fn, false_fn, operands=())
             else:
                 return false_branch(*operands)
 <
+
     Parameters: ~
         - pred (Union[bool, |torch.Tensor|]) -- A boolean expression or a
           tensor with one element, indicating which branch function to
@@ -390,6 +402,7 @@ torch._higher_order_ops.cond.cond(pred, true_fn, false_fn, operands=())
 
         return cond(x.shape[0] > 4, true_fn, false_fn, (x,))
 <
+
     Restrictions: ~
 
     - The conditional statement (aka pred) must meet one of the following
@@ -467,6 +480,7 @@ Consider this simple example:
         return f(x)
     return g(x)
 <
+
 The two branches might have completely different operations. If we tried to
 compile both branches every time we hit an `if` statement, the number of
 code paths would explode exponentially and quickly become intractable.
@@ -558,6 +572,7 @@ implemented as follows:
             out.append(f(xs_sliced, *args))
         return torch.stack(out)
 <
+
   Warning: ~
 
   `torch._higher_order_ops.map` is a prototype feature in PyTorch. You may
@@ -580,6 +595,7 @@ Below is an example that uses map to apply a function over a batch:
     result = map(f, xs)  # returns tensor of shape [3, 4, 5]
     print(result)
 <
+
 We can export the model with map for further transformations and deployment.
 This example uses dynamic shapes to allow variable batch size:
 
@@ -599,6 +615,7 @@ This example uses dynamic shapes to allow variable batch size:
     ep = torch.export.export(mod, (inp,), dynamic_shapes={"xs": {0: torch.export.Dim.DYNAMIC}})
     print(ep)
 <
+
 Notice that `torch.map` is lowered to `torch.ops.higher_order.map_impl`, and
 the body function becomes a sub-graph attribute of the top-level graph
 module.
@@ -612,6 +629,7 @@ RESTRICTIONS                               *higher_order_ops-map-restrictions*
 API REFERENCE                             *higher_order_ops-map-api-reference*
 
 torch._higher_order_ops.map.map(f, xs, *args)
+
     Performs a map of f with xs. Intuitively, you can think of the semantic
     being:
 
@@ -622,6 +640,7 @@ torch._higher_order_ops.map.map(f, xs, *args)
             out.append(f(xs_sliced, *args))
         torch.stack(out)
 <
+
       Warning: ~
 
       `torch._higher_order_ops.map` is a prototype feature in PyTorch. It
@@ -684,6 +703,7 @@ logically be seen as implemented as follows:
             ys.append(y)
         return carry, torch.stack(ys)
 <
+
   Warning: ~
 
   `torch.scan` is a prototype feature in PyTorch. You may run into
@@ -710,6 +730,7 @@ Below is an example that uses scan to compute a cumulative sum:
     print(final_carry)
     print(cumsum)
 <
+
 We can export the model with scan for further transformations and
 deployment. This example uses dynamic shapes to allow variable sequence
 length:
@@ -729,6 +750,7 @@ length:
     ep = torch.export.export(mod, (inp,), dynamic_shapes={"xs": {0: torch.export.Dim.DYNAMIC}})
     print(ep)
 <
+
 Notice that the combine function becomes a sub-graph attribute of the
 top-level graph module.
 
@@ -746,6 +768,7 @@ API REFERENCE                            *higher_order_ops-scan-api-reference*
 
 torch._higher_order_ops.scan.scan(combine_fn, init, xs, *, dim=0,
     reverse=False, length=None)
+
     Performs an inclusive scan with a combine function.
 
       Warning: ~
@@ -847,6 +870,7 @@ logically be seen as implemented as follows:
     ):
         return branches[index](*operands)
 <
+
 Its unique power lies in its ability to express data-dependent multi-way
 control flow: it lowers to a switch operator
 (`torch.ops.higher_order.switch`), which preserves the index, all branch
@@ -893,6 +917,7 @@ based on an input index:
 
     switch_mod = BasicSwitch()
 <
+
 We can eagerly run the model and expect the results vary based on the index:
 
 >python
@@ -904,6 +929,7 @@ We can eagerly run the model and expect the results vary based on the index:
     print(switch_mod(idx1, x), branch1(x))
     print(switch_mod(idx2, x), branch2(x))
 <
+
 We can export the model for further transformations and deployment:
 
 >python
@@ -916,6 +942,7 @@ We can export the model for further transformations and deployment:
     )
     print(ep)
 <
+
 Notice that `torch.switch` is lowered to `torch.ops.higher_order.switch`,
 and branch functions become sub-graph attributes of the top level graph
 module.
@@ -986,6 +1013,7 @@ There are several useful invariants for `torch.ops.higher_order.switch`:
 API REFERENCE                          *higher_order_ops-switch-api-reference*
 
 torch._higher_order_ops.switch.switch(index, branches, operands=())
+
     Selects and runs one of N branch functions by index.
 
       Warning: ~
@@ -1041,6 +1069,7 @@ as follows:
             val = body_fn(*val)
         return val
 <
+
   Warning: ~
 
   `torch.while_loop` is a prototype feature in PyTorch. It has limited
@@ -1072,6 +1101,7 @@ is met:
 
     m = M()
 <
+
 We can eagerly run the model and expect the results vary based on input
 shape:
 
@@ -1082,6 +1112,7 @@ shape:
     _, final_x = m(torch.tensor([10]), torch.ones(3))
     assert torch.equal(final_x, torch.ones(3) * 2**10)
 <
+
 We can export the model for further transformations and deployment. This
 gives us an exported program that preserves the while_loop structure:
 
@@ -1089,6 +1120,7 @@ gives us an exported program that preserves the while_loop structure:
     ep = torch.export.export(M(), (torch.tensor([10]), torch.ones(3)))
     print(ep)
 <
+
 Notice that both the condition and body functions become sub-graph
 attributes of the top-level graph module.
 
@@ -1107,6 +1139,7 @@ API REFERENCE                      *higher_order_ops-while_loop-api-reference*
 
 torch._higher_order_ops.while_loop.while_loop(cond_fn, body_fn,
     carried_inputs)
+
     Run `body_fn(*carried_inputs)` while `cond_fn(*carried_inputs)` returns
     a True scalar tensor. Returns the output of body_fn or initial
     carried_inputs.
@@ -1131,6 +1164,7 @@ torch._higher_order_ops.while_loop.while_loop(cond_fn, body_fn,
                 val = body_fn(*val)
             return val
 <
+
     Parameters: ~
         - cond_fn (Callable) -- A callable function that returns a boolean
           Scalar tensor or a python boolean.
@@ -1157,6 +1191,7 @@ torch._higher_order_ops.while_loop.while_loop(cond_fn, body_fn,
 
         while_loop(cond_fn, body_fn, (torch.zeros(1), torch.randn(3, 4)))
 <
+
     Example 2:
 
     >python
@@ -1170,6 +1205,7 @@ torch._higher_order_ops.while_loop.while_loop(cond_fn, body_fn,
 
         while_loop(cond_fn, body_fn, (0, torch.randn(3, 4)))
 <
+
     Restrictions:
 
       - body_fn must return tensors or int with the same metadata

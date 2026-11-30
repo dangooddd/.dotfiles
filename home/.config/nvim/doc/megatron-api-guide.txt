@@ -379,6 +379,7 @@ If you encounter an error such as:
 >bash
     WeightsUnpickler error: Unsupported global: GLOBAL argparse.Namespace was not an allowed global by default.
 <
+
 you can fix it by explicitly allow-listing the missing class in your script:
 
 >python
@@ -431,6 +432,7 @@ new optimizer states format.
        --ckpt-format torch_dist \
        "${MODEL_TRAIN_PARAMS[@]}"
 <
+
 Step 2: Load the converted checkpoint with ToT MCore
 
 Use the converted checkpoint as the input for continued training with ToT
@@ -450,6 +452,7 @@ MCore.
        --ckpt-format torch_dist \
        "${MODEL_TRAIN_PARAMS[@]}"
 <
+
 After this step, training can proceed normally using ToT MCore with fully
 supported optimizer state loading.
 
@@ -504,6 +507,7 @@ package.
     cd nvidia-resiliency-ext
     pip install .
 <
+
   NOTE
 
 - If `nvidia-resiliency-ext` is not installed, the async strategy will not
@@ -868,6 +872,7 @@ Per-microbatch schedule
         ag_str:               [AG_issue W_{i-1}]
                               (columnwise view of the same FP8 shard; no quant)
 <
+
 For the native-FP8 (MXFP8), native-NVFP4, and BF16 paths the forward
 all-gather is a single NCCL op per weight on the GTP_remat ncclStream, with
 no per-microbatch quantize or GTP_remat-group amax on the critical path (the
@@ -1349,6 +1354,7 @@ graph_wgrad_ring_size     2                          Persistent wgrad ring
     # Independent from --tensor-parallel-num-weight-shards; can be left unset for non-MoE models.
     --expert-tensor-parallel-num-weight-shards <num_weight_shards>
 <
+
   The (dense / expert) GTP_remat degree is exposed only through
   `--tensor-parallel-num-weight-shards` /
   `--expert-tensor-parallel-num-weight-shards`. The internal
@@ -1375,6 +1381,7 @@ needed for AG/RS overlap with compute:
 >bash
     --high-priority-stream-groups ep gtp_remat expt_gtp_remat tp
 <
+
 The launcher also exports `CUDA_GRAPHS_USE_NODE_PRIORITY=1` so captured CUDA
 graphs respect the inherited stream priority.
 
@@ -1400,6 +1407,7 @@ graphs respect the inherited stream priority.
         --tokenizer-type NullTokenizer --vocab-size 32000 \
         --data-path <data> --split 99,1,0
 <
+
 At iter-0 you'll see one rank-0 log line confirming the active config:
 
 >text
@@ -1407,6 +1415,7 @@ At iter-0 you'll see one rank-0 log line confirming the active config:
       weight_prefetch=True, async_reduction=True, calculate_per_token_loss=False,
       reduce_scatter_with_fp32_accumulation=False, graph_wgrad_ring_size=2)
 <
+
 (`pad_for_alignment=1` here because this example is BF16 with no
 quantization-tile requirement --- see the table above.)
 
@@ -1425,6 +1434,7 @@ Set via
         graph_wgrad_ring_size=2,      # Persistent wgrad slots per graph scheduling domain
     )
 <
+
 `training.py` auto-tunes `pad_for_alignment` based on the quantization
 recipe (`--fp4`, `--fp8-recipe=mxfp8`, etc.) before model construction,
 defaulting to `1` (the minimum needed for equal-sized AG/RS shards) when no
@@ -1447,6 +1457,7 @@ enabled automatically. The ownership and ordering protocol is described in
 >bash
     --gtp-remat-reduce-scatter-with-fp32-accumulation      # default: off
 <
+
 A ring reduce-scatter rounds the partial sum at every one of its `N-1` hops,
 so BF16 gradient error compounds with the axis size (≈`√N` for gradient-like
 data, worse when contributions share a sign). This flag replaces it with an
@@ -1500,6 +1511,7 @@ Behaviour notes
     --gtp-remat-nccl-ub         # dense gtp_remat group           default: off
     --gtp-expert-remat-nccl-ub  # routed-expert egtp_remat group  default: off
 <
+
 Allocates the wgrad reduce-scatter send buffers from an
 NCCL-window-registered memory pool on the gtp_remat / egtp_remat group, so
 NCCL runs the reduce-scatter as a single symmetric device kernel --- NVLS
@@ -1567,6 +1579,7 @@ For example, on 128 GPUs with PP=1:
     --tensor-parallel-num-sequence-shards 64 \
     --context-parallel-size 2
 <
+
 This gives DP=1, with weights sharded across GTP_remat groups of 64 ranks
 and each sequence partitioned across 128 ranks. The batch dimension is
 unpartitioned (`batch_parallel_size=1`), so all 128 ranks process different
@@ -1687,6 +1700,7 @@ groups to the prefetch chain:
        batch_parallel_size = DP × gtp_remat_num_batch_shards
        num_microbatches = global_batch_size / (micro_batch_size × batch_parallel_size)
 <
+
    Here `gtp_remat_num_batch_shards` is the derived batch extent, not a
    separate flag. By default, `gtp_remat_num_sequence_shards=1`, so all
    GTP_remat ranks distribute independent samples. Global and micro batch
@@ -1801,6 +1815,7 @@ Overlap design summary
     fwd:  AG(W_{i+1}) ∥ GEMM(W_i)                              ∥ CG replay of captured layers
     bwd:  AG(W_{i-1}) ∥ dgrad(W_i) → wgrad(W_i) ∥ RS(wgrad_i)  ∥ [finalize wgrad_{i+1} + DDP hook]
 <
+
 GTP_remat runs up to three independent prefetch chains, all following one
 rule --- prefetch the weight the next consume will need:
 
@@ -1886,6 +1901,7 @@ preceding recompute / dgrad / wgrad compute:
         default:         GEMM fc1─SReLU─GEMM fc2─dgrad─wgrad─GEMM fc1'─... back-to-back
         ag_str:  AG(fc1)        [AG fc2]        [AG fc1' (next layer)]     only AG(fc1) exposed
 <
+
 `AG(fc2)` is issued at `fc1`'s consume (overlaps GEMM fc1 + SReLU);
 `AG(fc1')` for the next layer is issued at `fc2`'s consume, so it overlaps
 the whole layer's `dgrad + wgrad` window. The cross-layer link is what hides
@@ -1993,6 +2009,7 @@ therefore asks for it first, at the top of `_all_gather_weight`:
     DDP AG       +---------------- AG(bucket B1) --->| quantize
     GTP ag_strm                                      +-- AG(w1) reads FRESH --> GEMM(w1)
 <
+
 The request goes through a backend-agnostic hook:
 
 - Contract (`megatron/core/utils.py`): a backend attaches a zero-argument
@@ -2621,6 +2638,7 @@ communication in two stages:
     Stage 1: graph-owned AG handles -> wait graph-owned AG streams
     Stage 2: graph-owned RS handles -> finalize main_grad -> wait graph-owned RS streams
 <
+
 `bwd_completion_event` is recorded after Stage 2. The next graph therefore
 starts after the current graph's AG, RS, and `main_grad` finalization have
 completed. Because the RS input lifetime cannot extend into the next graph,
@@ -2635,6 +2653,7 @@ no persistent cross-graph wgrad ring is required.
     main stream                                                             wait completion_i
                                                                              -> runner i-1
 <
+
 Design. Cross-graph overlap keeps the same two drain stages but moves
 `bwd_completion_event` between them. Stage 1 establishes that the graph's
 all-gathers are complete, which is sufficient to release the next graph.
@@ -2661,6 +2680,7 @@ the longer lifetime.
 
                       S0 and S1 are allocated before capture, outside the shared graph pool.
 <
+
 The two modes differ only in release timing and the storage required to make
 early release safe:
 
@@ -2752,6 +2772,7 @@ Where padding lands
     pad_length = amount needed to round dim0 up to a multiple of alignment
     shard_size = (dim0 + pad_length) / gtp_remat_size   -- same for every rank
 <
+
 Case A --- padding fits in the tail shard (the common case).
 
 >text
@@ -2765,6 +2786,7 @@ Case A --- padding fits in the tail shard (the common case).
     rank 0 (32 rows):  [ real real real real ................ real ]        pad rows = 0
     rank 1 (32 rows):  [ real ............ real | pad pad .......... pad ]  pad rows = 16  <- tail rank
 <
+
 Case B --- small `dim0` makes padding spill backward from the tail rank into
 lower-numbered ranks' shards too.
 
@@ -2781,6 +2803,7 @@ lower-numbered ranks' shards too.
     rank 2 (16 rows):  [ pad pad pad ...................... pad ]       pad rows = 16  (fully padding)
     rank 3 (16 rows):  [ pad pad pad ...................... pad ]       pad rows = 16  <- tail rank
 <
+
 Case A is what §1.3's “tail slice” framing describes for the reassembled
 tensor --- true per-shard too, whenever `pad_length` is smaller than one
 shard's own row count. Case B is why any per-rank consumer of this layout
@@ -2845,6 +2868,7 @@ that don't surface as crashes.
     # (suspected but unconfirmed cuBLASLt algorithm-selection sensitivity).
     torchrun --nproc-per-node 4 -m pytest tests/unit_tests/generalized_tensor_parallel/ -v -m "not flaky_in_dev"
 <
+
 Run the sequence-sharding tests on both 4 and 8 GPUs to cover all layouts:
 
 >bash
