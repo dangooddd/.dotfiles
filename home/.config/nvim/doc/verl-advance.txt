@@ -34,6 +34,9 @@ call LLM generate api, call tools, ... and return the final output. The
 final output is then calculated reward and used as trajectory for RL
 training.
 
+Figure source:
+https://github.com/eric-haibin-lin/verl-community/blob/main/docs/agent_loop_overview.svg?raw=true
+
 API DESIGN                                     *advance-agent_loop-api-design*
 
 `AgentLoopBase` class is the abstraction of agent loop, and `run` method is
@@ -78,6 +81,8 @@ including prompt token ids, response token ids, and response mask.
         """Response mask, 1 for LLM generated token, 0 for tool response token."""
 <
 
+Figure source:
+https://github.com/eric-haibin-lin/verl-community/blob/main/docs/agent_loop_output.svg?raw=true
   Note: ~
 
   AgentLoopOutput only output one trajectory for a given prompt, multiple
@@ -85,6 +90,8 @@ including prompt token ids, response token ids, and response mask.
 
 ARCHITECTURE DESIGN                   *advance-agent_loop-architecture-design*
 
+Figure source:
+https://github.com/eric-haibin-lin/verl-community/blob/main/docs/agent_loop_architecture.png?raw=true
 A single PPO step contain two phase: rollout and train. In rollout phase:
 
 1. PPOTrainer sample a batch from dataset and call
@@ -183,6 +190,8 @@ https://github.com/verl-project/verl-recipe/tree/main/retool, we found the
 token_ids from apply the final messages may not equal to the token_ids by
 concat prompt_ids and response_ids in each turn.
 
+Figure source:
+https://github.com/eric-haibin-lin/verl-community/blob/main/docs/multi_turn.png?raw=true
 Where does this inconsistency happened?
 
 First, the tool parser may alter the content. For example
@@ -212,6 +221,8 @@ chat history messages make PPO training not even converged in single-turn.
 
 vLLM                                                 *advance-agent_loop-vllm*
 
+Figure source:
+https://github.com/eric-haibin-lin/verl-community/blob/main/docs/async_vllm.png?raw=true
 For vLLM, the Async LLM Engine is running in same process as the server, and
 ModelRunner is running in same process as FSDP/Megatron-LM workers. Async
 LLM Engine communicate with ModelRunner through ZeroMQ. When server receive
@@ -219,6 +230,8 @@ a request, it directly call engine to generate response_ids.
 
 SGLang                                             *advance-agent_loop-sglang*
 
+Figure source:
+https://github.com/eric-haibin-lin/verl-community/blob/main/docs/async_sglang.png?raw=true
 For SGLang, the Async LLM Engine is running in same process as
 FSDP/Megatron-LM worker-0, and it spawn multiple subprocesses as
 ModelRunner. Also, Async LLM Engine communicate with ModelRunner through
@@ -338,12 +351,18 @@ using token-wise `KL(P ∥ Q)` computed on the teacher's top-k support.
 The native (serial) on-policy distillation process is shown in the figure
 below.
 
+Zero-Step-Off Scheduler
+https://raw.githubusercontent.com/eric-haibin-lin/verl-community/refs/heads/main/docs/zero-step-off-distill.png
+
 This recipe supports optional schedulers that overlap generation, teacher
 querying, and updates to improve throughput without changing the
 distillation objective.
 
                          *advance-async-on-policy-distill-one-step-off-policy*
 3.1.1 One-Step-Off-Policy
+
+One-Step-Off Scheduler
+https://raw.githubusercontent.com/eric-haibin-lin/verl-community/refs/heads/main/docs/one-step-off-distill.png
 
 - Warm-up: 2 steps.
 - Overlap pattern: rollout while actor update; weight sync while teacher
@@ -352,6 +371,9 @@ distillation objective.
 
                          *advance-async-on-policy-distill-two-step-off-policy*
 3.1.2 Two-Step-Off-Policy
+
+Two-Step-Off Scheduler
+https://raw.githubusercontent.com/eric-haibin-lin/verl-community/refs/heads/main/docs/two-step-off-distill.png
 
 - Warm-up: 3 steps.
 - Overlap pattern: rollout, actor update while teacher retrieving;
@@ -1016,6 +1038,8 @@ The diagram below (from RFC #5630
 https://github.com/verl-project/verl/issues/5630) summarises how each
 combination of backend and `save_contents` entry is resolved:
 
+Megatron checkpoint manager backend × save_contents behaviour
+https://github.com/user-attachments/assets/6036822e-9d8a-4c1f-bbcc-a15dcb584c1b
 In tabular form:
 
 Flags (megatron-bridge /       save_contents     Behaviour
@@ -2656,9 +2680,15 @@ The historical monitoring examples below show the performance of Qwen235B on
 the AIME2024 dataset with a response length of 20k, where the emergence of a
 long-tail problem is clearly observable.
 
+fully_async_policy_structure
+https://github.com/ArronHZG/verl-community/blob/main/docs/grafana_validate.png?raw=true
+
 The following figure presents the fully asynchronous training of the
 Qwen235B model. Here, resource idleness is distinctly noticeable, indicating
 that rollout resources can be reduced.
+
+fully_async_policy_structure
+https://github.com/ArronHZG/verl-community/blob/main/docs/grafana_fully_async_train.png?raw=true
 
 Through the above two examples, we also illustrate the necessity of system
 observability.
@@ -3024,6 +3054,9 @@ The experiment was conducted as follows:
 
 Experiment chart:
 
+fully_async_policy_revenue
+https://github.com/ArronHZG/verl-community/blob/main/docs/mimo-7b-mtp.png?raw=true
+
 The wandb link for the graph: wandb
 https://wandb.ai/hou-zg-meituan/mimo-7b-sft-mtp?nw=nwuserhouzg
 
@@ -3057,6 +3090,9 @@ training.
 
 Enabling MTP improves the rollout acceptance rate by around 14%. However, on
 H20 GPUs, overall throughput does not increase and even decreases slightly.
+
+spec_log
+https://github.com/ArronHZG/verl-community/blob/main/docs/spec_log.png?raw=true
 
 The effectiveness of MTP-accelerated Rollout is significantly affected by
 model size and inference hardware. Key reference information is as follows:
@@ -3289,6 +3325,13 @@ LoRA training experiment with Qwen3-8B on 8 * H200 single node comparing
 FSDP and Megatron backend (script adapted from
 examples/tuning/lora/run_qwen3_8b_fsdp.sh):
 
+Figure source:
+https://github.com/user-attachments/assets/0482f423-01a3-4e52-a7ee-8b9cd79b7b1a
+Figure source:
+https://github.com/user-attachments/assets/6ce10400-8164-47d8-90a6-c1bf002fb9e8
+Figure source:
+https://github.com/user-attachments/assets/092d3a43-4eba-425e-a584-8d83c1f02de4
+
 BEST PRACTICES AND NOTES           *advance-ppo_lora-best-practices-and-notes*
 
 1. Learning rate: it is recommended to increase the value of learning rate
@@ -3306,6 +3349,8 @@ BEST PRACTICES AND NOTES           *advance-ppo_lora-best-practices-and-notes*
     final performance are also almost identical to non-LoRA training.
   - More comprehensive reference results are coming soon.
 
+Figure source:
+https://github.com/eric-haibin-lin/verl-community/blob/f2b80b8b26829124dd393b7a795a0640eff11644/docs/lora.jpg?raw=true
 3. FSDP-Specific: Reference configuration for RL training with the
    Qwen2.5-72B model using 8 x 80GB GPUs (increase lora_rank if needed):
 
@@ -3371,6 +3416,9 @@ Key features include:
    functions.
 
 DISTRIBUTED REWARD MANAGER    *advance-reward_loop-distributed-reward-manager*
+
+Figure source:
+https://github.com/yyDing1/verl-materials/blob/main/distributed_reward_manager.svg?raw=true
 
 How distributed                          *advance-reward_loop-how-distributed*
 
@@ -3657,6 +3705,8 @@ mode by setting `reward.reward_model.enable_resource_pool=True` and
 allocating the corresponding resources via `reward.reward_model.nnodes` and
 `reward.reward_model.n_gpus_per_node`.
 
+Figure source:
+https://github.com/yyDing1/verl-materials/blob/main/reward_loop.svg?raw=true
 To support flexible and scalable reward model computation, we implement a
 reward router that coordinates requests among multiple reward model servers.
 
@@ -3666,6 +3716,9 @@ servers with load balancing and return the results. This design allows us to
 expose a single unified router address to user-defined reward functions,
 enabling them to access various reward models seamlessly through the same
 interface.
+
+Figure source:
+https://github.com/yyDing1/verl-materials/blob/main/reward_loop_full.svg?raw=true
 
 >python
     class RewardModelManager:
@@ -3867,13 +3920,28 @@ views:
 
 RL state timeline (sync mode)
 
+sync timeline
+https://github.com/mengchengTang/verl-data/raw/master/sync_timeline.png
+
 RL state timeline (separate async mode)
+
+separate async timeline
+https://github.com/mengchengTang/verl-data/raw/master/separate_async_timeline.png
 
 Inference engine metrics across replicas
 
+infer engine metric of all replicas
+https://github.com/mengchengTang/verl-data/raw/master/infer_engine_metric_of_all_replica.png
+
 TransferQueue metrics
 
+transfer queue metric
+https://github.com/mengchengTang/verl-data/raw/master/transfer_queue_metric.png
+
 CPU hardware metrics
+
+CPU hardware metrics
+https://github.com/mengchengTang/verl-data/blob/master/cpu%E6%8C%87%E6%A0%87.png?raw=1
 
 TROUBLESHOOTING                           *advance-rl_insight-troubleshooting*
 
@@ -4026,10 +4094,16 @@ automatically added to the outputs of `ToolAgentLoop.run` and each
 `LLMServerClient.generate` call, making it convenient to inspect complete
 trajectories and individual turns.
 
+Figure source:
+https://github.com/eric-haibin-lin/verl-community/blob/main/docs/weave_trace_list.png?raw=true
+
 1.3 Compare Trace Logs              *advance-rollout_trace-compare-trace-logs*
 
 Weave can select multiple trace items and then compare the differences among
 them.
+
+Figure source:
+https://github.com/eric-haibin-lin/verl-community/blob/main/docs/weave_trace_compare.png?raw=true
 
 USAGE OF MLFLOW                        *advance-rollout_trace-usage-of-mlflow*
 
@@ -4064,6 +4138,8 @@ sample_index, rollout_n, etc., are used for filtering and viewing.
 For example, searching for `"tags.step = '1'"` can display all trajectories
 of step 1.
 
+Figure source:
+https://github.com/eric-haibin-lin/verl-community/blob/main/docs/mlflow_trace_list.png?raw=true
 Opening one of the trajectories allows you to view each function call
 process within it.
 
@@ -4072,6 +4148,8 @@ automatically added to the outputs of `ToolAgentLoop.run` and each
 `LLMServerClient.generate` call, making it convenient to inspect complete
 trajectories and individual turns.
 
+Figure source:
+https://github.com/eric-haibin-lin/verl-community/blob/main/docs/mlflow_trace_view.png?raw=true
 Note: ~
 
 1. mlflow does not support comparing multiple traces
@@ -4098,6 +4176,9 @@ Trackio traces with `step`, `sample_index`, `rollout_n`, `validate`, and
 `experiment_name` metadata. Validation generations are also logged as
 Trackio traces when `trackio` is enabled in `trainer.logger`. Click on any
 Trace to expand it:
+
+Figure source:
+https://huggingface.co/buckets/trackio/doc-images/resolve/traces-verl.png
 
 ----------------------------------------------------------------------------
 RoPE Scaling override                                      *verl-advance-rope*
@@ -4311,6 +4392,9 @@ switch                    replicas plus hybrid       when it's hard to set a
 transition, completed tokens are retained and the remaining generation is
 retried. A resumed trajectory can therefore span multiple model versions.
 
+v1_trainer_timeline
+https://verl.readthedocs.io/en/latest/_images/v1_trainer.svg
+
 THE V1 TRAINING LOOP           *advance-v1_async_trainer-the-v1-training-loop*
 
 All trainer modes process the same number of PPO mini-batches per global
@@ -4485,6 +4569,9 @@ The switch addresses a specific idle window: after a PPO step finishes, the
 trainer may have to wait for standalone rollout to produce enough sampleable
 groups for the next step. During that window, the trainer's hybrid replicas
 can join the standalone load balancer and help generate samples.
+
+separate_async_switch_timeline
+https://verl.readthedocs.io/en/latest/_images/sepa_switch.svg
 
 The upper timeline shows `separate_async` without switching; the lower
 timeline shows hybrid GPUs joining rollout during idle windows when
@@ -4732,6 +4819,18 @@ colocate_async  4 hybrid        14.72 h         18,852          12,854
 separate_async  2 hybrid + 2    14.10 h         18,829          12,288
                 standalone      (-38.1%)        (+56.2%)
 
+v1_modes_quality_step
+https://verl.readthedocs.io/en/latest/_images/v1_modes_quality_step.png
+
+v1_modes_timing_components
+https://verl.readthedocs.io/en/latest/_images/v1_modes_timing_components.png
+
+v1_modes_offpolicy
+https://verl.readthedocs.io/en/latest/_images/v1_modes_offpolicy.png
+
+v1_modes_policy_alignment
+https://verl.readthedocs.io/en/latest/_images/v1_modes_policy_alignment.png
+
 Separate_async switching   *advance-v1_async_trainer-separate-async-switching*
 
 The step switch was evaluated for the first 100 steps of two otherwise
@@ -4753,5 +4852,14 @@ no-switch  2 hybrid + 1  13.15 h       14,604        13,343        0.7755
            standalone
 switch     2 hybrid + 1  11.79 h       16,445        13,478        0.7762
            standalone    (-10.3%)      (+12.6%)
+
+switch_quality_step
+https://verl.readthedocs.io/en/latest/_images/switch_quality_step.png
+
+switch_timing_components
+https://verl.readthedocs.io/en/latest/_images/switch_timing_components.png
+
+switch_offpolicy
+https://verl.readthedocs.io/en/latest/_images/switch_offpolicy.png
 
  vim:tw=78:ts=8:ft=help:norl:

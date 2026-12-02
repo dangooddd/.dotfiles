@@ -6,6 +6,435 @@ REFERENCE (PART 3)                            *numpy-section-reference-part-3*
 
 
 ----------------------------------------------------------------------------
+                                                           *numpy.ufunc.outer*
+
+method
+
+ufunc.outer(A, B, /, **kwargs)
+
+    Apply the ufunc op to all pairs (a, b) with a in A and b in B.
+
+    Let `M = A.ndim`, `N = B.ndim`. Then the result, C, of `op.outer(A, B)`
+    is an array of dimension M + N such that:
+
+    >math
+        C[i₀,..., i_(M − 1), j₀,..., j_(N − 1)]
+          = op(A[i₀,..., i_(M − 1)], B[j₀,..., j_(N − 1)])
+<
+
+    For A and B one-dimensional, this is equivalent to:
+
+    >python
+        r = empty(len(A),len(B))
+        for i in range(len(A)):
+            for j in range(len(B)):
+                r[i,j] = op(A[i], B[j])  # op = ufunc in question
+<
+
+    Parameters: ~
+        A array_like
+            First array
+
+        B array_like
+            Second array
+
+        kwargs any
+            Arguments to pass on to the ufunc. Typically |numpy.dtype| or
+            out. See |numpy.ufunc| for a comprehensive overview of all
+            available arguments.
+
+    Returns: ~
+        r ndarray
+            Output array
+
+      See also: ~
+
+      |numpy.outer|
+          A less powerful version of `np.multiply.outer` that |numpy.ravel|s
+          all inputs to 1D. This exists primarily for compatibility with old
+          code.
+
+      |numpy.tensordot|
+          `np.tensordot(a, b, axes=((), ()))` and `np.multiply.outer(a, b)`
+          behave same for all dimensions of a and b.
+
+    Examples: ~
+
+    >python
+        >>> np.multiply.outer([1, 2, 3], [4, 5, 6])
+        array([[ 4,  5,  6],
+               [ 8, 10, 12],
+               [12, 15, 18]])
+<
+
+    A multi-dimensional example:
+
+    >python
+        >>> A = np.array([[1, 2, 3], [4, 5, 6]])
+        >>> A.shape
+        (2, 3)
+        >>> B = np.array([[1, 2, 3, 4]])
+        >>> B.shape
+        (1, 4)
+        >>> C = np.multiply.outer(A, B)
+        >>> C.shape; C
+        (2, 3, 1, 4)
+        array([[[[ 1,  2,  3,  4]],
+                [[ 2,  4,  6,  8]],
+                [[ 3,  6,  9, 12]]],
+               [[[ 4,  8, 12, 16]],
+                [[ 5, 10, 15, 20]],
+                [[ 6, 12, 18, 24]]]])
+<
+
+----------------------------------------------------------------------------
+                                                          *numpy.ufunc.reduce*
+
+method
+
+ufunc.reduce(array, axis=0, dtype=None, out=None, keepdims=False,
+    initial=<no value>, where=True)
+
+    Reduces |numpy.array|'s dimension by one, by applying ufunc along one
+    axis.
+
+    Let `array.shape = (N₀,..., Nᵢ,..., N_(M − 1))`. Then
+    `ufunc.reduce(array, axis = i)[k₀, …, kᵢ₋₁, kᵢ₊₁, …, k_(M − 1)]` = the
+    result of iterating j over `range(Nᵢ)`, cumulatively applying ufunc to
+    each `array[k₀,.., kᵢ₋₁, j, kᵢ₊₁,.., k_(M − 1)]`. For a one-dimensional
+    array, reduce produces results equivalent to:
+
+    >python
+        r = op.identity # op = ufunc
+        for i in range(len(A)):
+          r = op(r, A[i])
+        return r
+<
+
+    For example, add.reduce() is equivalent to sum().
+
+    Parameters: ~
+        array array_like
+            The array to act on.
+
+        axis None or int or tuple of ints, optional
+            Axis or axes along which a reduction is performed. The default
+            (axis = 0) is perform a reduction over the first dimension of
+            the input array. axis may be negative, in which case it counts
+            from the last to the first axis.
+
+            If this is None, a reduction is performed over all the axes. If
+            this is a tuple of ints, a reduction is performed on multiple
+            axes, instead of a single axis or all the axes as before.
+
+            For operations which are either not commutative or not
+            associative, doing a reduction over multiple axes is not
+            well-defined. The ufuncs do not currently raise an exception in
+            this case, but will likely do so in the future.
+
+        dtype data-type code, optional
+            The data type used to perform the operation. Defaults to that of
+            `out` if given, and the data type of `array` otherwise (though
+            upcast to conserve precision for some cases, such as
+            `numpy.add.reduce` for integer or boolean input).
+
+        out ndarray, None, ..., or tuple of ndarray and None, optional
+            Location into which the result is stored. If not provided or
+            None, a freshly-allocated array is returned. If passed as a
+            keyword argument, can be Ellipses (`out=...`) to ensure an array
+            is returned even if the result is 0-dimensional (which is useful
+            especially for object dtype), or a 1-element tuple (latter for
+            consistency with `ufunc.__call__`).
+
+              New in version 2.3: ~
+
+              `out=...` was added.
+
+        keepdims bool, optional
+            If this is set to True, the axes which are reduced are left in
+            the result as dimensions with size one. With this option, the
+            result will broadcast correctly against the original
+            |numpy.array|.
+
+        initial scalar, optional
+            The value with which to start the reduction. If the ufunc has no
+            identity or the dtype is object, this defaults to None -
+            otherwise it defaults to ufunc.identity. If `None` is given, the
+            first element of the reduction is used, and an error is thrown
+            if the reduction is empty.
+
+        where array_like of bool, optional
+            A boolean array which is broadcasted to match the dimensions of
+            |numpy.array|, and selects elements to include in the reduction.
+            Note that for ufuncs like `minimum` that do not have an identity
+            defined, one has to pass in also `initial`.
+
+    Returns: ~
+        r ndarray
+            The reduced array. If out was supplied, r is a reference to it.
+
+    Examples: ~
+
+    >python
+        >>> import numpy as np
+        >>> np.multiply.reduce([2,3,5])
+        30
+<
+
+    A multi-dimensional array example:
+
+    >python
+        >>> X = np.arange(8).reshape((2,2,2))
+        >>> X
+        array([[[0, 1],
+                [2, 3]],
+               [[4, 5],
+                [6, 7]]])
+        >>> np.add.reduce(X, 0)
+        array([[ 4,  6],
+               [ 8, 10]])
+        >>> np.add.reduce(X) # confirm: default axis value is 0
+        array([[ 4,  6],
+               [ 8, 10]])
+        >>> np.add.reduce(X, 1)
+        array([[ 2,  4],
+               [10, 12]])
+        >>> np.add.reduce(X, 2)
+        array([[ 1,  5],
+               [ 9, 13]])
+<
+
+    You can use the `initial` keyword argument to initialize the reduction
+    with a different value, and `where` to select specific elements to
+    include:
+
+    >python
+        >>> np.add.reduce([10], initial=5)
+        15
+        >>> np.add.reduce(np.ones((2, 2, 2)), axis=(0, 2), initial=10)
+        array([14., 14.])
+        >>> a = np.array([10., np.nan, 10])
+        >>> np.add.reduce(a, where=~np.isnan(a))
+        20.0
+<
+
+    Allows reductions of empty arrays where they would normally fail, i.e.
+    for ufuncs without an identity.
+
+    >python
+        >>> np.minimum.reduce([], initial=np.inf)
+        inf
+        >>> np.minimum.reduce([[1., 2.], [3., 4.]], initial=10., where=[True, False])
+        array([ 1., 10.])
+        >>> np.minimum.reduce([])
+        Traceback (most recent call last):
+            ...
+        ValueError: zero-size array to reduction operation minimum which has no identity
+<
+
+----------------------------------------------------------------------------
+                                                        *numpy.ufunc.reduceat*
+
+method
+
+ufunc.reduceat(array, indices, axis=0, dtype=None, out=None)
+
+    Performs a (local) reduce with specified slices over a single axis.
+
+    For i in `range(len(indices))`, |numpy.ufunc.reduceat| computes
+    `ufunc.reduce(array[indices[i]:indices[i+1]])`, which becomes the i-th
+    generalized “row” parallel to axis in the final result (i.e., in a 2-D
+    array, for example, if axis = 0, it becomes the i-th row, but if axis =
+    1, it becomes the i-th column). There are three exceptions to this:
+
+    - when `i = len(indices) - 1` (so for the last index),
+      `indices[i+1] = array.shape[axis]`.
+    - if `indices[i] >= indices[i + 1]`, the i-th generalized “row” is
+      simply `array[indices[i]]`.
+    - if `indices[i] >= len(array)` or `indices[i] < 0`, an error is raised.
+
+    The shape of the output depends on the size of |numpy.indices|, and may
+    be larger than |numpy.array| (this happens if
+    `len(indices) > array.shape[axis]`).
+
+    Parameters: ~
+        array array_like
+            The array to act on.
+
+        indices array_like
+            Paired indices, comma separated (not colon), specifying slices
+            to reduce.
+
+        axis int, optional
+            The axis along which to apply the reduceat.
+
+        dtype data-type code, optional
+            The data type used to perform the operation. Defaults to that of
+            `out` if given, and the data type of `array` otherwise (though
+            upcast to conserve precision for some cases, such as
+            `numpy.add.reduce` for integer or boolean input).
+
+        out ndarray, None, or tuple of ndarray and None, optional
+            Location into which the result is stored. If not provided or
+            None, a freshly-allocated array is returned. For consistency
+            with `ufunc.__call__`, if passed as a keyword argument, can be
+            Ellipses (`out=...`, which has the same effect as None as an
+            array is always returned), or a 1-element tuple.
+
+    Returns: ~
+        r ndarray
+            The reduced values. If out was supplied, r is a reference to
+            out.
+
+    Notes: ~
+
+    A descriptive example:
+
+    If |numpy.array| is 1-D, the function ufunc.accumulate(array) is the
+    same as `ufunc.reduceat(array, indices)[::2]` where |numpy.indices| is
+    `range(len(array) - 1)` with a zero placed in every other element:
+    `indices = zeros(2 * len(array) - 1)`,
+    `indices[1::2] = range(1, len(array))`.
+
+    Don't be fooled by this attribute's name: reduceat(array) is not
+    necessarily smaller than |numpy.array|.
+
+    Examples: ~
+
+    To take the running sum of four successive values:
+
+    >python
+        >>> import numpy as np
+        >>> np.add.reduceat(np.arange(8),[0,4, 1,5, 2,6, 3,7])[::2]
+        array([ 6, 10, 14, 18])
+<
+
+    A 2-D example:
+
+    >python
+        >>> x = np.linspace(0, 15, 16).reshape(4,4)
+        >>> x
+        array([[ 0.,   1.,   2.,   3.],
+               [ 4.,   5.,   6.,   7.],
+               [ 8.,   9.,  10.,  11.],
+               [12.,  13.,  14.,  15.]])
+<
+
+    >text
+        # reduce such that the result has the following five rows:
+        # [row1 + row2 + row3]
+        # [row4]
+        # [row2]
+        # [row3]
+        # [row1 + row2 + row3 + row4]
+<
+
+    >python
+        >>> np.add.reduceat(x, [0, 3, 1, 2, 0])
+        array([[12.,  15.,  18.,  21.],
+               [12.,  13.,  14.,  15.],
+               [ 4.,   5.,   6.,   7.],
+               [ 8.,   9.,  10.,  11.],
+               [24.,  28.,  32.,  36.]])
+<
+
+    >text
+        # reduce such that result has the following two columns:
+        # [col1 * col2 * col3, col4]
+<
+
+    >python
+        >>> np.multiply.reduceat(x, [0, 3], 1)
+        array([[   0.,     3.],
+               [ 120.,     7.],
+               [ 720.,    11.],
+               [2184.,    15.]])
+<
+
+----------------------------------------------------------------------------
+                                                  *numpy.ufunc.resolve_dtypes*
+
+method
+
+ufunc.resolve_dtypes(dtypes, *, signature=None, casting=None,
+    reduction=False)
+
+    Find the dtypes NumPy will use for the operation. Both input and output
+    dtypes are returned and may differ from those provided.
+
+      Note: ~
+
+      This function always applies NEP 50 rules since it is not provided any
+      actual values. The Python types `int`, `float`, and `complex` thus
+      behave weak and should be passed for “untyped” Python input.
+
+    Parameters: ~
+        dtypes tuple of dtypes, None, or literal int, float, complex
+            The input dtypes for each operand. Output operands can be None,
+            indicating that the dtype must be found.
+
+        signature tuple of DTypes or None, optional
+            If given, enforces exact DType (classes) of the specific
+            operand. The ufunc `dtype` argument is equivalent to passing a
+            tuple with only output dtypes set.
+
+        casting {`no`, `equiv`, `safe`, `same_kind`, `unsafe`}, optional
+            The casting mode when casting is necessary. This is identical to
+            the ufunc call casting modes.
+
+        reduction boolean
+            If given, the resolution assumes a reduce operation is happening
+            which slightly changes the promotion and type resolution rules.
+            `dtypes`
+            https://numpy.org/doc/stable/reference/routines.dtypes.html#module-numpy.dtypes
+            is usually something like `(None, np.dtype("i2"), None)` for
+            reductions (first input is also the output).
+
+              Note: ~
+
+              The default casting mode is “same_kind”, however, as of NumPy
+              1.24, NumPy uses “unsafe” for reductions.
+
+    Returns: ~
+        dtypes tuple of dtypes
+            The dtypes which NumPy would use for the calculation. Note that
+            dtypes may not match the passed in ones (casting is necessary).
+
+    Examples: ~
+
+    This API requires passing dtypes, define them for convenience:
+
+    >python
+        >>> import numpy as np
+        >>> int32 = np.dtype(np.int32)
+        >>> float32 = np.dtype(np.float32)
+<
+
+    The typical ufunc call does not pass an output dtype. |numpy.add| has
+    two inputs and one output, so leave the output as `None` (not provided):
+
+    >python
+        >>> np.add.resolve_dtypes((int32, float32, None))
+        (dtype('float64'), dtype('float64'), dtype('float64'))
+<
+
+    The loop found uses “float64” for all operands (including the output),
+    the first input would be cast.
+
+    `resolve_dtypes` supports “weak” handling for Python scalars by passing
+    `int`, `float`, or `complex`:
+
+    >python
+        >>> np.add.resolve_dtypes((float32, float, None))
+        (dtype('float32'), dtype('float32'), dtype('float32'))
+<
+
+    Where the Python `float` behaves similar to a Python value `0.0` in a
+    ufunc call. (See NEP 50
+    https://numpy.org/neps/nep-0050-scalar-promotion.html#nep50 for
+    details.)
+
+----------------------------------------------------------------------------
                                                        *numpy.ufunc.signature*
 
 attribute
@@ -30,7 +459,7 @@ ufunc.signature
     Generalized ufuncs are used internally in many linalg functions, and in
     the testing suite; the examples below are taken from these. For ufuncs
     that operate on scalars, the signature is None, which is equivalent to
-    ‘()' for every argument.
+    ‘()’ for every argument.
 
     Examples: ~
 
@@ -497,11 +926,11 @@ numpy.unpackbits(a, /, axis=None, count=None, bitorder='big')
             to the output. Negative counts must not exceed the available
             number of bits.
 
-        bitorder {‘big', ‘little'}, optional
-            The order of the returned bits. ‘big' will mimic bin(val),
-            `3 = 0b00000011 => [0, 0, 0, 0, 0, 0, 1, 1]`, ‘little' will
+        bitorder {`big`, `little`}, optional
+            The order of the returned bits. ‘big’ will mimic bin(val),
+            `3 = 0b00000011 => [0, 0, 0, 0, 0, 0, 1, 1]`, ‘little’ will
             reverse the order to `[1, 1, 0, 0, 0, 0, 0, 0]`. Defaults to
-            ‘big'.
+            ‘big’.
 
     Returns: ~
         unpacked ndarray, uint8 type
@@ -566,7 +995,7 @@ numpy.unravel_index(indices, shape, order='C')
         shape tuple of ints
             The shape of the array to use for unraveling `indices`.
 
-        order {‘C', ‘F'}, optional
+        order {`C`, `F`}, optional
             Determines whether the indices should be viewed as indexing in
             row-major (C-style) or column-major (Fortran-style) order.
 
@@ -763,21 +1192,23 @@ numpy.unwrap(p, discont=None, axis=-1, *, period=6.283185307179586)
         >>> plt.show()
 <
 
-     1.5 │                                             ╱──
-         │                                         ╱───   ╲──
-     1.0 │   ·        ·        ·       ·         ╱─     ·    ╲─
-         │   ·       ··       ·       · ·      ··      · ·
-         │  · ·              · ·            ╱─·  ·
-         │          ·  ·             ·  ·╱──          ·   ·
-     0.0 │ ·───·────────────·───·────────    ·   ·
-         │         ·    ·           ·    ·           ·    ·
-         │      ·          ·     ·          ·     ·           ·
-         │        ·      ·         ·      ·          ·     ·
-    -1.0 │       ··       ··      ··       ··      ··       ··
-         │
-         └─┬─────────┬─────────┬──────────┬─────────┬─────────┬
-           0         5         10         15        20        25
-    blue = w wrapped to [-1 1]   orange = unwrap(w  period=2)
+    >text
+         1.5 │                                             ╱──
+             │                                         ╱───   ╲──
+         1.0 │   ·        ·        ·       ·         ╱─     ·    ╲─
+             │   ·       ··       ·       · ·      ··      · ·
+             │  · ·              · ·            ╱─·  ·
+             │          ·  ·             ·  ·╱──          ·   ·
+         0.0 │ ·───·────────────·───·────────    ·   ·
+             │         ·    ·           ·    ·           ·    ·
+             │      ·          ·     ·          ·     ·           ·
+             │        ·      ·         ·      ·          ·     ·
+        -1.0 │       ··       ··      ··       ··      ··       ··
+             │
+             └─┬─────────┬─────────┬──────────┬─────────┬─────────┬
+               0         5         10         15        20        25
+        blue = w wrapped to [-1 1]   orange = unwrap(w  period=2)
+<
 
 ----------------------------------------------------------------------------
                                                                 *numpy.vander*
@@ -1561,9 +1992,9 @@ numpy.vstack(tup, *, dtype=None, casting='same_kind')
 
               New in version 1.24.: ~
 
-        casting {‘no', ‘equiv', ‘safe', ‘same_kind', ‘unsafe'}, optional
+        casting {`no`, `equiv`, `safe`, `same_kind`, `unsafe`}, optional
             Controls what kind of data casting may occur. Defaults to
-            ‘same_kind'.
+            ‘same_kind’.
 
               New in version 1.24.: ~
 
@@ -1721,7 +2152,7 @@ numpy.zeros(shape, dtype=None, order='C', *, device=None, like=None)
             The desired data-type for the array, e.g., |numpy.int8|. Default
             is |numpy.float64|.
 
-        order {‘C', ‘F'}, optional, default: ‘C'
+        order {`C`, `F`}, optional, default: `C`
             Whether to store multi-dimensional data in row-major (C-style)
             or column-major (Fortran-style) order in memory.
 
@@ -1807,10 +2238,10 @@ numpy.zeros_like(a, dtype=None, order='K', subok=True, shape=None, *,
         dtype data-type, optional
             Overrides the data type of the result.
 
-        order {‘C', ‘F', ‘A', or ‘K'}, optional
-            Overrides the memory layout of the result. ‘C' means C-order,
-            ‘F' means F-order, ‘A' means ‘F' if a is Fortran contiguous, ‘C'
-            otherwise. ‘K' means match the layout of a as closely as
+        order {‘C’, ‘F’, ‘A’, or ‘K’}, optional
+            Overrides the memory layout of the result. ‘C’ means C-order,
+            ‘F’ means F-order, ‘A’ means ‘F’ if a is Fortran contiguous, ‘C’
+            otherwise. ‘K’ means match the layout of a as closely as
             possible.
 
         subok bool, optional.
@@ -3656,7 +4087,7 @@ random.SeedSequence.generate_state(n_words, dtype=np.uint32)
 
         dtype np.uint32 or np.uint64, optional
             The size of each word. This should only be either |numpy.uint32|
-            or |numpy.uint64|. Strings (‘uint32', ‘uint64') are fine. Note
+            or |numpy.uint64|. Strings (‘uint32’, ‘uint64’) are fine. Note
             that requesting |numpy.uint64| will draw twice as many bits as
             |numpy.uint32| for the same n_words. This is a convenience for
             BitGenerators that express their states as |numpy.uint64|
@@ -3971,10 +4402,11 @@ class numpy.random.MT19937(seed=None)
     Notes: ~
 
     |numpy.random.MT19937| provides a capsule containing function pointers
-    that produce doubles, and unsigned 32 and 64- bit integers
-    |random-bit_generators-mt19937-r312276d80bfa-1|. These are not directly
-    consumable in Python and must be consumed by a |numpy.random.Generator|
-    or similar object that supports low-level access.
+    that produce doubles, and unsigned 32 and 64- bit integers [1]
+    https://numpy.org/doc/stable/reference/random/bit_generators/mt19937.html#r312276d80bfa-1.
+    These are not directly consumable in Python and must be consumed by a
+    |numpy.random.Generator| or similar object that supports low-level
+    access.
 
     The Python stdlib module “random” also contains a Mersenne Twister
     pseudo-random number generator.
@@ -4002,12 +4434,13 @@ class numpy.random.MT19937(seed=None)
 <
 
     Another method is to use |numpy.random.MT19937.jumped| which advances
-    the state as-if `2¹²⁸` random numbers have been generated
-    (|random-bit_generators-mt19937-r312276d80bfa-1|,
-    |random-bit_generators-mt19937-r312276d80bfa-2|). This allows the
-    original sequence to be split so that distinct segments can be used in
-    each worker process. All generators should be chained to ensure that the
-    segments come from the same sequence.
+    the state as-if `2¹²⁸` random numbers have been generated ([1]
+    https://numpy.org/doc/stable/reference/random/bit_generators/mt19937.html#r312276d80bfa-1,
+    [2]
+    https://numpy.org/doc/stable/reference/random/bit_generators/mt19937.html#r312276d80bfa-2).
+    This allows the original sequence to be split so that distinct segments
+    can be used in each worker process. All generators should be chained to
+    ensure that the segments come from the same sequence.
 
     >python
         >>> from numpy.random import Generator, MT19937, SeedSequence
@@ -4027,13 +4460,15 @@ class numpy.random.MT19937(seed=None)
 
     References: ~
 
-    [1]
-    (|random-bit_generators-mt19937-id1|,|random-bit_generators-mt19937-id2|)
+    [1] (1
+    https://numpy.org/doc/stable/reference/random/bit_generators/mt19937.html#id1,2
+    https://numpy.org/doc/stable/reference/random/bit_generators/mt19937.html#id2)
     Hiroshi Haramoto, Makoto Matsumoto, and Pierre L'Ecuyer, “A Fast Jump
     Ahead Algorithm for Linear Recurrences in a Polynomial Space”, Sequences
     and Their Applications - SETA, 290--298, 2008.
 
-    [|random-bit_generators-mt19937-id3|]
+    [2
+    https://numpy.org/doc/stable/reference/random/bit_generators/mt19937.html#id3]
     Hiroshi Haramoto, Makoto Matsumoto, Takuji Nishimura, François Panneton,
     Pierre L'Ecuyer, “Efficient Jump Ahead for F2-Linear Random Number
     Generators”, INFORMS JOURNAL ON COMPUTING, Vol. 20, No. 3, Summer 2008,
@@ -4071,12 +4506,14 @@ class numpy.random.PCG64(seed=None)
     Notes: ~
 
     PCG-64 is a 128-bit implementation of O'Neill's permutation congruential
-    generator (|random-bit_generators-pcg64-r4523891264fe-1|,
-    |random-bit_generators-pcg64-r4523891264fe-2|). PCG-64 has a period of
-    `2¹²⁸` and supports advancing an arbitrary number of steps as well as
-    `2¹²⁷` streams. The specific member of the PCG family that we use is PCG
-    XSL RR 128/64 as described in the paper
-    (|random-bit_generators-pcg64-r4523891264fe-2|).
+    generator ([1]
+    https://numpy.org/doc/stable/reference/random/bit_generators/pcg64.html#r4523891264fe-1,
+    [2]
+    https://numpy.org/doc/stable/reference/random/bit_generators/pcg64.html#r4523891264fe-2).
+    PCG-64 has a period of `2¹²⁸` and supports advancing an arbitrary number
+    of steps as well as `2¹²⁷` streams. The specific member of the PCG
+    family that we use is PCG XSL RR 128/64 as described in the paper ([2]
+    https://numpy.org/doc/stable/reference/random/bit_generators/pcg64.html#r4523891264fe-2).
 
     |numpy.random.PCG64| provides a capsule containing function pointers
     that produce doubles, and unsigned 32 and 64- bit integers. These are
@@ -4117,12 +4554,14 @@ class numpy.random.PCG64(seed=None)
 
     References: ~
 
-    [|random-bit_generators-pcg64-id1|]
+    [1
+    https://numpy.org/doc/stable/reference/random/bit_generators/pcg64.html#id1]
     “PCG, A Family of Better Random Number Generators”
     https://www.pcg-random.org/
 
-    [2]
-    (|random-bit_generators-pcg64-id2|,|random-bit_generators-pcg64-id3|)
+    [2] (1
+    https://numpy.org/doc/stable/reference/random/bit_generators/pcg64.html#id2,2
+    https://numpy.org/doc/stable/reference/random/bit_generators/pcg64.html#id3)
     O'Neill, Melissa E.
     “PCG: A Family of Simple Fast Space-Efficient Statistically Good Algorithms for Random Number Generation”
     https://www.cs.hmc.edu/tr/hmc-cs-2014-0905.pdf
@@ -4160,15 +4599,16 @@ class numpy.random.PCG64DXSM(seed=None)
     Notes: ~
 
     PCG-64 DXSM is a 128-bit implementation of O'Neill's permutation
-    congruential generator
-    (|random-bit_generators-pcg64dxsm-rad26d0f7d970-1|,
-    |random-bit_generators-pcg64dxsm-rad26d0f7d970-2|). PCG-64 DXSM has a
-    period of `2¹²⁸` and supports advancing an arbitrary number of steps as
-    well as `2¹²⁷` streams. The specific member of the PCG family that we
-    use is PCG CM DXSM 128/64. It differs from |numpy.random.PCG64| in that
-    it uses the stronger DXSM output function, a 64-bit “cheap multiplier”
-    in the LCG, and outputs from the state before advancing it rather than
-    advance-then-output.
+    congruential generator ([1]
+    https://numpy.org/doc/stable/reference/random/bit_generators/pcg64dxsm.html#rad26d0f7d970-1,
+    [2]
+    https://numpy.org/doc/stable/reference/random/bit_generators/pcg64dxsm.html#rad26d0f7d970-2).
+    PCG-64 DXSM has a period of `2¹²⁸` and supports advancing an arbitrary
+    number of steps as well as `2¹²⁷` streams. The specific member of the
+    PCG family that we use is PCG CM DXSM 128/64. It differs from
+    |numpy.random.PCG64| in that it uses the stronger DXSM output function,
+    a 64-bit “cheap multiplier” in the LCG, and outputs from the state
+    before advancing it rather than advance-then-output.
 
     |numpy.random.PCG64DXSM| provides a capsule containing function pointers
     that produce doubles, and unsigned 32 and 64- bit integers. These are
@@ -4209,11 +4649,13 @@ class numpy.random.PCG64DXSM(seed=None)
 
     References: ~
 
-    [|random-bit_generators-pcg64dxsm-id1|]
+    [1
+    https://numpy.org/doc/stable/reference/random/bit_generators/pcg64dxsm.html#id1]
     “PCG, A Family of Better Random Number Generators”
     http://www.pcg-random.org/
 
-    [|random-bit_generators-pcg64dxsm-id2|]
+    [2
+    https://numpy.org/doc/stable/reference/random/bit_generators/pcg64dxsm.html#id2]
     O'Neill, Melissa E.
     “PCG: A Family of Simple Fast Space-Efficient Statistically Good Algorithms for Random Number Generation”
     https://www.cs.hmc.edu/tr/hmc-cs-2014-0905.pdf
@@ -4268,12 +4710,12 @@ class numpy.random.Philox(seed=None, counter=None, key=None)
     Notes: ~
 
     Philox is a 64-bit PRNG that uses a counter-based design based on weaker
-    (and faster) versions of cryptographic functions
-    |random-bit_generators-philox-r40f8e2ad755a-1|. Instances using
-    different values of the key produce independent sequences. Philox has a
-    period of `2²⁵⁶ − 1` and supports arbitrary advancing and jumping the
-    sequence in increments of `2¹²⁸`. These features allow multiple
-    non-overlapping sequences to be generated.
+    (and faster) versions of cryptographic functions [1]
+    https://numpy.org/doc/stable/reference/random/bit_generators/philox.html#r40f8e2ad755a-1.
+    Instances using different values of the key produce independent
+    sequences. Philox has a period of `2²⁵⁶ − 1` and supports arbitrary
+    advancing and jumping the sequence in increments of `2¹²⁸`. These
+    features allow multiple non-overlapping sequences to be generated.
 
     |numpy.random.Philox| provides a capsule containing function pointers
     that produce doubles, and unsigned 32 and 64- bit integers. These are
@@ -4341,7 +4783,8 @@ class numpy.random.Philox(seed=None, counter=None, key=None)
 
     References: ~
 
-    [|random-bit_generators-philox-id1|]
+    [1
+    https://numpy.org/doc/stable/reference/random/bit_generators/philox.html#id1]
     John K. Salmon, Mark A. Moraes, Ron O. Dror, and David E. Shaw,
     “Parallel Random Numbers: As Easy as 1, 2, 3,” Proceedings of the
     International Conference for High Performance Computing, Networking,
@@ -4389,14 +4832,14 @@ class numpy.random.SFC64(seed=None)
     Notes: ~
 
     |numpy.random.SFC64| is a 256-bit implementation of Chris
-    Doty-Humphrey's Small Fast Chaotic PRNG
-    (|random-bit_generators-sfc64-r50352647a6aa-1|). |numpy.random.SFC64|
-    has a few different cycles that one might be on, depending on the seed;
-    the expected period will be about `2²⁵⁵`
-    (|random-bit_generators-sfc64-r50352647a6aa-2|). |numpy.random.SFC64|
-    incorporates a 64-bit counter which means that the absolute minimum
-    cycle length is `2⁶⁴` and that distinct seeds will not run into each
-    other for at least `2⁶⁴` iterations.
+    Doty-Humphrey's Small Fast Chaotic PRNG ([1]
+    https://numpy.org/doc/stable/reference/random/bit_generators/sfc64.html#r50352647a6aa-1).
+    |numpy.random.SFC64| has a few different cycles that one might be on,
+    depending on the seed; the expected period will be about `2²⁵⁵` ([2]
+    https://numpy.org/doc/stable/reference/random/bit_generators/sfc64.html#r50352647a6aa-2).
+    |numpy.random.SFC64| incorporates a 64-bit counter which means that the
+    absolute minimum cycle length is `2⁶⁴` and that distinct seeds will not
+    run into each other for at least `2⁶⁴` iterations.
 
     |numpy.random.SFC64| provides a capsule containing function pointers
     that produce doubles, and unsigned 32 and 64- bit integers. These are
@@ -4421,10 +4864,12 @@ class numpy.random.SFC64(seed=None)
 
     References: ~
 
-    [|random-bit_generators-sfc64-id1|]
+    [1
+    https://numpy.org/doc/stable/reference/random/bit_generators/sfc64.html#id1]
     “PractRand” https://pracrand.sourceforge.net/RNG_engines.txt
 
-    [|random-bit_generators-sfc64-id2|]
+    [2
+    https://numpy.org/doc/stable/reference/random/bit_generators/sfc64.html#id2]
     “Random Invertible Mapping Statistics”
     https://www.pcg-random.org/posts/random-invertible-mapping-statistics.html
 
@@ -4620,17 +5065,19 @@ random.Generator.beta(a, b, size=None)
         >>> plt.show()
 <
 
-    3.5 │
-        │       ▁▃▃▃▁                                  ░░▒░░
-    2.5 │     ▂▆█████▇▅▂                            ░▒▓▓▓▓▓▓▓░
-        │    ▃███████████▅▂                      ░▒▓▓▓▓▓▓▓▓▓▓▓▒
-    1.5 │   ▃██████████████▇▄▁                ░▒▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░
-        │   ██████████████████▆▄▁          ░▒▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓
-    0.5 │  ▇█████████████████████▇▅▃▂  ░▒▒▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓
-    0.0 │  ███████████████████████████▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓
-        └─┬──────────┬──────────┬──────────┬──────────┬──────────┬─ → x
-          0          .2         .4         .6         .8        1.0
-    beta pdfs: blue (2 7) left   orange (7 2) right
+    >text
+        3.5 │
+            │       ▁▃▃▃▁                                  ░░▒░░
+        2.5 │     ▂▆█████▇▅▂                            ░▒▓▓▓▓▓▓▓░
+            │    ▃███████████▅▂                      ░▒▓▓▓▓▓▓▓▓▓▓▓▒
+        1.5 │   ▃██████████████▇▄▁                ░▒▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░
+            │   ██████████████████▆▄▁          ░▒▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓
+        0.5 │  ▇█████████████████████▇▅▃▂  ░▒▒▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓
+        0.0 │  ███████████████████████████▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓
+            └─┬──────────┬──────────┬──────────┬──────────┬──────────┬─ → x
+              0          .2         .4         .6         .8        1.0
+        beta pdfs: blue (2 7) left   orange (7 2) right
+<
 
 ----------------------------------------------------------------------------
                                              *numpy.random.Generator.binomial*
@@ -4753,16 +5200,18 @@ random.Generator.binomial(n, p, size=None)
         >>> plt.plot(x, y, linewidth=2, color='r')
 <
 
-    0.12 │                             ▁ ▁
-         │                           ▅ █ █ ▅
-    0.08 │                         ▇·█·█ █·█ ▇
-         │                       ▇·█ █ █ █ █·█ ▇
-    0.04 │                    ·▇ █ █ █ █ █ █ █·█ ▇
-         │                ·▃·█ █ █ █ █ █ █ █ █ █ █·█·▃
-    0.00 │ ▁·▁·▁·▁ ▁·▂·▄ ▇ █ █ █ █ █ █ █ █ █ █ █ █ █ █·▇ ▄·▂·▁·▁·▁
-         └─┬─────────────┬────────────┬────────────┬─────────────┬─ → x
-           20            30           40           50            60
-    bars = hist   red = binom.pmf
+    >text
+        0.12 │                             ▁ ▁
+             │                           ▅ █ █ ▅
+        0.08 │                         ▇·█·█ █·█ ▇
+             │                       ▇·█ █ █ █ █·█ ▇
+        0.04 │                    ·▇ █ █ █ █ █ █ █·█ ▇
+             │                ·▃·█ █ █ █ █ █ █ █ █ █ █·█·▃
+        0.00 │ ▁·▁·▁·▁ ▁·▂·▄ ▇ █ █ █ █ █ █ █ █ █ █ █ █ █ █·▇ ▄·▂·▁·▁·▁
+             └─┬─────────────┬────────────┬────────────┬─────────────┬─ → x
+               20            30           40           50            60
+        bars = hist   red = binom.pmf
+<
 
 ----------------------------------------------------------------------------
                                         *numpy.random.Generator.bit_generator*
@@ -4900,17 +5349,19 @@ random.Generator.chisquare(df, size=None)
         >>> plt.show()
 <
 
-    0.07 │           ▁▃▄▃▂▁
-    0.06 │         ▂▇██████▆▃▁
-    0.05 │        ▃███████████▅▃
-    0.04 │       ▄██████████████▇▄▁
-    0.03 │      ▂██████████████████▅▃
-    0.02 │     ▁██████████████████████▅▃
-    0.01 │    ▁██████████████████████████▅▄▂
-    0.00 │  ▁▃███████████████████████████████▅▄▃▃▂▁
-         └─┬─────┬──────┬──────┬─────┬─────┬──────┬─ → x
-           0     10     20     30    40    50     60
-    chisquare df=20 histogram with fitted pdf (orange)
+    >text
+        0.07 │           ▁▃▄▃▂▁
+        0.06 │         ▂▇██████▆▃▁
+        0.05 │        ▃███████████▅▃
+        0.04 │       ▄██████████████▇▄▁
+        0.03 │      ▂██████████████████▅▃
+        0.02 │     ▁██████████████████████▅▃
+        0.01 │    ▁██████████████████████████▅▄▂
+        0.00 │  ▁▃███████████████████████████████▅▄▃▃▂▁
+             └─┬─────┬──────┬──────┬─────┬─────┬──────┬─ → x
+               0     10     20     30    40    50     60
+        chisquare df=20 histogram with fitted pdf (orange)
+<
 
 ----------------------------------------------------------------------------
                                                *numpy.random.Generator.choice*
@@ -5120,20 +5571,22 @@ random.Generator.dirichlet(alpha, size=None)
         >>> plt.title("Lengths of Strings")
 <
 
-    Lengths of Strings
-    20 │ █████████████│▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒
-    18 │ ██████████████│▓▓▓▓▓▓▓▓▓▓│▒▒▒▒
-    16 │ █████████████│▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒
-    14 │ ██████████│▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒
-    12 │ ████████│▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒
-    10 │ ██████████████│▓▓▓▓▓▓▓▓│▒▒▒▒▒▒
-     8 │ █████████████│▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒
-     6 │ ██████████│▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒
-     4 │ ████████│▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒
-     2 │ ██████████│▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒
-     0 │ █████████████│▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒
-       └─┬──────┬──────┬───────┬──────┬─ → x
-        0.0    0.25   0.5     0.75   1.0
+    >text
+        Lengths of Strings
+        20 │ █████████████│▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒
+        18 │ ██████████████│▓▓▓▓▓▓▓▓▓▓│▒▒▒▒
+        16 │ █████████████│▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒
+        14 │ ██████████│▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒
+        12 │ ████████│▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒
+        10 │ ██████████████│▓▓▓▓▓▓▓▓│▒▒▒▒▒▒
+         8 │ █████████████│▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒
+         6 │ ██████████│▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒
+         4 │ ████████│▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒
+         2 │ ██████████│▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒
+         0 │ █████████████│▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒
+           └─┬──────┬──────┬───────┬──────┬─ → x
+            0.0    0.25   0.5     0.75   1.0
+<
 
 ----------------------------------------------------------------------------
                                           *numpy.random.Generator.exponential*
@@ -5155,15 +5608,15 @@ random.Generator.exponential(scale=1.0, size=None)
     for `x > 0` and 0 elsewhere. `β` is the scale parameter, which is the
     inverse of the rate parameter `λ = 1/β`. The rate parameter is an
     alternative, widely used parameterization of the exponential
-    distribution
-    |random-reference-numpy.random.Generator.exponential-r0dbb9b01ef9c-3|.
+    distribution [3]
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.Generator.exponential.html#r0dbb9b01ef9c-3.
 
     The exponential distribution is a continuous analogue of the geometric
     distribution. It describes many common situations, such as the size of
-    raindrops measured over many rainstorms
-    |random-reference-numpy.random.Generator.exponential-r0dbb9b01ef9c-1|,
-    or the time between page requests to Wikipedia
-    |random-reference-numpy.random.Generator.exponential-r0dbb9b01ef9c-2|.
+    raindrops measured over many rainstorms [1]
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.Generator.exponential.html#r0dbb9b01ef9c-1,
+    or the time between page requests to Wikipedia [2]
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.Generator.exponential.html#r0dbb9b01ef9c-2.
 
     Parameters: ~
         scale float or array_like of floats
@@ -5181,15 +5634,18 @@ random.Generator.exponential(scale=1.0, size=None)
 
     References: ~
 
-    [|random-reference-numpy.random.Generator.exponential-id2|]
+    [1
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.Generator.exponential.html#id2]
     Peyton Z. Peebles Jr., “Probability, Random Variables and Random Signal
     Principles”, 4th ed, 2001, p. 57.
 
-    [|random-reference-numpy.random.Generator.exponential-id3|]
+    [2
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.Generator.exponential.html#id3]
     Wikipedia, “Poisson process”,
     https://en.wikipedia.org/wiki/Poisson_process
 
-    [|random-reference-numpy.random.Generator.exponential-id1|]
+    [3
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.Generator.exponential.html#id1]
     Wikipedia, “Exponential distribution”,
     https://en.wikipedia.org/wiki/Exponential_distribution
 
@@ -5227,14 +5683,16 @@ random.Generator.exponential(scale=1.0, size=None)
         >>> plt.show()
 <
 
-    0.25 │ █▃
-    0.20 │ ██▆▂
-    0.15 │ ████▆▃
-    0.10 │ ███████▅▃▂
-    0.05 │ ███████████▅▄▃▂▁
-    0.00 │ ████████████████▇▆▅▅▄▄▃▂▂▂▂▂▁▁▁▁▁
-         └─┬───────┬───────┬────────┬───────┬─ → x
-           0       10      20       30      40
+    >text
+        0.25 │ █▃
+        0.20 │ ██▆▂
+        0.15 │ ████▆▃
+        0.10 │ ███████▅▃▂
+        0.05 │ ███████████▅▄▃▂▁
+        0.00 │ ████████████████▇▆▅▅▄▄▃▂▂▂▂▂▁▁▁▁▁
+             └─┬───────┬───────┬────────┬───────┬─ → x
+               0       10      20       30      40
+<
 
 ----------------------------------------------------------------------------
                                                     *numpy.random.Generator.f*
@@ -5290,7 +5748,8 @@ random.Generator.f(dfnum, dfden, size=None)
 
     References: ~
 
-    [|random-reference-numpy.random.Generator.f-id3|]
+    [1
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.Generator.f.html#id3]
     Glantz, Stanton A. “Primer of Biostatistics.”, McGraw-Hill, Fifth
     Edition, 2002.
 
@@ -5300,8 +5759,9 @@ random.Generator.f(dfnum, dfden, size=None)
 
     Examples: ~
 
-    An example from Glantz
-    |random-reference-numpy.random.Generator.f-r499d2c9e74c3-1|, pp 47-40:
+    An example from Glantz [1]
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.Generator.f.html#r499d2c9e74c3-1,
+    pp 47-40:
 
     Two groups, children of diabetics (25 people) and children from people
     without diabetes (25 controls). Fasting blood glucose was measured, case
@@ -5346,14 +5806,16 @@ random.Generator.f(dfnum, dfden, size=None)
         >>> plt.show()
 <
 
-    1.0 │   ▁▄▆▇▇▆▆▄▂
-    0.8 │  ▃██████████▅▂
-    0.6 │  █████████████▆▄▂
-    0.4 │ █████████████████▆▄▂
-    0.2 │ ████████████████████▇▅▃▂
-    0.0 │ █████████████████████████▆▅▄▃▂▂▁▁
-        └─┬──────┬─────┬──────┬─────┬──────┬ → x
-          0      1     2      3     4      5
+    >text
+        1.0 │   ▁▄▆▇▇▆▆▄▂
+        0.8 │  ▃██████████▅▂
+        0.6 │  █████████████▆▄▂
+        0.4 │ █████████████████▆▄▂
+        0.2 │ ████████████████████▇▅▃▂
+        0.0 │ █████████████████████████▆▅▄▃▂▂▁▁
+            └─┬──────┬─────┬──────┬─────┬──────┬ → x
+              0      1     2      3     4      5
+<
 
 ----------------------------------------------------------------------------
                                                 *numpy.random.Generator.gamma*
@@ -5443,15 +5905,17 @@ random.Generator.gamma(shape, scale=1.0, size=None)
         >>> plt.show()
 <
 
-    0.18 │     ███
-    0.15 │     █████
-    0.12 │    ███████
-    0.09 │   █████████
-    0.06 │   ███████████
-    0.03 │  ████████████████
-    0.00 │  ███████████████████████████████████████████████████████
-         └───┬────┬────┬─────┬────┬────┬────────────┬────────────┬─ → x
-             0    2    4     6    8    10           15           20
+    >text
+        0.18 │     ███
+        0.15 │     █████
+        0.12 │    ███████
+        0.09 │   █████████
+        0.06 │   ███████████
+        0.03 │  ████████████████
+        0.00 │  ███████████████████████████████████████████████████████
+             └───┬────┬────┬─────┬────┬────┬────────────┬────────────┬─ → x
+                 0    2    4     6    8    10           15           20
+<
 
 ----------------------------------------------------------------------------
                                             *numpy.random.Generator.geometric*
@@ -5524,15 +5988,17 @@ random.Generator.geometric(p, size=None)
         >>> plt.show()
 <
 
-    0.6 │
-        │ ▂▂
-    0.4 │ ██
-        │ ██ ▄▄
-    0.2 │ ██ ██ ▂▂
-        │ ██ ██ ██ ▄▄
-    0.0 │ ██ ██ ██ ██ ██ ▅▅ ▄▄ ▃▃ ▂▂ ▁▁ ▁▁ ▁▁ ▁▁ ▁▁ ▁▁ ▁▁ ▁▁ ▁▁ ▁▁ ▁▁
-        └──┬───────────┬──────────────┬──────────────┬──────────────┬─ → k
-           1           5              10             15             20
+    >text
+        0.6 │
+            │ ▂▂
+        0.4 │ ██
+            │ ██ ▄▄
+        0.2 │ ██ ██ ▂▂
+            │ ██ ██ ██ ▄▄
+        0.0 │ ██ ██ ██ ██ ██ ▅▅ ▄▄ ▃▃ ▂▂ ▁▁ ▁▁ ▁▁ ▁▁ ▁▁ ▁▁ ▁▁ ▁▁ ▁▁ ▁▁ ▁▁
+            └──┬───────────┬──────────────┬──────────────┬──────────────┬─ → k
+               1           5              10             15             20
+<
 
 ----------------------------------------------------------------------------
                                                *numpy.random.Generator.gumbel*
@@ -5643,13 +6109,16 @@ random.Generator.gumbel(loc=0.0, scale=1.0, size=None)
         >>> plt.show()
 <
 
-    4.0 │       ▄▆▄▂
-    3.0 │      ▆████▇▄▁
-    2.0 │     ▆████████▆▃▁
-    1.0 │   ▁▆████████████▆▃▁
-    0.0 │ ▁▅█████████████████▇▆▅▄▃▂▂▁▁
-        └─┬───────┬───────┬────────┬───────┬─ → x
-         -0.2    0.0     0.2      0.4     0.6
+    >text
+        4.0 │       ▄▆▄▂
+        3.0 │      ▆████▇▄▁
+        2.0 │     ▆████████▆▃▁
+        1.0 │   ▁▆████████████▆▃▁
+        0.0 │ ▁▅█████████████████▇▆▅▄▃▂▂▁▁
+            └─┬───────┬───────┬────────┬───────┬─ → x
+             -0.2    0.0     0.2      0.4     0.6
+<
+
     Show how an extreme value distribution can arise from a Gaussian process
     and compare to a Gaussian:
 
@@ -5672,17 +6141,19 @@ random.Generator.gumbel(loc=0.0, scale=1.0, size=None)
         >>> plt.show()
 <
 
-    14 │                  ○  ○██○███
-    12 │               ○██●████████○█████
-    10 │            ○██●█████●███████○██████
-     8 │          ○█●███████████████████○██████
-     6 │      █○██●█████████████●██●███████○██████
-     4 │  ██○██●█████████████████████●████████○████████
-     2 │ ○██████████████████████████████●██●██●██○██○██○██████
-     0 │ ███████████████████████████████████████████●██●█○██○██○██○
-       └───┬─────────────┬─────────────┬──────────────┬─────────────┬── → x
-          0.25          0.30          0.35           0.40          0.45
-    bars: hist   green/red: pdf curves
+    >text
+        14 │                  ○  ○██○███
+        12 │               ○██●████████○█████
+        10 │            ○██●█████●███████○██████
+         8 │          ○█●███████████████████○██████
+         6 │      █○██●█████████████●██●███████○██████
+         4 │  ██○██●█████████████████████●████████○████████
+         2 │ ○██████████████████████████████●██●██●██○██○██○██████
+         0 │ ███████████████████████████████████████████●██●█○██○██○██○
+           └───┬─────────────┬─────────────┬──────────────┬─────────────┬── → x
+              0.25          0.30          0.35           0.40          0.45
+        bars: hist   green/red: pdf curves
+<
 
 ----------------------------------------------------------------------------
                                        *numpy.random.Generator.hypergeometric*
@@ -5767,8 +6238,8 @@ random.Generator.hypergeometric(ngood, nbad, nsample, size=None)
     becomes large, this distribution approaches the binomial.
 
     The arguments ngood and nbad each must be less than 10**9. For extremely
-    large arguments, the algorithm that is used to compute the samples
-    |random-reference-numpy.random.Generator.hypergeometric-r688e4aa3bfc3-4|
+    large arguments, the algorithm that is used to compute the samples [4]
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.Generator.hypergeometric.html#r688e4aa3bfc3-4
     breaks down because of loss of precision in floating point calculations.
     For such large values, if nsample is not also large, the distribution
     can be approximated with the binomial distribution, binomial(n=nsample,
@@ -5789,7 +6260,8 @@ random.Generator.hypergeometric(ngood, nbad, nsample, size=None)
     Wikipedia, “Hypergeometric distribution”,
     https://en.wikipedia.org/wiki/Hypergeometric_distribution
 
-    [|random-reference-numpy.random.Generator.hypergeometric-id1|]
+    [4
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.Generator.hypergeometric.html#id1]
     Stadlober, Ernst, “The ratio of uniforms approach for generating
     discrete random variates”, Journal of Computational and Applied
     Mathematics, 31, pp. 181-189 (1990).
@@ -6014,15 +6486,17 @@ random.Generator.laplace(loc=0.0, scale=1.0, size=None)
         >>> plt.plot(x,g)
 <
 
-    0.5 │                             ●
-    0.4 │                         ○   ○   ○
-    0.3 │                            ███
-    0.2 │                      ○   ███████   ○
-    0.1 │               ○   ○   ██●███████●██   ○   ○
-    0.0 │ ██████████○███████●██●█████████████●██●███████○██████████
-        └───┬─────────────┬─────────────┬─────────────┬─────────────┬ → x
-            -8            -4            0             4             8
-    bars: hist   red: laplace   green: normal
+    >text
+        0.5 │                             ●
+        0.4 │                         ○   ○   ○
+        0.3 │                            ███
+        0.2 │                      ○   ███████   ○
+        0.1 │               ○   ○   ██●███████●██   ○   ○
+        0.0 │ ██████████○███████●██●█████████████●██●███████○██████████
+            └───┬─────────────┬─────────────┬─────────────┬─────────────┬ → x
+                -8            -4            0             4             8
+        bars: hist   red: laplace   green: normal
+<
 
 ----------------------------------------------------------------------------
                                              *numpy.random.Generator.logistic*
@@ -6118,21 +6592,23 @@ random.Generator.logistic(loc=0.0, scale=1.0, size=None)
         >>> plt.show()
 <
 
-        │
-    800 │                         ████
-        │                        ██████
-    600 │                       ████████
-        │                      ██████████
-        │                     ████████████
-    400 │                    ██████████████
-        │                   ████████████████
-    200 │                 ████████████████████
-        │             ████████████████████████████
-      0 │ ████████████████████████████████████████████████████
-        └───┬───────┬───────┬───────┬──────┬───────┬───────┬── → x
-           2.5      5      7.5      10    12.5     15     17.5
+    >text
+            │
+        800 │                         ████
+            │                        ██████
+        600 │                       ████████
+            │                      ██████████
+            │                     ████████████
+        400 │                    ██████████████
+            │                   ████████████████
+        200 │                 ████████████████████
+            │             ████████████████████████████
+          0 │ ████████████████████████████████████████████████████
+            └───┬───────┬───────┬───────┬──────┬───────┬───────┬── → x
+               2.5      5      7.5      10    12.5     15     17.5
 
-    bars = sampled data   orange = logistic pdf
+        bars = sampled data   orange = logistic pdf
+<
 
 ----------------------------------------------------------------------------
                                             *numpy.random.Generator.lognormal*
@@ -6233,16 +6709,19 @@ random.Generator.lognormal(mean=0.0, sigma=1.0, size=None)
         >>> plt.show()
 <
 
-          │
-    0.030 │  █
-    0.025 │  █
-    0.020 │  ██
-    0.015 │  ██
-    0.010 │  ███
-    0.005 │  ██████
-    0.000 │ ████████████████████████████████████████████████████
-          └─┬────────┬─────────┬────────┬────────┬────────┬───── → x
-            0       100       200      300      400      500
+    >text
+              │
+        0.030 │  █
+        0.025 │  █
+        0.020 │  ██
+        0.015 │  ██
+        0.010 │  ███
+        0.005 │  ██████
+        0.000 │ ████████████████████████████████████████████████████
+              └─┬────────┬─────────┬────────┬────────┬────────┬───── → x
+                0       100       200      300      400      500
+<
+
     Demonstrate that taking the products of random samples from a uniform
     distribution can be fit well by a log-normal probability density
     function.
@@ -6275,16 +6754,18 @@ random.Generator.lognormal(mean=0.0, sigma=1.0, size=None)
         >>> plt.show()
 <
 
-    0.020 │  █
-          │  █
-    0.015 │  █
-          │  ██
-    0.010 │  ███
-    0.005 │  ████
-          │  ███████
-    0.000 │ ████████████████████████████████████████████████████
-          └─┬───────────┬───────────┬───────────┬───────────┬─── → x
-            0          200         400         600         800
+    >text
+        0.020 │  █
+              │  █
+        0.015 │  █
+              │  ██
+        0.010 │  ███
+        0.005 │  ████
+              │  ███████
+        0.000 │ ████████████████████████████████████████████████████
+              └─┬───────────┬───────────┬───────────┬───────────┬─── → x
+                0          200         400         600         800
+<
 
 ----------------------------------------------------------------------------
                                             *numpy.random.Generator.logseries*
@@ -6335,10 +6816,10 @@ random.Generator.logseries(p, size=None)
 
     The log series distribution is frequently used to represent species
     richness and occurrence, first proposed by Fisher, Corbet, and Williams
-    in 1943
-    |random-reference-numpy.random.Generator.logseries-r8738ed783818-2|. It
-    may also be used to model the numbers of occupants seen in cars
-    |random-reference-numpy.random.Generator.logseries-r8738ed783818-3|.
+    in 1943 [2]
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.Generator.logseries.html#r8738ed783818-2.
+    It may also be used to model the numbers of occupants seen in cars [3]
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.Generator.logseries.html#r8738ed783818-3.
 
     References: ~
 
@@ -6348,12 +6829,14 @@ random.Generator.logseries(p, size=None)
     BIODIVERSITY RESEARCH Diversity & Distributions, Volume 5, Number 5,
     September 1999 , pp. 187-195(9).
 
-    [|random-reference-numpy.random.Generator.logseries-id1|]
+    [2
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.Generator.logseries.html#id1]
     Fisher, R.A,, A.S. Corbet, and C.B. Williams. 1943. The relation between
     the number of species and the number of individuals in a random sample
     of an animal population. Journal of Animal Ecology, 12:42-58.
 
-    [|random-reference-numpy.random.Generator.logseries-id2|]
+    [3
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.Generator.logseries.html#id2]
     D. J. Hand, F. Daly, D. Lunn, E. Ostrowski, A Handbook of Small Data
     Sets, CRC Press, 1994.
 
@@ -6385,17 +6868,19 @@ random.Generator.logseries(p, size=None)
         >>> plt.show()
 <
 
-    7000 │
-    6000 │ ▅▅
-         │ ██
-    4000 │ ██
-         │ ██·
-    2000 │ ██
-         │ ██  ██·   ·
-       0 │ ██  ██  ▇▇  ▃▃· ▂▂· ▁▁· ▁▁· ▁▁· ▁▁· ▁▁· ▁▁· ▁▁
-         └──┬───┬───────┬───────┬───────┬───────┬───────┬─ → k
-            1   2       4       6       8       10      12
-    Sample count (bars)   logseries PMF (red)
+    >text
+        7000 │
+        6000 │ ▅▅
+             │ ██
+        4000 │ ██
+             │ ██·
+        2000 │ ██
+             │ ██  ██·   ·
+           0 │ ██  ██  ▇▇  ▃▃· ▂▂· ▁▁· ▁▁· ▁▁· ▁▁· ▁▁· ▁▁· ▁▁
+             └──┬───┬───────┬───────┬───────┬───────┬───────┬─ → k
+                1   2       4       6       8       10      12
+        Sample count (bars)   logseries PMF (red)
+<
 
 ----------------------------------------------------------------------------
                                           *numpy.random.Generator.multinomial*
@@ -6600,7 +7085,7 @@ random.Generator.multivariate_hypergeometric(colors, nsample, size=None,
 
         method string, optional
             Specify the algorithm that is used to generate the variates.
-            Must be ‘count' or ‘marginals' (the default). See the Notes for
+            Must be ‘count’ or ‘marginals’ (the default). See the Notes for
             a description of the methods.
 
     Returns: ~
@@ -6702,7 +7187,7 @@ random.Generator.multivariate_normal(mean, cov, size=None,
             each sample is N-dimensional, the output shape is `(m,n,k,N)`.
             If no shape is specified, a single (N-D) sample is returned.
 
-        check_valid { ‘warn', ‘raise', ‘ignore' }, optional
+        check_valid { `warn`, `raise`, `ignore` }, optional
             Behavior when the covariance matrix is not positive
             semidefinite.
 
@@ -6710,11 +7195,11 @@ random.Generator.multivariate_normal(mean, cov, size=None,
             Tolerance when checking the singular values in covariance
             matrix. cov is cast to double before the check.
 
-        method { ‘svd', ‘eigh', ‘cholesky'}, optional
+        method { `svd`, `eigh`, `cholesky`}, optional
             The cov input is used to compute a factor matrix A such that
             `A @ A.T = cov`. This argument is used to select the method used
-            to compute the factor matrix A. The default method ‘svd' is the
-            slowest, while ‘cholesky' is the fastest but less robust than
+            to compute the factor matrix A. The default method ‘svd’ is the
+            slowest, while ‘cholesky’ is the fastest but less robust than
             the slowest method. The method eigh uses eigen decomposition to
             compute A and is faster than svd but slower than cholesky.
 
@@ -6843,21 +7328,23 @@ random.Generator.multivariate_normal(mean, cov, size=None,
         >>> plt.show()
 <
 
-     6 │
-       │           ·
-     4 │        ·  ···· ·   ··
-       │     ·  ·      ·  ·····   ·   ·
-     2 │         · · ······ ·  ······    ·
-       │            · ·    ···· ··· ·· ·····  ·
-     0 │             · ·   ·· ······ ·········
-       │            ·     ·    · ··· · ·· ··  ···      ·
-    -2 │                     ·     ·· ··  ·   ·  ··   ·
-       │                              · ····· ·
-    -4 │                                ·    ·
-       │                                   ·      ·     ·
-    -6 │                                         ·
-       └───┬─────────────┬─────────────┬────────────┬─────────────┬ → x
-          -10            -5            0            5             10
+    >text
+         6 │
+           │           ·
+         4 │        ·  ···· ·   ··
+           │     ·  ·      ·  ·····   ·   ·
+         2 │         · · ······ ·  ······    ·
+           │            · ·    ···· ··· ·· ·····  ·
+         0 │             · ·   ·· ······ ·········
+           │            ·     ·    · ··· · ·· ··  ···      ·
+        -2 │                     ·     ·· ··  ·   ·  ··   ·
+           │                              · ····· ·
+        -4 │                                ·    ·
+           │                                   ·      ·     ·
+        -6 │                                         ·
+           └───┬─────────────┬─────────────┬────────────┬─────────────┬ → x
+              -10            -5            0            5             10
+<
 
 ----------------------------------------------------------------------------
                                     *numpy.random.Generator.negative_binomial*
@@ -7023,20 +7510,23 @@ random.Generator.noncentral_chisquare(df, nonc, size=None)
         >>> plt.show()
 <
 
-         │
-         │            █████
-    0.04 │           ███████
-         │          ██████████
-    0.03 │         ████████████
-    0.02 │        ███████████████
-         │       ██████████████████
-    0.01 │      █████████████████████
-         │    ████████████████████████████
-    0.00 │  ███████████████████████████████████████████████████████
-         └─┬─────┬──────┬─────┬──────┬─────┬──────┬─────┬──────┬─── → x
-           0     10     20    30     40    50     60    70     80
+    >text
+             │
+             │            █████
+        0.04 │           ███████
+             │          ██████████
+        0.03 │         ████████████
+        0.02 │        ███████████████
+             │       ██████████████████
+        0.01 │      █████████████████████
+             │    ████████████████████████████
+        0.00 │  ███████████████████████████████████████████████████████
+             └─┬─────┬──────┬─────┬──────┬─────┬──────┬─────┬──────┬─── → x
+               0     10     20    30     40    50     60    70     80
 
-    chisquare df=20 histogram with fitted pdf (orange)
+        chisquare df=20 histogram with fitted pdf (orange)
+<
+
     Draw values from a noncentral chisquare with very small noncentrality,
     and compare to a chisquare.
 
@@ -7050,18 +7540,21 @@ random.Generator.noncentral_chisquare(df, nonc, size=None)
         >>> plt.show()
 <
 
-     0.02 │
-          │
-     0.01 │     ·                      ·   ·           ·
-          │    ·    · ··      ·      ·        · ·  ·        ·      ·
-        0 │ ┄·┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄·┄┄┄┄·┄┄┄┄┄┄·┄┄┄┄┄┄┄┄┄┄┄·┄┄┄┄·┄┄┄·┄┄┄┄┄
-          │       ·      ·      ·   ·       ·     ·      ·      ··
-    -0.01 │                ·
-          │
-    -0.02 │
-          └─┬──────────┬──────────┬──────────┬──────────┬──────────┬─ → x
-            0          5          10         15         20         25
-    diff of two histograms: noncentral chisquare - chisquare
+    >text
+         0.02 │
+              │
+         0.01 │     ·                      ·   ·           ·
+              │    ·    · ··      ·      ·        · ·  ·        ·      ·
+            0 │ ┄·┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄·┄┄┄┄·┄┄┄┄┄┄·┄┄┄┄┄┄┄┄┄┄┄·┄┄┄┄·┄┄┄·┄┄┄┄┄
+              │       ·      ·      ·   ·       ·     ·      ·      ··
+        -0.01 │                ·
+              │
+        -0.02 │
+              └─┬──────────┬──────────┬──────────┬──────────┬──────────┬─ → x
+                0          5          10         15         20         25
+        diff of two histograms: noncentral chisquare - chisquare
+<
+
     Demonstrate how large values of non-centrality lead to a more symmetric
     distribution.
 
@@ -7072,18 +7565,20 @@ random.Generator.noncentral_chisquare(df, nonc, size=None)
         >>> plt.show()
 <
 
-         │
-         │            █████
-    0.04 │           ███████
-         │          ██████████
-    0.03 │         ████████████
-    0.02 │        ███████████████
-         │       ██████████████████
-    0.01 │      █████████████████████
-         │    ████████████████████████████
-    0.00 │  ███████████████████████████████████████████████████████
-         └─┬─────┬──────┬─────┬──────┬─────┬──────┬─────┬──────┬─── → x
-           0     10     20    30     40    50     60    70     80
+    >text
+             │
+             │            █████
+        0.04 │           ███████
+             │          ██████████
+        0.03 │         ████████████
+        0.02 │        ███████████████
+             │       ██████████████████
+        0.01 │      █████████████████████
+             │    ████████████████████████████
+        0.00 │  ███████████████████████████████████████████████████████
+             └─┬─────┬──────┬─────┬──────┬─────┬──────┬─────┬──────┬─── → x
+               0     10     20    30     40    50     60    70     80
+<
 
 ----------------------------------------------------------------------------
                                          *numpy.random.Generator.noncentral_f*
@@ -7164,20 +7659,22 @@ random.Generator.noncentral_f(dfnum, dfden, nonc, size=None)
         >>> plt.show()
 <
 
-        │
-        │
-    0.6 │  ░
-        │  ░
-        │  ░
-    0.4 │  ░
-        │ ○○○
-        │ ○░○○
-    0.2 │ ○░░○○
-        │ ○░░░○○
-        │ ○░░░░○○○○
-    0.0 │  ░░░░░░░○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○
-        └─┬───────┬──────┬───────┬──────┬───────┬──────┬───────┬─ → x
-          0       5      10      15     20      25     30      35
+    >text
+            │
+            │
+        0.6 │  ░
+            │  ░
+            │  ░
+        0.4 │  ░
+            │ ○○○
+            │ ○░○○
+        0.2 │ ○░░○○
+            │ ○░░░○○
+            │ ○░░░░○○○○
+        0.0 │  ░░░░░░░○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○
+            └─┬───────┬──────┬───────┬──────┬───────┬──────┬───────┬─ → x
+              0       5      10      15     20      25     30      35
+<
 
 ----------------------------------------------------------------------------
                                                *numpy.random.Generator.normal*
@@ -7190,16 +7687,16 @@ random.Generator.normal(loc=0.0, scale=1.0, size=None)
 
     The probability density function of the normal distribution, first
     derived by De Moivre and 200 years later by both Gauss and Laplace
-    independently
-    |random-reference-numpy.random.Generator.normal-r1536f9c044a3-2|, is
-    often called the bell curve because of its characteristic shape (see the
-    example below).
+    independently [2]
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.Generator.normal.html#r1536f9c044a3-2,
+    is often called the bell curve because of its characteristic shape (see
+    the example below).
 
     The normal distributions occurs often in nature. For example, it
     describes the commonly occurring distribution of samples influenced by a
     large number of tiny, random disturbances, each with its own unique
-    distribution
-    |random-reference-numpy.random.Generator.normal-r1536f9c044a3-2|.
+    distribution [2]
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.Generator.normal.html#r1536f9c044a3-2.
 
     Parameters: ~
         loc float or array_like of floats
@@ -7241,10 +7738,10 @@ random.Generator.normal(loc=0.0, scale=1.0, size=None)
 
     The function has its peak at the mean, and its “spread” increases with
     the standard deviation (the function reaches 0.607 times its maximum at
-    `x + σ` and `x − σ`
-    |random-reference-numpy.random.Generator.normal-r1536f9c044a3-2|). This
-    implies that |numpy.random.Generator.normal| is more likely to return
-    samples lying close to the mean, rather than those far away.
+    `x + σ` and `x − σ` [2]
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.Generator.normal.html#r1536f9c044a3-2).
+    This implies that |numpy.random.Generator.normal| is more likely to
+    return samples lying close to the mean, rather than those far away.
 
     References: ~
 
@@ -7252,8 +7749,10 @@ random.Generator.normal(loc=0.0, scale=1.0, size=None)
     Wikipedia, “Normal distribution”,
     https://en.wikipedia.org/wiki/Normal_distribution
 
-    [2]
-    (|random-reference-numpy.random.Generator.normal-id1|,|random-reference-numpy.random.Generator.normal-id2|,|random-reference-numpy.random.Generator.normal-id3|)
+    [2] (1
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.Generator.normal.html#id1,2
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.Generator.normal.html#id2,3
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.Generator.normal.html#id3)
     P. R. Peebles Jr., “Central Limit Theorem” in “Probability, Random
     Variables and Random Signal Principles”, 4th ed., 2001, pp. 51, 51, 125.
 
@@ -7291,13 +7790,16 @@ random.Generator.normal(loc=0.0, scale=1.0, size=None)
         >>> plt.show()
 <
 
-    4.0 │                       ██████████
-    3.0 │                   ██████████████████
-    2.0 │               ██████████████████████████
-    1.0 │          ████████████████████████████████████
-    0.0 │ ██████████████████████████████████████████████████████
-        └───┬────────┬────────┬───────┬────────┬────────┬────────┬─ → x
-           -0.3     -0.2     -0.1    0.0      0.1      0.2      0.3
+    >text
+        4.0 │                       ██████████
+        3.0 │                   ██████████████████
+        2.0 │               ██████████████████████████
+        1.0 │          ████████████████████████████████████
+        0.0 │ ██████████████████████████████████████████████████████
+            └───┬────────┬────────┬───────┬────────┬────────┬────────┬─ → x
+               -0.3     -0.2     -0.1    0.0      0.1      0.2      0.3
+<
+
     Two-by-four array of samples from the normal distribution with mean 3
     and standard deviation 2.5:
 
@@ -7403,20 +7905,22 @@ random.Generator.pareto(a, size=None)
         >>> plt.show()
 <
 
-    3.0 │ █
-        │ █
-    2.5 │ ██
-    2.0 │ ███
-    1.5 │ ████
-        │ █████
-    1.0 │ ███████
-        │ ██████████
-    0.5 │ ███████████████████
-    0.0 │ ████████████████████████████████████████████████████
-        └─┬───────┬────────┬────────┬───────┬───────┬────────┬─ → x
-          0.0    0.5      1.0      1.5     2.0     2.5      3.0
+    >text
+        3.0 │ █
+            │ █
+        2.5 │ ██
+        2.0 │ ███
+        1.5 │ ████
+            │ █████
+        1.0 │ ███████
+            │ ██████████
+        0.5 │ ███████████████████
+        0.0 │ ████████████████████████████████████████████████████
+            └─┬───────┬────────┬────────┬───────┬───────┬────────┬─ → x
+              0.0    0.5      1.0      1.5     2.0     2.5      3.0
 
-    histogram (bars)          pdf (red line)
+        histogram (bars)          pdf (red line)
+<
 
 ----------------------------------------------------------------------------
                                           *numpy.random.Generator.permutation*
@@ -7655,14 +8159,17 @@ random.Generator.poisson(lam=1.0, size=None)
         >>> plt.show()
 <
 
-    0.175 │              █● █●
-    0.140 │          █●  ██ ██ █●
-    0.105 │          ██  ██ ██ ██  █●
-    0.070 │       █● ██  ██ ██ ██  ██ █●
-    0.035 │   █●  ██ ██  ██ ██ ██  ██ ██  █● █●
-    0.000 │ ●███  ██ ██  ██ ██ ██  ██ ██  ██ ██ █●  █● █●  █● █●
-          └───┬──────┬──────┬─────┬──────┬──────┬──────┬─────────┬─ → k
-              0      2      4     6      8      10     12        15
+    >text
+        0.175 │              █● █●
+        0.140 │          █●  ██ ██ █●
+        0.105 │          ██  ██ ██ ██  █●
+        0.070 │       █● ██  ██ ██ ██  ██ █●
+        0.035 │   █●  ██ ██  ██ ██ ██  ██ ██  █● █●
+        0.000 │ ●███  ██ ██  ██ ██ ██  ██ ██  ██ ██ █●  █● █●  █● █●
+              └───┬──────┬──────┬─────┬──────┬──────┬──────┬─────────┬─ → k
+                  0      2      4     6      8      10     12        15
+<
+
     Draw each 100 values for lambda 100 and 500:
 
     >python
@@ -7751,20 +8258,23 @@ random.Generator.power(a, size=None)
         >>> plt.show()
 <
 
-    140 │                                                         █ █
-        │                                                         █ █
-    120 │                                                       █ █ █
-    100 │                                                     █ █ █ █
-        │                                                     █ █ █ █
-     80 │                                               █ █ █ █ █ █ █
-     60 │                                               █ █ █ █ █ █ █
-        │                                             █ █ █ █ █ █ █ █
-     40 │                                         █ █ █ █ █ █ █ █ █ █
-     20 │                                     █ █ █ █ █ █ █ █ █ █ █ █
-        │                               █ █ █ █ █ █ █ █ █ █ █ █ █ █ █
-      0 │ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █
-        └─┬────────────┬───────────┬────────────┬───────────┬────────────┬─
-          0.0         0.2         0.4          0.6         0.8          1.0
+    >text
+        140 │                                                         █ █
+            │                                                         █ █
+        120 │                                                       █ █ █
+        100 │                                                     █ █ █ █
+            │                                                     █ █ █ █
+         80 │                                               █ █ █ █ █ █ █
+         60 │                                               █ █ █ █ █ █ █
+            │                                             █ █ █ █ █ █ █ █
+         40 │                                         █ █ █ █ █ █ █ █ █ █
+         20 │                                     █ █ █ █ █ █ █ █ █ █ █ █
+            │                               █ █ █ █ █ █ █ █ █ █ █ █ █ █ █
+          0 │ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █
+            └─┬────────────┬───────────┬────────────┬───────────┬────────────┬─
+              0.0         0.2         0.4          0.6         0.8          1.0
+<
+
     Compare the power function distribution to the inverse of the Pareto.
 
     >python
@@ -7796,33 +8306,41 @@ random.Generator.power(a, size=None)
         >>> plt.title('inverse of stats.pareto(5)')
 <
 
-     power(5)
-    5 │                                                       █·
-    4 │                                                     ·███
-    3 │                                                 █·██████
-    2 │                                            ·██·█████████
-    1 │                                    ·██·██·██████████████
-    0 │ ·██·██·██·██·█·██·██·██·██·██·██·███████████████████████
-      └───┬──────────┬──────────┬──────────┬──────────┬──────────┬─ → x
-         0.0        0.2        0.4        0.6        0.8        1.0
-     inverse of 1 + Generator.pareto(5)
-    5 │                                                       █·
-    4 │                                                     ·███
-    3 │                                                 █·██████
-    2 │                                            ·██·█████████
-    1 │                                    ·██·██·██████████████
-    0 │ ·██·██·██·██·█·██·██·██·██·██·██·███████████████████████
-      └───┬──────────┬──────────┬──────────┬──────────┬──────────┬─ → x
-         0.0        0.2        0.4        0.6        0.8        1.0
-     inverse of stats.pareto(5)
-    5 │                                                       █·
-    4 │                                                     ·███
-    3 │                                                 █·██████
-    2 │                                            ·██·█████████
-    1 │                                    ·██·██·██████████████
-    0 │ ·██·██·██·██·█·██·██·██·██·██·██·███████████████████████
-      └───┬──────────┬──────────┬──────────┬──────────┬──────────┬─ → x
-         0.0        0.2        0.4        0.6        0.8        1.0
+    >text
+         power(5)
+        5 │                                                       █·
+        4 │                                                     ·███
+        3 │                                                 █·██████
+        2 │                                            ·██·█████████
+        1 │                                    ·██·██·██████████████
+        0 │ ·██·██·██·██·█·██·██·██·██·██·██·███████████████████████
+          └───┬──────────┬──────────┬──────────┬──────────┬──────────┬─ → x
+             0.0        0.2        0.4        0.6        0.8        1.0
+<
+
+    >text
+         inverse of 1 + Generator.pareto(5)
+        5 │                                                       █·
+        4 │                                                     ·███
+        3 │                                                 █·██████
+        2 │                                            ·██·█████████
+        1 │                                    ·██·██·██████████████
+        0 │ ·██·██·██·██·█·██·██·██·██·██·██·███████████████████████
+          └───┬──────────┬──────────┬──────────┬──────────┬──────────┬─ → x
+             0.0        0.2        0.4        0.6        0.8        1.0
+<
+
+    >text
+         inverse of stats.pareto(5)
+        5 │                                                       █·
+        4 │                                                     ·███
+        3 │                                                 █·██████
+        2 │                                            ·██·█████████
+        1 │                                    ·██·██·██████████████
+        0 │ ·██·██·██·██·█·██·██·██·██·██·██·███████████████████████
+          └───┬──────────┬──────────┬──────────┬──────────┬──────────┬─ → x
+             0.0        0.2        0.4        0.6        0.8        1.0
+<
 
 ----------------------------------------------------------------------------
                                                *numpy.random.Generator.random*
@@ -8170,14 +8688,16 @@ random.Generator.standard_cauchy(size=None)
         >>> plt.show()
 <
 
-    150000 │                            ██
-    120000 │                            ██
-     90000 │                            ██
-     60000 │                            ██
-     30000 │                            ██
-         0 │ ████  ██ ██  ██ ██  ██ ██  ██ ██ ██  ██ ██  ██ ██  ██ ██
-           └───┬─────────────┬─────────────┬────────────┬─────────────┬─ → x
-              -20           -10            0            10            20
+    >text
+        150000 │                            ██
+        120000 │                            ██
+         90000 │                            ██
+         60000 │                            ██
+         30000 │                            ██
+             0 │ ████  ██ ██  ██ ██  ██ ██  ██ ██ ██  ██ ██  ██ ██  ██ ██
+               └───┬─────────────┬─────────────┬────────────┬─────────────┬─ → x
+                  -20           -10            0            10            20
+<
 
 ----------------------------------------------------------------------------
                                  *numpy.random.Generator.standard_exponential*
@@ -8204,10 +8724,10 @@ random.Generator.standard_exponential(size=None, dtype=np.float64,
             default value is np.float64.
 
         method str, optional
-            Either ‘inv' or ‘zig'. ‘inv' uses the default inverse CDF
-            method. ‘zig' uses the much faster Ziggurat method of Marsaglia
-            and Tsang
-            |random-reference-numpy.random.Generator.standard_exponential-rb9e18afb0ed4-1|.
+            Either ‘inv’ or ‘zig’. ‘inv’ uses the default inverse CDF
+            method. ‘zig’ uses the much faster Ziggurat method of Marsaglia
+            and Tsang [1]
+            https://numpy.org/doc/stable/reference/random/generated/numpy.random.Generator.standard_exponential.html#rb9e18afb0ed4-1.
 
         out ndarray, optional
             Alternative output array in which to place the result. If size
@@ -8220,7 +8740,8 @@ random.Generator.standard_exponential(size=None, dtype=np.float64,
 
     References: ~
 
-    [|random-reference-numpy.random.Generator.standard_exponential-id1|]
+    [1
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.Generator.standard_exponential.html#id1]
     Marsaglia, G. and Tsang, W. W. (2000). The Ziggurat method for
     generating random variables. Journal of Statistical Software, 5, 1-7.
     https://doi.org/10.18637/jss.v005.i08
@@ -8328,16 +8849,18 @@ random.Generator.standard_gamma(shape, size=None, dtype=np.float64,
         >>> plt.show()
 <
 
-    0.35 │    ██
-    0.30 │   █████
-    0.25 │   ██████
-    0.20 │  █████████
-    0.15 │  ██████████
-    0.10 │  █████████████
-    0.05 │  ██████████████████
-    0.00 │  ███████████████████████████████████████████████████████
-         └───┬──────┬──────┬──────┬──────┬─────┬─────────────────┬─ → x
-             0      2      4      6      8     10                15
+    >text
+        0.35 │    ██
+        0.30 │   █████
+        0.25 │   ██████
+        0.20 │  █████████
+        0.15 │  ██████████
+        0.10 │  █████████████
+        0.05 │  ██████████████████
+        0.00 │  ███████████████████████████████████████████████████████
+             └───┬──────┬──────┬──────┬──────┬─────┬─────────────────┬─ → x
+                 0      2      4      6      8     10                15
+<
 
 ----------------------------------------------------------------------------
                                       *numpy.random.Generator.standard_normal*
@@ -8465,7 +8988,8 @@ random.Generator.standard_t(df, size=None)
 
     References: ~
 
-    [|random-reference-numpy.random.Generator.standard_t-id3|]
+    [1
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.Generator.standard_t.html#id3]
     Dalgaard, Peter, “Introductory Statistics With R”, Springer, 2002.
 
     [2]
@@ -8475,8 +8999,8 @@ random.Generator.standard_t(df, size=None)
 
     Examples: ~
 
-    From Dalgaard page 83
-    |random-reference-numpy.random.Generator.standard_t-rb7c952f3992e-1|,
+    From Dalgaard page 83 [1]
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.Generator.standard_t.html#rb7c952f3992e-1,
     suppose the daily energy intake for 11 women in kilojoules (kJ) is:
 
     >python
@@ -8532,20 +9056,22 @@ random.Generator.standard_t(df, size=None)
     conditionally on the null hypothesis being true is too low, and we
     reject the null hypothesis of no deviation.
 
-    0.4 │                     ··
-        │                     ···
-        │                    ·· ·
-    0.3 │                    ·  ··
-        │                    ·   ·
-        │                   ··   ·
-    0.2 │                   ·    ··
-        │                   ·     ·
-    0.1 │                  ··     ·
-        │                 ··      ··
-        │                ··        ···
-    0.0 │ ················           ···························
-        └─┬──────────┬─────────┬──────────┬─────────┬──────────┬─ → x
-          -10        -5        0          5         10         15
+    >text
+        0.4 │                     ··
+            │                     ···
+            │                    ·· ·
+        0.3 │                    ·  ··
+            │                    ·   ·
+            │                   ··   ·
+        0.2 │                   ·    ··
+            │                   ·     ·
+        0.1 │                  ··     ·
+            │                 ··      ··
+            │                ··        ···
+        0.0 │ ················           ···························
+            └─┬──────────┬─────────┬──────────┬─────────┬──────────┬─ → x
+              -10        -5        0          5         10         15
+<
 
 ----------------------------------------------------------------------------
                                            *numpy.random.Generator.triangular*
@@ -8620,16 +9146,18 @@ random.Generator.triangular(left, mode, right, size=None)
         >>> plt.show()
 <
 
-    0.175 │              ██████
-    0.150 │            █████████████
-    0.125 │          █████████████████████
-    0.100 │        ████████████████████████████
-    0.075 │      ███████████████████████████████████
-    0.050 │    ███████████████████████████████████████████
-    0.025 │  ██████████████████████████████████████████████████
-    0.000 │  ████████████████████████████████████████████████████
-          └───┬─────────────┬─────────┬─────────┬────────┬─────────┬ → x
-              -3            0         2         4        6         8
+    >text
+        0.175 │              ██████
+        0.150 │            █████████████
+        0.125 │          █████████████████████
+        0.100 │        ████████████████████████████
+        0.075 │      ███████████████████████████████████
+        0.050 │    ███████████████████████████████████████████
+        0.025 │  ██████████████████████████████████████████████████
+        0.000 │  ████████████████████████████████████████████████████
+              └───┬─────────────┬─────────┬─────────┬────────┬─────────┬ → x
+                  -3            0         2         4        6         8
+<
 
 ----------------------------------------------------------------------------
                                               *numpy.random.Generator.uniform*
@@ -8717,14 +9245,16 @@ random.Generator.uniform(low=0.0, high=1.0, size=None)
         >>> plt.show()
 <
 
-    1.0 │ ████████████████████████████████████████████
-    0.8 │ ████████████████████████████████████████████
-    0.6 │ ████████████████████████████████████████████
-    0.4 │ ████████████████████████████████████████████
-    0.2 │ ████████████████████████████████████████████
-    0.0 │ ████████████████████████████████████████████
-        └───┬──────────┬──────────┬─────────┬──────────┬─ → x
-           -1.0      -0.75       -0.5     -0.25       0.0
+    >text
+        1.0 │ ████████████████████████████████████████████
+        0.8 │ ████████████████████████████████████████████
+        0.6 │ ████████████████████████████████████████████
+        0.4 │ ████████████████████████████████████████████
+        0.2 │ ████████████████████████████████████████████
+        0.0 │ ████████████████████████████████████████████
+            └───┬──────────┬──────────┬─────────┬──────────┬─ → x
+               -1.0      -0.75       -0.5     -0.25       0.0
+<
 
 ----------------------------------------------------------------------------
                                              *numpy.random.Generator.vonmises*
@@ -8820,13 +9350,15 @@ random.Generator.vonmises(mu, kappa, size=None)
         >>> plt.show()
 <
 
-    0.8 │             ╭──╮
-    0.6 │           ╱     ╲
-    0.4 │         ╱         ╲
-    0.2 │       ╱             ╲
-    0.0 │   ╱                    ╲──
-        └──┬───┬───┬───┬───┬───┬───┬→ x
-           -3  -2  -1  0   1   2   3
+    >text
+        0.8 │             ╭──╮
+        0.6 │           ╱     ╲
+        0.4 │         ╱         ╲
+        0.2 │       ╱             ╲
+        0.0 │   ╱                    ╲──
+            └──┬───┬───┬───┬───┬───┬───┬→ x
+               -3  -2  -1  0   1   2   3
+<
 
 ----------------------------------------------------------------------------
                                                  *numpy.random.Generator.wald*
@@ -8902,17 +9434,19 @@ random.Generator.wald(mean, scale, size=None)
         >>> plt.show()
 <
 
-    0.4 │ ●
-        │ ╲
-    0.3 │  ╲
-        │   ╲
-    0.2 │    ╲
-        │      ╲
-    0.1 │        ╲──
-        │             ╲──────
-    0.0 │
-        └──┬───┬───┬───┬───┬───┬───┬─→ x
-           0   5   10  20  40  60  80
+    >text
+        0.4 │ ●
+            │ ╲
+        0.3 │  ╲
+            │   ╲
+        0.2 │    ╲
+            │      ╲
+        0.1 │        ╲──
+            │             ╲──────
+        0.0 │
+            └──┬───┬───┬───┬───┬───┬───┬─→ x
+               0   5   10  20  40  60  80
+<
 
 ----------------------------------------------------------------------------
                                               *numpy.random.Generator.weibull*
@@ -9023,18 +9557,20 @@ random.Generator.weibull(a, size=None)
         >>> plt.show()
 <
 
-    220 │        ╭─╮
-        │       ╱   ╲
-    150 │      ╱     ╲
-        │     ╱       ╲
-    100 │    ╱         ╲
-        │   ╱            ╲
-     50 │  ╱               ╲
-        │                    ╲───────────
-      0 │
-        └──┬────┬────┬────┬────┬────┬────┬──→ x
-          0.0  0.25 0.50 0.75 1.00 1.25 1.50
-    -- Weibull PDF
+    >text
+        220 │        ╭─╮
+            │       ╱   ╲
+        150 │      ╱     ╲
+            │     ╱       ╲
+        100 │    ╱         ╲
+            │   ╱            ╲
+         50 │  ╱               ╲
+            │                    ╲───────────
+          0 │
+            └──┬────┬────┬────┬────┬────┬────┬──→ x
+              0.0  0.25 0.50 0.75 1.00 1.25 1.50
+        -- Weibull PDF
+<
 
 ----------------------------------------------------------------------------
                                                  *numpy.random.Generator.zipf*
@@ -9045,8 +9581,8 @@ random.Generator.zipf(a, size=None)
 
     Draw samples from a Zipf distribution.
 
-    Samples are drawn from a Zipf distribution with specified parameter a > 
-    1.
+    Samples are drawn from a Zipf distribution with specified parameter a
+    > 1.
 
     The Zipf distribution (also known as the zeta distribution) is a
     discrete probability distribution that satisfies Zipf's law: the
@@ -9133,15 +9669,17 @@ random.Generator.zipf(a, size=None)
         >>> plt.show()
 <
 
-     Zipf sample, a=4.0, size=20000
-    1e4 │ ○█
-    1e3 │ ██  █○
-    1e2 │ ██  ██   █○    █○    ○
-    1e1 │ ██  ██   ██    ██   ██   █○   █○   █○
-    1e0 │ ██  ██   ██    ██   ██   ██   ██   ██   █○    █○   █○   █○
-        └───┬────┬────┬─────┬─────────┬─────────┬──────────┬─────────┬─ → k
-            1    2    3     4         6         8          10        12
-    expected count (line)    sample count (bars)
+    >text
+         Zipf sample, a=4.0, size=20000
+        1e4 │ ○█
+        1e3 │ ██  █○
+        1e2 │ ██  ██   █○    █○    ○
+        1e1 │ ██  ██   ██    ██   ██   █○   █○   █○
+        1e0 │ ██  ██   ██    ██   ██   ██   ██   ██   █○    █○   █○   █○
+            └───┬────┬────┬─────┬─────────┬─────────┬──────────┬─────────┬─ → k
+                1    2    3     4         6         8          10        12
+        expected count (line)    sample count (bars)
+<
 
 ----------------------------------------------------------------------------
                                                            *numpy.random.beta*
@@ -9635,21 +10173,23 @@ random.dirichlet(alpha, size=None)
         >>> plt.title("Lengths of Strings")
 <
 
-           Lengths of Strings
-    20 │   ████████████▓▓▓▓▓▓▓▒▒▒▒▒▒│
-       │   ███████████▓▓▓▓▓▓▓▓▒▒▒▒▒▒│
-    15 │   ████████████▓▓▓▓▓▓▓▓▒▒▒▒▒│
-       │   ██████████▓▓▓▓▓▓▓▓▒▒▒▒▒▒▒│
-    10 │   ██████████▓▓▓▓▓▓▓▓▒▒▒▒▒▒▒│
-       │   ██████████▓▓▓▓▓▓▓▓▒▒▒▒▒▒▒│
-     5 │   █████████▓▓▓▓▓▓▓▓▒▒▒▒▒▒▒▒│
-       │   █████████▓▓▓▓▓▓▓▓▒▒▒▒▒▒▒▒│
-     0 │   ████████████▓▓▓▓▓▓▓▒▒▒▒▒▒│
-       │   ███████████▓▓▓▓▓▓▓▓▒▒▒▒▒▒│
-       └───┬────┬────┬────┬────┬────┬─ →
-          0.0  0.2  0.4  0.6  0.8  1.0
+    >text
+               Lengths of Strings
+        20 │   ████████████▓▓▓▓▓▓▓▒▒▒▒▒▒│
+           │   ███████████▓▓▓▓▓▓▓▓▒▒▒▒▒▒│
+        15 │   ████████████▓▓▓▓▓▓▓▓▒▒▒▒▒│
+           │   ██████████▓▓▓▓▓▓▓▓▒▒▒▒▒▒▒│
+        10 │   ██████████▓▓▓▓▓▓▓▓▒▒▒▒▒▒▒│
+           │   ██████████▓▓▓▓▓▓▓▓▒▒▒▒▒▒▒│
+         5 │   █████████▓▓▓▓▓▓▓▓▒▒▒▒▒▒▒▒│
+           │   █████████▓▓▓▓▓▓▓▓▒▒▒▒▒▒▒▒│
+         0 │   ████████████▓▓▓▓▓▓▓▒▒▒▒▒▒│
+           │   ███████████▓▓▓▓▓▓▓▓▒▒▒▒▒▒│
+           └───┬────┬────┬────┬────┬────┬─ →
+              0.0  0.2  0.4  0.6  0.8  1.0
 
-        blue/green/red segments per row
+            blue/green/red segments per row
+<
 
 ----------------------------------------------------------------------------
                                                     *numpy.random.exponential*
@@ -9669,15 +10209,15 @@ random.exponential(scale=1.0, size=None)
     for `x > 0` and 0 elsewhere. `β` is the scale parameter, which is the
     inverse of the rate parameter `λ = 1/β`. The rate parameter is an
     alternative, widely used parameterization of the exponential
-    distribution
-    |random-reference-numpy.random.exponential-r3cbd6af2d0d3-3|.
+    distribution [3]
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.exponential.html#r3cbd6af2d0d3-3.
 
     The exponential distribution is a continuous analogue of the geometric
     distribution. It describes many common situations, such as the size of
-    raindrops measured over many rainstorms
-    |random-reference-numpy.random.exponential-r3cbd6af2d0d3-1|, or the time
-    between page requests to Wikipedia
-    |random-reference-numpy.random.exponential-r3cbd6af2d0d3-2|.
+    raindrops measured over many rainstorms [1]
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.exponential.html#r3cbd6af2d0d3-1,
+    or the time between page requests to Wikipedia [2]
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.exponential.html#r3cbd6af2d0d3-2.
 
       Note: ~
 
@@ -9706,15 +10246,18 @@ random.exponential(scale=1.0, size=None)
 
     References: ~
 
-    [|random-reference-numpy.random.exponential-id2|]
+    [1
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.exponential.html#id2]
     Peyton Z. Peebles Jr., “Probability, Random Variables and Random Signal
     Principles”, 4th ed, 2001, p. 57.
 
-    [|random-reference-numpy.random.exponential-id3|]
+    [2
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.exponential.html#id3]
     Wikipedia, “Poisson process”,
     https://en.wikipedia.org/wiki/Poisson_process
 
-    [|random-reference-numpy.random.exponential-id1|]
+    [3
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.exponential.html#id1]
     Wikipedia, “Exponential distribution”,
     https://en.wikipedia.org/wiki/Exponential_distribution
 
@@ -9932,18 +10475,20 @@ random.gamma(shape, scale=1.0, size=None)
         >>> plt.show()
 <
 
-    0.175 │       ████
-    0.150 │      ██████
-    0.125 │     ████████
-    0.100 │    ███████████
-    0.075 │    █████████████
-    0.050 │   ████████████████
-    0.025 │   █████████████████████
-    0.000 │  ███████████████████████████████████████████████████████
-          └───┬──────┬──────┬──────┬──────┬─────┬──────┬──────────── → x
-              0      2      4      6      8     10     12
+    >text
+        0.175 │       ████
+        0.150 │      ██████
+        0.125 │     ████████
+        0.100 │    ███████████
+        0.075 │    █████████████
+        0.050 │   ████████████████
+        0.025 │   █████████████████████
+        0.000 │  ███████████████████████████████████████████████████████
+              └───┬──────┬──────┬──────┬──────┬─────┬──────┬──────────── → x
+                  0      2      4      6      8     10     12
 
-    bars: hist   red: gamma pdf
+        bars: hist   red: gamma pdf
+<
 
 ----------------------------------------------------------------------------
                                                       *numpy.random.geometric*
@@ -10026,7 +10571,7 @@ random.get_state(legacy=True)
         out {tuple(str, ndarray of 624 uints, int, int, float), dict}
             If legacy is True, the returned tuple has the following items:
 
-            1. the string ‘MT19937'.
+            1. the string `MT19937`.
             2. a 1-D array of 624 unsigned integer keys.
             3. an integer `pos`.
             4. an integer `has_gauss`.
@@ -10164,18 +10709,21 @@ random.gumbel(loc=0.0, scale=1.0, size=None)
         >>> plt.show()
 <
 
-    3.5 │                  ╱╲╲╲
-    3.0 │                 ╱    ╲╲
-    2.5 │               ╱╱       ╲╲╲
-    2.0 │             ╱╱            ╲╲
-    1.5 │            ╱                ╲╲╲╲
-    1.0 │          ╱╱                     ╲╲╲╲
-    0.5 │     ╱╱╱╱╱                           ╲╲╲─
-    0.0 │   ╱╱
-        └───┬─────┬─────┬─────┬─────┬─────┬─────┬─ →
-           -0.2  -0.1  0.0   0.1   0.2   0.3   0.4
+    >text
+        3.5 │                  ╱╲╲╲
+        3.0 │                 ╱    ╲╲
+        2.5 │               ╱╱       ╲╲╲
+        2.0 │             ╱╱            ╲╲
+        1.5 │            ╱                ╲╲╲╲
+        1.0 │          ╱╱                     ╲╲╲╲
+        0.5 │     ╱╱╱╱╱                           ╲╲╲─
+        0.0 │   ╱╱
+            └───┬─────┬─────┬─────┬─────┬─────┬─────┬─ →
+               -0.2  -0.1  0.0   0.1   0.2   0.3   0.4
 
-         bars: hist   red: gumbel pdf
+             bars: hist   red: gumbel pdf
+<
+
     Show how an extreme value distribution can arise from a Gaussian process
     and compare to a Gaussian:
 
@@ -10198,18 +10746,20 @@ random.gumbel(loc=0.0, scale=1.0, size=None)
         >>> plt.show()
 <
 
-    14 │                  ╲╲╲╲
-    12 │                ╱╱    ╲╲╲
-    10 │              ╱╱         ╲╲
-     8 │             ╱·······      ╲╲
-     6 │         ╱╱···       ······  ╲╲
-     4 │      ╱╱···                ······╲╲╲
-     2 │   ╱····                         ······╲─
-     0 │   ·                                   ··
-       └───┬────────┬────────┬────────┬────────┬── →
-          0.25     0.30     0.35     0.40     0.45
+    >text
+        14 │                  ╲╲╲╲
+        12 │                ╱╱    ╲╲╲
+        10 │              ╱╱         ╲╲
+         8 │             ╱·······      ╲╲
+         6 │         ╱╱···       ······  ╲╲
+         4 │      ╱╱···                ······╲╲╲
+         2 │   ╱····                         ······╲─
+         0 │   ·                                   ··
+           └───┬────────┬────────┬────────┬────────┬── →
+              0.25     0.30     0.35     0.40     0.45
 
-        bars: hist   green/red: pdf curves
+            bars: hist   green/red: pdf curves
+<
 
 ----------------------------------------------------------------------------
                                                  *numpy.random.hypergeometric*
@@ -10437,15 +10987,17 @@ random.laplace(loc=0.0, scale=1.0, size=None)
         >>> plt.plot(x,g)
 <
 
-    0.5 │                             ●
-    0.4 │                         ○   ○   ○
-    0.3 │                            ███
-    0.2 │                      ○   ███████   ○
-    0.1 │               ○   ○   ██●███████●██   ○   ○
-    0.0 │ ██████████○███████●██●█████████████●██●███████○██████████
-        └───┬─────────────┬─────────────┬─────────────┬─────────────┬ → x
-            -8            -4            0             4             8
-    bars: hist   red: laplace   green: normal
+    >text
+        0.5 │                             ●
+        0.4 │                         ○   ○   ○
+        0.3 │                            ███
+        0.2 │                      ○   ███████   ○
+        0.1 │               ○   ○   ██●███████●██   ○   ○
+        0.0 │ ██████████○███████●██●█████████████●██●███████○██████████
+            └───┬─────────────┬─────────────┬─────────────┬─────────────┬ → x
+                -8            -4            0             4             8
+        bars: hist   red: laplace   green: normal
+<
 
 ----------------------------------------------------------------------------
                                                        *numpy.random.logistic*
@@ -10545,21 +11097,23 @@ random.logistic(loc=0.0, scale=1.0, size=None)
         >>> plt.show()
 <
 
-         │
-    1000 │                         ████
-         │                         ████
-     800 │                        ██████
-         │                       ████████
-     600 │                      ██████████
-     400 │                      ██████████
-         │                     ████████████
-     200 │                   ████████████████
-         │                ██████████████████████
-       0 │ ████████████████████████████████████████████████████
-         └─┬────────────┬────────────┬───────────┬────────────┬─ → x
-           0            5            10          15           20
+    >text
+             │
+        1000 │                         ████
+             │                         ████
+         800 │                        ██████
+             │                       ████████
+         600 │                      ██████████
+         400 │                      ██████████
+             │                     ████████████
+         200 │                   ████████████████
+             │                ██████████████████████
+           0 │ ████████████████████████████████████████████████████
+             └─┬────────────┬────────────┬───────────┬────────────┬─ → x
+               0            5            10          15           20
 
-    bars: hist   orange: logistic pdf
+        bars: hist   orange: logistic pdf
+<
 
 ----------------------------------------------------------------------------
                                                       *numpy.random.lognormal*
@@ -10666,18 +11220,21 @@ random.lognormal(mean=0.0, sigma=1.0, size=None)
         >>> plt.show()
 <
 
-    0.035 │        ███
-    0.030 │      ██████████
-    0.025 │     ███████████████
-    0.020 │    ██████████████████████
-    0.015 │   ███████████████████████████████
-    0.010 │   ███████████████████████████████████████████
-    0.005 │  ███████████████████████████████████████████████████████
-    0.000 │  ███████████████████████████████████████████████████████
-          └───┬──────────┬──────────┬──────────┬──────────┬──────────┬─ → x
-              0          10         20         30         40         50
+    >text
+        0.035 │        ███
+        0.030 │      ██████████
+        0.025 │     ███████████████
+        0.020 │    ██████████████████████
+        0.015 │   ███████████████████████████████
+        0.010 │   ███████████████████████████████████████████
+        0.005 │  ███████████████████████████████████████████████████████
+        0.000 │  ███████████████████████████████████████████████████████
+              └───┬──────────┬──────────┬──────────┬──────────┬──────────┬─ → x
+                  0          10         20         30         40         50
 
-    bars: hist   red: lognormal pdf
+        bars: hist   red: lognormal pdf
+<
+
     Demonstrate that taking the products of random samples from a uniform
     distribution can be fit well by a log-normal probability density
     function.
@@ -10709,18 +11266,20 @@ random.lognormal(mean=0.0, sigma=1.0, size=None)
         >>> plt.show()
 <
 
-    0.035 │        ███
-    0.030 │      ██████████
-    0.025 │     ███████████████
-    0.020 │    ██████████████████████
-    0.015 │   ███████████████████████████████
-    0.010 │   ███████████████████████████████████████████
-    0.005 │  ███████████████████████████████████████████████████████
-    0.000 │  ███████████████████████████████████████████████████████
-          └───┬──────────┬──────────┬──────────┬──────────┬──────────┬─ → x
-              0          10         20         30         40         50
+    >text
+        0.035 │        ███
+        0.030 │      ██████████
+        0.025 │     ███████████████
+        0.020 │    ██████████████████████
+        0.015 │   ███████████████████████████████
+        0.010 │   ███████████████████████████████████████████
+        0.005 │  ███████████████████████████████████████████████████████
+        0.000 │  ███████████████████████████████████████████████████████
+              └───┬──────────┬──────────┬──────────┬──────────┬──────────┬─ → x
+                  0          10         20         30         40         50
 
-    bars: hist   red: lognormal pdf
+        bars: hist   red: lognormal pdf
+<
 
 ----------------------------------------------------------------------------
                                                       *numpy.random.logseries*
@@ -10823,17 +11382,19 @@ random.logseries(p, size=None)
         >>> plt.show()
 <
 
-    7000 │
-    6000 │ ▅▅
-         │ ██
-    4000 │ ██
-         │ ██·
-    2000 │ ██
-         │ ██  ██·   ·
-       0 │ ██  ██  ▇▇  ▃▃· ▂▂· ▁▁· ▁▁· ▁▁· ▁▁· ▁▁· ▁▁· ▁▁
-         └──┬───┬───────┬───────┬───────┬───────┬───────┬─ → k
-            1   2       4       6       8       10      12
-    bars: hist   red: logseries PMF
+    >text
+        7000 │
+        6000 │ ▅▅
+             │ ██
+        4000 │ ██
+             │ ██·
+        2000 │ ██
+             │ ██  ██·   ·
+           0 │ ██  ██  ▇▇  ▃▃· ▂▂· ▁▁· ▁▁· ▁▁· ▁▁· ▁▁· ▁▁· ▁▁
+             └──┬───┬───────┬───────┬───────┬───────┬───────┬─ → k
+                1   2       4       6       8       10      12
+        bars: hist   red: logseries PMF
+<
 
 ----------------------------------------------------------------------------
                                                     *numpy.random.multinomial*
@@ -10973,7 +11534,7 @@ random.multivariate_normal(mean, cov, size=None, check_valid='warn',
             each sample is N-dimensional, the output shape is `(m,n,k,N)`.
             If no shape is specified, a single (N-D) sample is returned.
 
-        check_valid { ‘warn', ‘raise', ‘ignore' }, optional
+        check_valid { `warn`, `raise`, `ignore` }, optional
             Behavior when the covariance matrix is not positive
             semidefinite.
 
@@ -11095,23 +11656,25 @@ random.multivariate_normal(mean, cov, size=None, check_valid='warn',
         >>> plt.show()
 <
 
-     6 │
-       │           ·
-     4 │        ·  ···· ·   ··
-       │     ·  ·      ·  ·····   ·   ·
-     2 │         · · ······ ·  ······    ·
-       │            · ·    ···· ··· ·· ·····  ·
-     0 │             · ·   ·· ······ ·········
-       │            ·     ·    · ··· · ·· ··  ···      ·
-    -2 │                     ·     ·· ··  ·   ·  ··   ·
-       │                              · ····· ·
-    -4 │                                ·    ·
-       │                                   ·      ·     ·
-    -6 │                                         ·
-       └───┬─────────────┬─────────────┬────────────┬─────────────┬ → x
-          -10            -5            0            5             10
+    >text
+         6 │
+           │           ·
+         4 │        ·  ···· ·   ··
+           │     ·  ·      ·  ·····   ·   ·
+         2 │         · · ······ ·  ······    ·
+           │            · ·    ···· ··· ·· ·····  ·
+         0 │             · ·   ·· ······ ·········
+           │            ·     ·    · ··· · ·· ··  ···      ·
+        -2 │                     ·     ·· ··  ·   ·  ··   ·
+           │                              · ····· ·
+        -4 │                                ·    ·
+           │                                   ·      ·     ·
+        -6 │                                         ·
+           └───┬─────────────┬─────────────┬────────────┬─────────────┬ → x
+              -10            -5            0            5             10
 
-    correlated scatter cloud (blue dots)
+        correlated scatter cloud (blue dots)
+<
 
 ----------------------------------------------------------------------------
                                               *numpy.random.negative_binomial*
@@ -11280,18 +11843,21 @@ random.noncentral_chisquare(df, nonc, size=None)
         >>> plt.show()
 <
 
-         │
-         │            █████
-    0.04 │           ███████
-         │          ██████████
-    0.03 │         ████████████
-    0.02 │        ███████████████
-         │       ██████████████████
-    0.01 │      █████████████████████
-         │    ████████████████████████████
-    0.00 │  ███████████████████████████████████████████████████████
-         └─┬─────┬──────┬─────┬──────┬─────┬──────┬─────┬──────┬─── → x
-           0     10     20    30     40    50     60    70     80
+    >text
+             │
+             │            █████
+        0.04 │           ███████
+             │          ██████████
+        0.03 │         ████████████
+        0.02 │        ███████████████
+             │       ██████████████████
+        0.01 │      █████████████████████
+             │    ████████████████████████████
+        0.00 │  ███████████████████████████████████████████████████████
+             └─┬─────┬──────┬─────┬──────┬─────┬──────┬─────┬──────┬─── → x
+               0     10     20    30     40    50     60    70     80
+<
+
     Draw values from a noncentral chisquare with very small noncentrality,
     and compare to a chisquare.
 
@@ -11305,18 +11871,21 @@ random.noncentral_chisquare(df, nonc, size=None)
         >>> plt.show()
 <
 
-     0.02 │
-          │
-     0.01 │     ·                      ·   ·           ·
-          │    ·    · ··      ·      ·        · ·  ·        ·      ·
-        0 │ ┄·┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄·┄┄┄┄·┄┄┄┄┄┄·┄┄┄┄┄┄┄┄┄┄┄·┄┄┄┄·┄┄┄·┄┄┄┄┄
-          │       ·      ·      ·   ·       ·     ·      ·      ··
-    -0.01 │                ·
-          │
-    -0.02 │
-          └─┬──────────┬──────────┬──────────┬──────────┬──────────┬─ → x
-            0          5          10         15         20         25
-    diff of two histograms: noncentral chisquare - chisquare
+    >text
+         0.02 │
+              │
+         0.01 │     ·                      ·   ·           ·
+              │    ·    · ··      ·      ·        · ·  ·        ·      ·
+            0 │ ┄·┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄·┄┄┄┄·┄┄┄┄┄┄·┄┄┄┄┄┄┄┄┄┄┄·┄┄┄┄·┄┄┄·┄┄┄┄┄
+              │       ·      ·      ·   ·       ·     ·      ·      ··
+        -0.01 │                ·
+              │
+        -0.02 │
+              └─┬──────────┬──────────┬──────────┬──────────┬──────────┬─ → x
+                0          5          10         15         20         25
+        diff of two histograms: noncentral chisquare - chisquare
+<
+
     Demonstrate how large values of non-centrality lead to a more symmetric
     distribution.
 
@@ -11327,18 +11896,20 @@ random.noncentral_chisquare(df, nonc, size=None)
         >>> plt.show()
 <
 
-         │
-         │            █████
-    0.04 │           ███████
-         │          ██████████
-    0.03 │         ████████████
-    0.02 │        ███████████████
-         │       ██████████████████
-    0.01 │      █████████████████████
-         │    ████████████████████████████
-    0.00 │  ███████████████████████████████████████████████████████
-         └─┬─────┬──────┬─────┬──────┬─────┬──────┬─────┬──────┬─── → x
-           0     10     20    30     40    50     60    70     80
+    >text
+             │
+             │            █████
+        0.04 │           ███████
+             │          ██████████
+        0.03 │         ████████████
+        0.02 │        ███████████████
+             │       ██████████████████
+        0.01 │      █████████████████████
+             │    ████████████████████████████
+        0.00 │  ███████████████████████████████████████████████████████
+             └─┬─────┬──────┬─────┬──────┬─────┬──────┬─────┬──────┬─── → x
+               0     10     20    30     40    50     60    70     80
+<
 
 ----------------------------------------------------------------------------
                                                    *numpy.random.noncentral_f*
@@ -11427,22 +11998,24 @@ random.noncentral_f(dfnum, dfden, nonc, size=None)
         >>> plt.show()
 <
 
-        │
-        │
-    0.6 │  ░
-        │  ░
-        │  ░
-    0.4 │  ░
-        │ ○○○
-        │ ○░○○
-    0.2 │ ○░░○○
-        │ ○░░░○○
-        │ ○░░░░○○○○
-    0.0 │  ░░░░░░░○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○
-        └─┬───────┬──────┬───────┬──────┬───────┬──────┬───────┬─ → x
-          0       5      10      15     20      25     30      35
+    >text
+            │
+            │
+        0.6 │  ░
+            │  ░
+            │  ░
+        0.4 │  ░
+            │ ○○○
+            │ ○░○○
+        0.2 │ ○░░○○
+            │ ○░░░○○
+            │ ○░░░░○○○○
+        0.0 │  ░░░░░░░○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○○
+            └─┬───────┬──────┬───────┬──────┬───────┬──────┬───────┬─ → x
+              0       5      10      15     20      25     30      35
 
-      blue: steep   orange: slower tail
+          blue: steep   orange: slower tail
+<
 
 ----------------------------------------------------------------------------
                                                          *numpy.random.normal*
@@ -11453,14 +12026,16 @@ random.normal(loc=0.0, scale=1.0, size=None)
 
     The probability density function of the normal distribution, first
     derived by De Moivre and 200 years later by both Gauss and Laplace
-    independently |random-reference-numpy.random.normal-rf578abb8fba2-2|, is
-    often called the bell curve because of its characteristic shape (see the
-    example below).
+    independently [2]
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.normal.html#rf578abb8fba2-2,
+    is often called the bell curve because of its characteristic shape (see
+    the example below).
 
     The normal distributions occurs often in nature. For example, it
     describes the commonly occurring distribution of samples influenced by a
     large number of tiny, random disturbances, each with its own unique
-    distribution |random-reference-numpy.random.normal-rf578abb8fba2-2|.
+    distribution [2]
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.normal.html#rf578abb8fba2-2.
 
       Note: ~
 
@@ -11511,10 +12086,10 @@ random.normal(loc=0.0, scale=1.0, size=None)
 
     The function has its peak at the mean, and its “spread” increases with
     the standard deviation (the function reaches 0.607 times its maximum at
-    `x + σ` and `x − σ`
-    |random-reference-numpy.random.normal-rf578abb8fba2-2|). This implies
-    that normal is more likely to return samples lying close to the mean,
-    rather than those far away.
+    `x + σ` and `x − σ` [2]
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.normal.html#rf578abb8fba2-2).
+    This implies that normal is more likely to return samples lying close to
+    the mean, rather than those far away.
 
     References: ~
 
@@ -11522,8 +12097,10 @@ random.normal(loc=0.0, scale=1.0, size=None)
     Wikipedia, “Normal distribution”,
     https://en.wikipedia.org/wiki/Normal_distribution
 
-    [2]
-    (|random-reference-numpy.random.normal-id1|,|random-reference-numpy.random.normal-id2|,|random-reference-numpy.random.normal-id3|)
+    [2] (1
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.normal.html#id1,2
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.normal.html#id2,3
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.normal.html#id3)
     P. R. Peebles Jr., “Central Limit Theorem” in “Probability, Random
     Variables and Random Signal Principles”, 4th ed., 2001, pp. 51, 51, 125.
 
@@ -11560,14 +12137,17 @@ random.normal(loc=0.0, scale=1.0, size=None)
         >>> plt.show()
 <
 
-    4 │                       ████·███
-    3 │                   ███·████████·███
-    2 │               ██·██████████████████·██
-    1 │          ███·██████████████████████████·███
-    0 │ ██·████·████████████████████████████████████·████·██
-      └───┬───────┬────────┬────────┬───────┬───────┬────────┬─ → x
-         -0.3    -0.2     -0.1     0.0     0.1     0.2      0.3
-      bars: hist   red: normal pdf
+    >text
+        4 │                       ████·███
+        3 │                   ███·████████·███
+        2 │               ██·██████████████████·██
+        1 │          ███·██████████████████████████·███
+        0 │ ██·████·████████████████████████████████████·████·██
+          └───┬───────┬────────┬────────┬───────┬───────┬────────┬─ → x
+             -0.3    -0.2     -0.1     0.0     0.1     0.2      0.3
+          bars: hist   red: normal pdf
+<
+
     Two-by-four array of samples from the normal distribution with mean 3
     and standard deviation 2.5:
 
@@ -11657,12 +12237,14 @@ random.pareto(a, size=None)
     describe the distribution of wealth in an economy. It has also found use
     in insurance, web page access statistics, oil field sizes, and many
     other problems, including the download frequency for projects in
-    Sourceforge |random-reference-numpy.random.pareto-r3973533a530a-1|. It
-    is one of the so-called “fat-tailed” distributions.
+    Sourceforge [1]
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.pareto.html#r3973533a530a-1.
+    It is one of the so-called “fat-tailed” distributions.
 
     References: ~
 
-    [|random-reference-numpy.random.pareto-id1|]
+    [1
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.pareto.html#id1]
     Francis Hunt and Paul Johnson, On the Pareto Distribution of Sourceforge
     projects.
 
@@ -11697,20 +12279,22 @@ random.pareto(a, size=None)
         >>> plt.show()
 <
 
-    1.2 │ █
-    1.0 │ █
-        │ █
-    0.8 │ █
-    0.6 │ █
-        │ █
-    0.4 │ ██
-        │ ██
-    0.2 │ ████
-    0.0 │ ████████████████████████████████████████████████████
-        └──────┬──────┬───────┬───────┬───────┬──────┬───────┬─ → x
-               5      10      15      20      25     30      35
+    >text
+        1.2 │ █
+        1.0 │ █
+            │ █
+        0.8 │ █
+        0.6 │ █
+            │ █
+        0.4 │ ██
+            │ ██
+        0.2 │ ████
+        0.0 │ ████████████████████████████████████████████████████
+            └──────┬──────┬───────┬───────┬───────┬──────┬───────┬─ → x
+                   5      10      15      20      25     30      35
 
-    histogram (bars)   pdf (red line)
+        histogram (bars)   pdf (red line)
+<
 
 ----------------------------------------------------------------------------
                                                     *numpy.random.permutation*
@@ -11844,19 +12428,22 @@ random.poisson(lam=1.0, size=None)
         >>> plt.show()
 <
 
-    0.25 │             ██
-         │             ██
-    0.20 │             ██
-         │             ██
-    0.15 │          ██ ██
-         │       ██ ██ ██
-    0.10 │       ██ ██ ██
-         │    ██ ██ ██ ██ ██
-    0.05 │    ██ ██ ██ ██ ██ ██
-         │ ██ ██ ██ ██ ██ ██ ██ ██ ██
-    0.00 │ ██ ██ ██ ██ ██ ██ ██ ██ ██ ██ ██ ██ ██ ██
-         └─┬───────┬───────┬──────┬───────┬───────┬───────┬───────┬──
-           0.0    2.5     5.0    7.5     10.0    12.5    15.0    17.5
+    >text
+        0.25 │             ██
+             │             ██
+        0.20 │             ██
+             │             ██
+        0.15 │          ██ ██
+             │       ██ ██ ██
+        0.10 │       ██ ██ ██
+             │    ██ ██ ██ ██ ██
+        0.05 │    ██ ██ ██ ██ ██ ██
+             │ ██ ██ ██ ██ ██ ██ ██ ██ ██
+        0.00 │ ██ ██ ██ ██ ██ ██ ██ ██ ██ ██ ██ ██ ██ ██
+             └─┬───────┬───────┬──────┬───────┬───────┬───────┬───────┬──
+               0.0    2.5     5.0    7.5     10.0    12.5    15.0    17.5
+<
+
     Draw each 100 values for lambda 100 and 500:
 
     >python
@@ -11953,22 +12540,25 @@ random.power(a, size=None)
         >>> plt.show()
 <
 
-    140 │                                                         █ █
-        │                                                         █ █
-    120 │                                                       █ █ █
-    100 │                                                     █ █ █ █
-        │                                                     █ █ █ █
-     80 │                                               █ █ █ █ █ █ █
-     60 │                                               █ █ █ █ █ █ █
-        │                                             █ █ █ █ █ █ █ █
-     40 │                                         █ █ █ █ █ █ █ █ █ █
-     20 │                                     █ █ █ █ █ █ █ █ █ █ █ █
-        │                               █ █ █ █ █ █ █ █ █ █ █ █ █ █ █
-      0 │ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █
-        └─┬────────────┬───────────┬────────────┬───────────┬────────────┬─
-          0.0         0.2         0.4          0.6         0.8          1.0
+    >text
+        140 │                                                         █ █
+            │                                                         █ █
+        120 │                                                       █ █ █
+        100 │                                                     █ █ █ █
+            │                                                     █ █ █ █
+         80 │                                               █ █ █ █ █ █ █
+         60 │                                               █ █ █ █ █ █ █
+            │                                             █ █ █ █ █ █ █ █
+         40 │                                         █ █ █ █ █ █ █ █ █ █
+         20 │                                     █ █ █ █ █ █ █ █ █ █ █ █
+            │                               █ █ █ █ █ █ █ █ █ █ █ █ █ █ █
+          0 │ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █
+            └─┬────────────┬───────────┬────────────┬───────────┬────────────┬─
+              0.0         0.2         0.4          0.6         0.8          1.0
 
-    bars: hist   line: pdf
+        bars: hist   line: pdf
+<
+
     Compare the power function distribution to the inverse of the Pareto.
 
     >python
@@ -12000,33 +12590,41 @@ random.power(a, size=None)
         >>> plt.title('inverse of stats.pareto(5)')
 <
 
-    5 │                                                       █·
-    4 │                                                     ·███
-    3 │                                                 █·██████
-    2 │                                            ·██·█████████
-    1 │                                    ·██·██·██████████████
-    0 │ ·██·██·██·██·█·██·██·██·██·██·██·███████████████████████
-      └───┬──────────┬──────────┬──────────┬──────────┬──────────┬─ → x
-         0.0        0.2        0.4        0.6        0.8        1.0
-      np.random.power(5)   red: pdf
-    5 │                                                       █·
-    4 │                                                     ·███
-    3 │                                                 █·██████
-    2 │                                            ·██·█████████
-    1 │                                    ·██·██·██████████████
-    0 │ ·██·██·██·██·█·██·██·██·██·██·██·███████████████████████
-      └───┬──────────┬──────────┬──────────┬──────────┬──────────┬─ → x
-         0.0        0.2        0.4        0.6        0.8        1.0
-      inverse of 1 + np.random.pareto(5)
-    5 │                                                       █·
-    4 │                                                     ·███
-    3 │                                                 █·██████
-    2 │                                            ·██·█████████
-    1 │                                    ·██·██·██████████████
-    0 │ ·██·██·██·██·█·██·██·██·██·██·██·███████████████████████
-      └───┬──────────┬──────────┬──────────┬──────────┬──────────┬─ → x
-         0.0        0.2        0.4        0.6        0.8        1.0
-      inverse of stats.pareto(5)
+    >text
+        5 │                                                       █·
+        4 │                                                     ·███
+        3 │                                                 █·██████
+        2 │                                            ·██·█████████
+        1 │                                    ·██·██·██████████████
+        0 │ ·██·██·██·██·█·██·██·██·██·██·██·███████████████████████
+          └───┬──────────┬──────────┬──────────┬──────────┬──────────┬─ → x
+             0.0        0.2        0.4        0.6        0.8        1.0
+          np.random.power(5)   red: pdf
+<
+
+    >text
+        5 │                                                       █·
+        4 │                                                     ·███
+        3 │                                                 █·██████
+        2 │                                            ·██·█████████
+        1 │                                    ·██·██·██████████████
+        0 │ ·██·██·██·██·█·██·██·██·██·██·██·███████████████████████
+          └───┬──────────┬──────────┬──────────┬──────────┬──────────┬─ → x
+             0.0        0.2        0.4        0.6        0.8        1.0
+          inverse of 1 + np.random.pareto(5)
+<
+
+    >text
+        5 │                                                       █·
+        4 │                                                     ·███
+        3 │                                                 █·██████
+        2 │                                            ·██·█████████
+        1 │                                    ·██·██·██████████████
+        0 │ ·██·██·██·██·█·██·██·██·██·██·██·███████████████████████
+          └───┬──────────┬──────────┬──────────┬──────────┬──────────┬─ → x
+             0.0        0.2        0.4        0.6        0.8        1.0
+          inverse of stats.pareto(5)
+<
 
 ----------------------------------------------------------------------------
                                                            *numpy.random.rand*
@@ -12341,18 +12939,20 @@ random.random_integers(low, high=None, size=None)
         >>> plt.show()
 <
 
-    0.175 │
-          │                     ███
-    0.150 │                 ███ ███ ███
-    0.125 │             ███ ███ ███ ███ ███
-    0.100 │             ███ ███ ███ ███ ███
-    0.075 │         ███ ███ ███ ███ ███ ███ ███
-          │     ███ ███ ███ ███ ███ ███ ███ ███ ███
-    0.050 │     ███ ███ ███ ███ ███ ███ ███ ███ ███
-    0.025 │ ███ ███ ███ ███ ███ ███ ███ ███ ███ ███ ███
-    0.000 │ ███ ███ ███ ███ ███ ███ ███ ███ ███ ███ ███
-          └───┬───┬───┬───┬───┬───┬────┬───┬───┬───┬───┬──
-              2   3   4   5   6   7    8   9   10  11  12
+    >text
+        0.175 │
+              │                     ███
+        0.150 │                 ███ ███ ███
+        0.125 │             ███ ███ ███ ███ ███
+        0.100 │             ███ ███ ███ ███ ███
+        0.075 │         ███ ███ ███ ███ ███ ███ ███
+              │     ███ ███ ███ ███ ███ ███ ███ ███ ███
+        0.050 │     ███ ███ ███ ███ ███ ███ ███ ███ ███
+        0.025 │ ███ ███ ███ ███ ███ ███ ███ ███ ███ ███ ███
+        0.000 │ ███ ███ ███ ███ ███ ███ ███ ███ ███ ███ ███
+              └───┬───┬───┬───┬───┬───┬────┬───┬───┬───┬───┬──
+                  2   3   4   5   6   7    8   9   10  11  12
+<
 
 ----------------------------------------------------------------------------
                                                   *numpy.random.random_sample*
@@ -12538,15 +13138,15 @@ random.set_state(state)
 
     For use if one has reason to manually (re-)set the internal state of the
     bit generator used by the RandomState instance. By default, RandomState
-    uses the “Mersenne
-    Twister”|random-reference-numpy.random.set_state-rf0f3f75f485b-1|
+    uses the “Mersenne Twister”[1]
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.set_state.html#rf0f3f75f485b-1
     pseudo-random number generating algorithm.
 
     Parameters: ~
         state {tuple(str, ndarray of 624 uints, int, int, float), dict}
             The state tuple has the following items:
 
-            1. the string ‘MT19937', specifying the Mersenne Twister
+            1. the string `MT19937`, specifying the Mersenne Twister
                algorithm.
             2. a 1-D array of 624 unsigned integers `keys`.
             3. an integer `pos`.
@@ -12558,7 +13158,7 @@ random.set_state(state)
 
     Returns: ~
         out None
-            Returns ‘None' on success.
+            Returns ‘None’ on success.
 
       See also: ~
 
@@ -12577,7 +13177,8 @@ random.set_state(state)
 
     References: ~
 
-    [|random-reference-numpy.random.set_state-id1|]
+    [1
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.set_state.html#id1]
     M. Matsumoto and T. Nishimura, “Mersenne Twister: A 623-dimensionally
     equidistributed uniform pseudorandom number generator,” ACM Trans. on
     Modeling and Computer Simulation, Vol. 8, No. 1, pp. 3-30, Jan. 1998.
@@ -12709,14 +13310,16 @@ random.standard_cauchy(size=None)
         >>> plt.show()
 <
 
-    150000 │                            ██
-    120000 │                            ██
-     90000 │                            ██
-     60000 │                            ██
-     30000 │                            ██
-         0 │ ████  ██ ██  ██ ██  ██ ██  ██ ██ ██  ██ ██  ██ ██  ██ ██
-           └───┬─────────────┬─────────────┬────────────┬─────────────┬─ → x
-              -20           -10            0            10            20
+    >text
+        150000 │                            ██
+        120000 │                            ██
+         90000 │                            ██
+         60000 │                            ██
+         30000 │                            ██
+             0 │ ████  ██ ██  ██ ██  ██ ██  ██ ██ ██  ██ ██  ██ ██  ██ ██
+               └───┬─────────────┬─────────────┬────────────┬─────────────┬─ → x
+                  -20           -10            0            10            20
+<
 
 ----------------------------------------------------------------------------
                                            *numpy.random.standard_exponential*
@@ -12846,17 +13449,19 @@ random.standard_gamma(shape, size=None)
         >>> plt.show()
 <
 
-    0.35 │    ██·
-    0.30 │   █████
-    0.25 │   ·█████·
-    0.20 │  █████████
-    0.15 │  ██████████·
-    0.10 │  █████████████
-    0.05 │  █████████████·██·█
-    0.00 │  ███████████████████·██·██·██·██·██·██·██·██·██·██·██·██
-         └───┬────────┬───────┬────────┬───────┬────────┬────────┬── → x
-             0       2.5     5.0      7.5     10.0     12.5     15.0
-      bars: hist   red: pdf
+    >text
+        0.35 │    ██·
+        0.30 │   █████
+        0.25 │   ·█████·
+        0.20 │  █████████
+        0.15 │  ██████████·
+        0.10 │  █████████████
+        0.05 │  █████████████·██·█
+        0.00 │  ███████████████████·██·██·██·██·██·██·██·██·██·██·██·██
+             └───┬────────┬───────┬────────┬───────┬────────┬────────┬── → x
+                 0       2.5     5.0      7.5     10.0     12.5     15.0
+          bars: hist   red: pdf
+<
 
 ----------------------------------------------------------------------------
                                                 *numpy.random.standard_normal*
@@ -12989,7 +13594,8 @@ random.standard_t(df, size=None)
 
     References: ~
 
-    [|random-reference-numpy.random.standard_t-id3|]
+    [1
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.standard_t.html#id3]
     Dalgaard, Peter, “Introductory Statistics With R”, Springer, 2002.
 
     [2]
@@ -12999,9 +13605,9 @@ random.standard_t(df, size=None)
 
     Examples: ~
 
-    From Dalgaard page 83
-    |random-reference-numpy.random.standard_t-r755c9bae090e-1|, suppose the
-    daily energy intake for 11 women in kilojoules (kJ) is:
+    From Dalgaard page 83 [1]
+    https://numpy.org/doc/stable/reference/random/generated/numpy.random.standard_t.html#r755c9bae090e-1,
+    suppose the daily energy intake for 11 women in kilojoules (kJ) is:
 
     >python
         >>> intake = np.array([5260., 5470, 5640, 6180, 6390, 6515, 6805, 7515, \
@@ -13055,20 +13661,22 @@ random.standard_t(df, size=None)
     conditionally on the null hypothesis being true is too low, and we
     reject the null hypothesis of no deviation.
 
-    0.4 │                         ··
-        │                         ··
-        │                        ····
-    0.3 │                        ·  ·
-        │                        ·  ·
-        │                        ·  ·
-    0.2 │                       ··  ··
-        │                       ·    ·
-    0.1 │                       ·    ·
-        │                      ··    ··
-        │                     ··      ··
-    0.0 │ ·····················        ·························
-        └─┬───────┬────────┬───────┬───────┬───────┬────────┬─── → x
-          -15    -10       -5      0       5       10       15
+    >text
+        0.4 │                         ··
+            │                         ··
+            │                        ····
+        0.3 │                        ·  ·
+            │                        ·  ·
+            │                        ·  ·
+        0.2 │                       ··  ··
+            │                       ·    ·
+        0.1 │                       ·    ·
+            │                      ··    ··
+            │                     ··      ··
+        0.0 │ ·····················        ·························
+            └─┬───────┬────────┬───────┬───────┬───────┬────────┬─── → x
+              -15    -10       -5      0       5       10       15
+<
 
 ----------------------------------------------------------------------------
                                                      *numpy.random.triangular*
@@ -13151,17 +13759,19 @@ random.triangular(left, mode, right, size=None)
         >>> plt.show()
 <
 
-    numpy.random.triangular
-    0.175 │              ██████
-    0.150 │            █████████████
-    0.125 │          █████████████████████
-    0.100 │        ████████████████████████████
-    0.075 │      ███████████████████████████████████
-    0.050 │    ███████████████████████████████████████████
-    0.025 │  ██████████████████████████████████████████████████
-    0.000 │  ████████████████████████████████████████████████████
-          └───┬─────────────┬─────────┬─────────┬────────┬─────────┬ → x
-              -3            0         2         4        6         8
+    >text
+        numpy.random.triangular
+        0.175 │              ██████
+        0.150 │            █████████████
+        0.125 │          █████████████████████
+        0.100 │        ████████████████████████████
+        0.075 │      ███████████████████████████████████
+        0.050 │    ███████████████████████████████████████████
+        0.025 │  ██████████████████████████████████████████████████
+        0.000 │  ████████████████████████████████████████████████████
+              └───┬─────────────┬─────────┬─────────┬────────┬─────────┬ → x
+                  -3            0         2         4        6         8
+<
 
 ----------------------------------------------------------------------------
                                                         *numpy.random.uniform*
@@ -13278,17 +13888,19 @@ random.uniform(low=0.0, high=1.0, size=None)
         >>> plt.show()
 <
 
-    numpy.random.uniform
-    1.0 │   ─────────────────────────────
-    0.8 │   █ █ █ █ █ █ █ █ █ █ █ █ █ █ █
-    0.6 │   █ █ █ █ █ █ █ █ █ █ █ █ █ █ █
-    0.4 │   █ █ █ █ █ █ █ █ █ █ █ █ █ █ █
-    0.2 │   █ █ █ █ █ █ █ █ █ █ █ █ █ █ █
-    0.0 │
-        └───┬─────────────┬─────────────┬─ →
-           -1.0          -0.5          0.0
+    >text
+        numpy.random.uniform
+        1.0 │   ─────────────────────────────
+        0.8 │   █ █ █ █ █ █ █ █ █ █ █ █ █ █ █
+        0.6 │   █ █ █ █ █ █ █ █ █ █ █ █ █ █ █
+        0.4 │   █ █ █ █ █ █ █ █ █ █ █ █ █ █ █
+        0.2 │   █ █ █ █ █ █ █ █ █ █ █ █ █ █ █
+        0.0 │
+            └───┬─────────────┬─────────────┬─ →
+               -1.0          -0.5          0.0
 
-         red line = theoretical density
+             red line = theoretical density
+<
 
 ----------------------------------------------------------------------------
                                                        *numpy.random.vonmises*
@@ -13390,22 +14002,24 @@ random.vonmises(mu, kappa, size=None)
         >>> plt.show()
 <
 
-    numpy.random.vonmises
-    1.0 │                    ╱─╲╲
-        │                   ╱    ╲
-    0.8 │                 ╱╱██████╲╲
-        │                ╱ ████████ ╲
-    0.6 │               ╱ ██████████ ╲
-        │              ╱██████████████╲
-    0.4 │             ╱████████████████╲
-        │            ╱██████████████████╲
-    0.2 │          ╱██████████████████████╲
-        │       ╱████████████████████████████╲
-    0.0 │   ╱████████████████████████████████████─
-        └───┬─────┬─────┬─────┬─────┬─────┬─────┬─ →
-            -3    -2    -1    0     1     2     3
+    >text
+        numpy.random.vonmises
+        1.0 │                    ╱─╲╲
+            │                   ╱    ╲
+        0.8 │                 ╱╱██████╲╲
+            │                ╱ ████████ ╲
+        0.6 │               ╱ ██████████ ╲
+            │              ╱██████████████╲
+        0.4 │             ╱████████████████╲
+            │            ╱██████████████████╲
+        0.2 │          ╱██████████████████████╲
+            │       ╱████████████████████████████╲
+        0.0 │   ╱████████████████████████████████████─
+            └───┬─────┬─────┬─────┬─────┬─────┬─────┬─ →
+                -3    -2    -1    0     1     2     3
 
-         bars = sample   curve = pdf
+             bars = sample   curve = pdf
+<
 
 ----------------------------------------------------------------------------
                                                            *numpy.random.wald*
@@ -13489,18 +14103,20 @@ random.wald(mean, scale, size=None)
         >>> plt.show()
 <
 
-    numpy.random.wald
-    0.40 │   ██
-    0.35 │   ██
-    0.30 │   ████
-    0.25 │   ██████
-    0.20 │   ██████
-    0.15 │   ██████████
-    0.10 │   ████████████
-    0.05 │   ██████████████████╲╲╲╲
-    0.00 │   ██████████████████    ╲╲╲╲╲╲╲╲╲╲╲╲╲╲╲╲╲─
-         └───┬─────┬─────┬─────┬─────┬─────┬─────┬─── →
-             0     10    20    30    40    50    60
+    >text
+        numpy.random.wald
+        0.40 │   ██
+        0.35 │   ██
+        0.30 │   ████
+        0.25 │   ██████
+        0.20 │   ██████
+        0.15 │   ██████████
+        0.10 │   ████████████
+        0.05 │   ██████████████████╲╲╲╲
+        0.00 │   ██████████████████    ╲╲╲╲╲╲╲╲╲╲╲╲╲╲╲╲╲─
+             └───┬─────┬─────┬─────┬─────┬─────┬─────┬─── →
+                 0     10    20    30    40    50    60
+<
 
 ----------------------------------------------------------------------------
                                                         *numpy.random.weibull*
@@ -13623,17 +14239,19 @@ random.weibull(a, size=None)
         >>> plt.show()
 <
 
-    numpy.random.weibull
-    220 │                           ·█·
-    200 │                        ·███████·
-    160 │                      █████████████·
-    120 │                    █·███████████████
-     80 │                  ·███████████████████·█
-     40 │              █·█████████████████████████·██
-      0 │  █████·██·█·███████████████████████████████·██·█·█████████
-        └───┬──────┬──────┬──────┬──────┬───────┬──────┬─────────────┬── → x
-           0.00   0.25   0.50   0.75   1.00    1.25   1.50          2.00
-    bars = sample   line = pdf
+    >text
+        numpy.random.weibull
+        220 │                           ·█·
+        200 │                        ·███████·
+        160 │                      █████████████·
+        120 │                    █·███████████████
+         80 │                  ·███████████████████·█
+         40 │              █·█████████████████████████·██
+          0 │  █████·██·█·███████████████████████████████·██·█·█████████
+            └───┬──────┬──────┬──────┬──────┬───────┬──────┬─────────────┬── → x
+               0.00   0.25   0.50   0.75   1.00    1.25   1.50          2.00
+        bars = sample   line = pdf
+<
 
 ----------------------------------------------------------------------------
                                                            *numpy.random.zipf*
@@ -13642,8 +14260,8 @@ random.zipf(a, size=None)
 
     Draw samples from a Zipf distribution.
 
-    Samples are drawn from a Zipf distribution with specified parameter a > 
-    1.
+    Samples are drawn from a Zipf distribution with specified parameter a
+    > 1.
 
     The Zipf distribution (also known as the zeta distribution) is a
     discrete probability distribution that satisfies Zipf's law: the
@@ -13738,19 +14356,21 @@ random.zipf(a, size=None)
         >>> plt.show()
 <
 
-    Zipf sample a=4.0 size=20000
-    1e4 │ ○
-        │ █
-    1e3 │ █○
-        │ ██○
-    1e2 │ ███○
-        │ ████○
-    1e1 │ █████○─
-        │ ███████○──
-    1e0 │ ███████   ○      █   █   █
-        └─┬────┬────┬────┬────┬────┬────┬─
-          0    5    10   15   20   25   30
-    █ sample count    ○─○ expected
+    >text
+        Zipf sample a=4.0 size=20000
+        1e4 │ ○
+            │ █
+        1e3 │ █○
+            │ ██○
+        1e2 │ ███○
+            │ ████○
+        1e1 │ █████○─
+            │ ███████○──
+        1e0 │ ███████   ○      █   █   █
+            └─┬────┬────┬────┬────┬────┬────┬─
+              0    5    10   15   20   25   30
+        █ sample count    ○─○ expected
+<
 
 ----------------------------------------------------------------------------
 Random `Generator`                                  *numpy.random.default_rng*
@@ -13945,7 +14565,7 @@ method       copy/in-place                               axis handling
 -----------  ------------------------------------------  ---------------------
 shuffle      in-place                                    as if 1d
 permutation  copy                                        as if 1d
-permuted     either (use ‘out' for in-place)             axis independent
+permuted     either (use ‘out’ for in-place)             axis independent
 
 The following subsections provide more details about the differences.
 
@@ -14390,7 +15010,7 @@ class numpy.random.RandomState(seed=None)
     Compatibility Guarantee
 
     A fixed bit generator using a fixed seed and a fixed series of calls to
-    ‘RandomState' methods using the same parameters will always produce the
+    ‘RandomState’ methods using the same parameters will always produce the
     same results up to roundoff error except when the values were incorrect.
     |numpy.random.RandomState| is effectively frozen and will only receive
     updates that are required by changes in the internals of Numpy. More
@@ -14631,8 +15251,9 @@ circumstances, arrays created using the common constructors such as
 
   See also: ~
 
-  |reference-thread_safety-thread-safety| for general information about
-  thread safety in NumPy.
+  Thread Safety
+  https://numpy.org/doc/stable/reference/thread_safety.html#thread-safety
+  for general information about thread safety in NumPy.
 
 This example makes use of `concurrent.futures`
 https://docs.python.org/3/library/concurrent.futures.html#module-concurrent.futures
@@ -14954,8 +15575,9 @@ user-provided seed with simple incrementing counters to get
 independent of each other. We can wrap this together into an API that is
 easy to use and difficult to misuse. Note that while
 |numpy.random.SeedSequence| attempts to solve many of the issues related to
-user-provided small seeds, we still
-|reference-random-index-recommend-secrets-randbits| using `secrets.randbits`
+user-provided small seeds, we still recommend
+https://numpy.org/doc/stable/reference/random/index.html#recommend-secrets-randbits
+using `secrets.randbits`
 https://docs.python.org/3/library/secrets.html#secrets.randbits to generate
 seeds with 128 bits of entropy to avoid the remaining biases introduced by
 human-chosen seeds.
@@ -15001,12 +15623,13 @@ Using this scheme, an upper bound on the probability of a collision can be
 estimated if one knows the number of streams that you derive.
 |numpy.random.SeedSequence| hashes its inputs, both the seed and the
 spawn-tree-path, down to a 128-bit pool by default. The probability that
-there is a collision in that pool, pessimistically-estimated
-(|reference-random-parallel-id3|), will be about `n² ∗ 2⁻¹²⁸` where n is the
-number of streams spawned. If a program uses an aggressive million streams,
-about `2²⁰`, then the probability that at least one pair of them are
-identical is about `2⁻⁸⁸`, which is in solidly-ignorable territory
-(|reference-random-parallel-id4|).
+there is a collision in that pool, pessimistically-estimated ([1]
+https://numpy.org/doc/stable/reference/random/parallel.html#id3), will be
+about `n² ∗ 2⁻¹²⁸` where n is the number of streams spawned. If a program
+uses an aggressive million streams, about `2²⁰`, then the probability that
+at least one pair of them are identical is about `2⁻⁸⁸`, which is in
+solidly-ignorable territory ([2]
+https://numpy.org/doc/stable/reference/random/parallel.html#id4).
 
 [|reference-random-parallel-id1|]
 The algorithm is carefully designed to eliminate a number of possible ways
@@ -15155,7 +15778,8 @@ PCG64                     2¹²⁸        2¹²⁷ ([3])  64
 PCG64DXSM                 2¹²⁸        2¹²⁷ ([3])  64
 Philox                    2²⁵⁶        2¹²⁸        64
 
-[3] (|reference-random-parallel-id6|,|reference-random-parallel-id7|)
+[3] (1 https://numpy.org/doc/stable/reference/random/parallel.html#id6,2
+https://numpy.org/doc/stable/reference/random/parallel.html#id7)
 The jump size is `(ϕ − 1) ∗ 2¹²⁸` where `ϕ` is the golden ratio. As the
 jumps wrap around the period, the actual distances between neighboring
 streams will slowly grow smaller than the jump size, but using the golden
@@ -15576,8 +16200,9 @@ CREATING CHARACTER ARRAYS (NUMPY.CHAR)
 
   Note: ~
 
-  |reference-routines.char-module-numpy.char| is used to create character
-  arrays.
+  `numpy.char`
+  https://numpy.org/doc/stable/reference/routines.char.html#module-numpy.char
+  is used to create character arrays.
 
 char.array(obj[, itemsize, copy,    Create a chararray.
     unicode, order])
@@ -15809,12 +16434,14 @@ Legacy fixed-width string functionality        *numpy-reference-routines.char*
   string operations in this module are planned to be deprecated in the
   future, and the `numpy.char.chararray`
   https://numpy.org/doc/stable/reference/generated/numpy.char.chararray.html#numpy.char.chararray
-  class is deprecated in NumPy 2.5. Use
-  |reference-routines.strings-module-numpy.strings| instead.
+  class is deprecated in NumPy 2.5. Use `numpy.strings`
+  https://numpy.org/doc/stable/reference/routines.strings.html#module-numpy.strings
+  instead.
 
-The |reference-routines.char-module-numpy.char| module provides a set of
-vectorized string operations for arrays of type |numpy.str_| or
-|numpy.bytes_|. For example
+The `numpy.char`
+https://numpy.org/doc/stable/reference/routines.char.html#module-numpy.char
+module provides a set of vectorized string operations for arrays of type
+|numpy.str_| or |numpy.bytes_|. For example
 
 >python
     >>> import numpy as np
@@ -16127,7 +16754,7 @@ numpy.ctypeslib.load_library(libname, loader_path)
 
     Parameters: ~
         libname path-like
-            Name of the library, which can have ‘lib' as a prefix, but
+            Name of the library, which can have ‘lib’ as a prefix, but
             without an extension.
 
         loader_path path-like
@@ -16327,8 +16954,8 @@ Floating point error handling                   *numpy-reference-routines.err*
 Error handling settings are stored in `contextvars`
 https://docs.python.org/3/library/contextvars.html#module-contextvars
 allowing different threads or async tasks to have independent
-configurations. For more information, see
-|reference-thread_safety-thread-safety|.
+configurations. For more information, see Thread Safety
+https://numpy.org/doc/stable/reference/thread_safety.html#thread-safety.
 
                *reference-routines.err-how-numpy-handles-numerical-exceptions*
 HOW NUMPY HANDLES NUMERICAL EXCEPTIONS
@@ -16505,9 +17132,11 @@ with discretized counterparts, it is called the discrete Fourier transform
 (DFT). The DFT has become a mainstay of numerical computing in part because
 of a very fast algorithm for computing it, called the Fast Fourier Transform
 (FFT), which was known to Gauss (1805) and was brought to light in its
-current form by Cooley and Tukey |reference-routines.fft-rfb1dc64dd6a5-ct|.
-Press et al. |reference-routines.fft-rfb1dc64dd6a5-nr| provide an accessible
-introduction to Fourier analysis and its applications.
+current form by Cooley and Tukey [CT]
+https://numpy.org/doc/stable/reference/routines.fft.html#rfb1dc64dd6a5-ct.
+Press et al. [NR]
+https://numpy.org/doc/stable/reference/routines.fft.html#rfb1dc64dd6a5-nr
+provide an accessible introduction to Fourier analysis and its applications.
 
 Because the discrete Fourier transform separates its input into components
 that contribute at discrete frequencies, it has a great number of
@@ -16621,11 +17250,11 @@ higher dimensions also extend in the same way.
 
 REFERENCES                                 *reference-routines.fft-references*
 
-[|reference-routines.fft-id1|]
+[CT https://numpy.org/doc/stable/reference/routines.fft.html#id1]
 Cooley, James W., and John W. Tukey, 1965, “An algorithm for the machine
 calculation of complex Fourier series,” Math. Comput. 19: 297-301.
 
-[|reference-routines.fft-id2|]
+[NR https://numpy.org/doc/stable/reference/routines.fft.html#id2]
 Press, W., Teukolsky, S., Vetterline, W.T., and Flannery, B.P., 2007,
 Numerical Recipes: The Art of Scientific Computing, ch. 12-13. Cambridge
 Univ. Press, Cambridge, UK.
@@ -16856,8 +17485,8 @@ TEXT FORMATTING OPTIONS        *reference-routines.io-text-formatting-options*
 Text formatting settings are maintained in a `context variable`
 https://docs.python.org/3/library/contextvars.html#module-contextvars,
 allowing different threads or async tasks to have independent
-configurations. For more information, see
-|reference-thread_safety-thread-safety|.
+configurations. For more information, see Thread Safety
+https://numpy.org/doc/stable/reference/thread_safety.html#thread-safety.
 
 set_printoptions([precision,        Set printing options.
     threshold, ...])
@@ -17823,10 +18452,10 @@ signbit(x, /[, out, where,          Returns element-wise True where signbit is
 
 RATIONAL ROUTINES                  *reference-routines.math-rational-routines*
 
-lcm(x1, x2, /[, out, where,         Returns the lowest common multiple of |x1|
-    casting, order, ...])               and |x2|
+lcm(x1, x2, /[, out, where,         Returns the lowest common multiple of ∣x1∣
+    casting, order, ...])               and ∣x2∣
     gcd(x1, x2, /[, out, where,         Returns the greatest common divisor of
-    casting, order, ...])               |x1| and |x2|
+    casting, order, ...])               ∣x1∣ and ∣x2∣
 
 ARITHMETIC OPERATIONS          *reference-routines.math-arithmetic-operations*
 
@@ -18034,10 +18663,10 @@ HermiteE    HermiteE series
 
 These convenience classes provide a consistent interface for creating,
 manipulating, and fitting data with polynomials of different bases. The
-convenience classes are the preferred interface for the
-|reference-routines.polynomials-package-module-numpy.polynomial| package,
-and are available from the `numpy.polynomial` namespace. This eliminates the
-need to navigate to the corresponding submodules, e.g.
+convenience classes are the preferred interface for the `polynomial`
+https://numpy.org/doc/stable/reference/routines.polynomials-package.html#module-numpy.polynomial
+package, and are available from the `numpy.polynomial` namespace. This
+eliminates the need to navigate to the corresponding submodules, e.g.
 `np.polynomial.Polynomial` or `np.polynomial.Chebyshev` instead of
 `np.polynomial.polynomial.Polynomial` or
 `np.polynomial.chebyshev.Chebyshev`, respectively. The classes provide a
@@ -18137,8 +18766,8 @@ dealing with Chebyshev series, including a
 |numpy.polynomial.chebyshev.Chebyshev| class that encapsulates the usual
 arithmetic operations. (General information on how this module represents
 and works with such polynomials is in the docstring for its “parent”
-sub-package,
-|reference-routines.polynomials-package-module-numpy.polynomial|).
+sub-package, `numpy.polynomial`
+https://numpy.org/doc/stable/reference/routines.polynomials-package.html#module-numpy.polynomial).
 
 CLASSES                     *reference-routines.polynomials.chebyshev-classes*
 
@@ -18209,13 +18838,14 @@ chebinterpolate(func, deg[, args])  Interpolate a function at the Chebyshev
 
 SEE ALSO                   *reference-routines.polynomials.chebyshev-see-also*
 
-|reference-routines.polynomials-package-module-numpy.polynomial|
+`numpy.polynomial`
+https://numpy.org/doc/stable/reference/routines.polynomials-package.html#module-numpy.polynomial
 
 NOTES                         *reference-routines.polynomials.chebyshev-notes*
 
 The implementations of multiplication, division, integration, and
-differentiation use the algebraic identities
-|reference-routines.polynomials.chebyshev-r3f3efff98d00-1|:
+differentiation use the algebraic identities [1]
+https://numpy.org/doc/stable/reference/routines.polynomials.chebyshev.html#r3f3efff98d00-1:
 
 >math
               zⁿ + z⁻ⁿ
@@ -18240,7 +18870,8 @@ referred to as a “z-series.”
 
 REFERENCES               *reference-routines.polynomials.chebyshev-references*
 
-[|reference-routines.polynomials.chebyshev-id1|]
+[1
+https://numpy.org/doc/stable/reference/routines.polynomials.chebyshev.html#id1]
 A. T. Benjamin, et al., “Combinatorial Trigonometry with Chebyshev
 Polynomials,” Journal of Statistical Planning and Inference 14, 2008
 (https://web.archive.org/web/20080221202153/https://www.math.hmc.edu/~benjamin/papers/CombTrig.pdf,
@@ -18377,10 +19008,10 @@ Powers:
 
 Division:
 
-Floor division, ‘//', is the division operator for the polynomial classes,
+Floor division, ‘//’, is the division operator for the polynomial classes,
 polynomials are treated like integers in this regard. For Python versions <
-3.x the ‘/' operator maps to ‘//', as it does for Python, for later versions
-the ‘/' will only work for division by scalars. At some point it will be
+3.x the ‘/’ operator maps to ‘//’, as it does for Python, for later versions
+the ‘/’ will only work for division by scalars. At some point it will be
 deprecated:
 
 >python
@@ -18588,27 +19219,30 @@ polynomials up to degree 5 are plotted below.
     >>> plt.show()
 <
 
-T0 = 1                 T1 = x                 T2 = 2x^2−1
- 1 │  ──────────────    1 │               ╱    1 │               │
-   │                      │           │───       │ │─           │─
- 0 │                    0 │        │───        0 │  │─         │─
-   │                      │     │───             │   │─       ╱─
-   │                      │  ╱───                │     ╲─   ╱─
--1 │                   -1 │                   -1 │       ╲──
-   └─┬──────┬──────┬      └─┬──────┬──────┬      └─┬──────┬──────┬
-     -1     0      1        -1     0      1        -1     0      1
+>text
+    T0 = 1                 T1 = x                 T2 = 2x^2−1
+     1 │  ──────────────    1 │               ╱    1 │               │
+       │                      │           │───       │ │─           │─
+     0 │                    0 │        │───        0 │  │─         │─
+       │                      │     │───             │   │─       ╱─
+       │                      │  ╱───                │     ╲─   ╱─
+    -1 │                   -1 │                   -1 │       ╲──
+       └─┬──────┬──────┬      └─┬──────┬──────┬      └─┬──────┬──────┬
+         -1     0      1        -1     0      1        -1     0      1
 
-T3 = 4x^3−3x           T4 = 8x^4−8x^2+1       T5 = 16x^5−20x^3+5x
- 1 │    ╱─         │    1 │        ╱      │    1 │  │       ╱─   │
-   │   ╱  ╲─       ╱      │ │    │─ ╲─    │      │  ╱╲     ╱ │   │
- 0 │  │    │─     │     0 │ │    ╱   │    ╱    0 │ │  ╲   │   ╲  │
-   │  ╱     │─    ╱       │ ╲   ╱     ╲   ╱      │ │  │   ╱   │  ╱
-   │ │       │─  ╱        │  ╲ ╱       ╲ ╱       │ │   ╲ ╱     ╲│
--1 │           ╲─      -1 │   ╲         ╲     -1 │     │─       ╲
-   └─┬──────┬──────┬      └─┬──────┬──────┬      └─┬──────┬──────┬
-     -1     0      1        -1     0      1        -1     0      1
+    T3 = 4x^3−3x           T4 = 8x^4−8x^2+1       T5 = 16x^5−20x^3+5x
+     1 │    ╱─         │    1 │        ╱      │    1 │  │       ╱─   │
+       │   ╱  ╲─       ╱      │ │    │─ ╲─    │      │  ╱╲     ╱ │   │
+     0 │  │    │─     │     0 │ │    ╱   │    ╱    0 │ │  ╲   │   ╲  │
+       │  ╱     │─    ╱       │ ╲   ╱     ╲   ╱      │ │  │   ╱   │  ╱
+       │ │       │─  ╱        │  ╲ ╱       ╲ ╱       │ │   ╲ ╱     ╲│
+    -1 │           ╲─      -1 │   ╲         ╲     -1 │     │─       ╲
+       └─┬──────┬──────┬      └─┬──────┬──────┬      └─┬──────┬──────┬
+         -1     0      1        -1     0      1        -1     0      1
 
-Chebyshev polynomials T0..T5 on [-1 1], 20 points each
+    Chebyshev polynomials T0..T5 on [-1 1], 20 points each
+<
+
 In the range -1 <= x <= 1 they are nice, equiripple functions lying between
 +/- 1. The same plots over the range -2 <= x <= 2 look very different:
 
@@ -18623,24 +19257,27 @@ In the range -1 <= x <= 1 they are nice, equiripple functions lying between
     >>> plt.show()
 <
 
-Chebyshev T0..T5 on [-2 2]
- 360 │                                                   ·●
-     │                                                   ·
- 240 │                                                  ··
-     │                                                ···
- 120 │                                               ··
-     │                                            ····
-   0 │         ····································
-     │      ····
--120 │    ···
-     │   ··
--240 │  ··
-     │ ··
--360 │ ●
-     └─┬────────────┬────────────┬───────────┬────────────┬─ → x
-      -2.0         -1.0         0.0         1.0          2.0
+>text
+    Chebyshev T0..T5 on [-2 2]
+     360 │                                                   ·●
+         │                                                   ·
+     240 │                                                  ··
+         │                                                ···
+     120 │                                               ··
+         │                                            ····
+       0 │         ····································
+         │      ····
+    -120 │    ···
+         │   ··
+    -240 │  ··
+         │ ··
+    -360 │ ●
+         └─┬────────────┬────────────┬───────────┬────────────┬─ → x
+          -2.0         -1.0         0.0         1.0          2.0
 
-T4 = 97 at x = ±2    T5 = ±362 at x = ±2
+    T4 = 97 at x = ±2    T5 = ±362 at x = ±2
+<
+
 As can be seen, the “good” parts have shrunk to insignificance. In using
 Chebyshev polynomials for fitting we want to use the region where x is
 between -1 and 1 and that is what the window specifies. However, it is
@@ -18672,23 +19309,25 @@ below for a fit to a noisy sine curve.
     >>> plt.show()
 <
 
-Chebyshev fit of noisy sine
- 1.0 │
-     │          ··○··○··○·
-     │       ····        ··○·
- 0.5 │     ··○ ○            ·○·
-     │ ···○·                  ··
- 0.0 │ ○                       ·○·
-     │                           ···                     ···○
-     │                             ○··                 ··○
--0.5 │                               ·○              ·○·
-     │                                ··○·         ·○·
--1.0 │                                   ··○········
-     │                                        ○  ○
-     └─┬───────┬────────┬───────┬────────┬───────┬────────┬── → x
-       0       1        2       3        4       5        6
+>text
+    Chebyshev fit of noisy sine
+     1.0 │
+         │          ··○··○··○·
+         │       ····        ··○·
+     0.5 │     ··○ ○            ·○·
+         │ ···○·                  ··
+     0.0 │ ○                       ·○·
+         │                           ···                     ···○
+         │                             ○··                 ··○
+    -0.5 │                               ·○              ·○·
+         │                                ··○·         ·○·
+    -1.0 │                                   ··○········
+         │                                        ○  ○
+         └─┬───────┬────────┬───────┬────────┬───────┬────────┬── → x
+           0       1        2       3        4       5        6
 
-○ data point    ─ line = fit
+    ○ data point    ─ line = fit
+<
 
 ----------------------------------------------------------------------------
                                 *numpy-reference-routines.polynomials.hermite*
@@ -18700,8 +19339,8 @@ This module provides a number of objects (mostly functions) useful for
 dealing with Hermite series, including a |numpy.polynomial.hermite.Hermite|
 class that encapsulates the usual arithmetic operations. (General
 information on how this module represents and works with such polynomials is
-in the docstring for its “parent” sub-package,
-|reference-routines.polynomials-package-module-numpy.polynomial|).
+in the docstring for its “parent” sub-package, `numpy.polynomial`
+https://numpy.org/doc/stable/reference/routines.polynomials-package.html#module-numpy.polynomial).
 
 CLASSES                       *reference-routines.polynomials.hermite-classes*
 
@@ -18766,7 +19405,8 @@ herm2poly(c)                        Convert a Hermite series to a polynomial.
 
 SEE ALSO                     *reference-routines.polynomials.hermite-see-also*
 
-|reference-routines.polynomials-package-module-numpy.polynomial|
+`numpy.polynomial`
+https://numpy.org/doc/stable/reference/routines.polynomials-package.html#module-numpy.polynomial
 
 ----------------------------------------------------------------------------
                               *numpy-reference-routines.polynomials.hermite_e*
@@ -18779,8 +19419,8 @@ dealing with Hermite_e series, including a
 |numpy.polynomial.hermite_e.HermiteE| class that encapsulates the usual
 arithmetic operations. (General information on how this module represents
 and works with such polynomials is in the docstring for its “parent”
-sub-package,
-|reference-routines.polynomials-package-module-numpy.polynomial|).
+sub-package, `numpy.polynomial`
+https://numpy.org/doc/stable/reference/routines.polynomials-package.html#module-numpy.polynomial).
 
 CLASSES                     *reference-routines.polynomials.hermite_e-classes*
 
@@ -18845,7 +19485,8 @@ herme2poly(c)                       Convert a Hermite series to a polynomial.
 
 SEE ALSO                   *reference-routines.polynomials.hermite_e-see-also*
 
-|reference-routines.polynomials-package-module-numpy.polynomial|
+`numpy.polynomial`
+https://numpy.org/doc/stable/reference/routines.polynomials-package.html#module-numpy.polynomial
 
 ----------------------------------------------------------------------------
 Polynomials                             *numpy-reference-routines.polynomials*
@@ -18853,17 +19494,19 @@ Polynomials                             *numpy-reference-routines.polynomials*
 *reference-routines.polynomials-routines-polynomial*
 
 Polynomials in NumPy can be created, manipulated, and even fitted using the
-|numpy-reference-routines.polynomials.classes| of the
-|reference-routines.polynomials-package-module-numpy.polynomial| package,
-introduced in NumPy 1.4.
+|numpy-reference-routines.polynomials.classes| of the `numpy.polynomial`
+https://numpy.org/doc/stable/reference/routines.polynomials-package.html#module-numpy.polynomial
+package, introduced in NumPy 1.4.
 
 Prior to NumPy 1.4, |numpy.poly1d| was the class of choice and it is still
 available in order to maintain backward compatibility. However, the newer
-|reference-routines.polynomials-package-module-numpy.polynomial| is more
-complete and its convenience classes provide a more consistent,
+`polynomial package`
+https://numpy.org/doc/stable/reference/routines.polynomials-package.html#module-numpy.polynomial
+is more complete and its convenience classes provide a more consistent,
 better-behaved interface for working with polynomial expressions. Therefore
-|reference-routines.polynomials-package-module-numpy.polynomial| is
-recommended for new coding.
+`numpy.polynomial`
+https://numpy.org/doc/stable/reference/routines.polynomials-package.html#module-numpy.polynomial
+is recommended for new coding.
 
   Note: ~
 
@@ -18876,9 +19519,10 @@ recommended for new coding.
   |numpy.polyval|, |numpy.polyfit|, etc.).
 
   The term polynomial package refers to the new API defined in
-  |reference-routines.polynomials-package-module-numpy.polynomial|, which
-  includes the convenience classes for the different kinds of polynomials
-  (|numpy.polynomial.polynomial.Polynomial|,
+  `numpy.polynomial`
+  https://numpy.org/doc/stable/reference/routines.polynomials-package.html#module-numpy.polynomial,
+  which includes the convenience classes for the different kinds of
+  polynomials (|numpy.polynomial.polynomial.Polynomial|,
   |numpy.polynomial.chebyshev.Chebyshev|, etc.).
 
 *reference-routines.polynomials-transitioning-from-numpy-poly1d-to-numpy-polynomial*
@@ -18887,7 +19531,8 @@ TRANSITIONING FROM NUMPY.POLY1D TO NUMPY.POLYNOMIAL
 As noted above, the |numpy.poly1d| and associated functions defined in
 `numpy.lib.polynomial`, such as |numpy.polyfit| and |numpy.poly|, are
 considered legacy and should not be used in new code. Since NumPy version
-1.4, the |reference-routines.polynomials-package-module-numpy.polynomial|
+1.4, the `numpy.polynomial`
+https://numpy.org/doc/stable/reference/routines.polynomials-package.html#module-numpy.polynomial
 package is preferred for working with polynomials.
 
 Quick Reference               *reference-routines.polynomials-quick-reference*
@@ -18914,22 +19559,23 @@ a point [2]               2, 3], 2.0)                p.coef) (use
                                                      p.convert().coef after
                                                      fit)
 
-[|reference-routines.polynomials-id1|]
+[1 https://numpy.org/doc/stable/reference/routines.polynomials.html#id1]
 Note the reversed ordering of the coefficients
 
-[|reference-routines.polynomials-id2|]
+[2 https://numpy.org/doc/stable/reference/routines.polynomials.html#id2]
 When evaluating polynomials created with `fit()`, use `p(x)` or
 `polyval(x, p.convert().coef)` to handle domain/window scaling correctly.
 
 Transition Guide             *reference-routines.polynomials-transition-guide*
 
 There are significant differences between `numpy.lib.polynomial` and
-|reference-routines.polynomials-package-module-numpy.polynomial|. The most
-significant difference is the ordering of the coefficients for the
-polynomial expressions. The various routines in
-|reference-routines.polynomials-package-module-numpy.polynomial| all deal
-with series whose coefficients go from degree zero upward, which is the
-reverse order of the poly1d convention. The easy way to remember this is
+`numpy.polynomial`
+https://numpy.org/doc/stable/reference/routines.polynomials-package.html#module-numpy.polynomial.
+The most significant difference is the ordering of the coefficients for the
+polynomial expressions. The various routines in `numpy.polynomial`
+https://numpy.org/doc/stable/reference/routines.polynomials-package.html#module-numpy.polynomial
+all deal with series whose coefficients go from degree zero upward, which is
+the reverse order of the poly1d convention. The easy way to remember this is
 that indices correspond to degree, i.e., `coef[i]` is the coefficient of the
 term of degree i.
 
@@ -19020,10 +19666,10 @@ DOCUMENTATION FOR THE POLYNOMIAL PACKAGE
 In addition to standard power series polynomials, the polynomial package
 provides several additional kinds of polynomials including Chebyshev,
 Hermite (two subtypes), Laguerre, and Legendre polynomials. Each of these
-has an associated convenience class available from the
-|reference-routines.polynomials-package-module-numpy.polynomial| namespace
-that provides a consistent interface for working with polynomials regardless
-of their type.
+has an associated convenience class available from the `numpy.polynomial`
+https://numpy.org/doc/stable/reference/routines.polynomials-package.html#module-numpy.polynomial
+namespace that provides a consistent interface for working with polynomials
+regardless of their type.
 
 - |numpy-reference-routines.polynomials.classes|
 
@@ -19059,8 +19705,8 @@ dealing with Laguerre series, including a
 |numpy.polynomial.laguerre.Laguerre| class that encapsulates the usual
 arithmetic operations. (General information on how this module represents
 and works with such polynomials is in the docstring for its “parent”
-sub-package,
-|reference-routines.polynomials-package-module-numpy.polynomial|).
+sub-package, `numpy.polynomial`
+https://numpy.org/doc/stable/reference/routines.polynomials-package.html#module-numpy.polynomial).
 
 CLASSES                      *reference-routines.polynomials.laguerre-classes*
 
@@ -19125,7 +19771,8 @@ lag2poly(c)                         Convert a Laguerre series to a polynomial.
 
 SEE ALSO                    *reference-routines.polynomials.laguerre-see-also*
 
-|reference-routines.polynomials-package-module-numpy.polynomial|
+`numpy.polynomial`
+https://numpy.org/doc/stable/reference/routines.polynomials-package.html#module-numpy.polynomial
 
 ----------------------------------------------------------------------------
                                *numpy-reference-routines.polynomials.legendre*
@@ -19138,8 +19785,8 @@ dealing with Legendre series, including a
 |numpy.polynomial.legendre.Legendre| class that encapsulates the usual
 arithmetic operations. (General information on how this module represents
 and works with such polynomials is in the docstring for its “parent”
-sub-package,
-|reference-routines.polynomials-package-module-numpy.polynomial|).
+sub-package, `numpy.polynomial`
+https://numpy.org/doc/stable/reference/routines.polynomials-package.html#module-numpy.polynomial).
 
 CLASSES                      *reference-routines.polynomials.legendre-classes*
 
@@ -19247,8 +19894,8 @@ dealing with polynomials, including a
 |numpy.polynomial.polynomial.Polynomial| class that encapsulates the usual
 arithmetic operations. (General information on how this module represents
 and works with polynomial objects is in the docstring for its “parent”
-sub-package,
-|reference-routines.polynomials-package-module-numpy.polynomial|).
+sub-package, `numpy.polynomial`
+https://numpy.org/doc/stable/reference/routines.polynomials-package.html#module-numpy.polynomial).
 
 CLASSES                    *reference-routines.polynomials.polynomial-classes*
 
@@ -19309,7 +19956,8 @@ polyline(off, scl)                  Returns an array representing a linear
 
 SEE ALSO                  *reference-routines.polynomials.polynomial-see-also*
 
-|reference-routines.polynomials-package-module-numpy.polynomial|
+`numpy.polynomial`
+https://numpy.org/doc/stable/reference/routines.polynomials-package.html#module-numpy.polynomial
 
 ----------------------------------------------------------------------------
 Polyutils                     *numpy-reference-routines.polynomials.polyutils*
@@ -19547,28 +20195,29 @@ String functionality                        *numpy-reference-routines.strings*
 
 *reference-routines.strings-string-functionality*
 
-The |reference-routines.strings-module-numpy.strings| module provides a set
-of universal functions operating on arrays of type |numpy.str_| or
-|numpy.bytes_|. For example,
+The `numpy.strings`
+https://numpy.org/doc/stable/reference/routines.strings.html#module-numpy.strings
+module provides a set of universal functions operating on arrays of type
+|numpy.str_| or |numpy.bytes_|. For example,
 
 >python
     >>> np.strings.add(["num", "doc"], ["py", "umentation"])
     array(['numpy', 'documentation'], dtype='<U13')
 <
 
-These universal functions are also used in
-|reference-routines.char-module-numpy.char|, which provides the
-`numpy.char.chararray`
+These universal functions are also used in `numpy.char`
+https://numpy.org/doc/stable/reference/routines.char.html#module-numpy.char,
+which provides the `numpy.char.chararray`
 https://numpy.org/doc/stable/reference/generated/numpy.char.chararray.html#numpy.char.chararray
 array subclass, in order for those routines to get the performance benefits
 as well.
 
   Note: ~
 
-  Prior to NumPy 2.0, all string functionality was in
-  |reference-routines.char-module-numpy.char|, which only operated on
-  fixed-width strings. That module will not be getting updates and will be
-  deprecated at some point in the future.
+  Prior to NumPy 2.0, all string functionality was in `numpy.char`
+  https://numpy.org/doc/stable/reference/routines.char.html#module-numpy.char,
+  which only operated on fixed-width strings. That module will not be
+  getting updates and will be deprecated at some point in the future.
 
 STRING OPERATIONS               *reference-routines.strings-string-operations*
 
@@ -19630,9 +20279,10 @@ zfill(a, width)                     Return the numeric string left-filled with
 
 COMPARISON                             *reference-routines.strings-comparison*
 
-The |reference-routines.strings-module-numpy.strings| module also exports
-the comparison universal functions that can now operate on string arrays as
-well.
+The `numpy.strings`
+https://numpy.org/doc/stable/reference/routines.strings.html#module-numpy.strings
+module also exports the comparison universal functions that can now operate
+on string arrays as well.
 
 equal(x1, x2, /[, out, where,       Return (x1 == x2) element-wise.
     casting, ...])
@@ -20099,11 +20749,12 @@ distinct parts:
 
   Deprecated since version 2.3: ~
 
-  |reference-typing-module-numpy.typing.mypy_plugin| entry-point is
-  deprecated in favor of platform-agnostic static type inference. Remove
-  `numpy.typing.mypy_plugin` from the `plugins` section of your mypy
-  configuration; if that surfaces new errors, please open an issue with a
-  minimal reproducer.
+  `numpy.typing.mypy_plugin`
+  https://numpy.org/doc/stable/reference/typing.html#module-numpy.typing.mypy_plugin
+  entry-point is deprecated in favor of platform-agnostic static type
+  inference. Remove `numpy.typing.mypy_plugin` from the `plugins` section of
+  your mypy configuration; if that surfaces new errors, please open an issue
+  with a minimal reproducer.
 
 Examples                                           *reference-typing-examples*
 
@@ -20441,21 +21092,21 @@ usage and will not typically be used.
 out: ~
 
 The first output can be provided as either a positional or a keyword
-parameter. Keyword ‘out' arguments are incompatible with positional ones.
+parameter. Keyword ‘out’ arguments are incompatible with positional ones.
 
-The ‘out' keyword argument is expected to be a tuple with one entry per
+The ‘out’ keyword argument is expected to be a tuple with one entry per
 output (which can be None for arrays to be allocated by the ufunc). For
 ufuncs with a single output, passing a single array (instead of a tuple
 holding a single array) is also valid.
 
-If ‘out' is None (the default), a uninitialized output array is created,
+If ‘out’ is None (the default), a uninitialized output array is created,
 which will be filled in the ufunc. At the end, this array is returned unless
 it is zero-dimensional, in which case it is converted to a scalar; this
 conversion can be avoided by passing in `out=...`. This can also be spelled
 out=Ellipsis if you think that is clearer.
 
-Note that the output is filled only in the places that the broadcast ‘where'
-is True. If ‘where' is the scalar True (the default), then this corresponds
+Note that the output is filled only in the places that the broadcast ‘where’
+is True. If ‘where’ is the scalar True (the default), then this corresponds
 to all elements of the output, but in other cases, the elements not
 explicitly filled are left with their uninitialized values.
 
@@ -20511,22 +21162,22 @@ dimensions in the output can be controlled with `axes` and `axis`.
 
 casting: ~
 
-May be ‘no', ‘equiv', ‘safe', ‘same_kind', or ‘unsafe'. See |numpy.can_cast|
+May be ‘no’, ‘equiv’, ‘safe’, ‘same_kind’, or ‘unsafe’. See |numpy.can_cast|
 for explanations of the parameter values.
 
 Provides a policy for what kind of casting is permitted. For compatibility
-with previous versions of NumPy, this defaults to ‘unsafe' for numpy < 1.7.
-In numpy 1.7 a transition to ‘same_kind' was begun where ufuncs produce a
-DeprecationWarning for calls which are allowed under the ‘unsafe' rules, but
-not under the ‘same_kind' rules. From numpy 1.10 and onwards, the default is
-‘same_kind'.
+with previous versions of NumPy, this defaults to `unsafe` for numpy < 1.7.
+In numpy 1.7 a transition to ‘same_kind’ was begun where ufuncs produce a
+DeprecationWarning for calls which are allowed under the ‘unsafe’ rules, but
+not under the ‘same_kind’ rules. From numpy 1.10 and onwards, the default is
+‘same_kind’.
 
 order: ~
 
 Specifies the calculation iteration order/memory layout of the output array.
-Defaults to ‘K'. ‘C' means the output should be C-contiguous, ‘F' means
-F-contiguous, ‘A' means F-contiguous if the inputs are F-contiguous and not
-also not C-contiguous, C-contiguous otherwise, and ‘K' means to match the
+Defaults to `K`. ‘C’ means the output should be C-contiguous, ‘F’ means
+F-contiguous, ‘A’ means F-contiguous if the inputs are F-contiguous and not
+also not C-contiguous, C-contiguous otherwise, and ‘K’ means to match the
 element ordering of the inputs as closely as possible.
 
 dtype: ~
@@ -20703,9 +21354,9 @@ add(x1, x2, /[, out, where,         Add arguments element-wise.
     reciprocal(x, /[, out, where,       Return the reciprocal of the argument,
     casting, ...])                      element-wise.
     gcd(x1, x2, /[, out, where,         Returns the greatest common divisor of
-    casting, order, ...])               |x1| and |x2|
-    lcm(x1, x2, /[, out, where,         Returns the lowest common multiple of |x1|
-    casting, order, ...])               and |x2|
+    casting, order, ...])               ∣x1∣ and ∣x2∣
+    lcm(x1, x2, /[, out, where,         Returns the lowest common multiple of ∣x1∣
+    casting, order, ...])               and ∣x2∣
 
   Tip: ~
 

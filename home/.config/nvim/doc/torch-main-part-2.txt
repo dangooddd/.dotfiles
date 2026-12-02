@@ -687,7 +687,7 @@ torch.library.register_autocast(op, device_type, cast_inputs, /, *,
     Parameters: ~
         - op (str | OpOverload) -- The operator to register an autocast
           dispatch rule to.
-        - device_type (str) -- Device type to use. ‘cuda', ‘cpu', ‘xpu', or
+        - device_type (str) -- Device type to use. ‘cuda’, ‘cpu’, ‘xpu’, or
           any other device type that supports autocast. The type is the same
           as the type attribute of a |torch.device|. Thus, you may obtain
           the device type of a tensor using Tensor.device.type.
@@ -1713,6 +1713,8 @@ or ignored.
 By way of example, suppose that we wanted to mask out all values that are
 equal to 0 (represented by the gray) and take the max:
 
+Figure source:
+https://docs.pytorch.org/docs/2.15/_images/tensor_comparison.jpg
 On top is the vanilla tensor example while the bottom is MaskedTensor where
 all the 0's are masked out. This clearly yields a different result depending
 on whether we have the mask, but this flexible structure allows the user to
@@ -2177,7 +2179,7 @@ torch.utils.mobile_optimizer.optimize_for_mobile(script_module,
         - preserved_methods (list[AnyStr] | None) -- A list of methods that
           needed to be preserved when freeze_module pass is invoked
         - backend (str) -- Device type to use for running the result model
-          (‘CPU'(default), ‘Vulkan' or ‘Metal').
+          (‘CPU’(default), ‘Vulkan’ or ‘Metal’).
 
     Returns: ~
         A new optimized torch script module
@@ -2624,7 +2626,7 @@ PYTORCH_ENABLE_MPS_FALLBACK       If 1, falls back to CPU when MPS ops aren't
   up to the lower watermark level by garbage collection or committing
   command buffers more frequently (a.k.a, adaptive commit). Value between 0
   to m_high_watermark_ratio (setting 0.0 disables adaptive commit and
-  garbage collection) e.g., value 0.9 means we ‘attempt' to limit
+  garbage collection) e.g., value 0.9 means we ‘attempt’ to limit
   allocations up to 90% of recommended maximum allocation size.
 
 ----------------------------------------------------------------------------
@@ -2792,16 +2794,17 @@ destructors, the files will remain in the system. This is very serious,
 because they keep using up the memory until the system is restarted, or
 they're freed manually.
 
-To counter the problem of shared memory file leaks,
-|multiprocessing-module-torch.multiprocessing| will spawn a daemon named
-`torch_shm_manager` that will isolate itself from the current process group,
-and will keep track of all shared memory allocations. Once all processes
-connected to it exit, it will wait a moment to ensure there will be no new
-connections, and will iterate over all shared memory files allocated by the
-group. If it finds that any of them still exist, they will be deallocated.
-We've tested this method and it proved to be robust to various failures.
-Still, if your system has high enough limits, and `file_descriptor` is a
-supported strategy, we do not recommend switching to this one.
+To counter the problem of shared memory file leaks, `torch.multiprocessing`
+https://docs.pytorch.org/docs/2.15/multiprocessing.html#module-torch.multiprocessing
+will spawn a daemon named `torch_shm_manager` that will isolate itself from
+the current process group, and will keep track of all shared memory
+allocations. Once all processes connected to it exit, it will wait a moment
+to ensure there will be no new connections, and will iterate over all shared
+memory files allocated by the group. If it finds that any of them still
+exist, they will be deallocated. We've tested this method and it proved to
+be robust to various failures. Still, if your system has high enough limits,
+and `file_descriptor` is a supported strategy, we do not recommend switching
+to this one.
 
 SPAWNING SUBPROCESSES                  *multiprocessing-spawning-subprocesses*
 
@@ -2863,8 +2866,9 @@ torch.multiprocessing.spawn.spawn(fn, args=(), nprocs=1, join=True,
 class torch.multiprocessing.SpawnContext
 *torch.multiprocessing.SpawnContext*
 
-    Returned by |multiprocessing-module-torch.multiprocessing.spawn| when
-    called with `join=False`.
+    Returned by `spawn()`
+    https://docs.pytorch.org/docs/2.15/multiprocessing.html#module-torch.multiprocessing.spawn
+    when called with `join=False`.
 
     join(timeout=None, grace_period=None)
     *torch.multiprocessing.SpawnContext.join*
@@ -3052,6 +3056,8 @@ contiguous chunk of memory and maintain additional metadata to specify batch
 item boundaries. For the `torch.jagged` layout, the contiguous chunk of
 memory is stored in the `values` component, with the `offsets` component
 delineating batch item boundaries for the ragged dimension.
+
+Figure source: https://docs.pytorch.org/docs/2.15/_images/njt_visual.png
 
 It's possible to directly access the underlying NJT components when
 necessary.
@@ -3264,7 +3270,7 @@ NJTs work out-of-the-box and graph-break-free both when passed as inputs to
 a compiled function or module OR when instantiated in-line within the
 function.
 
-  Note: ~: ~
+  Note: ~
 
   >text
       If you're not able to utilize ``torch.compile()`` for your use case, performance and memory
@@ -3445,8 +3451,9 @@ torch.nested.nested_tensor(tensor_list, *, dtype=None, layout=None,
     device=None, requires_grad=False, pin_memory=False)
 
     Constructs a nested tensor with no autograd history (also known as a
-    “leaf tensor”, see |notes-autograd-autograd-mechanics|) from
-    `tensor_list` a list of tensors.
+    “leaf tensor”, see Autograd mechanics
+    https://docs.pytorch.org/docs/2.15/notes/autograd.html#autograd-mechanics)
+    from `tensor_list` a list of tensors.
 
     Parameters: ~
         - tensor_list (List[array_like]) -- a list of tensors, or anything
@@ -3731,7 +3738,7 @@ torch.nested.narrow(tensor, dim, start, length, layout=torch.strided)
     strided tensor. This follows similar semantics to torch.Tensor.narrow,
     where in the `dim`-th dimension the new nested tensor shows only the
     elements in the interval [start, start+length). As nested
-    representations allow for a different start and length at each ‘row' of
+    representations allow for a different start and length at each ‘row’ of
     that dimension, `start` and `length` can also be tensors of shape
     tensor.shape[0].
 
@@ -4132,7 +4139,7 @@ https://docs.python.org/3/library/typing.html#typing.Literal['AUTO',
 
 This option cannot be combined with legacy knobs such as
 `FORCE_USE_FLEX_ATTENTION`. Raises an error if the requested backend cannot
-be used. Default: “AUTO”
+be used. Default: `AUTO`
 
 BLOCKS_ARE_CONTIGUOUS : bool
 *torch.nn.attention.flex_attention.FlexKernelOptions.BLOCKS_ARE_CONTIGUOUS*
@@ -4151,13 +4158,13 @@ BLOCK_M1 : int
 *torch.nn.attention.flex_attention.FlexKernelOptions.BLOCK_M1*
 
     Thread block size for Q dimension in backward pass. Use as
-    ‘bwd_BLOCK_M1'. Default is determined by autotuning.
+    ‘bwd_BLOCK_M1’. Default is determined by autotuning.
 
 BLOCK_M2 : int
 *torch.nn.attention.flex_attention.FlexKernelOptions.BLOCK_M2*
 
     Thread block size for second Q dimension in backward pass. Use as
-    ‘bwd_BLOCK_M2'. Default is determined by autotuning.
+    ‘bwd_BLOCK_M2’. Default is determined by autotuning.
 
 BLOCK_N : int *torch.nn.attention.flex_attention.FlexKernelOptions.BLOCK_N*
 
@@ -4169,13 +4176,13 @@ BLOCK_N1 : int
 *torch.nn.attention.flex_attention.FlexKernelOptions.BLOCK_N1*
 
     Thread block size for K/V dimension in backward pass. Use as
-    ‘bwd_BLOCK_N1'. Default is determined by autotuning.
+    ‘bwd_BLOCK_N1’. Default is determined by autotuning.
 
 BLOCK_N2 : int
 *torch.nn.attention.flex_attention.FlexKernelOptions.BLOCK_N2*
 
     Thread block size for second K/V dimension in backward pass. Use as
-    ‘bwd_BLOCK_N2'. Default is determined by autotuning.
+    ‘bwd_BLOCK_N2’. Default is determined by autotuning.
 
 FORCE_USE_FLEX_ATTENTION : bool
 *torch.nn.attention.flex_attention.FlexKernelOptions.FORCE_USE_FLEX_ATTENTION*
@@ -4467,8 +4474,8 @@ to(device)
 
     Parameters: ~
         device (|torch.device| or str) -- The target device to move the
-        BlockMask to. Can be a torch.device object or a string (e.g., ‘cpu',
-        ‘cuda:0').
+        BlockMask to. Can be a torch.device object or a string (e.g., ‘cpu’,
+        ‘cuda:0’).
 
     Returns: ~
         A new BlockMask instance with all tensor components moved to the
@@ -4791,8 +4798,9 @@ fractional_max_pool3d  Applies 3D fractional max pooling over an input signal
 
 ATTENTION MECHANISMS                      *nn.functional-attention-mechanisms*
 
-The |nn.attention.bias-module-torch.nn.attention.bias| module contains
-attention_biases that are designed to be used with
+The `torch.nn.attention.bias`
+https://docs.pytorch.org/docs/2.15/nn.attention.bias.html#module-torch.nn.attention.bias
+module contains attention_biases that are designed to be used with
 scaled_dot_product_attention.
 
 scaled_dot_product_attention  scaled_dot_product_attention(query, key, value,
@@ -6107,15 +6115,16 @@ TORCH.EXPORT-BASED ONNX EXPORTER       *onnx-torch-export-based-onnx-exporter*
 The torch.export-based ONNX exporter is the newest exporter for PyTorch 2.6
 and newer
 
-|user_guide-torch_compiler-export-torch-export| engine is leveraged to
-produce a traced graph representing only the Tensor computation of the
-function in an Ahead-of-Time (AOT) fashion. The resulting traced graph (1)
-produces normalized operators in the functional ATen operator set (as well
-as any user-specified custom operators), (2) has eliminated all Python
-control flow and data structures (with certain exceptions), and (3) records
-the set of shape constraints needed to show that this normalization and
-control-flow elimination is sound for future inputs, before it is finally
-translated into an ONNX graph.
+torch.export
+https://docs.pytorch.org/docs/2.15/user_guide/torch_compiler/export.html#torch-export
+engine is leveraged to produce a traced graph representing only the Tensor
+computation of the function in an Ahead-of-Time (AOT) fashion. The resulting
+traced graph (1) produces normalized operators in the functional ATen
+operator set (as well as any user-specified custom operators), (2) has
+eliminated all Python control flow and data structures (with certain
+exceptions), and (3) records the set of shape constraints needed to show
+that this normalization and control-flow elimination is sound for future
+inputs, before it is finally translated into an ONNX graph.
 
 |torch.onnx.export|
 
@@ -6473,15 +6482,16 @@ torch.export-based ONNX Exporter                           *torch.onnx.export*
 
 OVERVIEW                                                *onnx_export-overview*
 
-|user_guide-torch_compiler-export-torch-export| engine is leveraged to
-produce a traced graph representing only the Tensor computation of the
-function in an Ahead-of-Time (AOT) fashion. The resulting traced graph (1)
-produces normalized operators in the functional ATen operator set (as well
-as any user-specified custom operators), (2) has eliminated all Python
-control flow and data structures (with certain exceptions), and (3) records
-the set of shape constraints needed to show that this normalization and
-control-flow elimination is sound for future inputs, before it is finally
-translated into an ONNX graph.
+torch.export
+https://docs.pytorch.org/docs/2.15/user_guide/torch_compiler/export.html#torch-export
+engine is leveraged to produce a traced graph representing only the Tensor
+computation of the function in an Ahead-of-Time (AOT) fashion. The resulting
+traced graph (1) produces normalized operators in the functional ATen
+operator set (as well as any user-specified custom operators), (2) has
+eliminated all Python control flow and data structures (with certain
+exceptions), and (3) records the set of shape constraints needed to show
+that this normalization and control-flow elimination is sound for future
+inputs, before it is finally translated into an ONNX graph.
 
 In addition, during the export process, memory usage is significantly
 reduced.
@@ -6585,6 +6595,9 @@ be serialized into a Protobuf file https://protobuf.dev/ using the
 INSPECTING THE ONNX MODEL USING GUI
 
 You can view the exported model using Netron https://netron.app/.
+
+MLP model as viewed using Netron
+https://docs.pytorch.org/docs/2.15/_images/onnx_dynamo_mlp_model.png
 
 WHEN THE CONVERSION FAILS              *onnx_export-when-the-conversion-fails*
 
@@ -8187,8 +8200,9 @@ torch.optim                                            *torch.optim.Optimizer*
 
 *optim-torch-optim*
 
-|optim-module-torch.optim| is a package implementing various optimization
-algorithms.
+`torch.optim`
+https://docs.pytorch.org/docs/2.15/optim.html#module-torch.optim is a
+package implementing various optimization algorithms.
 
 Most commonly used methods are already supported, and the interface is
 general enough, so that more sophisticated ones can also be easily
@@ -8196,9 +8210,10 @@ integrated in the future.
 
 HOW TO USE AN OPTIMIZER                        *optim-how-to-use-an-optimizer*
 
-To use |optim-module-torch.optim| you have to construct an optimizer object
-that will hold the current state and will update the parameters based on the
-computed gradients.
+To use `torch.optim`
+https://docs.pytorch.org/docs/2.15/optim.html#module-torch.optim you have to
+construct an optimizer object that will hold the current state and will
+update the parameters based on the computed gradients.
 
 Constructing it                                        *optim-constructing-it*
 
@@ -8403,8 +8418,8 @@ even faster fused implementations, which fuse the big chunks of computation
 into one kernel. We can think of foreach implementations as fusing
 horizontally and fused implementations as fusing vertically on top of that.
 
-In general, the performance ordering of the 3 implementations is fused > 
-foreach > for-loop. So when applicable, we default to foreach over for-loop.
+In general, the performance ordering of the 3 implementations is fused
+> foreach > for-loop. So when applicable, we default to foreach over for-loop.
 Applicable means the foreach implementation is available, the user has not
 specified any implementation-specific kwargs (e.g., fused, foreach,
 differentiable), and all tensors are native. Note that while fused should be
@@ -8482,7 +8497,8 @@ singleton tensors and update them in place, except
 number.
 
 The public functional optimizer APIs are exposed uniformly from
-|optim.functional-module-torch.optim.functional|:
+`torch.optim.functional`
+https://docs.pytorch.org/docs/2.15/optim.functional.html#module-torch.optim.functional:
 
 Optimizer   Functional API
 ----------  ------------------------------------------------------------------
@@ -9479,7 +9495,7 @@ If you would like to see how a given module `src` depends on `foo`, the
 graph showing all the dependency paths between `src` and `foo`.
 
 If you would just like to see the whole dependency graph of your
-:class:`PackageExporter`, you can use
+|torch.package.PackageExporter|, you can use
 |torch.package.PackageExporter.dependency_graph_string|.
 
    *package-include-arbitrary-resources-with-my-package-and-access-them-later*
@@ -9728,7 +9744,7 @@ packaged code.
 Using `importlib.resources` is the recommended way to access package
 contents from within packaged code, since it complies with the Python
 standard. However, it is also possible to access the parent
-:class:`PackageImporter` instance itself from within packaged code.
+|torch.package.PackageImporter| instance itself from within packaged code.
 
 >python
     # bar.py:
@@ -10840,7 +10856,7 @@ torch.package.analyze.find_first_use_of_broken_modules.find_first_use_of_broken_
 
     E.g. broken module m.n.o was added to a dependency graph while
     processing a.b.c, then re-encountered while processing d.e.f. This
-    method would return {‘m.n.o': [‘a', ‘b', ‘c']}
+    method would return {‘m.n.o’: [‘a’, ‘b’, ‘c’]}
 
     Parameters: ~
         exc (|torch.package.PackagingError|) -- a PackagingError
@@ -10873,7 +10889,7 @@ torch.package.analyze.trace_dependencies.trace_dependencies(callable,
         - callable (Callable[[Any], Any]) -- The callable to execute and
           trace.
         - inputs (Iterable[tuple[Any, ...]]) -- The input to use during
-          tracing. The modules used by ‘callable' when invoked by each set
+          tracing. The modules used by ‘callable’ when invoked by each set
           of inputs are union-ed to determine all modules used by the
           callable for the purposes of packaging.
 
@@ -10898,8 +10914,9 @@ the execution trace.
 
   Note: ~
 
-  An earlier version of the API in |autograd-module-torch.autograd| module
-  is considered legacy and will be deprecated.
+  An earlier version of the API in `torch.autograd`
+  https://docs.pytorch.org/docs/2.15/autograd.html#module-torch.autograd
+  module is considered legacy and will be deprecated.
 
 torch.profiler.profiler.schedule(*, wait, warmup, active, repeat=0,
     skip_first=0, skip_first_wait=0)
@@ -10944,7 +10961,7 @@ torch.profiler.profiler.tensorboard_trace_handler(dir_name,
     Outputs tracing files to directory of `dir_name`, then that directory
     can be directly delivered to tensorboard as logdir. `worker_name` should
     be unique for each worker in distributed scenario, it will be set to
-    ‘[hostname]_[pid]' by default.
+    ‘[hostname]_[pid]’ by default.
 
 API REFERENCE                                         *profiler-api-reference*
 
@@ -13688,8 +13705,9 @@ transferred to the local worker in the future. RRefs can be used in
 multi-machine training by holding references to nn.Modules
 https://pytorch.org/docs/stable/nn.html#torch.nn.Module that exist on other
 workers, and calling the appropriate functions to retrieve or modify their
-parameters during training. See |rpc-rref-remote-reference-protocol| for
-more details.
+parameters during training. See Remote Reference Protocol
+https://docs.pytorch.org/docs/2.15/rpc/rref.html#remote-reference-protocol
+for more details.
 
                                                 *torch.distributed.rpc.PyRRef*
 
@@ -14119,7 +14137,8 @@ applications may send and receive gradient recording tensors over RPC. In
 the forward pass, we record when gradient recording tensors are sent over
 RPC and during the backward pass we use this information to perform a
 distributed backward pass using RPC. For more details see
-|rpc-distributed_autograd-distributed-autograd-design|.
+Distributed Autograd Design
+https://docs.pytorch.org/docs/2.15/rpc/distributed_autograd.html#distributed-autograd-design.
 
                                          *torch.distributed.autograd.backward*
 
@@ -14248,18 +14267,21 @@ The distributed autograd design note covers the design of the RPC-based
 distributed autograd framework that is useful for applications such as model
 parallel training.
 
-- |rpc-distributed_autograd-distributed-autograd-design|
+- Distributed Autograd Design
+  https://docs.pytorch.org/docs/2.15/rpc/distributed_autograd.html#distributed-autograd-design
 
 The RRef design note covers the design of the |rpc-rref| (Remote REFerence)
 protocol used to refer to values on remote workers by the framework.
 
-- |rpc-rref-remote-reference-protocol|
+- Remote Reference Protocol
+  https://docs.pytorch.org/docs/2.15/rpc/rref.html#remote-reference-protocol
 
 TUTORIALS                                                      *rpc-tutorials*
 
 The RPC tutorials introduce users to the RPC framework, provide several
-example applications using |rpc-distributed-rpc-framework| APIs, and
-demonstrate how to use the profiler
+example applications using torch.distributed.rpc
+https://docs.pytorch.org/docs/2.15/rpc.html#distributed-rpc-framework APIs,
+and demonstrate how to use the profiler
 https://pytorch.org/docs/stable/autograd.html#profiler to profile RPC-based
 workloads.
 
@@ -15772,7 +15794,9 @@ sparse.spdiags            Creates a sparse 2D tensor by placing the values
 
 Other functions                                       *sparse-other-functions*
 
-The following |torch-module-torch| functions support sparse tensors:
+The following `torch`
+https://docs.pytorch.org/docs/2.15/torch.html#module-torch functions support
+sparse tensors:
 
 |torch.cat| |torch.dstack| |torch.empty| |torch.empty_like| |torch.hstack|
 |torch.index_select| |torch.is_complex| |torch.is_floating_point|
@@ -15794,7 +15818,7 @@ sparse.as_sparse_gradcheck  Decorate function, to extend gradcheck for sparse
 
 Zero-preserving unary functions       *sparse-zero-preserving-unary-functions*
 
-We aim to support all ‘zero-preserving unary functions': functions of one
+We aim to support all ‘zero-preserving unary functions’: functions of one
 argument that map zero to zero.
 
 If you find that we are missing a zero-preserving unary function that you
@@ -16230,7 +16254,9 @@ torch.special.gammainc(input, other, *, out=None) → |torch.Tensor|
     See |torch.special.gammaincc| and |torch.special.gammaln| for related
     functions.
 
-    Supports |notes-broadcasting-broadcasting-semantics| and float inputs.
+    Supports broadcasting to a common shape
+    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics
+    and float inputs.
 
       Note: ~
 
@@ -16279,7 +16305,9 @@ torch.special.gammaincc(input, other, *, out=None) → |torch.Tensor|
     See |torch.special.gammainc| and |torch.special.gammaln| for related
     functions.
 
-    Supports |notes-broadcasting-broadcasting-semantics| and float inputs.
+    Supports broadcasting to a common shape
+    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics
+    and float inputs.
 
       Note: ~
 
@@ -19407,8 +19435,16 @@ torch.uint64 [4] [2]                     64-bit integer (unsigned)
 torch.int64 or torch.long                64-bit integer (signed)
 torch.bool                               Boolean
 
-[4]
-(|docs-2.15-tensor_attributes-id1|,|docs-2.15-tensor_attributes-id2|,|docs-2.15-tensor_attributes-id4|,|docs-2.15-tensor_attributes-id5|,|docs-2.15-tensor_attributes-id7|,|docs-2.15-tensor_attributes-id9|,|docs-2.15-tensor_attributes-id11|,|docs-2.15-tensor_attributes-id14|,|docs-2.15-tensor_attributes-id16|,|docs-2.15-tensor_attributes-id18|)
+[4] (1 https://docs.pytorch.org/docs/2.15/tensor_attributes.html#id1,2
+https://docs.pytorch.org/docs/2.15/tensor_attributes.html#id2,3
+https://docs.pytorch.org/docs/2.15/tensor_attributes.html#id4,4
+https://docs.pytorch.org/docs/2.15/tensor_attributes.html#id5,5
+https://docs.pytorch.org/docs/2.15/tensor_attributes.html#id7,6
+https://docs.pytorch.org/docs/2.15/tensor_attributes.html#id9,7
+https://docs.pytorch.org/docs/2.15/tensor_attributes.html#id11,8
+https://docs.pytorch.org/docs/2.15/tensor_attributes.html#id14,9
+https://docs.pytorch.org/docs/2.15/tensor_attributes.html#id16,10
+https://docs.pytorch.org/docs/2.15/tensor_attributes.html#id18)
 a shell dtype is a specialized dtype with limited op and backend support.
 Specifically, ops that support tensor creation (`torch.empty`, `torch.fill`,
 `torch.zeros`) and operations which do not peek inside the data elements
@@ -19417,21 +19453,25 @@ inside the data elements such as casting, matrix multiplication, nan/inf
 checks are supported only on a case by case basis, depending on maturity and
 presence of hardware accelerated kernels and established use cases.
 
-[1]
-(|docs-2.15-tensor_attributes-id3|,|docs-2.15-tensor_attributes-id6|,|docs-2.15-tensor_attributes-id8|,|docs-2.15-tensor_attributes-id10|,|docs-2.15-tensor_attributes-id12|)
+[1] (1 https://docs.pytorch.org/docs/2.15/tensor_attributes.html#id3,2
+https://docs.pytorch.org/docs/2.15/tensor_attributes.html#id6,3
+https://docs.pytorch.org/docs/2.15/tensor_attributes.html#id8,4
+https://docs.pytorch.org/docs/2.15/tensor_attributes.html#id10,5
+https://docs.pytorch.org/docs/2.15/tensor_attributes.html#id12)
 The “fn”, “fnu” and “fnuz” dtype suffixes mean: “f” - finite value encodings
 only, no infinity; “n” - nan value encodings differ from the IEEE spec; “uz”
 - “unsigned zero” only, i.e. no negative zero encoding
 
-[2]
-(|docs-2.15-tensor_attributes-id15|,|docs-2.15-tensor_attributes-id17|,|docs-2.15-tensor_attributes-id19|)
+[2] (1 https://docs.pytorch.org/docs/2.15/tensor_attributes.html#id15,2
+https://docs.pytorch.org/docs/2.15/tensor_attributes.html#id17,3
+https://docs.pytorch.org/docs/2.15/tensor_attributes.html#id19)
 Unsigned types asides from `uint8` are currently planned to only have
 limited support in eager mode (they primarily exist to assist usage with
 torch.compile); if you need eager support and the extra range is not needed,
 we recommend using their signed variants instead. See pytorch/pytorch#58734
 https://github.com/pytorch/pytorch/issues/58734 for more details.
 
-[|docs-2.15-tensor_attributes-id13|]
+[3 https://docs.pytorch.org/docs/2.15/tensor_attributes.html#id13]
 The `torch.float4_e2m1fn_x2` dtype represents two 4-bit values packed into a
 byte. Note that PyTorch operations which modify the shape/strides of a
 tensor (such as transposing) operate at the byte boundary and will not
@@ -19929,6 +19969,9 @@ separately in the TensorBoard interface.
 
 Expected result:
 
+Figure source: https://docs.pytorch.org/docs/2.15/_images/hier_tags.png
+
+
 class torch.utils.tensorboard.writer.SummaryWriter(log_dir=None, comment='',
     purge_step=None, max_queue=10, flush_secs=120, filename_suffix='')
 
@@ -19953,7 +19996,7 @@ __init__(log_dir=None, comment='', purge_step=None, max_queue=10,
         - log_dir (str) -- Save directory location. Default is
           runs/CURRENT_DATETIME_HOSTNAME, which changes after each run. Use
           hierarchical folder structure to compare between runs easily. e.g.
-          pass in ‘runs/exp1', ‘runs/exp2', etc. for each new experiment to
+          pass in ‘runs/exp1’, ‘runs/exp2’, etc. for each new experiment to
           compare across them.
         - comment (str) -- Comment log_dir suffix appended to the default
           `log_dir`. If `log_dir` is assigned, this argument has no effect.
@@ -19962,7 +20005,7 @@ __init__(log_dir=None, comment='', purge_step=None, max_queue=10,
           to `T` will be purged and hidden from TensorBoard. Note that
           crashed and resumed experiments should have the same `log_dir`.
         - max_queue (int) -- Size of the queue for pending events and
-          summaries before one of the ‘add' calls forces a flush to disk.
+          summaries before one of the ‘add’ calls forces a flush to disk.
           Default is ten items.
         - flush_secs (int) -- How often, in seconds, to flush the pending
           events and summaries to disk. Default is every two minutes.
@@ -20018,6 +20061,8 @@ add_scalar(tag, scalar_value, global_step=None, walltime=None,
 
     Expected result:
 
+    Figure source: https://docs.pytorch.org/docs/2.15/_images/add_scalar.png
+
                     *torch.utils.tensorboard.writer.SummaryWriter.add_scalars*
 
 add_scalars(main_tag, tag_scalar_dict, global_step=None, walltime=None)
@@ -20049,6 +20094,9 @@ add_scalars(main_tag, tag_scalar_dict, global_step=None, walltime=None)
 
     Expected result:
 
+    Figure source:
+    https://docs.pytorch.org/docs/2.15/_images/add_scalars.png
+
                   *torch.utils.tensorboard.writer.SummaryWriter.add_histogram*
 
 add_histogram(tag, values, global_step=None, bins='tensorflow',
@@ -20062,7 +20110,7 @@ add_histogram(tag, values, global_step=None, bins='tensorflow',
           https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray,
           or string/blobname) -- Values to build histogram
         - global_step (int) -- Global step value to record
-        - bins (str) -- One of {‘tensorflow','auto', ‘fd', ...}. This
+        - bins (str) -- One of {‘tensorflow’,'auto', ‘fd’, ...}. This
           determines how the bins are made. You can find other options in:
           https://numpy.org/doc/stable/reference/generated/numpy.histogram.html
         - walltime (float) -- Optional override default walltime
@@ -20081,6 +20129,9 @@ add_histogram(tag, values, global_step=None, bins='tensorflow',
 <
 
     Expected result:
+
+    Figure source:
+    https://docs.pytorch.org/docs/2.15/_images/add_histogram.png
 
                       *torch.utils.tensorboard.writer.SummaryWriter.add_image*
 add_image(tag, img_tensor, global_step=None, walltime=None,
@@ -20132,10 +20183,10 @@ Examples: ~
 
 Expected result:
 
-                     *torch.utils.tensorboard.writer.SummaryWriter.add_images*
-
+Figure source: https://docs.pytorch.org/docs/2.15/_images/add_image.png
 add_images(tag, img_tensor, global_step=None, walltime=None,
     dataformats='NCHW')
+    *torch.utils.tensorboard.writer.SummaryWriter.add_images*
 
     Add batched image data to summary.
 
@@ -20175,9 +20226,9 @@ Examples: ~
 
 Expected result:
 
-                     *torch.utils.tensorboard.writer.SummaryWriter.add_figure*
-
+Figure source: https://docs.pytorch.org/docs/2.15/_images/add_images.png
 add_figure(tag, figure, global_step=None, close=True, walltime=None)
+    *torch.utils.tensorboard.writer.SummaryWriter.add_figure*
 
     Render matplotlib figure into an image and add it to summary.
 
@@ -20363,7 +20414,7 @@ add_pr_curve(tag, labels, predictions, global_step=None, num_thresholds=127,
 
 add_custom_scalars(layout)
 
-    Create special chart by collecting charts tags in ‘scalars'.
+    Create special chart by collecting charts tags in ‘scalars’.
 
     NOTE: This function can only be called once for each SummaryWriter()
     object.
@@ -20490,6 +20541,8 @@ add_hparams(hparam_dict, metric_dict, hparam_domain_discrete=None,
 
     Expected result:
 
+    Figure source: https://docs.pytorch.org/docs/2.15/_images/add_hparam.png
+
                           *torch.utils.tensorboard.writer.SummaryWriter.flush*
 
 flush()
@@ -20580,9 +20633,9 @@ single value:
 
 For more information about indexing, see |torch-indexing-slicing-joining|
 
-A tensor can be created with `requires_grad=True` so that
-|autograd-module-torch.autograd| records operations on them for automatic
-differentiation.
+A tensor can be created with `requires_grad=True` so that `torch.autograd`
+https://docs.pytorch.org/docs/2.15/autograd.html#module-torch.autograd
+records operations on them for automatic differentiation.
 
 >python
     >>> x = torch.tensor([[1., -1.], [1., 1.]], requires_grad=True)
@@ -22779,7 +22832,7 @@ torch.serialization.check_module_version_greater_or_equal(module,
 
     Check if a module's version satisfies requirements
 
-    Usually, a module's version string will be like ‘x.y.z', which would be
+    Usually, a module's version string will be like ‘x.y.z’, which would be
     represented as a tuple (x, y, z), but sometimes it could be an
     unexpected format. If the version string does not match the given
     tuple's format up to the length of the tuple, then error and exit or
@@ -23661,8 +23714,9 @@ vdot                  Computes the dot product of two 1D vectors along a
 
 Foreach Operations                                  *torch-foreach-operations*
 
-You can find our foreach APIs at |foreach-module-torch.foreach|. While the
-private `torch._foreach_*` APIs remain available to support backwards
+You can find our foreach APIs at `torch.foreach`
+https://docs.pytorch.org/docs/2.15/foreach.html#module-torch.foreach. While
+the private `torch._foreach_*` APIs remain available to support backwards
 compatibility during migration, we recommend using the public APIs.
 
 UTILITIES                                                    *torch-utilities*
@@ -24267,10 +24321,10 @@ can be used to explore the snapshot.
   By default, the memory profiler only has visibility into CUDA device
   memory allocated and managed through the PyTorch allocator (e.g.,
   `torch.empty(..., device='cuda')`,
-  :func:`torch.cuda.memory.CUDAPluggableAllocator`). CPU pinned memory (host
+  `torch.cuda.memory.CUDAPluggableAllocator`). CPU pinned memory (host
   memory) can optionally be included by passing
   `record_pinned_host_memory=True` to
-  :func:`~torch.cuda.memory._record_memory_history`; see
+  |torch.cuda.memory._record_memory_history|; see
   |torch_cuda_memory-pinned-host-memory| below.
 
   Any memory allocated directly from CUDA APIs in C++ (e.g., `cudaMalloc`,
@@ -24341,6 +24395,9 @@ block was allocated, and details like its address. The detail slider can be
 adjusted to render fewer allocations and improve performance when there is a
 lot of data.
 
+Figure source:
+https://docs.pytorch.org/docs/2.15/_images/active_memory_timeline.png
+
 ALLOCATOR STATE HISTORY            *torch_cuda_memory-allocator-state-history*
 
 The Allocator State History shows individual allocator events in a timeline
@@ -24354,6 +24411,8 @@ memory errors are reported as OOM events. Looking at the state of memory
 during an OOM may provide insight into why an allocation failed even though
 reserved memory still exists.
 
+Figure source:
+https://docs.pytorch.org/docs/2.15/_images/allocator_state_history.png
 The stack trace information also reports the address at which an allocation
 occurred. The address b7f064c000000_0 refers to the (b)lock at address
 7f064c000000 which is the “_0”th time this address was allocated. This
@@ -24434,7 +24493,7 @@ torch.cuda.memory._record_memory_history(enabled='all', context='all',
     param enabled: ~
         None, disable recording memory history. “state”, keep information
         for currently allocated memory. “all”, additionally keep a history
-        of all alloc/free calls. Defaults to “all”.
+        of all alloc/free calls. Defaults to `all`.
 
     type enabled: ~
         Literal[None, “state”, “all”], optional
@@ -24443,14 +24502,14 @@ torch.cuda.memory._record_memory_history(enabled='all', context='all',
         None, Do not record any tracebacks. “state”, Record tracebacks for
         currently allocated memory. “alloc”, additionally keep tracebacks
         for alloc calls. “all”, additionally keep tracebacks for free calls.
-        Defaults to “all”.
+        Defaults to `all`.
 
     type context: ~
         Literal[None, “state”, “alloc”, “all”], optional
 
     param stacks: ~
         “python”, include Python, TorchScript, and inductor frames in
-        tracebacks “all”, additionally include C++ frames Defaults to “all”.
+        tracebacks “all”, additionally include C++ frames Defaults to `all`.
 
     type stacks: ~
         Literal[“python”, “all”], optional

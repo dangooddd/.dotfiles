@@ -3878,7 +3878,7 @@ extracts useful features from an input image into a feature map, the
 neck combines and processes the feature maps, and the head uses them to
 make a prediction.
 
-[image]
+Figure source:
 https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/transformers/Backbone.png
 Load a backbone with |transformers.PreTrainedConfig.from_pretrained| and
 use the `out_indices` parameter to determine which layer, given by the
@@ -3923,7 +3923,7 @@ When `out_indices` or `out_features` isn't used, the backbone returns
 the feature map from the last layer. The example code below uses
 `out_indices=(1,)` to get the feature map from the first layer.
 
-[image]
+Figure source:
 https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/transformers/Swin%20Stage%201.png
 
 >python
@@ -8182,7 +8182,7 @@ start of the session.
     transformers chat Qwen/Qwen2.5-0.5B-Instruct
 <
 
-[image]
+Figure source:
 https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/transformers/transformers-chat-cli.png
 You can launch the CLI with arbitrary `generate` flags, with the format
 `arg_1=value_1 arg_2=value_2 ...`
@@ -12016,21 +12016,28 @@ provider gets the fused ops it supports.
     config = OnnxConfig(ort_fusions="dml")
 <
 
-           "cpu"                 "cuda"               "webgpu"              "dml"
----------  --------------------  -------------------  --------------------  -------------------
-Attention  GroupQueryAttention,  GroupQueryAttention  GroupQueryAttention,  MultiHeadAttention,
-with a     rotary included       with its query and   rotary as its own     rotary as its own
-key-value                        key norms; the       RotaryEmbedding       RotaryEmbedding
-cache                            prefill keeps
-                                 MultiHeadAttention
-                                 for now (slower)
-Other      plain ops for now     MultiHeadAttention   MultiHeadAttention    MultiHeadAttention
-attention  (slower)
-Mixture    unfused               MoE                  unfused               unfused
-of
+               "cpu"                 "cuda"               "webgpu"
+-------------  --------------------  -------------------  --------------------
+Attention      GroupQueryAttention,  GroupQueryAttention  GroupQueryAttention,
+with a         rotary included       with its query and   rotary as its own
+key-value                            key norms; the       RotaryEmbedding
+cache                                prefill keeps
+                                     MultiHeadAttention
+                                     for now (slower)
+Other          plain ops for now     MultiHeadAttention   MultiHeadAttention
+attention      (slower)
+Mixture of     unfused               MoE                  unfused
 experts
-CUDA       ---                     static exports can   ---                     ---
-graphs                           replay
+CUDA graphs    ---                     static exports can   ---
+                                     replay
+
+                                  "dml"
+--------------------------------  --------------------------------------------
+Attention with a key-value cache  MultiHeadAttention, rotary as its own
+                                  RotaryEmbedding
+Other attention                   MultiHeadAttention
+Mixture of experts                unfused
+CUDA graphs                       ---
 
 A `"cuda"` graph with `MoE` doesn't run on CPU, since ONNX Runtime's
 `MoE` only exists for CUDA. A `"webgpu"` graph runs in the browser with
@@ -13566,7 +13573,7 @@ have to wait to see the entire generated response all at once. It is
 important in user-facing applications because it reduces perceived
 latency and allows users to see the generation progression.
 
-[image]
+Figure source:
 https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/tgi/streaming-generation-visual-dark_360.gif
   Tip: ~
 
@@ -14180,7 +14187,7 @@ the model does not attend to them. For the
 |transformers-model_doc-lxmert-lxmerttokenizer|, `1` indicates a value
 that should be attended to, while `0` indicates a padded value. This
 attention mask is in the dictionary returned by the tokenizer under the
-key “attention_mask”:
+key `attention_mask`:
 
 >python
     >>> padded_sequences["attention_mask"]
@@ -15180,7 +15187,7 @@ To use partial gradient checkpointing with |transformers.Trainer|, set
     )
 <
 
-[image]
+Figure source:
 https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/transformers/partial-grad-ckpt.png
 
             *transformers-grad_checkpointing-offloading-the-saved-activations*
@@ -15991,13 +15998,13 @@ example below runs processing on an accelerator.
   https://aws.amazon.com/ec2/instance-types/g5/ instance with a NVIDIA
   A10G Tensor Core GPU.
 
-  [image]
+  Figure source:
   https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/transformers/benchmark_results_full_pipeline_detr_fast_padded.png
-  [image]
+  Figure source:
   https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/transformers/benchmark_results_full_pipeline_detr_fast_batched_compiled.png
-  [image]
+  Figure source:
   https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/transformers/benchmark_results_full_pipeline_rt_detr_fast_single.png
-  [image]
+  Figure source:
   https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/transformers/benchmark_results_full_pipeline_rt_detr_fast_batched.png
 
 DYNAMIC RESOLUTION          *transformers-image_processors-dynamic-resolution*
@@ -16115,11 +16122,11 @@ been augmented and preprocessed.
     plt.imshow(img.permute(1, 2, 0))
 <
 
-[image]
+Figure source:
 https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/vision-preprocess-tutorial.png
 before
 
-[image]
+Figure source:
 https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/preprocessed_image.png
 after
 
@@ -16157,7 +16164,9 @@ them together.
 ----------------------------------------------------------------------------
 Transformers                                              *transformers-index*
 
-[image]                                             *transformers-index-image*
+                                                    *transformers-index-image*
+Figure source:
+https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/transformers/transformers_as_a_model_definition.png
 
 Transformers acts as the model-definition framework for state-of-the-art
 machine learning models in text, computer vision, audio, video, and
@@ -18379,7 +18388,7 @@ Self-attention puts each token in relation to each other's tokens. As an
 example, the `Softmax((𝑸𝑲)ᵀ)` matrix of the text input sequence “Hello”,
 “I”, “love”, “you” could look as follows:
 
-[image]
+Figure source:
 https://huggingface.co/blog/assets/163_optimize_llm/self_attn_tokens.png
 
 Each word token is given a probability mass at which it attends all
@@ -18474,7 +18483,8 @@ other is added as a negative integer scaled by a pre-defined value `m`
 to each query-key entry of the `(𝑸𝑲)ᵀ` matrix right before the softmax
 computation.
 
-[image] https://huggingface.co/blog/assets/163_optimize_llm/alibi.png
+Figure source:
+https://huggingface.co/blog/assets/163_optimize_llm/alibi.png
 
 As shown in the ALiBi https://huggingface.co/papers/2108.12409 paper,
 this simple relative positional encoding allows the model to retain a
@@ -19331,7 +19341,7 @@ YouTube video player https://www.youtube-nocookie.com/embed/XvSGPZFEjDY
 Each model repository features versioning, commit history, and diff
 visualization.
 
-[image]
+Figure source:
 https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/vis_diff.png
 Versioning is based on Git https://git-scm.com/ and
 Git Large File Storage (LFS) https://git-lfs.github.com/, and it enables
@@ -19360,7 +19370,7 @@ https://hf.co/docs/hub/models-gated to control who can access a model.
 Gating is common for allowing a select group of users to preview a
 research model before it's made public.
 
-[image]
+Figure source:
 https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/transformers/gated-model.png
 A model repository also includes an inference widget
 https://hf.co/docs/hub/models-widgets for users to directly interact
@@ -19449,7 +19459,7 @@ The Hub web interface is a no-code approach for uploading a model.
 1. Create a new repository by selecting New Model
    https://huggingface.co/new.
 
-[image]
+Figure source:
 https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/new_model_repo.png
 Add some information about your model:
 
@@ -19464,7 +19474,7 @@ Add some information about your model:
    drag-and-drop a file to your repository. Add a commit message and
    click on Commit changes to main to commit the file.
 
-[image]
+Figure source:
 https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/upload_file.png
 
 MODEL CARD                             *transformers-model_sharing-model-card*
@@ -22828,21 +22838,25 @@ Adding custom arguments
 
 There are three ways to add custom arguments to a processor:
 
-Where to add             Use for      Default    Configurable  Example
-                                      value      at runtime
------------------------  -----------  ---------  ------------  ----------------
-__init__                 Settings     Typically  No            image_seq_length
-                         saved in     has a                    in
-                         the config   default                  Gemma3Processor
+Where to add             Use for           Default value     Configurable at
+                                                             runtime
+-----------------------  ----------------  ----------------  -----------------
+__init__                 Settings saved    Typically has a   No
+                         in the config     default
                          (model
                          properties)
-__call__                 Inputs only  No         Yes           images, labels,
-                         known at     default                  suffix, etc.
-                         runtime      or None
-Custom                   Settings     Set as     Yes           use_image_id in
-MyModelProcessingKwargs  that can be  processor                MiniCPMV4_
-class                    configured   class                    7Processor
-                         at runtime   attribute
+__call__                 Inputs only       No default or     Yes
+                         known at runtime  None
+Custom                   Settings that     Set as processor  Yes
+MyModelProcessingKwargs  can be            class attribute
+class                    configured at
+                         runtime
+
+Where to add                          Example
+------------------------------------  ----------------------------------------
+__init__                              image_seq_length in Gemma3Processor
+__call__                              images, labels, suffix, etc.
+Custom MyModelProcessingKwargs class  use_image_id in MiniCPMV4_7Processor
 
 Runtime arguments which can have a default must be added to a custom
 `MyModelProcessingKwargs` and will be passed as part of `**kwargs` to
@@ -25014,7 +25028,7 @@ large batch sizes or long sequences.
 This chart shows the expected speedup for a single forward pass on
 |transformers-model_doc-llama| with a sequence length of 512.
 
-[image]
+Figure source:
 https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/transformers/Meta-Llama-3-8B-Instruct%2C%20seqlen%20%3D%20512%2C%20python%2C%20w_%20compile.png
 
                      *transformers-perf_infer_gpu_multi-design-implementation*
@@ -25287,7 +25301,7 @@ There are three ZeRO stages:
 - Stage 2 partitions the optimizer and gradient states
 - Stage 3 partitions the optimizer, gradient, and parameters
 
-[image]
+Figure source:
 https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/parallelism-zero.png
 
 MODEL PARALLELISM         *transformers-perf_train_gpu_many-model-parallelism*
@@ -25360,7 +25374,7 @@ GPUs 2 and 3 and reduce idle time.
 This approach optimizes parallel data processing by reducing idle GPU
 utilization.
 
-[image]
+Figure source:
 https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/parallelism-zero-dp-pp.png
 
 *transformers-perf_train_gpu_many-zero-data-parallelism-pipeline-parallelism-and-model-parallelism-3d-parallelism*
@@ -25385,7 +25399,7 @@ other pipeline stages.
 This approach is scalable to extremely large models with trillions of
 parameters.
 
-[image]
+Figure source:
 https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/parallelism-deepspeed-3d.png
 
 ----------------------------------------------------------------------------
@@ -27062,7 +27076,7 @@ inference.
 Pass an image - a URL or local path to the image - to
 |transformers-main_classes-pipelines-parent-class-pipeline|.
 
-[image]
+Figure source:
 https://huggingface.co/datasets/Narsil/image_dummy/raw/main/parrots.png
 
 >python

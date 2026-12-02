@@ -1,0 +1,644 @@
+*megatron-bridge-modelopt.txt*	Megatron Bridge documentation: modelopt
+Version 0.7.1 — https://docs.nvidia.com/nemo/megatron-bridge/0.7.1/
+
+==============================================================================
+MODELOPT                                    *megatron-bridge-section-modelopt*
+
+
+----------------------------------------------------------------------------
+Model Optimization                                    *bridge-modelopt-README*
+
+This directory contains comprehensive documentation for optimizing
+models with Megatron Bridge using NVIDIA ModelOpt. Learn how to apply
+various optimization techniques to improve inference efficiency while
+maintaining model quality.
+
+OVERVIEW                                     *bridge-modelopt-README-overview*
+
+NVIDIA ModelOpt provides a suite of model optimization techniques for
+improving inference performance:
+
+- Quantization - Convert models from high-precision (FP32/BF16) to
+  lower-precision formats (FP8, INT8, INT4) for efficient deployment
+- Distillation - Transfer knowledge from a pre-trained teacher model to
+  a smaller, faster student model
+- Pruning - Reduce model size by removing layers (depth) or reducing
+  dimensions (width) such as attention heads and hidden sizes
+
+QUICK NAVIGATION                     *bridge-modelopt-README-quick-navigation*
+
+I want to                                   *bridge-modelopt-README-i-want-to*
+
+🔧 Quantize a pretrained model → See the
+|bridge-modelopt-quantization-post-training-quantization-ptq| for
+complete PTQ workflows (quantize, resume and generate, export)
+
+🏋️ Train with quantization → Check the
+|bridge-modelopt-quantization-quantization-aware-training-qat| for QAT
+workflows
+
+🎓 Distill a teacher model into a smaller student → See
+|bridge-modelopt-distillation| for the KD configuration and recipe
+workflow
+
+✂️ Prune a model to reduce size → See |bridge-modelopt-pruning| for
+Minitron-based pruning to a target parameter count or fixed architecture
+
+REFERENCES                                 *bridge-modelopt-README-references*
+
+- NVIDIA ModelOpt https://github.com/NVIDIA/Model-Optimizer
+
+----------------------------------------------------------------------------
+Knowledge Distillation                          *bridge-modelopt-distillation*
+
+Megatron Bridge provides a streamlined setup for Knowledge Distillation
+(KD) training, making it easy to enable and integrate into your
+workflow. This section explains how to use this feature effectively.
+
+Knowledge Distillation is a technique where a pre-trained model (the
+“teacher”) transfers its learned knowledge to a second model (the
+“student”), which is typically smaller and faster. This process helps
+the student model learn more efficiently by mimicking the behavior of
+the teacher. KD offers two key advantages over traditional training:
+faster convergence and higher final accuracy.
+
+In Megatron Bridge, KD is enabled by NVIDIA Model Optimizer (ModelOpt)
+--- a library to optimize deep-learning models for inference on GPUs.
+
+                 *bridge-modelopt-distillation-knowledge-distillation-process*
+KNOWLEDGE DISTILLATION PROCESS
+
+The KD process involves these steps:
+
+1. Loads Checkpoints: Loads both the student and teacher model
+   checkpoints.
+2. Replaces Loss Function: Replaces the standard loss function with the
+   KL-Divergence between the output logits (and potentially additional
+   losses between pairs of intermediate model states).
+3. Trains Models: Runs forward passes on both models, but executes the
+   backward pass only on the student model.
+4. Saves Checkpoints: Saves only the student model checkpoint, allowing
+   it to be used later in the same manner as before.
+
+LIMITATIONS                         *bridge-modelopt-distillation-limitations*
+
+- Student and teacher models must support the same parallelism strategy.
+- If Pipeline Parallelism is enabled, intermediate-state based KD losses
+  are only supported on the final pipeline stage.
+- Virtual pipeline parallelism is not supported.
+
+CONFIGURATION                     *bridge-modelopt-distillation-configuration*
+
+                  *bridge-modelopt-distillation-knowledge-distillation-config*
+Knowledge Distillation Config
+
+You can configure the KD process via the `ModelOptDistillConfig` class
+or a YAML file. The configuration includes:
+
+- `logit_layers`: The layer names of student and teacher model logit
+  layers. These names correspond to the PyTorch submodule attributes of
+  the Megatron Core model. (For GPT-based models, this is
+  `"output_layer"`). Default: `["output_layer", "output_layer"]`
+- `intermediate_layer_pairs`: A list of pairs of intermediate layer
+  names. These pairs will by default have a Cosine-Similarity loss
+  between them, and if tensor-parallelism is enabled, these layers must
+  have sequence parallel outputs (i.e. LayerNorms), as Cosine loss
+  cannot have a split hidden dimension. Default:
+  `[["decoder.final_layernorm", "decoder.final_layernorm"]]`
+- `skip_lm_loss`: Whether to skip the default language modeling (LM)
+  loss. If `false`, it will be added to the distillation loss. (Note it
+  consumes more memory). Default: `true`
+- `kd_loss_scale`: Relative scale factor for the distillation loss. The
+  cumulative logits-and-intermediate loss gets scaled to `kd_loss_scale`
+  times the magnitude of the LM loss. Not used if `skip_lm_loss` is
+  `true`. Default: `1.0`
+- `logit_kl_temperature`: Temperature variable for KL Divergence loss
+  calculation. Default: `1.0`
+
+When using the provided recipe script, put KD settings under
+`model.kd_config` in the ConfigContainer override file:
+
+>yaml
+    model:
+      kd_config:
+        logit_layers: ["output_layer", "output_layer"]
+        intermediate_layer_pairs:
+          - ["decoder.final_layernorm", "decoder.final_layernorm"]
+        skip_lm_loss: true
+        kd_loss_scale: 1.0
+        logit_kl_temperature: 2.0
+<
+
+USAGE                                     *bridge-modelopt-distillation-usage*
+
+Model Optimizer Script   *bridge-modelopt-distillation-model-optimizer-script*
+
+NVIDIA Model Optimizer provides a general
+Megatron Bridge distillation script
+https://github.com/NVIDIA/Model-Optimizer/tree/main/examples/megatron_bridge#distillation.
+This is the recommended workflow for custom use cases; see the Model
+Optimizer repository for usage details.
+
+Megatron Bridge Recipe   *bridge-modelopt-distillation-megatron-bridge-recipe*
+
+You can also quickly try a knowledge distillation example for distilling
+Llama3.2-3B into Llama3.2-1B with:
+
+>bash
+    uv run -m torch.distributed.run --nproc_per_node=2 examples/distillation/llama/distill_llama32_3b-1b.py
+<
+
+You can customize this by providing a YAML configuration file to
+override default settings:
+
+>bash
+    uv run -m torch.distributed.run --nproc_per_node=2 examples/distillation/llama/distill_llama32_3b-1b.py \
+        --config-file my_custom_config.yaml
+<
+
+It additionally supports Hydra-style CLI overrides for flexible
+configuration (CLI overrides take precedence over YAML):
+
+>bash
+    uv run -m torch.distributed.run --nproc_per_node=2 examples/distillation/llama/distill_llama32_3b-1b.py \
+        --config-file my_custom_config.yaml \
+        train.global_batch_size=512
+<
+
+MODEL SUPPORT                     *bridge-modelopt-distillation-model-support*
+
+Currently, distillation is supported for GPT and Mamba-based model
+providers.
+
+To enable distillation for a model:
+
+1. Set the `teacher` attribute to the teacher model configuration
+2. Configure `kd_config` with desired distillation settings (else uses
+   default)
+3. Use `convert_to_distillation_provider()` to convert your existing
+   model provider
+
+CHECKPOINTING                     *bridge-modelopt-distillation-checkpointing*
+
+During distillation training:
+
+- Only the student model checkpoints are saved
+- Teacher model remains frozen and is not modified
+- Checkpoints can be used for inference or further training like any
+  standard checkpoint
+
+BEST PRACTICES                   *bridge-modelopt-distillation-best-practices*
+
+1. Match Parallelism: Ensure student and teacher use compatible
+   parallelism configurations
+2. Monitor Loss: Track both distillation loss and (if enabled) language
+   modeling loss
+3. Batch Size: Use larger batch sizes for better stability during
+   distillation
+4. Learning Rate: Start with a smaller LR than pretraining
+5. Data Quality: Use high-quality, diverse training data for best
+   distillation results
+
+TROUBLESHOOTING                 *bridge-modelopt-distillation-troubleshooting*
+
+Out of Memory Errors       *bridge-modelopt-distillation-out-of-memory-errors*
+
+- Reduce `train.micro_batch_size`
+- Increase parallelism sizes
+- Set `model.kd_config.skip_lm_loss = True` to save memory
+
+REFERENCES                           *bridge-modelopt-distillation-references*
+
+For more information on the underlying implementation, see:
+
+- NVIDIA Model Optimizer https://github.com/NVIDIA/Model-Optimizer
+
+----------------------------------------------------------------------------
+Pruning                                              *bridge-modelopt-pruning*
+
+Pruning reduces model size by removing redundant parameters (e.g.,
+shrinking hidden dimensions or layers) while preserving accuracy. In
+Megatron Bridge, pruning is provided by
+NVIDIA Model Optimizer (ModelOpt)
+https://github.com/NVIDIA/Model-Optimizer using the Minitron algorithm
+for GPT and Mamba-based models loaded from HuggingFace.
+
+PRE-REQUISITES                        *bridge-modelopt-pruning-pre-requisites*
+
+Running the pruning example requires Megatron-Bridge and Model-Optimizer
+dependencies. We recommend using the NeMo container (e.g.,
+`nvcr.io/nvidia/nemo:26.02`). To use the latest ModelOpt scripts, mount
+your Model-Optimizer repo to the container.
+
+>bash
+    export MODELOPT_DIR=${PWD}/Model-Optimizer # or set to your local Model-Optimizer repository path if you have cloned it
+    if [ ! -d "${MODELOPT_DIR}" ]; then
+      git clone https://github.com/NVIDIA/Model-Optimizer.git ${MODELOPT_DIR}
+    fi
+
+    export DOCKER_IMAGE=nvcr.io/nvidia/nemo:26.02
+    docker run \
+      --gpus all \
+      --shm-size=20g \
+      --net=host \
+      --ulimit memlock=-1 \
+      --rm -it \
+      -v ${MODELOPT_DIR}:/opt/Model-Optimizer \
+      -v ${MODELOPT_DIR}/modelopt:/opt/venv/lib/python3.12/site-packages/modelopt \
+      -w /opt/Model-Optimizer/examples/megatron_bridge \
+      ${DOCKER_IMAGE} bash
+<
+
+Once inside the container, you need to login with your HuggingFace token
+to download gated datasets / models. Note that the default dataset for
+pruning is `nemotron-post-training-dataset-v2`
+https://huggingface.co/datasets/nvidia/Nemotron-Post-Training-Dataset-v2,
+which is gated.
+
+>bash
+    huggingface-cli login --token <your token>
+<
+
+USAGE                                          *bridge-modelopt-pruning-usage*
+
+*bridge-modelopt-pruning-prune-to-a-target-parameter-count-using-neural-architecture-search*
+Prune to a target parameter count (using Neural Architecture Search)
+
+Example: prune Qwen3-8B to 6B on 2 GPUs (Pipeline Parallelism = 2),
+skipping pruning of `num_attention_heads`. Defaults: 1024 samples from
+nemotron-post-training-dataset-v2
+https://huggingface.co/datasets/nvidia/Nemotron-Post-Training-Dataset-v2
+for calibration, at most 20% depth (`num_layers`) and 40% width per
+prunable hyperparameter (`hidden_size`, `ffn_hidden_size`, ...), top-10
+candidates evaluated for MMLU (5% sampled data) to select the best
+model.
+
+>bash
+    uv run python -m torch.distributed.run --nproc_per_node 2 prune_minitron.py \
+        --pp_size 2 \
+        --hf_model_name_or_path Qwen/Qwen3-8B \
+        --prune_target_params 6e9 \
+        --hparams_to_skip num_attention_heads \
+        --output_hf_path /tmp/Qwen3-8B-Pruned-6B
+<
+
+*bridge-modelopt-pruning-prune-to-a-specific-architecture-using-manual-configuration*
+Prune to a specific architecture (using manual configuration)
+
+Example: prune Qwen3-8B to a fixed architecture. Defaults: 1024 samples
+from nemotron-post-training-dataset-v2
+https://huggingface.co/datasets/nvidia/Nemotron-Post-Training-Dataset-v2
+for calibration.
+
+>bash
+    uv run python -m torch.distributed.run --nproc_per_node 2 prune_minitron.py \
+        --pp_size 2 \
+        --hf_model_name_or_path Qwen/Qwen3-8B \
+        --prune_export_config '{"hidden_size": 3584, "ffn_hidden_size": 9216}' \
+        --output_hf_path /tmp/Qwen3-8B-Pruned-6B-manual
+<
+
+To see the full list of options for advanced configurations, run:
+
+>bash
+    uv run python -m torch.distributed.run --nproc_per_node 1 prune_minitron.py --help
+<
+
+                         *bridge-modelopt-pruning-uneven-pipeline-parallelism*
+Uneven pipeline parallelism
+
+If the number of layers is not divisible by the number of GPUs (pipeline
+parallel size), set `--num_layers_in_first_pipeline_stage` and
+`--num_layers_in_last_pipeline_stage`. For example, Qwen3-8B with 36
+layers on 8 GPUs: set both to 3 to get 3-5-5-5-5-5-5-3 layers per GPU.
+
+MORE INFORMATION                    *bridge-modelopt-pruning-more-information*
+
+For more details, see the ModelOpt pruning README
+https://github.com/NVIDIA/Model-Optimizer/tree/main/examples/megatron_bridge#readme.
+
+                   *bridge-modelopt-pruning-next-steps-knowledge-distillation*
+NEXT STEPS: KNOWLEDGE DISTILLATION
+
+Knowledge Distillation is required to recover the performance of the
+pruned model. See the |bridge-modelopt-distillation| guide for more
+details.
+
+----------------------------------------------------------------------------
+Quantization                                    *bridge-modelopt-quantization*
+
+This guide covers model quantization in Megatron Bridge using NVIDIA
+ModelOpt, including post-training quantization (PTQ) and
+quantization-aware training (QAT).
+
+  Note: The scripts referenced in this guide are minimal, hard-coded
+  reference examples. For more comprehensive, production-quality
+  quantization, export, and Quantization Aware Distillation (QAD)
+  scripts, see the NVIDIA Model Optimizer repository:
+  examples/megatron_bridge/
+  https://github.com/NVIDIA/Model-Optimizer/tree/main/examples/megatron_bridge.
+
+TABLE OF CONTENTS             *bridge-modelopt-quantization-table-of-contents*
+
+- |bridge-modelopt-quantization-overview|
+- |bridge-modelopt-quantization-post-training-quantization-ptq|
+- |bridge-modelopt-quantization-programmatic-modelopt-export|
+- |bridge-modelopt-quantization-quantization-aware-training-qat|
+
+OVERVIEW                               *bridge-modelopt-quantization-overview*
+
+Quantization is an effective model optimization technique that
+compresses models by reducing precision from high-precision formats
+(FP16/BF16) to lower-precision formats (NVFP4, FP8, INT8, INT4).
+Quantization with Model Optimizer can compress model size by 2x-4x,
+speeding up inference while preserving model quality.
+
+In Megatron Bridge, quantization is enabled by NVIDIA Model Optimizer
+(ModelOpt) --- a library to quantize and compress deep learning models
+for optimized inference on GPUs. Model Optimizer enables highly
+performant quantization formats including FP8, INT8, INT4, and NVFP4,
+and supports advanced algorithms such as SmoothQuant and AWQ with
+easy-to-use Python APIs.
+
+Quantization Methods       *bridge-modelopt-quantization-quantization-methods*
+
+Megatron Bridge supports two quantization approaches:
+
+                 *bridge-modelopt-quantization-post-training-quantization-ptq*
+Post-Training Quantization (PTQ)
+
+PTQ reduces model precision after training to improve inference
+efficiency without requiring retraining. This is the fastest approach
+and works well for most models.
+
+Process:
+
+1. Load a pretrained model checkpoint
+2. Calibrate the model using a small dataset (typically 128-512 samples)
+   to obtain scaling factors
+3. Produce a quantized checkpoint
+
+                *bridge-modelopt-quantization-quantization-aware-training-qat*
+Quantization-Aware Training (QAT)
+
+Quantization Aware Training (QAT) helps to improve the model accuracy
+beyond post training quantization (PTQ). QAT can further preserve model
+accuracy at low precisions (e.g., INT4, or FP4 in NVIDIA Blackwell
+platform).
+
+Process:
+
+1. Train/fine-tune the model in the original precision without
+   quantization
+2. Quantize the model from step 1 with `mtq.quantize()`
+3. Train/fine-tune the quantized model with a small learning rate (e.g.,
+   1e-5 for Adam optimizer)
+
+  Note: Step 3 is the actual ‘Quantization Aware Training’ step. The
+  optimal hyperparameter setting for QAT can vary depending on the model
+  and training dataset.
+
+  Note: QAT without the original precision training/fine-tuning (i.e.,
+  skipping Step 1) gives worse accuracy. Therefore, un-quantized
+  original precision training/fine-tuning followed by QAT is recommended
+  for best accuracy.
+
+ * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
+
+POST-TRAINING QUANTIZATION (PTQ)            *bridge-modelopt-quantization-id1*
+
+PTQ quantizes a pretrained model by running calibration with a small
+dataset to compute scaling factors. The complete workflow includes:
+quantize → resume and generate → export.
+
+Quantize                               *bridge-modelopt-quantization-quantize*
+
+Use the `examples/quantization/quantize.py` script for LLM PTQ:
+
+>bash
+    uv run python -m torch.distributed.run --nproc_per_node 2 examples/quantization/quantize.py \
+        --hf-model-id meta-llama/Llama-3.2-1B \
+        --export-quant-cfg fp8 \
+        --tp 2 \
+        --megatron-save-path ./llama3_2_1b_fp8
+<
+
+Use the `examples/quantization/quantize_vlm.py` script for VLM PTQ:
+
+>bash
+    uv run python -m torch.distributed.run --nproc_per_node 8 examples/quantization/quantize_vlm.py \
+        --hf-model-id Qwen/Qwen3-VL-30B-A3B-Instruct \
+        --export-quant-cfg fp8 \
+        --megatron-save-path ./Qwen3-VL-30B-A3B-Instruct_fp8 \
+        --tp 4 \
+        --etp 4 \
+        --pp 2 \
+        --calib-size 256
+<
+
+Key Arguments:
+
+- `--hf-model-id` - HuggingFace model ID or local path
+- `--export-quant-cfg` - Quantization format (`fp8`, `nvfp4`, etc.)
+- `--megatron-save-path` - Output checkpoint path
+- `--tp` - Tensor parallelism size
+- `--pp` - Pipeline parallelism size
+- `--ep` - Expert parallelism for MoE models
+- `--etp` - Expert tensor parallelism for MoE models
+- `--calib-size` - Calibration samples for quantization (default: 512)
+
+Resume and Generate         *bridge-modelopt-quantization-resume-and-generate*
+
+Resume the quantized checkpoint and test with text generation using
+`examples/quantization/ptq_generate.py` for LLM:
+
+>bash
+    uv run python -m torch.distributed.run --nproc_per_node 2 examples/quantization/ptq_generate.py \
+        --hf-model-id meta-llama/Llama-3.2-1B \
+        --megatron-load-path ./llama3_2_1b_fp8 \
+        --tp 2
+<
+
+Resume the quantized checkpoint and test with text generation using
+`examples/quantization/ptq_generate_vlm.py` for VLM:
+
+>bash
+    uv run python -m torch.distributed.run --nproc_per_node 8 examples/quantization/ptq_generate_vlm.py \
+        --hf-model-id Qwen/Qwen3-VL-30B-A3B-Instruct \
+        --megatron-load-path ./Qwen3-VL-30B-A3B-Instruct_fp8 \
+        --tp 8 \
+        --ep 8 \
+        --image-path ./demo.jpeg \
+        --prompts "Describe this image."
+<
+
+Key Arguments:
+
+- `--megatron-load-path` - Path to quantized checkpoint
+- `--hf-model-id` - HuggingFace model ID or local path (for tokenizer)
+- `--image-path` - Path to the input image file used for visual-language
+  model prompt generation
+- `--prompts` - Test prompts
+
+Export                                   *bridge-modelopt-quantization-export*
+
+Export the quantized checkpoint to unified HuggingFace format using
+`examples/quantization/export.py`:
+
+>bash
+    uv run python -m torch.distributed.run --nproc_per_node 2 examples/quantization/export.py \
+        --hf-model-id meta-llama/Llama-3.2-1B \
+        --megatron-load-path ./llama3_2_1b_fp8 \
+        --export-dir ./llama3_2_1b_fp8_hf \
+        --tp 2 \
+        --dtype bfloat16
+<
+
+Key Arguments:
+
+- `--export-dir` - Output directory for unified HuggingFace checkpoint
+- `--dtype` - Export data type
+
+                   *bridge-modelopt-quantization-programmatic-modelopt-export*
+Programmatic ModelOpt Export
+
+Use `AutoBridge.export_hf_weights_modelopt()` when you need to stream
+ModelOpt deployment weights from an already-loaded Megatron model
+instead of writing a full checkpoint through the export script. This is
+useful for integrations that consume Hugging Face weight names directly,
+such as inference-engine refit paths.
+
+The API currently only supports `quant_mode="nvfp4"`. Quantized
+parameters are yielded as the original Hugging Face `*.weight` name plus
+the ModelOpt NVFP4 scale tensors:
+
+- `*.weight`
+- `*.weight_scale`
+- `*.weight_scale_2`
+
+Unquantized parameters are yielded under their regular Hugging Face
+names. Quantizer-internal tensors are skipped.
+
+>python
+    from safetensors.torch import save_file
+
+    state_dict = {}
+    for name, weight in bridge.export_hf_weights_modelopt(
+        model,
+        quant_mode="nvfp4",
+        cpu=True,
+        show_progress=False,
+    ):
+        state_dict[name] = weight.contiguous()
+
+    save_file(state_dict, "modelopt-nvfp4.safetensors")
+<
+
+For large models, consume the iterator directly in the downstream writer
+or refit path instead of materializing the full `state_dict`.
+
+>python
+    for name, weight in bridge.export_hf_weights_modelopt(
+        model,
+        quant_mode="nvfp4",
+        ignore_patterns=["lm_head", "*self_attn.o_proj*"],
+        show_progress=False,
+    ):
+        refit_engine.replace_weight(name, weight)
+<
+
+`ignore_patterns` are matched against Hugging Face parameter names. The
+matcher handles the optional `model.` prefix and ModelOpt scale
+suffixes, so a pattern can target the logical parameter name without
+separately listing `*.weight_scale` and `*.weight_scale_2`.
+
+                       *bridge-modelopt-quantization-supported-models-for-ptq*
+Supported Models For PTQ
+
+Model                                                               fp8  nvfp4
+------------------------------------------------------------------  ---  -----
+Llama-3.2-1B                                                        ✅   ✅
+Qwen3-8B                                                            ✅   ✅
+Qwen3-30B-A3B                                                       ✅   ✅
+Qwen3-VL-8B-Instruct                                                ✅   ✅
+Qwen3-VL-30B-A3B-Instruct                                           ✅   ✅
+
+ * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
+
+QUANTIZATION-AWARE TRAINING (QAT)           *bridge-modelopt-quantization-id2*
+
+In QAT, a model quantized using `mtq.quantize()` can be directly
+fine-tuned with the original training pipeline. During QAT, the scaling
+factors inside quantizers are frozen and the model weights are
+fine-tuned.
+
+Complete QAT Workflow     *bridge-modelopt-quantization-complete-qat-workflow*
+
+ *bridge-modelopt-quantization-step-1-create-initial-quantized-checkpoint-ptq*
+Step 1: Create Initial Quantized Checkpoint (PTQ)
+
+>bash
+    uv run python -m torch.distributed.run --nproc_per_node 8 examples/quantization/quantize.py \
+        --hf-model-id meta-llama/Meta-Llama-3-8B \
+        --export-quant-cfg fp8 \
+        --tp 8 \
+        --megatron-save-path /models/llama3_8b_fp8_init
+<
+
+                      *bridge-modelopt-quantization-step-2-configure-training*
+Step 2: Configure Training
+
+Create a YAML configuration file (e.g., `conf/my_qat_config.yaml`):
+
+>yaml
+    model:
+      tensor_model_parallel_size: 4
+      gradient_accumulation_fusion: False
+
+    train:
+      train_iters: 20
+      global_batch_size: 8
+      eval_iters: 0
+
+    scheduler:
+      lr_warmup_iters: 10
+
+    logger:
+      log_interval: 1
+
+    checkpoint:
+      pretrained_checkpoint: /models/llama3_8b_fp8_init
+      save_interval: 20
+      finetune: true
+<
+
+                        *bridge-modelopt-quantization-step-3-run-qat-training*
+Step 3: Run QAT Training
+
+Use `examples/quantization/pretrain_quantized_llama3_8b.py`:
+
+>bash
+    uv run python -m torch.distributed.run --nproc-per-node=4 pretrain_quantized_llama3_8b.py \
+      --config-file=conf/my_qat_config.yaml \
+      --hf-path=meta-llama/Meta-Llama-3-8B
+<
+
+Configuration Overrides:
+
+You can also use command-line overrides:
+
+>bash
+    uv run python -m torch.distributed.run --nproc_per_node 4 pretrain_quantized_llama3_8b.py \
+        model.tensor_model_parallel_size=4 \
+        model.gradient_accumulation_fusion=False \
+        checkpoint.pretrained_checkpoint=/models/llama3_8b_fp8_init
+<
+
+                       *bridge-modelopt-quantization-supported-models-for-qat*
+Supported Models For QAT
+
+Model                                                                  Support
+---------------------------------------------------------------------  -------
+Meta-Llama-3-8B                                                        ✅
+
+ vim:tw=78:ts=8:ft=help:norl:

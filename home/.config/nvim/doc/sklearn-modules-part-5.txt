@@ -1,0 +1,4125 @@
+*sklearn-modules-part-5.txt*	scikit-learn documentation: modules
+Version 1.9.1 — https://scikit-learn.org/1.9/
+
+==============================================================================
+MODULES (PART 5)                              *sklearn-section-modules-part-5*
+
+
+----------------------------------------------------------------------------
+8.3. Preprocessing data                        *sklearn-modules-preprocessing*
+
+*sklearn-modules-preprocessing-preprocessing*
+
+The `sklearn.preprocessing` package provides several common utility
+functions and transformer classes to change raw feature vectors into a
+representation that is more suitable for the downstream estimators.
+
+In general, many learning algorithms such as linear models benefit from
+standardization of the data set (see
+|sklearn-auto_examples-preprocessing-plot_scaling_importance|). If some
+outliers are present in the set, robust scalers or other transformers can be
+more appropriate. The behaviors of the different scalers, transformers, and
+normalizers on a dataset containing marginal outliers are highlighted in
+|sklearn-auto_examples-preprocessing-plot_all_scaling|.
+
+*sklearn-modules-preprocessing-standardization-or-mean-removal-and-variance-scaling*
+8.3.1. STANDARDIZATION, OR MEAN REMOVAL AND VARIANCE SCALING
+
+*sklearn-modules-preprocessing-preprocessing-scaler*
+
+Standardization of datasets is a common requirement for many machine
+learning estimators implemented in scikit-learn; they might behave badly if
+the individual features do not more or less look like standard normally
+distributed data: Gaussian with zero mean and unit variance.
+
+In practice we often ignore the shape of the distribution and just transform
+the data to center it by removing the mean value of each feature, then scale
+it by dividing non-constant features by their standard deviation.
+
+For instance, many elements used in the objective function of a learning
+algorithm (such as the RBF kernel of Support Vector Machines or the l1 and
+l2 regularizers of linear models) may assume that all features are centered
+around zero or have variance in the same order. If a feature has a variance
+that is orders of magnitude larger than others, it might dominate the
+objective function and make the estimator unable to learn from other
+features correctly as expected.
+
+The `preprocessing`
+https://scikit-learn.org/1.9/api/sklearn.preprocessing.html#module-sklearn.preprocessing
+module provides the |sklearn.preprocessing.StandardScaler| utility class,
+which is a quick and easy way to perform the following operation on an
+array-like dataset:
+
+>python
+    >>> from sklearn import preprocessing
+    >>> import numpy as np
+    >>> X_train = np.array([[ 1., -1.,  2.],
+    ...                     [ 2.,  0.,  0.],
+    ...                     [ 0.,  1., -1.]])
+    >>> scaler = preprocessing.StandardScaler().fit(X_train)
+    >>> scaler
+    StandardScaler()
+
+    >>> scaler.mean_
+    array([1., 0., 0.33])
+
+    >>> scaler.scale_
+    array([0.81, 0.81, 1.24])
+
+    >>> X_scaled = scaler.transform(X_train)
+    >>> X_scaled
+    array([[ 0.  , -1.22,  1.33 ],
+           [ 1.22,  0.  , -0.267],
+           [-1.22,  1.22, -1.06 ]])
+<
+
+Scaled data has zero mean and unit variance:
+
+>python
+    >>> X_scaled.mean(axis=0)
+    array([0., 0., 0.])
+
+    >>> X_scaled.std(axis=0)
+    array([1., 1., 1.])
+<
+
+This class implements the `Transformer` API to compute the mean and standard
+deviation on a training set so as to be able to later re-apply the same
+transformation on the testing set. This class is hence suitable for use in
+the early steps of a |sklearn.pipeline.Pipeline|:
+
+>python
+    >>> from sklearn.datasets import make_classification
+    >>> from sklearn.linear_model import LogisticRegression
+    >>> from sklearn.model_selection import train_test_split
+    >>> from sklearn.pipeline import make_pipeline
+    >>> from sklearn.preprocessing import StandardScaler
+
+    >>> X, y = make_classification(random_state=42)
+    >>> X_train, X_test, y_train, y_test = train_test_split(X, y, random_state=42)
+    >>> pipe = make_pipeline(StandardScaler(), LogisticRegression())
+    >>> pipe.fit(X_train, y_train)  # apply scaling on training data
+    Pipeline(steps=[('standardscaler', StandardScaler()),
+                    ('logisticregression', LogisticRegression())])
+
+    >>> pipe.score(X_test, y_test)  # apply scaling on testing data, without leaking training data.
+    0.96
+<
+
+It is possible to disable either centering or scaling by either passing
+`with_mean=False` or `with_std=False` to the constructor of
+|sklearn.preprocessing.StandardScaler|.
+
+                   *sklearn-modules-preprocessing-scaling-features-to-a-range*
+8.3.1.1. Scaling features to a range
+
+An alternative standardization is scaling features to lie between a given
+minimum and maximum value, often between zero and one, or so that the
+maximum absolute value of each feature is scaled to unit size. This can be
+achieved using |sklearn.preprocessing.MinMaxScaler| or
+|sklearn.preprocessing.MaxAbsScaler|, respectively.
+
+The motivation to use this scaling includes robustness to very small
+standard deviations of features and preserving zero entries in sparse data.
+
+Here is an example to scale a toy data matrix to the `[0, 1]` range:
+
+>python
+    >>> X_train = np.array([[ 1., -1.,  2.],
+    ...                     [ 2.,  0.,  0.],
+    ...                     [ 0.,  1., -1.]])
+    ...
+    >>> min_max_scaler = preprocessing.MinMaxScaler()
+    >>> X_train_minmax = min_max_scaler.fit_transform(X_train)
+    >>> X_train_minmax
+    array([[0.5       , 0.        , 1.        ],
+           [1.        , 0.5       , 0.33333333],
+           [0.        , 1.        , 0.        ]])
+<
+
+The same instance of the transformer can then be applied to some new test
+data unseen during the fit call: the same scaling and shifting operations
+will be applied to be consistent with the transformation performed on the
+train data:
+
+>python
+    >>> X_test = np.array([[-3., -1.,  4.]])
+    >>> X_test_minmax = min_max_scaler.transform(X_test)
+    >>> X_test_minmax
+    array([[-1.5       ,  0.        ,  1.66666667]])
+<
+
+It is possible to introspect the scaler attributes to find about the exact
+nature of the transformation learned on the training data:
+
+>python
+    >>> min_max_scaler.scale_
+    array([0.5       , 0.5       , 0.33])
+
+    >>> min_max_scaler.min_
+    array([0.        , 0.5       , 0.33])
+<
+
+If |sklearn.preprocessing.MinMaxScaler| is given an explicit
+`feature_range=(min, max)` the full formula is:
+
+>python
+    X_std = (X - X.min(axis=0)) / (X.max(axis=0) - X.min(axis=0))
+
+    X_scaled = X_std * (max - min) + min
+<
+
+|sklearn.preprocessing.MaxAbsScaler| works in a very similar fashion, but
+scales in a way that the training data lies within the range `[-1, 1]` by
+dividing through the largest maximum value in each feature. It is meant for
+data that is already centered at zero or sparse data.
+
+Here is how to use the toy data from the previous example with this scaler:
+
+>python
+    >>> X_train = np.array([[ 1., -1.,  2.],
+    ...                     [ 2.,  0.,  0.],
+    ...                     [ 0.,  1., -1.]])
+    ...
+    >>> max_abs_scaler = preprocessing.MaxAbsScaler()
+    >>> X_train_maxabs = max_abs_scaler.fit_transform(X_train)
+    >>> X_train_maxabs
+    array([[ 0.5, -1. ,  1. ],
+           [ 1. ,  0. ,  0. ],
+           [ 0. ,  1. , -0.5]])
+    >>> X_test = np.array([[ -3., -1.,  4.]])
+    >>> X_test_maxabs = max_abs_scaler.transform(X_test)
+    >>> X_test_maxabs
+    array([[-1.5, -1. ,  2. ]])
+    >>> max_abs_scaler.scale_
+    array([2.,  1.,  2.])
+<
+
+                           *sklearn-modules-preprocessing-scaling-sparse-data*
+8.3.1.2. Scaling sparse data
+
+Centering sparse data would destroy the sparseness structure in the data,
+and thus rarely is a sensible thing to do. However, it can make sense to
+scale sparse inputs, especially if features are on different scales.
+
+|sklearn.preprocessing.MaxAbsScaler| was specifically designed for scaling
+sparse data, and is the recommended way to go about this. However,
+|sklearn.preprocessing.StandardScaler| can accept `scipy.sparse` matrices as
+input, as long as `with_mean=False` is explicitly passed to the constructor.
+Otherwise a `ValueError` will be raised as silently centering would break
+the sparsity and would often crash the execution by allocating excessive
+amounts of memory unintentionally. |sklearn.preprocessing.RobustScaler|
+cannot be fitted to sparse inputs, but you can use the `transform` method on
+sparse inputs.
+
+Note that the scalers accept both Compressed Sparse Rows and Compressed
+Sparse Columns format (see `scipy.sparse.csr_matrix` and
+`scipy.sparse.csc_matrix`). Any other sparse input will be converted to the
+Compressed Sparse Rows representation. To avoid unnecessary memory copies,
+it is recommended to choose the CSR or CSC representation upstream.
+
+Finally, if the centered data is expected to be small enough, explicitly
+converting the input to an array using the `toarray` method of sparse
+matrices is another option.
+
+                    *sklearn-modules-preprocessing-scaling-data-with-outliers*
+8.3.1.3. Scaling data with outliers
+
+If your data contains many outliers, scaling using the mean and variance of
+the data is likely to not work very well. In these cases, you can use
+|sklearn.preprocessing.RobustScaler| as a drop-in replacement instead. It
+uses more robust estimates for the center and range of your data.
+
+  References: ~
+
+  Further discussion on the importance of centering and scaling data is
+  available on this FAQ: Should I normalize/standardize/rescale the data?
+  http://www.faqs.org/faqs/ai-faq/neural-nets/part2/section-16.html
+
+  Scaling vs Whitening: ~
+
+  It is sometimes not enough to center and scale the features independently,
+  since a downstream model can further make some assumption on the linear
+  independence of the features.
+
+  To address this issue you can use |sklearn.decomposition.PCA| with
+  `whiten=True` to further remove the linear correlation across features.
+
+                     *sklearn-modules-preprocessing-centering-kernel-matrices*
+8.3.1.4. Centering kernel matrices
+
+*sklearn-modules-preprocessing-kernel-centering*
+
+If you have a kernel matrix of a kernel `K` that computes a dot product in a
+feature space (possibly implicitly) defined by a function `ϕ(⋅)`, a
+|sklearn.preprocessing.KernelCenterer| can transform the kernel matrix so
+that it contains inner products in the feature space defined by `ϕ` followed
+by the removal of the mean in that space. In other words,
+|sklearn.preprocessing.KernelCenterer| computes the centered Gram matrix
+associated to a positive semidefinite kernel `K`.
+
+  Mathematical formulation: ~
+
+  We can have a look at the mathematical formulation now that we have the
+  intuition. Let `K` be a kernel matrix of shape `(n_samples, n_samples)`
+  computed from `X`, a data matrix of shape `(n_samples, n_features)`,
+  during the `fit` step. `K` is defined by
+
+  >math
+      K(X, X) = ϕ(X).ϕ(X)ᵀ
+<
+
+  `ϕ(X)` is a function mapping of `X` to a Hilbert space. A centered kernel
+  `K̃` is defined as:
+
+  >math
+      K̃(X, X) = ϕ̃(X).ϕ̃(X)ᵀ
+<
+
+  where `ϕ̃(X)` results from centering `ϕ(X)` in the Hilbert space.
+
+  Thus, one could compute `K̃` by mapping `X` using the function `ϕ(⋅)` and
+  center the data in this new space. However, kernels are often used because
+  they allow some algebra calculations that avoid computing explicitly this
+  mapping using `ϕ(⋅)`. Indeed, one can implicitly center as shown in
+  Appendix B in [Scholkopf1998]
+  https://scikit-learn.org/1.9/modules/preprocessing.html#scholkopf1998:
+
+  >math
+      K̃ = K − 1_(nₛₐₘₚₗₑₛ)K − K1_(nₛₐₘₚₗₑₛ) + 1_(nₛₐₘₚₗₑₛ)K1_(nₛₐₘₚₗₑₛ)
+<
+
+  `1_(nₛₐₘₚₗₑₛ)` is a matrix of `(n_samples, n_samples)` where all entries
+  are equal to `(1 / nₛₐₘₚₗₑₛ)`. In the `transform` step, the kernel becomes
+  `Kₜₑₛₜ(X, Y)` defined as:
+
+  >math
+      Kₜₑₛₜ(X, Y) = ϕ(Y).ϕ(X)ᵀ
+<
+
+  `Y` is the test dataset of shape `(n_samples_test, n_features)` and thus
+  `Kₜₑₛₜ` is of shape `(n_samples_test, n_samples)`. In this case, centering
+  `Kₜₑₛₜ` is done as:
+
+  >math
+      K̃ₜₑₛₜ(X, Y) = Kₜₑₛₜ − 1_(nₛₐₘₚₗₑₛ)′K − Kₜₑₛₜ1_(nₛₐₘₚₗₑₛ)
+        + 1_(nₛₐₘₚₗₑₛ)′K1_(nₛₐₘₚₗₑₛ)
+<
+
+  `1_(nₛₐₘₚₗₑₛ)′` is a matrix of shape `(n_samples_test, n_samples)` where
+  all entries are equal to `(1 / nₛₐₘₚₗₑₛ)`.
+
+  References: ~
+
+  [|sklearn-modules-preprocessing-id1|]
+  B. Schölkopf, A. Smola, and K.R. Müller,
+  “Nonlinear component analysis as a kernel eigenvalue problem.”
+  https://www.mlpack.org/papers/kpca.pdf Neural computation 10.5 (1998):
+  1299-1319.
+
+                     *sklearn-modules-preprocessing-non-linear-transformation*
+8.3.2. NON-LINEAR TRANSFORMATION
+
+*sklearn-modules-preprocessing-preprocessing-transformer*
+
+*sklearn-modules-preprocessing-id1*
+
+Two types of transformations are available: quantile transforms and power
+transforms. Both quantile and power transforms are based on monotonic
+transformations of the features and thus preserve the rank of the values
+along each feature.
+
+Quantile transforms put all features into the same desired distribution
+based on the formula `G⁻¹(F(X))` where `F` is the cumulative distribution
+function of the feature and `G⁻¹` the quantile function
+https://en.wikipedia.org/wiki/Quantile_function of the desired output
+distribution `G`. This formula is using the two following facts: (i) if `X`
+is a random variable with a continuous cumulative distribution function `F`
+then `F(X)` is uniformly distributed on `[0, 1]`; (ii) if `U` is a random
+variable with uniform distribution on `[0, 1]` then `G⁻¹(U)` has
+distribution `G`. By performing a rank transformation, a quantile transform
+smooths out unusual distributions and is less influenced by outliers than
+scaling methods. It does, however, distort correlations and distances within
+and across features.
+
+Power transforms are a family of parametric transformations that aim to map
+data from any distribution to as close to a Gaussian distribution.
+
+             *sklearn-modules-preprocessing-mapping-to-a-uniform-distribution*
+8.3.2.1. Mapping to a Uniform distribution
+
+|sklearn.preprocessing.QuantileTransformer| provides a non-parametric
+transformation to map the data to a uniform distribution with values between
+0 and 1:
+
+>python
+    >>> from sklearn.datasets import load_iris
+    >>> from sklearn.model_selection import train_test_split
+    >>> X, y = load_iris(return_X_y=True)
+    >>> X_train, X_test, y_train, y_test = train_test_split(X, y, random_state=0)
+    >>> quantile_transformer = preprocessing.QuantileTransformer(random_state=0)
+    >>> X_train_trans = quantile_transformer.fit_transform(X_train)
+    >>> X_test_trans = quantile_transformer.transform(X_test)
+    >>> np.percentile(X_train[:, 0], [0, 25, 50, 75, 100])
+    array([ 4.3,  5.1,  5.8,  6.5,  7.9])
+<
+
+This feature corresponds to the sepal length in cm. Once the quantile
+transformation is applied, those landmarks approach closely the percentiles
+previously defined:
+
+>python
+    >>> np.percentile(X_train_trans[:, 0], [0, 25, 50, 75, 100])
+    ...
+    array([ 0.00 ,  0.24,  0.49,  0.73,  0.99 ])
+<
+
+This can be confirmed on an independent testing set with similar remarks:
+
+>python
+    >>> np.percentile(X_test[:, 0], [0, 25, 50, 75, 100])
+    ...
+    array([ 4.4  ,  5.125,  5.75 ,  6.175,  7.3  ])
+    >>> np.percentile(X_test_trans[:, 0], [0, 25, 50, 75, 100])
+    ...
+    array([ 0.01,  0.25,  0.46,  0.60 ,  0.94])
+<
+
+            *sklearn-modules-preprocessing-mapping-to-a-gaussian-distribution*
+8.3.2.2. Mapping to a Gaussian distribution
+
+In many modeling scenarios, normality of the features in a dataset is
+desirable. Power transforms are a family of parametric, monotonic
+transformations that aim to map data from any distribution to as close to a
+Gaussian distribution as possible in order to stabilize variance and
+minimize skewness.
+
+|sklearn.preprocessing.PowerTransformer| currently provides two such power
+transformations, the Yeo-Johnson transform and the Box-Cox transform.
+
+  Yeo-Johnson transform: ~
+
+  >math
+                 ⎧[(xᵢ + 1)^λ − 1]/λ                if  λ ≠ 0, xᵢ ≥ 0,
+      xᵢ^((λ)) = ⎪ln(xᵢ + 1)                        if  λ = 0, xᵢ ≥ 0
+                 ⎨−[(−xᵢ + 1)^(2 − λ) − 1]/(2 − λ)  if  λ ≠ 2, xᵢ < 0,
+                 ⎩−ln(−xᵢ + 1)                      if  λ = 2, xᵢ < 0
+<
+
+  Box-Cox transform: ~
+
+  >math
+                 ⎧ xᵢ^λ − 1
+      xᵢ^((λ)) = ⎪──────────  if  λ ≠ 0,
+                 ⎨    λ
+                 ⎩ln(xᵢ)      if  λ = 0,
+<
+
+  Box-Cox can only be applied to strictly positive data. In both methods,
+  the transformation is parameterized by `λ`, which is determined through
+  maximum likelihood estimation. Here is an example of using Box-Cox to map
+  samples drawn from a lognormal distribution to a normal distribution:
+
+  >python
+      >>> pt = preprocessing.PowerTransformer(method='box-cox', standardize=False)
+      >>> X_lognormal = np.random.RandomState(616).lognormal(size=(3, 3))
+      >>> X_lognormal
+      array([[1.28, 1.18 , 0.84 ],
+             [0.94, 1.60 , 0.388],
+             [1.35, 0.217, 1.09 ]])
+      >>> pt.fit_transform(X_lognormal)
+      array([[ 0.49 ,  0.179, -0.156],
+             [-0.051,  0.589, -0.576],
+             [ 0.69 , -0.849,  0.101]])
+<
+
+  While the above example sets the `standardize` option to `False`,
+  |sklearn.preprocessing.PowerTransformer| will apply zero-mean,
+  unit-variance normalization to the transformed output by default.
+
+Below are examples of Box-Cox and Yeo-Johnson applied to various probability
+distributions. Note that when applied to certain distributions, the power
+transforms achieve very Gaussian-like results, but with others, they are
+ineffective. This highlights the importance of visualizing the data before
+and after transformation.
+
+|sklearn-auto_examples-preprocessing-plot_map_data_to_normal|
+It is also possible to map data to a normal distribution using
+|sklearn.preprocessing.QuantileTransformer| by setting
+`output_distribution='normal'`. Using the earlier example with the iris
+dataset:
+
+>python
+    >>> quantile_transformer = preprocessing.QuantileTransformer(
+    ...     output_distribution='normal', random_state=0)
+    >>> X_trans = quantile_transformer.fit_transform(X)
+    >>> quantile_transformer.quantiles_
+    array([[4.3, 2. , 1. , 0.1],
+           [4.4, 2.2, 1.1, 0.1],
+           [4.4, 2.2, 1.2, 0.1],
+           ...,
+           [7.7, 4.1, 6.7, 2.5],
+           [7.7, 4.2, 6.7, 2.5],
+           [7.9, 4.4, 6.9, 2.5]])
+<
+
+Thus the median of the input becomes the mean of the output, centered at 0.
+The normal output is clipped so that the input's minimum and maximum ---
+corresponding to the 1e-7 and 1 - 1e-7 quantiles respectively --- do not
+become infinite under the transformation.
+
+8.3.3. NORMALIZATION             *sklearn-modules-preprocessing-normalization*
+
+*sklearn-modules-preprocessing-preprocessing-normalization*
+
+Normalization is the process of scaling individual samples to have unit
+norm. This process can be useful if you plan to use a quadratic form such as
+the dot-product or any other kernel to quantify the similarity of any pair
+of samples.
+
+This assumption is the base of the Vector Space Model
+https://en.wikipedia.org/wiki/Vector_Space_Model often used in text
+classification and clustering contexts.
+
+The function |sklearn.preprocessing.normalize| provides a quick and easy way
+to perform this operation on a single array-like dataset, either using the
+`l1`, `l2`, or `max` norms:
+
+>python
+    >>> X = [[ 1., -1.,  2.],
+    ...      [ 2.,  0.,  0.],
+    ...      [ 0.,  1., -1.]]
+    >>> X_normalized = preprocessing.normalize(X, norm='l2')
+
+    >>> X_normalized
+    array([[ 0.408, -0.408,  0.812],
+           [ 1.   ,  0.   ,  0.   ],
+           [ 0.   ,  0.707, -0.707]])
+<
+
+The `preprocessing` module further provides a utility class
+|sklearn.preprocessing.Normalizer| that implements the same operation using
+the `Transformer` API (even though the `fit` method is useless in this case:
+the class is stateless as this operation treats samples independently).
+
+This class is hence suitable for use in the early steps of a
+|sklearn.pipeline.Pipeline|:
+
+>python
+    >>> normalizer = preprocessing.Normalizer().fit(X)  # fit does nothing
+    >>> normalizer
+    Normalizer()
+<
+
+The normalizer instance can then be used on sample vectors as any
+transformer:
+
+>python
+    >>> normalizer.transform(X)
+    array([[ 0.408, -0.408,  0.812],
+           [ 1.   ,  0.   ,  0.   ],
+           [ 0.   ,  0.707, -0.707]])
+
+    >>> normalizer.transform([[-1.,  1., 0.]])
+    array([[-0.707,  0.707,  0.]])
+<
+
+Note: L2 normalization is also known as spatial sign preprocessing.
+
+  Sparse input: ~
+
+  |sklearn.preprocessing.normalize| and |sklearn.preprocessing.Normalizer|
+  accept both dense array-like and sparse matrices from scipy.sparse as
+  input.
+
+  For sparse input the data is converted to the Compressed Sparse Rows
+  representation (see `scipy.sparse.csr_matrix`) before being fed to
+  efficient Cython routines. To avoid unnecessary memory copies, it is
+  recommended to choose the CSR representation upstream.
+
+                 *sklearn-modules-preprocessing-encoding-categorical-features*
+8.3.4. ENCODING CATEGORICAL FEATURES
+
+*sklearn-modules-preprocessing-preprocessing-categorical-features*
+
+Often features are not given as continuous values but categorical. For
+example a person could have features `["male", "female"]`,
+`["from Europe", "from US", "from Asia"]`,
+`["uses Firefox", "uses Chrome", "uses Safari", "uses Internet Explorer"]`.
+Such features can be efficiently coded as integers, for instance
+`["male", "from US", "uses Internet Explorer"]` could be expressed as
+`[0, 1, 3]` while `["female", "from Asia", "uses Chrome"]` would be
+`[1, 2, 1]`.
+
+To convert categorical features to such integer codes, we can use the
+|sklearn.preprocessing.OrdinalEncoder|. This estimator transforms each
+categorical feature to one new feature of integers (0 to n_categories - 1):
+
+>python
+    >>> enc = preprocessing.OrdinalEncoder()
+    >>> X = [['male', 'from US', 'uses Safari'], ['female', 'from Europe', 'uses Firefox']]
+    >>> enc.fit(X)
+    OrdinalEncoder()
+    >>> enc.transform([['female', 'from US', 'uses Safari']])
+    array([[0., 1., 1.]])
+<
+
+Such integer representation can, however, not be used directly with all
+scikit-learn estimators, as these expect continuous input, and would
+interpret the categories as being ordered, which is often not desired (i.e.
+the set of browsers was ordered arbitrarily).
+
+By default, |sklearn.preprocessing.OrdinalEncoder| will also passthrough
+missing values that are indicated by `np.nan`.
+
+>python
+    >>> enc = preprocessing.OrdinalEncoder()
+    >>> X = [['male'], ['female'], [np.nan], ['female']]
+    >>> enc.fit_transform(X)
+    array([[ 1.],
+           [ 0.],
+           [nan],
+           [ 0.]])
+<
+
+|sklearn.preprocessing.OrdinalEncoder| provides a parameter
+`encoded_missing_value` to encode the missing values without the need to
+create a pipeline and using |sklearn.impute.SimpleImputer|.
+
+>python
+    >>> enc = preprocessing.OrdinalEncoder(encoded_missing_value=-1)
+    >>> X = [['male'], ['female'], [np.nan], ['female']]
+    >>> enc.fit_transform(X)
+    array([[ 1.],
+           [ 0.],
+           [-1.],
+           [ 0.]])
+<
+
+The above processing is equivalent to the following pipeline:
+
+>python
+    >>> from sklearn.pipeline import Pipeline
+    >>> from sklearn.impute import SimpleImputer
+    >>> enc = Pipeline(steps=[
+    ...     ("encoder", preprocessing.OrdinalEncoder()),
+    ...     ("imputer", SimpleImputer(strategy="constant", fill_value=-1)),
+    ... ])
+    >>> enc.fit_transform(X)
+    array([[ 1.],
+           [ 0.],
+           [-1.],
+           [ 0.]])
+<
+
+Another possibility to convert categorical features to features that can be
+used with scikit-learn estimators is to use a one-of-K, also known as
+one-hot or dummy encoding. This type of encoding can be obtained with the
+|sklearn.preprocessing.OneHotEncoder|, which transforms each categorical
+feature with `n_categories` possible values into `n_categories` binary
+features, with one of them 1, and all others 0.
+
+Continuing the example above:
+
+>python
+    >>> enc = preprocessing.OneHotEncoder()
+    >>> X = [['male', 'from US', 'uses Safari'], ['female', 'from Europe', 'uses Firefox']]
+    >>> enc.fit(X)
+    OneHotEncoder()
+    >>> enc.transform([['female', 'from US', 'uses Safari'],
+    ...                ['male', 'from Europe', 'uses Safari']]).toarray()
+    array([[1., 0., 0., 1., 0., 1.],
+           [0., 1., 1., 0., 0., 1.]])
+<
+
+By default, the values each feature can take is inferred automatically from
+the dataset and can be found in the `categories_` attribute:
+
+>python
+    >>> enc.categories_
+    [array(['female', 'male'], dtype=object), array(['from Europe', 'from US'], dtype=object), array(['uses Firefox', 'uses Safari'], dtype=object)]
+<
+
+It is possible to specify this explicitly using the parameter `categories`.
+There are two genders, four possible continents and four web browsers in our
+dataset:
+
+>python
+    >>> genders = ['female', 'male']
+    >>> locations = ['from Africa', 'from Asia', 'from Europe', 'from US']
+    >>> browsers = ['uses Chrome', 'uses Firefox', 'uses IE', 'uses Safari']
+    >>> enc = preprocessing.OneHotEncoder(categories=[genders, locations, browsers])
+    >>> # Note that for there are missing categorical values for the 2nd and 3rd
+    >>> # feature
+    >>> X = [['male', 'from US', 'uses Safari'], ['female', 'from Europe', 'uses Firefox']]
+    >>> enc.fit(X)
+    OneHotEncoder(categories=[['female', 'male'],
+                              ['from Africa', 'from Asia', 'from Europe',
+                               'from US'],
+                              ['uses Chrome', 'uses Firefox', 'uses IE',
+                               'uses Safari']])
+    >>> enc.transform([['female', 'from Asia', 'uses Chrome']]).toarray()
+    array([[1., 0., 0., 1., 0., 0., 1., 0., 0., 0.]])
+<
+
+If there is a possibility that the training data might have missing
+categorical features, it can often be better to specify
+`handle_unknown='infrequent_if_exist'` instead of setting the `categories`
+manually as above. When `handle_unknown='infrequent_if_exist'` is specified
+and unknown categories are encountered during transform, no error will be
+raised but the resulting one-hot encoded columns for this feature will be
+all zeros or considered as an infrequent category if enabled.
+(`handle_unknown='infrequent_if_exist'` is only supported for one-hot
+encoding):
+
+>python
+    >>> enc = preprocessing.OneHotEncoder(handle_unknown='infrequent_if_exist')
+    >>> X = [['male', 'from US', 'uses Safari'], ['female', 'from Europe', 'uses Firefox']]
+    >>> enc.fit(X)
+    OneHotEncoder(handle_unknown='infrequent_if_exist')
+    >>> enc.transform([['female', 'from Asia', 'uses Chrome']]).toarray()
+    array([[1., 0., 0., 0., 0., 0.]])
+<
+
+It is also possible to encode each column into `n_categories - 1` columns
+instead of `n_categories` columns by using the `drop` parameter. This
+parameter allows the user to specify a category for each feature to be
+dropped. This is useful to avoid co-linearity in the input matrix in some
+classifiers. Such functionality is useful, for example, when using
+non-regularized regression (|sklearn.linear_model.LinearRegression|), since
+co-linearity would cause the covariance matrix to be non-invertible:
+
+>python
+    >>> X = [['male', 'from US', 'uses Safari'],
+    ...      ['female', 'from Europe', 'uses Firefox']]
+    >>> drop_enc = preprocessing.OneHotEncoder(drop='first').fit(X)
+    >>> drop_enc.categories_
+    [array(['female', 'male'], dtype=object), array(['from Europe', 'from US'], dtype=object),
+     array(['uses Firefox', 'uses Safari'], dtype=object)]
+    >>> drop_enc.transform(X).toarray()
+    array([[1., 1., 1.],
+           [0., 0., 0.]])
+<
+
+One might want to drop one of the two columns only for features with 2
+categories. In this case, you can set the parameter `drop='if_binary'`.
+
+>python
+    >>> X = [['male', 'US', 'Safari'],
+    ...      ['female', 'Europe', 'Firefox'],
+    ...      ['female', 'Asia', 'Chrome']]
+    >>> drop_enc = preprocessing.OneHotEncoder(drop='if_binary').fit(X)
+    >>> drop_enc.categories_
+    [array(['female', 'male'], dtype=object), array(['Asia', 'Europe', 'US'], dtype=object),
+     array(['Chrome', 'Firefox', 'Safari'], dtype=object)]
+    >>> drop_enc.transform(X).toarray()
+    array([[1., 0., 0., 1., 0., 0., 1.],
+           [0., 0., 1., 0., 0., 1., 0.],
+           [0., 1., 0., 0., 1., 0., 0.]])
+<
+
+In the transformed `X`, the first column is the encoding of the feature with
+categories “male”/”female”, while the remaining 6 columns are the encoding
+of the 2 features with respectively 3 categories each.
+
+When `handle_unknown='ignore'` and `drop` is not None, unknown categories
+will be encoded as all zeros:
+
+>python
+    >>> drop_enc = preprocessing.OneHotEncoder(drop='first',
+    ...                                        handle_unknown='ignore').fit(X)
+    >>> X_test = [['unknown', 'America', 'IE']]
+    >>> drop_enc.transform(X_test).toarray()
+    array([[0., 0., 0., 0., 0.]])
+<
+
+All the categories in `X_test` are unknown during transform and will be
+mapped to all zeros. This means that unknown categories will have the same
+mapping as the dropped category.
+|sklearn.preprocessing.OneHotEncoder.inverse_transform| will map all zeros
+to the dropped category if a category is dropped and `None` if a category is
+not dropped:
+
+>python
+    >>> drop_enc = preprocessing.OneHotEncoder(drop='if_binary', sparse_output=False,
+    ...                                        handle_unknown='ignore').fit(X)
+    >>> X_test = [['unknown', 'America', 'IE']]
+    >>> X_trans = drop_enc.transform(X_test)
+    >>> X_trans
+    array([[0., 0., 0., 0., 0., 0., 0.]])
+    >>> drop_enc.inverse_transform(X_trans)
+    array([['female', None, None]], dtype=object)
+<
+
+  Support of categorical features with missing values: ~
+
+  |sklearn.preprocessing.OneHotEncoder| supports categorical features with
+  missing values by considering the missing values as an additional
+  category:
+
+  >python
+      >>> X = [['male', 'Safari'],
+      ...      ['female', None],
+      ...      [np.nan, 'Firefox']]
+      >>> enc = preprocessing.OneHotEncoder(handle_unknown='error').fit(X)
+      >>> enc.categories_
+      [array(['female', 'male', nan], dtype=object),
+      array(['Firefox', 'Safari', None], dtype=object)]
+      >>> enc.transform(X).toarray()
+      array([[0., 1., 0., 0., 1., 0.],
+            [1., 0., 0., 0., 0., 1.],
+            [0., 0., 1., 1., 0., 0.]])
+<
+
+  If a feature contains both `np.nan` and `None`, they will be considered
+  separate categories:
+
+  >python
+      >>> X = [['Safari'], [None], [np.nan], ['Firefox']]
+      >>> enc = preprocessing.OneHotEncoder(handle_unknown='error').fit(X)
+      >>> enc.categories_
+      [array(['Firefox', 'Safari', None, nan], dtype=object)]
+      >>> enc.transform(X).toarray()
+      array([[0., 1., 0., 0.],
+            [0., 0., 1., 0.],
+            [0., 0., 0., 1.],
+            [1., 0., 0., 0.]])
+<
+
+  See |sklearn-modules-feature_extraction-dict-feature-extraction| for
+  categorical features that are represented as a dict, not as scalars.
+
+                         *sklearn-modules-preprocessing-infrequent-categories*
+8.3.4.1. Infrequent categories
+
+*sklearn-modules-preprocessing-encoder-infrequent-categories*
+
+|sklearn.preprocessing.OneHotEncoder| and
+|sklearn.preprocessing.OrdinalEncoder| support aggregating infrequent
+categories into a single output for each feature. The parameters to enable
+the gathering of infrequent categories are `min_frequency` and
+`max_categories`.
+
+1. `min_frequency` is either an integer greater or equal to 1, or a float in
+   the interval `(0.0, 1.0)`. If `min_frequency` is an integer, categories
+   with a cardinality smaller than `min_frequency` will be considered
+   infrequent. If `min_frequency` is a float, categories with a cardinality
+   smaller than this fraction of the total number of samples will be
+   considered infrequent. The default value is 1, which means every category
+   is encoded separately.
+2. `max_categories` is either `None` or any integer greater than 1. This
+   parameter sets an upper limit to the number of output features for each
+   input feature. `max_categories` includes the feature that combines
+   infrequent categories.
+
+In the following example with |sklearn.preprocessing.OrdinalEncoder|, the
+categories `'dog'` and `'snake'` are considered infrequent:
+
+>python
+    >>> X = np.array([['dog'] * 5 + ['cat'] * 20 + ['rabbit'] * 10 +
+    ...               ['snake'] * 3], dtype=object).T
+    >>> enc = preprocessing.OrdinalEncoder(min_frequency=6).fit(X)
+    >>> enc.infrequent_categories_
+    [array(['dog', 'snake'], dtype=object)]
+    >>> enc.transform(np.array([['dog'], ['cat'], ['rabbit'], ['snake']]))
+    array([[2.],
+           [0.],
+           [1.],
+           [2.]])
+<
+
+|sklearn.preprocessing.OrdinalEncoder|'s `max_categories` do not take into
+account missing or unknown categories. Setting `unknown_value` or
+`encoded_missing_value` to an integer will increase the number of unique
+integer codes by one each. This can result in up to `max_categories + 2`
+integer codes. In the following example, “a” and “d” are considered
+infrequent and grouped together into a single category, “b” and “c” are
+their own categories, unknown values are encoded as 3 and missing values are
+encoded as 4.
+
+>python
+    >>> X_train = np.array(
+    ...     [["a"] * 5 + ["b"] * 20 + ["c"] * 10 + ["d"] * 3 + [np.nan]],
+    ...     dtype=object).T
+    >>> enc = preprocessing.OrdinalEncoder(
+    ...     handle_unknown="use_encoded_value", unknown_value=3,
+    ...     max_categories=3, encoded_missing_value=4)
+    >>> _ = enc.fit(X_train)
+    >>> X_test = np.array([["a"], ["b"], ["c"], ["d"], ["e"], [np.nan]], dtype=object)
+    >>> enc.transform(X_test)
+    array([[2.],
+           [0.],
+           [1.],
+           [2.],
+           [3.],
+           [4.]])
+<
+
+Similarly, |sklearn.preprocessing.OneHotEncoder| can be configured to group
+together infrequent categories:
+
+>python
+    >>> enc = preprocessing.OneHotEncoder(min_frequency=6, sparse_output=False).fit(X)
+    >>> enc.infrequent_categories_
+    [array(['dog', 'snake'], dtype=object)]
+    >>> enc.transform(np.array([['dog'], ['cat'], ['rabbit'], ['snake']]))
+    array([[0., 0., 1.],
+           [1., 0., 0.],
+           [0., 1., 0.],
+           [0., 0., 1.]])
+<
+
+By setting handle_unknown to `'infrequent_if_exist'`, unknown categories
+will be considered infrequent:
+
+>python
+    >>> enc = preprocessing.OneHotEncoder(
+    ...    handle_unknown='infrequent_if_exist', sparse_output=False, min_frequency=6)
+    >>> enc = enc.fit(X)
+    >>> enc.transform(np.array([['dragon']]))
+    array([[0., 0., 1.]])
+<
+
+|sklearn.preprocessing.OneHotEncoder.get_feature_names_out| uses
+‘infrequent’ as the infrequent feature name:
+
+>python
+    >>> enc.get_feature_names_out()
+    array(['x0_cat', 'x0_rabbit', 'x0_infrequent_sklearn'], dtype=object)
+<
+
+When `'handle_unknown'` is set to `'infrequent_if_exist'` and an unknown
+category is encountered in transform:
+
+1. If infrequent category support was not configured or there was no
+   infrequent category during training, the resulting one-hot encoded
+   columns for this feature will be all zeros. In the inverse transform, an
+   unknown category will be denoted as `None`.
+2. If there is an infrequent category during training, the unknown category
+   will be considered infrequent. In the inverse transform,
+   ‘infrequent_sklearn’ will be used to represent the infrequent category.
+
+Infrequent categories can also be configured using `max_categories`. In the
+following example, we set `max_categories=2` to limit the number of features
+in the output. This will result in all but the `'cat'` category to be
+considered infrequent, leading to two features, one for `'cat'` and one for
+infrequent categories - which are all the others:
+
+>python
+    >>> enc = preprocessing.OneHotEncoder(max_categories=2, sparse_output=False)
+    >>> enc = enc.fit(X)
+    >>> enc.transform([['dog'], ['cat'], ['rabbit'], ['snake']])
+    array([[0., 1.],
+           [1., 0.],
+           [0., 1.],
+           [0., 1.]])
+<
+
+If both `max_categories` and `min_frequency` are non-default values, then
+categories are selected based on `min_frequency` first and `max_categories`
+categories are kept. In the following example, `min_frequency=4` considers
+only `snake` to be infrequent, but `max_categories=3`, forces `dog` to also
+be infrequent:
+
+>python
+    >>> enc = preprocessing.OneHotEncoder(min_frequency=4, max_categories=3, sparse_output=False)
+    >>> enc = enc.fit(X)
+    >>> enc.transform([['dog'], ['cat'], ['rabbit'], ['snake']])
+    array([[0., 0., 1.],
+           [1., 0., 0.],
+           [0., 1., 0.],
+           [0., 0., 1.]])
+<
+
+If there are infrequent categories with the same cardinality at the cutoff
+of `max_categories`, then the first `max_categories` are taken based on
+lexicon ordering. In the following example, “b”, “c”, and “d”, have the same
+cardinality and with `max_categories=2`, “b” and “c” are infrequent because
+they have a higher lexicon order.
+
+>python
+    >>> X = np.asarray([["a"] * 20 + ["b"] * 10 + ["c"] * 10 + ["d"] * 10], dtype=object).T
+    >>> enc = preprocessing.OneHotEncoder(max_categories=3).fit(X)
+    >>> enc.infrequent_categories_
+    [array(['b', 'c'], dtype=object)]
+<
+
+8.3.4.2. Target Encoder         *sklearn-modules-preprocessing-target-encoder*
+
+*sklearn-modules-preprocessing-id2*
+
+The |sklearn.preprocessing.TargetEncoder| uses the target mean conditioned
+on the categorical feature for encoding unordered categories, i.e. nominal
+categories [PAR] https://scikit-learn.org/1.9/modules/preprocessing.html#par
+[MIC] https://scikit-learn.org/1.9/modules/preprocessing.html#mic. This
+encoding scheme is useful with categorical features with high cardinality,
+where one-hot encoding would inflate the feature space making it more
+expensive for a downstream model to process. A classical example of high
+cardinality categories are location based such as zip code or region.
+
+  Binary classification targets: ~
+
+  For the binary classification target, the target encoding is given by:
+
+  >math
+               n_(iY)              n_Y
+      Sᵢ = λᵢ ──────── + (1 − λᵢ) ─────
+                 nᵢ                 n
+<
+
+  where `Sᵢ` is the encoding for category `i`, `n_(iY)` is the number of
+  observations with `Y = 1` and category `i`, `nᵢ` is the number of
+  observations with category `i`, `n_Y` is the number of observations with
+  `Y = 1`, `n` is the number of observations, and `λᵢ` is a shrinkage factor
+  for category `i`. The shrinkage factor is given by:
+
+  >math
+              nᵢ
+      λᵢ = ────────
+            m + nᵢ
+<
+
+  where `m` is a smoothing factor, which is controlled with the `smooth`
+  parameter in |sklearn.preprocessing.TargetEncoder|. Large smoothing
+  factors will put more weight on the global mean. When `smooth="auto"`, the
+  smoothing factor is computed as an empirical Bayes estimate: `m = σᵢ²/τ²`,
+  where `σᵢ²` is the variance of `y` with category `i` and `τ²` is the
+  global variance of `y`.
+
+  Multiclass classification targets: ~
+
+  For multiclass classification targets, the formulation is similar to
+  binary classification:
+
+  >math
+                n_(iYⱼ)              n_(Yⱼ)
+      Sᵢⱼ = λᵢ ───────── + (1 − λᵢ) ────────
+                  nᵢ                   n
+<
+
+  where `Sᵢⱼ` is the encoding for category `i` and class `j`, `n_(iYⱼ)` is
+  the number of observations with `Y = j` and category `i`, `nᵢ` is the
+  number of observations with category `i`, `n_(Yⱼ)` is the number of
+  observations with `Y = j`, `n` is the number of observations, and `λᵢ` is
+  a shrinkage factor for category `i`.
+
+  Continuous targets: ~
+
+  For continuous targets, the formulation is similar to binary
+  classification:
+
+  >math
+                                       n
+                 ∑   Yₖ                ∑  Yₖ
+               k ∈ Lᵢ                k = 1
+      Sᵢ = λᵢ ────────── + (1 − λᵢ) ─────────
+                  nᵢ                    n
+<
+
+  where `Lᵢ` is the set of observations with category `i` and `nᵢ` is the
+  number of observations with category `i`.
+
+  Note: ~
+
+  In |sklearn.preprocessing.TargetEncoder|, `fit(X, y).transform(X)` does
+  not equal `fit_transform(X, y)`.
+
+|sklearn.preprocessing.TargetEncoder.fit_transform| internally relies on a
+|sklearn-glossary-term-0| scheme to prevent target information from leaking
+into the train-time representation, especially for non-informative
+high-cardinality categorical variables (features with many unique categories
+where each category appears only a few times), and help prevent the
+downstream model from overfitting spurious correlations. In
+|sklearn.preprocessing.TargetEncoder.fit_transform|, the training data is
+split into k folds (determined by the `cv` parameter) and each fold is
+encoded using the encodings learnt using the other k-1 folds. For this
+reason, training data should always be trained and transformed with
+`fit_transform(X_train, y_train)`.
+
+This diagram shows the |sklearn-glossary-term-0| scheme in
+|sklearn.preprocessing.TargetEncoder.fit_transform| with the default `cv=5`:
+
+Figure source
+https://scikit-learn.org/1.9/_images/target_encoder_cross_validation.svg
+
+>text
+                   Fold1  Fold2  Fold3  Fold4  Fold5
+            Fold1 █ Test  ░Train  ░Train  ░Train  ░Train
+            Fold2 ░Train  █ Test  ░Train  ░Train  ░Train
+            Fold3 ░Train  ░Train  █ Test  ░Train  ░Train
+            Fold4 ░Train  ░Train  ░Train  █ Test  ░Train
+            Fold5 ░Train  ░Train  ░Train  ░Train  █ Test
+                                                   ║
+                                                   ▼
+                                Combine Folds
+    █ held-out fold    ░ training fold
+<
+
+The |sklearn.preprocessing.TargetEncoder.fit| method does not use any
+|sklearn-glossary-term-0| schemes and learns one encoding on the entire
+training set. It is discouraged to use this method because it can introduce
+data leakage as mentioned above. Use
+|sklearn.preprocessing.TargetEncoder.fit_transform| instead.
+
+During |sklearn.preprocessing.TargetEncoder.fit_transform|, the encoder
+learns category encodings from the full training data and stores them in the
+`encodings_` attribute. The intermediate encodings learned for each fold
+during the |sklearn-glossary-term-0| process are temporary and not saved.
+The stored encodings can then be used to transform test data with
+`encoder.transform(X_test)`.
+
+  Note: ~
+
+  |sklearn.preprocessing.TargetEncoder| considers missing values, such as
+  `np.nan` or `None`, as another category and encodes them like any other
+  category. Categories that are not seen during `fit` are encoded with the
+  target mean, i.e. `target_mean_`.
+
+Examples: ~
+
+- |sklearn-auto_examples-preprocessing-plot_target_encoder|
+- |sklearn-auto_examples-preprocessing-plot_target_encoder_cross_val|
+
+References: ~
+
+[|sklearn-modules-preprocessing-id4|]
+Micci-Barreca, Daniele. “A preprocessing scheme for high-cardinality categorical attributes in classification and prediction problems” SIGKDD Explor. Newsl. 3, 1 (July 2001), 27-32.
+https://doi.org/10.1145/507533.507538
+
+[|sklearn-modules-preprocessing-id3|]
+Pargent, F., Pfisterer, F., Thomas, J. et al. “Regularized target encoding outperforms traditional methods in supervised machine learning with high cardinality features” Comput Stat 37, 2671-2692 (2022)
+https://doi.org/10.1007/s00180-022-01207-6
+
+8.3.5. DISCRETIZATION           *sklearn-modules-preprocessing-discretization*
+
+*sklearn-modules-preprocessing-preprocessing-discretization*
+
+*sklearn-modules-preprocessing-id4*
+
+*sklearn-modules-preprocessing-id3*
+
+Discretization
+https://en.wikipedia.org/wiki/Discretization_of_continuous_features
+(otherwise known as quantization or binning) provides a way to partition
+continuous features into discrete values. Certain datasets with continuous
+features may benefit from discretization, because discretization can
+transform the dataset of continuous attributes to one with only nominal
+attributes.
+
+One-hot encoded discretized features can make a model more expressive, while
+maintaining interpretability. For instance, pre-processing with a
+discretizer can introduce nonlinearity to linear models. For more advanced
+possibilities, in particular smooth ones, see
+|sklearn-modules-preprocessing-generating-polynomial-features| further
+below.
+
+                         *sklearn-modules-preprocessing-k-bins-discretization*
+8.3.5.1. K-bins discretization
+
+|sklearn.preprocessing.KBinsDiscretizer| discretizes features into `k` bins:
+
+>python
+    >>> X = np.array([[ -3., 5., 15 ],
+    ...               [  0., 6., 14 ],
+    ...               [  6., 3., 11 ]])
+    >>> est = preprocessing.KBinsDiscretizer(n_bins=[3, 2, 2], encode='ordinal').fit(X)
+<
+
+By default the output is one-hot encoded into a sparse matrix (See
+|sklearn-modules-preprocessing-preprocessing-categorical-features|) and this
+can be configured with the `encode` parameter. For each feature, the bin
+edges are computed during `fit` and together with the number of bins, they
+will define the intervals. Therefore, for the current example, these
+intervals are defined as:
+
+- feature 1: `[−∞, −1), [−1, 2), [2, ∞)`
+- feature 2: `[−∞, 5), [5, ∞)`
+- feature 3: `[−∞, 14), [14, ∞)`
+
+Based on these bin intervals, `X` is transformed as follows:
+
+>python
+    >>> est.transform(X)
+    array([[ 0., 1., 1.],
+           [ 1., 1., 1.],
+           [ 2., 0., 0.]])
+<
+
+The resulting dataset contains ordinal attributes which can be further used
+in a |sklearn.pipeline.Pipeline|.
+
+Discretization is similar to constructing histograms for continuous data.
+However, histograms focus on counting features which fall into particular
+bins, whereas discretization focuses on assigning feature values to these
+bins.
+
+|sklearn.preprocessing.KBinsDiscretizer| implements different binning
+strategies, which can be selected with the `strategy` parameter. The
+‘uniform’ strategy uses constant-width bins. The ‘quantile’ strategy uses
+the quantiles values to have equally populated bins in each feature. The
+‘kmeans’ strategy defines bins based on a k-means clustering procedure
+performed on each feature independently.
+
+Be aware that one can specify custom bins by passing a callable defining the
+discretization strategy to |sklearn.preprocessing.FunctionTransformer|. For
+instance, we can use the Pandas function `pandas.cut`
+https://pandas.pydata.org/pandas-docs/stable/reference/api/pandas.cut.html#pandas.cut:
+
+>python
+    >>> import pandas as pd
+    >>> import numpy as np
+    >>> from sklearn import preprocessing
+    >>>
+    >>> bins = [0, 1, 13, 20, 60, np.inf]
+    >>> labels = ['infant', 'kid', 'teen', 'adult', 'senior citizen']
+    >>> transformer = preprocessing.FunctionTransformer(
+    ...     pd.cut, kw_args={'bins': bins, 'labels': labels, 'retbins': False}
+    ... )
+    >>> X = np.array([0.2, 2, 15, 25, 97])
+    >>> transformer.fit_transform(X)
+    ['infant', 'kid', 'teen', 'adult', 'senior citizen']
+    Categories (5, str): ['infant' < 'kid' < 'teen' < 'adult' < 'senior citizen']
+<
+
+Examples: ~
+
+- |sklearn-auto_examples-preprocessing-plot_discretization|
+- |sklearn-auto_examples-preprocessing-plot_discretization_classification|
+- |sklearn-auto_examples-preprocessing-plot_discretization_strategies|
+
+                          *sklearn-modules-preprocessing-feature-binarization*
+8.3.5.2. Feature binarization
+
+*sklearn-modules-preprocessing-preprocessing-binarization*
+
+Feature binarization is the process of thresholding numerical features to
+get boolean values. This can be useful for downstream probabilistic
+estimators that make assumption that the input data is distributed according
+to a multi-variate Bernoulli distribution
+https://en.wikipedia.org/wiki/Bernoulli_distribution. For instance, this is
+the case for the |sklearn.neural_network.BernoulliRBM|.
+
+It is also common among the text processing community to use binary feature
+values (probably to simplify the probabilistic reasoning) even if normalized
+counts (a.k.a. term frequencies) or TF-IDF valued features often perform
+slightly better in practice.
+
+As for the |sklearn.preprocessing.Normalizer|, the utility class
+|sklearn.preprocessing.Binarizer| is meant to be used in the early stages of
+|sklearn.pipeline.Pipeline|. The `fit` method does nothing as each sample is
+treated independently of others:
+
+>python
+    >>> X = [[ 1., -1.,  2.],
+    ...      [ 2.,  0.,  0.],
+    ...      [ 0.,  1., -1.]]
+
+    >>> binarizer = preprocessing.Binarizer().fit(X)  # fit does nothing
+    >>> binarizer
+    Binarizer()
+
+    >>> binarizer.transform(X)
+    array([[1., 0., 1.],
+           [1., 0., 0.],
+           [0., 1., 0.]])
+<
+
+It is possible to adjust the threshold of the binarizer:
+
+>python
+    >>> binarizer = preprocessing.Binarizer(threshold=1.1)
+    >>> binarizer.transform(X)
+    array([[0., 0., 1.],
+           [1., 0., 0.],
+           [0., 0., 0.]])
+<
+
+As for the |sklearn.preprocessing.Normalizer| class, the preprocessing
+module provides a companion function |sklearn.preprocessing.binarize| to be
+used when the transformer API is not necessary.
+
+Note that the |sklearn.preprocessing.Binarizer| is similar to the
+|sklearn.preprocessing.KBinsDiscretizer| when `k = 2`, and when the bin edge
+is at the value `threshold`.
+
+Sparse input
+
+|sklearn.preprocessing.binarize| and |sklearn.preprocessing.Binarizer|
+accept both dense array-like and sparse matrices from scipy.sparse as input.
+
+For sparse input the data is converted to the Compressed Sparse Rows
+representation (see `scipy.sparse.csr_matrix`). To avoid unnecessary memory
+copies, it is recommended to choose the CSR representation upstream.
+
+                  *sklearn-modules-preprocessing-imputation-of-missing-values*
+8.3.6. IMPUTATION OF MISSING VALUES
+
+*sklearn-modules-preprocessing-imputation*
+
+Tools for imputing missing values are discussed at
+|sklearn-modules-impute-impute|.
+
+                *sklearn-modules-preprocessing-generating-polynomial-features*
+8.3.7. GENERATING POLYNOMIAL FEATURES
+
+*sklearn-modules-preprocessing-id6*
+
+Often it's useful to add complexity to a model by considering nonlinear
+features of the input data. We show two possibilities that are both based on
+polynomials: The first one uses pure polynomials, the second one uses
+splines, i.e. piecewise polynomials.
+
+                           *sklearn-modules-preprocessing-polynomial-features*
+8.3.7.1. Polynomial features
+
+*sklearn-modules-preprocessing-id7*
+
+A simple and common method to use is polynomial features, which can get
+features' high-order and interaction terms. It is implemented in
+|sklearn.preprocessing.PolynomialFeatures|:
+
+>python
+    >>> import numpy as np
+    >>> from sklearn.preprocessing import PolynomialFeatures
+    >>> X = np.arange(6).reshape(3, 2)
+    >>> X
+    array([[0, 1],
+           [2, 3],
+           [4, 5]])
+    >>> poly = PolynomialFeatures(2)
+    >>> poly.fit_transform(X)
+    array([[ 1.,  0.,  1.,  0.,  0.,  1.],
+           [ 1.,  2.,  3.,  4.,  6.,  9.],
+           [ 1.,  4.,  5., 16., 20., 25.]])
+<
+
+The features of X have been transformed from `(X₁, X₂)` to
+`(1, X₁, X₂, X₁², X₁X₂, X₂²)`.
+
+In some cases, only interaction terms among features are required, and it
+can be gotten with the setting `interaction_only=True`:
+
+>python
+    >>> X = np.arange(9).reshape(3, 3)
+    >>> X
+    array([[0, 1, 2],
+           [3, 4, 5],
+           [6, 7, 8]])
+    >>> poly = PolynomialFeatures(degree=3, interaction_only=True)
+    >>> poly.fit_transform(X)
+    array([[  1.,   0.,   1.,   2.,   0.,   0.,   2.,   0.],
+           [  1.,   3.,   4.,   5.,  12.,  15.,  20.,  60.],
+           [  1.,   6.,   7.,   8.,  42.,  48.,  56., 336.]])
+<
+
+The features of X have been transformed from `(X₁, X₂, X₃)` to
+`(1, X₁, X₂, X₃, X₁X₂, X₁X₃, X₂X₃, X₁X₂X₃)`.
+
+Note that polynomial features are used implicitly in kernel methods
+https://en.wikipedia.org/wiki/Kernel_method (e.g., |sklearn.svm.SVC|,
+|sklearn.decomposition.KernelPCA|) when using polynomial
+|sklearn-modules-svm-svm-kernels|.
+
+See |sklearn-auto_examples-linear_model-plot_polynomial_interpolation| for
+Ridge regression using created polynomial features.
+
+8.3.7.2. Spline transformer *sklearn-modules-preprocessing-spline-transformer*
+
+*sklearn-modules-preprocessing-id8*
+
+Another way to add nonlinear terms instead of pure polynomials of features
+is to generate spline basis functions for each feature with the
+|sklearn.preprocessing.SplineTransformer|. Splines are piecewise
+polynomials, parametrized by their polynomial degree and the positions of
+the knots. The |sklearn.preprocessing.SplineTransformer| implements a
+B-spline basis, cf. the references below.
+
+  Note: ~
+
+  The |sklearn.preprocessing.SplineTransformer| treats each feature
+  separately, i.e. it won't give you interaction terms.
+
+Some of the advantages of splines over polynomials are:
+
+- B-splines are very flexible and robust if you keep a fixed low degree,
+  usually 3, and parsimoniously adapt the number of knots. Polynomials would
+  need a higher degree, which leads to the next point.
+- B-splines do not have oscillatory behaviour at the boundaries as have
+  polynomials (the higher the degree, the worse). This is known as
+  Runge's phenomenon https://en.wikipedia.org/wiki/Runge%27s_phenomenon.
+- B-splines provide good options for extrapolation beyond the boundaries,
+  i.e. beyond the range of fitted values. Have a look at the option
+  `extrapolation`.
+- B-splines generate a feature matrix with a banded structure. For a single
+  feature, every row contains only `degree + 1` non-zero elements, which
+  occur consecutively and are even positive. This results in a matrix with
+  good numerical properties, e.g. a low condition number, in sharp contrast
+  to a matrix of polynomials, which goes under the name Vandermonde matrix
+  https://en.wikipedia.org/wiki/Vandermonde_matrix. A low condition number
+  is important for stable algorithms of linear models.
+
+The following code snippet shows splines in action:
+
+>python
+    >>> import numpy as np
+    >>> from sklearn.preprocessing import SplineTransformer
+    >>> X = np.arange(5).reshape(5, 1)
+    >>> X
+    array([[0],
+           [1],
+           [2],
+           [3],
+           [4]])
+    >>> spline = SplineTransformer(degree=2, n_knots=3)
+    >>> spline.fit_transform(X)
+    array([[0.5  , 0.5  , 0.   , 0.   ],
+           [0.125, 0.75 , 0.125, 0.   ],
+           [0.   , 0.5  , 0.5  , 0.   ],
+           [0.   , 0.125, 0.75 , 0.125],
+           [0.   , 0.   , 0.5  , 0.5  ]])
+<
+
+As the `X` is sorted, one can easily see the banded matrix output. Only the
+three middle diagonals are non-zero for `degree=2`. The higher the degree,
+the more overlapping of the splines.
+
+Interestingly, a |sklearn.preprocessing.SplineTransformer| of `degree=0` is
+the same as |sklearn.preprocessing.KBinsDiscretizer| with
+`encode='onehot-dense'` and `n_bins = n_knots - 1` if `knots = strategy`.
+
+Examples: ~
+
+- |sklearn-auto_examples-linear_model-plot_polynomial_interpolation|
+- |sklearn-auto_examples-applications-plot_cyclical_feature_engineering|
+
+  References: ~
+
+  - Eilers, P., & Marx, B. (1996).
+    Flexible Smoothing with B-splines and Penalties
+    https://doi.org/10.1214/ss/1038425655. Statist. Sci. 11 (1996), no. 2,
+    89--121.
+  - Perperoglou, A., Sauerbrei, W., Abrahamowicz, M. et al.
+    A review of spline function procedures in R
+    https://doi.org/10.1186/s12874-019-0666-3. BMC Med Res Methodol 19, 46
+    (2019).
+
+8.3.8. CUSTOM TRANSFORMERS *sklearn-modules-preprocessing-custom-transformers*
+
+*sklearn-modules-preprocessing-function-transformer*
+
+Often, you will want to convert an existing Python function into a
+transformer to assist in data cleaning or processing. You can implement a
+transformer from an arbitrary function with
+|sklearn.preprocessing.FunctionTransformer|. For example, to build a
+transformer that applies a log transformation in a pipeline, do:
+
+>python
+    >>> import numpy as np
+    >>> from sklearn.preprocessing import FunctionTransformer
+    >>> transformer = FunctionTransformer(np.log1p, validate=True)
+    >>> X = np.array([[0, 1], [2, 3]])
+    >>> # Since FunctionTransformer is no-op during fit, we can call transform directly
+    >>> transformer.transform(X)
+    array([[0.        , 0.69314718],
+           [1.09861229, 1.38629436]])
+<
+
+You can ensure that `func` and `inverse_func` are the inverse of each other
+by setting `check_inverse=True` and calling `fit` before `transform`. Please
+note that a warning is raised and can be turned into an error with a
+`filterwarnings`:
+
+>python
+    >>> import warnings
+    >>> warnings.filterwarnings("error", message=".*check_inverse*.",
+    ...                         category=UserWarning, append=False)
+<
+
+For a full code example that demonstrates using a
+|sklearn.preprocessing.FunctionTransformer| to extract features from text
+data see |sklearn-auto_examples-compose-plot_column_transformer| and
+|sklearn-auto_examples-applications-plot_cyclical_feature_engineering|.
+
+----------------------------------------------------------------------------
+                                       *sklearn-modules-preprocessing_targets*
+8.9. Transforming the prediction target (`y`)
+
+*sklearn-modules-preprocessing_targets-preprocessing-targets*
+
+These are transformers that are not intended to be used on features, only on
+supervised learning targets. See also
+|sklearn-modules-compose-transformed-target-regressor| if you want to
+transform the prediction target for learning, but evaluate the model in the
+original (untransformed) space.
+
+                    *sklearn-modules-preprocessing_targets-label-binarization*
+8.9.1. LABEL BINARIZATION
+
+8.9.1.1. LabelBinarizer *sklearn-modules-preprocessing_targets-labelbinarizer*
+
+|sklearn.preprocessing.LabelBinarizer| is a utility class to help create a
+|sklearn-glossary-term-label-indicator-matrix| from a list of
+|sklearn-glossary-term-multiclass| labels:
+
+>python
+    >>> from sklearn import preprocessing
+    >>> lb = preprocessing.LabelBinarizer()
+    >>> lb.fit([1, 2, 6, 4, 2])
+    LabelBinarizer()
+    >>> lb.classes_
+    array([1, 2, 4, 6])
+    >>> lb.transform([1, 6])
+    array([[1, 0, 0, 0],
+           [0, 0, 0, 1]])
+<
+
+Using this format can enable multiclass classification in estimators that
+support the label indicator matrix format.
+
+  Warning: ~
+
+  LabelBinarizer is not needed if you are using an estimator that already
+  supports |sklearn-glossary-term-multiclass| data.
+
+For more information about multiclass classification, refer to
+|sklearn-modules-multiclass-multiclass-classification|.
+
+                   *sklearn-modules-preprocessing_targets-multilabelbinarizer*
+8.9.1.2. MultiLabelBinarizer
+
+*sklearn-modules-preprocessing_targets-id1*
+
+In |sklearn-glossary-term-multilabel| learning, the joint set of binary
+classification tasks is expressed with a label binary indicator array: each
+sample is one row of a 2d array of shape (n_samples, n_classes) with binary
+values where the one, i.e. the non zero elements, corresponds to the subset
+of labels for that sample. An array such as
+`np.array([[1, 0, 0], [0, 1, 1], [0, 0, 0]])` represents label 0 in the
+first sample, labels 1 and 2 in the second sample, and no labels in the
+third sample.
+
+Producing multilabel data as a list of sets of labels may be more intuitive.
+The |sklearn.preprocessing.MultiLabelBinarizer| transformer can be used to
+convert between a collection of collections of labels and the indicator
+format:
+
+>python
+    >>> from sklearn.preprocessing import MultiLabelBinarizer
+    >>> y = [[2, 3, 4], [2], [0, 1, 3], [0, 1, 2, 3, 4], [0, 1, 2]]
+    >>> MultiLabelBinarizer().fit_transform(y)
+    array([[0, 0, 1, 1, 1],
+           [0, 0, 1, 0, 0],
+           [1, 1, 0, 1, 0],
+           [1, 1, 1, 1, 1],
+           [1, 1, 1, 0, 0]])
+<
+
+For more information about multilabel classification, refer to
+|sklearn-modules-multiclass-multilabel-classification|.
+
+8.9.2. LABEL ENCODING   *sklearn-modules-preprocessing_targets-label-encoding*
+
+|sklearn.preprocessing.LabelEncoder| is a utility class to help normalize
+labels such that they contain only values between 0 and n_classes-1. This is
+sometimes useful for writing efficient Cython routines.
+|sklearn.preprocessing.LabelEncoder| can be used as follows:
+
+>python
+    >>> from sklearn import preprocessing
+    >>> le = preprocessing.LabelEncoder()
+    >>> le.fit([1, 2, 2, 6])
+    LabelEncoder()
+    >>> le.classes_
+    array([1, 2, 6])
+    >>> le.transform([1, 1, 2, 6])
+    array([0, 0, 1, 2])
+    >>> le.inverse_transform([0, 0, 1, 2])
+    array([1, 1, 2, 6])
+<
+
+It can also be used to transform non-numerical labels (as long as they are
+hashable and comparable) to numerical labels:
+
+>python
+    >>> le = preprocessing.LabelEncoder()
+    >>> le.fit(["paris", "paris", "tokyo", "amsterdam"])
+    LabelEncoder()
+    >>> list(le.classes_)
+    [np.str_('amsterdam'), np.str_('paris'), np.str_('tokyo')]
+    >>> le.transform(["tokyo", "tokyo", "paris"])
+    array([2, 2, 1])
+    >>> list(le.inverse_transform([2, 2, 1]))
+    [np.str_('tokyo'), np.str_('tokyo'), np.str_('paris')]
+<
+
+----------------------------------------------------------------------------
+8.6. Random Projection                     *sklearn-modules-random_projection*
+
+*sklearn-modules-random_projection-id1*
+
+The `sklearn.random_projection`
+https://scikit-learn.org/1.9/api/sklearn.random_projection.html#module-sklearn.random_projection
+module implements a simple and computationally efficient way to reduce the
+dimensionality of the data by trading a controlled amount of accuracy (as
+additional variance) for faster processing times and smaller model sizes.
+This module implements two types of unstructured random matrix:
+|sklearn-modules-random_projection-gaussian-random-matrix| and
+|sklearn-modules-random_projection-sparse-random-matrix|.
+
+The dimensions and distribution of random projections matrices are
+controlled so as to preserve the pairwise distances between any two samples
+of the dataset. Thus random projection is a suitable approximation technique
+for distance based method.
+
+References: ~
+
+- Sanjoy Dasgupta. 2000. Experiments with random projection.
+  https://cseweb.ucsd.edu/~dasgupta/papers/randomf.pdf In Proceedings of the
+  Sixteenth conference on Uncertainty in artificial intelligence (UAI'00),
+  Craig Boutilier and Moisés Goldszmidt (Eds.). Morgan Kaufmann Publishers
+  Inc., San Francisco, CA, USA, 143-151.
+- Ella Bingham and Heikki Mannila. 2001.
+  Random projection in dimensionality reduction: applications to image and text data.
+  https://cs-people.bu.edu/evimaria/cs565/kdd-rp.pdf In Proceedings of the
+  seventh ACM SIGKDD international conference on Knowledge discovery and
+  data mining (KDD ‘01). ACM, New York, NY, USA, 245-250.
+
+           *sklearn-modules-random_projection-the-johnson-lindenstrauss-lemma*
+8.6.1. THE JOHNSON-LINDENSTRAUSS LEMMA
+
+*sklearn-modules-random_projection-johnson-lindenstrauss*
+
+The main theoretical result behind the efficiency of random projection is
+the Johnson-Lindenstrauss lemma (quoting Wikipedia)
+https://en.wikipedia.org/wiki/Johnson%E2%80%93Lindenstrauss_lemma:
+
+  In mathematics, the Johnson-Lindenstrauss lemma is a result concerning
+  low-distortion embeddings of points from high-dimensional into
+  low-dimensional Euclidean space. The lemma states that a small set of
+  points in a high-dimensional space can be embedded into a space of much
+  lower dimension in such a way that distances between the points are nearly
+  preserved. The map used for the embedding is at least Lipschitz, and can
+  even be taken to be an orthogonal projection.
+
+Knowing only the number of samples, the
+|sklearn.random_projection.johnson_lindenstrauss_min_dim| estimates
+conservatively the minimal size of the random subspace to guarantee a
+bounded distortion introduced by the random projection:
+
+>python
+    >>> from sklearn.random_projection import johnson_lindenstrauss_min_dim
+    >>> johnson_lindenstrauss_min_dim(n_samples=1e6, eps=0.5)
+    np.int64(663)
+    >>> johnson_lindenstrauss_min_dim(n_samples=1e6, eps=[0.5, 0.1, 0.01])
+    array([    663,   11841, 1112658])
+    >>> johnson_lindenstrauss_min_dim(n_samples=[1e4, 1e5, 1e6], eps=0.1)
+    array([ 7894,  9868, 11841])
+<
+
+|sklearn-auto_examples-miscellaneous-plot_johnson_lindenstrauss_bound|
+|sklearn-auto_examples-miscellaneous-plot_johnson_lindenstrauss_bound|
+Examples: ~
+
+- See |sklearn-auto_examples-miscellaneous-plot_johnson_lindenstrauss_bound|
+  for a theoretical explication on the Johnson-Lindenstrauss lemma and an
+  empirical validation using sparse random matrices.
+
+References: ~
+
+- Sanjoy Dasgupta and Anupam Gupta, 1999.
+  An elementary proof of the Johnson-Lindenstrauss Lemma.
+  https://cseweb.ucsd.edu/~dasgupta/papers/jl.pdf
+
+                *sklearn-modules-random_projection-gaussian-random-projection*
+8.6.2. GAUSSIAN RANDOM PROJECTION
+
+*sklearn-modules-random_projection-gaussian-random-matrix*
+
+The |sklearn.random_projection.GaussianRandomProjection| reduces the
+dimensionality by projecting the original input space on a randomly
+generated matrix where components are drawn from the following distribution
+`N(0, (1 / n_(components)))`.
+
+Here is a small excerpt which illustrates how to use the Gaussian random
+projection transformer:
+
+>python
+    >>> import numpy as np
+    >>> from sklearn import random_projection
+    >>> X = np.random.rand(100, 10000)
+    >>> transformer = random_projection.GaussianRandomProjection()
+    >>> X_new = transformer.fit_transform(X)
+    >>> X_new.shape
+    (100, 3947)
+<
+
+                  *sklearn-modules-random_projection-sparse-random-projection*
+8.6.3. SPARSE RANDOM PROJECTION
+
+*sklearn-modules-random_projection-sparse-random-matrix*
+
+The |sklearn.random_projection.SparseRandomProjection| reduces the
+dimensionality by projecting the original input space using a sparse random
+matrix.
+
+Sparse random matrices are an alternative to dense Gaussian random
+projection matrix that guarantees similar embedding quality while being much
+more memory efficient and allowing faster computation of the projected data.
+
+If we define `s = 1 / density`, the elements of the random matrix are drawn
+from
+
+>math
+    ⎧−√(s / n_(components))                    1/2s
+    ⎨          0             with probability  1 − 1/s
+    ⎩+√(s / n_(components))                    1/2s
+<
+
+where `n_(components)` is the size of the projected subspace. By default the
+density of non zero elements is set to the minimum density as recommended by
+Ping Li et al.: `1/√(n_(features))`.
+
+Here is a small excerpt which illustrates how to use the sparse random
+projection transformer:
+
+>python
+    >>> import numpy as np
+    >>> from sklearn import random_projection
+    >>> X = np.random.rand(100, 10000)
+    >>> transformer = random_projection.SparseRandomProjection()
+    >>> X_new = transformer.fit_transform(X)
+    >>> X_new.shape
+    (100, 3947)
+<
+
+References: ~
+
+- D. Achlioptas. 2003.
+  Database-friendly random projections: Johnson-Lindenstrauss with binary coins
+  https://www.sciencedirect.com/science/article/pii/S0022000003000254.
+  Journal of Computer and System Sciences 66 (2003) 671-687.
+- Ping Li, Trevor J. Hastie, and Kenneth W. Church. 2006.
+  Very sparse random projections.
+  https://web.stanford.edu/~hastie/Papers/Ping/KDD06_rp.pdf In Proceedings
+  of the 12th ACM SIGKDD international conference on Knowledge discovery and
+  data mining (KDD ‘06). ACM, New York, NY, USA, 287-296.
+
+8.6.4. INVERSE TRANSFORM *sklearn-modules-random_projection-inverse-transform*
+
+*sklearn-modules-random_projection-random-projection-inverse-transform*
+
+The random projection transformers have `compute_inverse_components`
+parameter. When set to True, after creating the random `components_` matrix
+during fitting, the transformer computes the pseudo-inverse of this matrix
+and stores it as `inverse_components_`. The `inverse_components_` matrix has
+shape `n_(features) × n_(components)`, and it is always a dense matrix,
+regardless of whether the components matrix is sparse or dense. So depending
+on the number of features and components, it may use a lot of memory.
+
+When the `inverse_transform` method is called, it computes the product of
+the input `X` and the transpose of the inverse components. If the inverse
+components have been computed during fit, they are reused at each call to
+`inverse_transform`. Otherwise they are recomputed each time, which can be
+costly. The result is always dense, even if `X` is sparse.
+
+Here is a small code example which illustrates how to use the inverse
+transform feature:
+
+>python
+    >>> import numpy as np
+    >>> from sklearn.random_projection import SparseRandomProjection
+    >>> X = np.random.rand(100, 10000)
+    >>> transformer = SparseRandomProjection(
+    ...   compute_inverse_components=True
+    ... )
+    ...
+    >>> X_new = transformer.fit_transform(X)
+    >>> X_new.shape
+    (100, 3947)
+    >>> X_new_inversed = transformer.inverse_transform(X_new)
+    >>> X_new_inversed.shape
+    (100, 10000)
+    >>> X_new_again = transformer.transform(X_new_inversed)
+    >>> np.allclose(X_new, X_new_again)
+    True
+<
+
+----------------------------------------------------------------------------
+1.14. Semi-supervised learning               *sklearn-modules-semi_supervised*
+
+*sklearn-modules-semi_supervised-semi-supervised*
+
+Semi-supervised learning
+https://en.wikipedia.org/wiki/Semi-supervised_learning is a situation in
+which in your training data some of the samples are not labeled. The
+semi-supervised estimators in `sklearn.semi_supervised`
+https://scikit-learn.org/1.9/api/sklearn.semi_supervised.html#module-sklearn.semi_supervised
+are able to make use of this additional unlabeled data to better capture the
+shape of the underlying data distribution and generalize better to new
+samples. These algorithms can perform well when we have a very small amount
+of labeled points and a large amount of unlabeled points.
+
+Unlabeled entries in `y`
+
+It is important to assign an identifier to unlabeled points along with the
+labeled data when training the model with the `fit` method. The identifier
+that this implementation uses is the integer value `−1`. Note that for
+string labels, the dtype of `y` should be object so that it can contain both
+strings and integers.
+
+  Note: ~
+
+  Semi-supervised algorithms need to make assumptions about the distribution
+  of the dataset in order to achieve performance gains. See here
+  https://en.wikipedia.org/wiki/Semi-supervised_learning#Assumptions for
+  more details.
+
+Examples: ~
+
+- |sklearn-auto_examples-semi_supervised-plot_semi_supervised_newsgroups|
+
+1.14.1. SELF TRAINING          *sklearn-modules-semi_supervised-self-training*
+
+*sklearn-modules-semi_supervised-id2*
+
+This self-training implementation is based on Yarowsky's [1]
+https://scikit-learn.org/1.9/modules/semi_supervised.html#id4 algorithm.
+Using this algorithm, a given supervised classifier can function as a
+semi-supervised classifier, allowing it to learn from unlabeled data.
+
+|sklearn.semi_supervised.SelfTrainingClassifier| can be called with any
+classifier that implements `predict_proba`, passed as the parameter
+`estimator`. In each iteration, the `estimator` predicts labels for the
+unlabeled samples and adds a subset of these labels to the labeled dataset.
+
+The choice of this subset is determined by the selection criterion. This
+selection can be done using a `threshold` on the prediction probabilities,
+or by choosing the `k_best` samples according to the prediction
+probabilities.
+
+The labels used for the final fit as well as the iteration in which each
+sample was labeled are available as attributes. The optional `max_iter`
+parameter specifies how many times the loop is executed at most.
+
+The `max_iter` parameter may be set to `None`, causing the algorithm to
+iterate until all samples have labels or no new samples are selected in that
+iteration.
+
+  Note: ~
+
+  When using the self-training classifier, the
+  |sklearn-modules-calibration-calibration| of the classifier is important.
+
+Examples: ~
+
+- |sklearn-auto_examples-semi_supervised-plot_self_training_varying_threshold|
+- |sklearn-auto_examples-semi_supervised-plot_semi_supervised_versus_svm_iris|
+
+References: ~
+
+[|sklearn-modules-semi_supervised-id3|]
+“Unsupervised word sense disambiguation rivaling supervised methods”
+https://doi.org/10.3115/981658.981684 David Yarowsky, Proceedings of the
+33rd annual meeting on Association for Computational Linguistics (ACL ‘95).
+Association for Computational Linguistics, Stroudsburg, PA, USA, 189-196.
+
+1.14.2. LABEL PROPAGATION  *sklearn-modules-semi_supervised-label-propagation*
+
+*sklearn-modules-semi_supervised-id5*
+
+*sklearn-modules-semi_supervised-id3*
+
+Label propagation denotes a few variations of semi-supervised graph
+inference algorithms.
+
+A few features available in this model:
+
+- Used for classification tasks
+- Kernel methods to project data into alternate dimensional spaces
+
+`scikit-learn` provides two label propagation models:
+|sklearn.semi_supervised.LabelPropagation| and
+|sklearn.semi_supervised.LabelSpreading|. Both work by constructing a
+similarity graph over all items in the input dataset.
+
+|sklearn-auto_examples-semi_supervised-plot_label_propagation_structure|
+An illustration of label-propagation: the structure of unlabeled
+observations is consistent with the class structure, and thus the class
+label can be propagated to the unlabeled observations of the training set.
+
+|sklearn.semi_supervised.LabelPropagation| and
+|sklearn.semi_supervised.LabelSpreading| differ in modifications to the
+similarity matrix that graph and the clamping effect on the label
+distributions. Clamping allows the algorithm to change the weight of the
+true ground labeled data to some degree. The
+|sklearn.semi_supervised.LabelPropagation| algorithm performs hard clamping
+of input labels, which means `α = 0`. This clamping factor can be relaxed,
+to say `α = 0.2`, which means that we will always retain 80 percent of our
+original label distribution, but the algorithm gets to change its confidence
+of the distribution within 20 percent.
+
+|sklearn.semi_supervised.LabelPropagation| uses the raw similarity matrix
+constructed from the data with no modifications. In contrast,
+|sklearn.semi_supervised.LabelSpreading| minimizes a loss function that has
+regularization properties, as such it is often more robust to noise. The
+algorithm iterates on a modified version of the original graph and
+normalizes the edge weights by computing the normalized graph Laplacian
+matrix. This procedure is also used in
+|sklearn-modules-clustering-spectral-clustering|.
+
+Label propagation models have two built-in kernel methods. Choice of kernel
+affects both scalability and performance of the algorithms. The following
+are available:
+
+- rbf (`exp(−γ∣x − y∣²), γ > 0`). `γ` is specified by keyword gamma.
+- knn (`1[x′ ∈ kNN(x)]`). `k` is specified by keyword n_neighbors.
+
+The RBF kernel will produce a fully connected graph which is represented in
+memory by a dense matrix. This matrix may be very large and combined with
+the cost of performing a full matrix multiplication calculation for each
+iteration of the algorithm can lead to prohibitively long running times. On
+the other hand, the KNN kernel will produce a much more memory-friendly
+sparse matrix which can drastically reduce running times.
+
+Examples: ~
+
+- |sklearn-auto_examples-semi_supervised-plot_semi_supervised_versus_svm_iris|
+- |sklearn-auto_examples-semi_supervised-plot_label_propagation_structure|
+- |sklearn-auto_examples-semi_supervised-plot_label_propagation_digits|
+- |sklearn-auto_examples-semi_supervised-plot_label_propagation_digits_active_learning|
+
+References: ~
+
+[2] Yoshua Bengio, Olivier Delalleau, Nicolas Le Roux. In Semi-Supervised
+Learning (2006), pp. 193-216
+
+[3] Olivier Delalleau, Yoshua Bengio, Nicolas Le Roux. Efficient
+Non-Parametric Function Induction in Semi-Supervised Learning. AISTAT 2005
+https://www.gatsby.ucl.ac.uk/aistats/fullpapers/204.pdf
+
+----------------------------------------------------------------------------
+1.5. Stochastic Gradient Descent                         *sklearn-modules-sgd*
+
+*sklearn-modules-sgd-sgd*
+
+Stochastic Gradient Descent (SGD) is a simple yet very efficient approach to
+fitting linear classifiers and regressors under convex loss functions such
+as (linear) Support Vector Machines
+https://en.wikipedia.org/wiki/Support_vector_machine and Logistic Regression
+https://en.wikipedia.org/wiki/Logistic_regression. Even though SGD has been
+around in the machine learning community for a long time, it has received a
+considerable amount of attention just recently in the context of large-scale
+learning.
+
+SGD has been successfully applied to large-scale and sparse machine learning
+problems often encountered in text classification and natural language
+processing. Given that the data is sparse, the classifiers in this module
+easily scale to problems with more than `10⁵` training examples and more
+than `10⁵` features.
+
+Strictly speaking, SGD is merely an optimization technique and does not
+correspond to a specific family of machine learning models. It is only a way
+to train a model. Often, an instance of |sklearn.linear_model.SGDClassifier|
+or |sklearn.linear_model.SGDRegressor| will have an equivalent estimator in
+the scikit-learn API, potentially using a different optimization technique.
+For example, using `SGDClassifier(loss='log_loss')` results in logistic
+regression, i.e. a model equivalent to
+|sklearn.linear_model.LogisticRegression| which is fitted via SGD instead of
+being fitted by one of the other solvers in
+|sklearn.linear_model.LogisticRegression|. Similarly,
+`SGDRegressor(loss='squared_error', penalty='l2')` and
+|sklearn.linear_model.Ridge| solve the same optimization problem, via
+different means.
+
+The advantages of Stochastic Gradient Descent are:
+
+- Efficiency.
+- Ease of implementation (lots of opportunities for code tuning).
+
+The disadvantages of Stochastic Gradient Descent include:
+
+- SGD requires a number of hyperparameters such as the regularization
+  parameter and the number of iterations.
+- SGD is sensitive to feature scaling.
+
+  Warning: ~
+
+  Make sure you permute (shuffle) your training data before fitting the
+  model or use `shuffle=True` to shuffle after each iteration (used by
+  default). Also, ideally, features should be standardized using e.g.
+  `make_pipeline(StandardScaler(), SGDClassifier())` (see
+  |sklearn-modules-compose-combining-estimators|).
+
+1.5.1. CLASSIFICATION                     *sklearn-modules-sgd-classification*
+
+The class |sklearn.linear_model.SGDClassifier| implements a plain stochastic
+gradient descent learning routine which supports different loss functions
+and penalties for classification. Below is the decision boundary of a
+|sklearn.linear_model.SGDClassifier| trained with the hinge loss, equivalent
+to a linear SVM.
+
+|sklearn-auto_examples-linear_model-plot_sgd_separating_hyperplane|
+As other classifiers, SGD has to be fitted with two arrays: an array `X` of
+shape (n_samples, n_features) holding the training samples, and an array `y`
+of shape (n_samples,) holding the target values (class labels) for the
+training samples:
+
+>python
+    >>> from sklearn.linear_model import SGDClassifier
+    >>> X = [[0., 0.], [1., 1.]]
+    >>> y = [0, 1]
+    >>> clf = SGDClassifier(loss="hinge", penalty="l2", max_iter=5)
+    >>> clf.fit(X, y)
+    SGDClassifier(max_iter=5)
+<
+
+After being fitted, the model can then be used to predict new values:
+
+>python
+    >>> clf.predict([[2., 2.]])
+    array([1])
+<
+
+SGD fits a linear model to the training data. The `coef_` attribute holds
+the model parameters:
+
+>python
+    >>> clf.coef_
+    array([[9.9, 9.9]])
+<
+
+The `intercept_` attribute holds the intercept (aka offset or bias):
+
+>python
+    >>> clf.intercept_
+    array([-9.9])
+<
+
+Whether or not the model should use an intercept, i.e. a biased hyperplane,
+is controlled by the parameter `fit_intercept`.
+
+The signed distance to the hyperplane (computed as the dot product between
+the coefficients and the input sample, plus the intercept) is given by
+|sklearn.linear_model.SGDClassifier.decision_function|:
+
+>python
+    >>> clf.decision_function([[2., 2.]])
+    array([29.6])
+<
+
+The concrete loss function can be set via the `loss` parameter.
+|sklearn.linear_model.SGDClassifier| supports the following loss functions:
+
+- `loss="hinge"`: (soft-margin) linear Support Vector Machine,
+- `loss="modified_huber"`: smoothed hinge loss,
+- `loss="log_loss"`: logistic regression,
+- and all regression losses below. In this case the target is encoded as
+  `−1` or `1`, and the problem is treated as a regression problem. The
+  predicted class then corresponds to the sign of the predicted target.
+
+Please refer to the |sklearn-modules-sgd-sgd-mathematical-formulation| for
+formulas. The first two loss functions are lazy, they only update the model
+parameters if an example violates the margin constraint, which makes
+training very efficient and may result in sparser models (i.e. with more
+zero coefficients), even when `L₂` penalty is used.
+
+Using `loss="log_loss"` or `loss="modified_huber"` enables the
+`predict_proba` method, which gives a vector of probability estimates
+`P(y∣x)` per sample `x`:
+
+>python
+    >>> clf = SGDClassifier(loss="log_loss", max_iter=5).fit(X, y)
+    >>> clf.predict_proba([[1., 1.]])
+    array([[0.00, 0.99]])
+<
+
+The concrete penalty can be set via the `penalty` parameter. SGD supports
+the following penalties:
+
+- `penalty="l2"`: `L₂` norm penalty on `coef_`.
+- `penalty="l1"`: `L₁` norm penalty on `coef_`.
+- `penalty="elasticnet"`: Convex combination of `L₂` and `L₁`;
+  `(1 - l1_ratio) * L2 + l1_ratio * L1`.
+
+The default setting is `penalty="l2"`. The `L₁` penalty leads to sparse
+solutions, driving most coefficients to zero. The Elastic Net [11]
+https://scikit-learn.org/1.9/modules/sgd.html#id15 solves some deficiencies
+of the `L₁` penalty in the presence of highly correlated attributes. The
+parameter `l1_ratio` controls the convex combination of `L₁` and `L₂`
+penalty.
+
+|sklearn.linear_model.SGDClassifier| supports multi-class classification by
+combining multiple binary classifiers in a “one versus all” (OVA) scheme.
+For each of the `K` classes, a binary classifier is learned that
+discriminates between that and all other `K − 1` classes. At testing time,
+we compute the confidence score (i.e. the signed distances to the
+hyperplane) for each classifier and choose the class with the highest
+confidence. The Figure below illustrates the OVA approach on the iris
+dataset. The dashed lines represent the three OVA classifiers; the
+background colors show the decision surface induced by the three
+classifiers.
+
+|sklearn-auto_examples-linear_model-plot_sgd_iris|
+In the case of multi-class classification `coef_` is a two-dimensional array
+of shape (n_classes, n_features) and `intercept_` is a one-dimensional array
+of shape (n_classes,). The `i`-th row of `coef_` holds the weight vector of
+the OVA classifier for the `i`-th class; classes are indexed in ascending
+order (see attribute `classes_`). Note that, in principle, since they allow
+to create a probability model, `loss="log_loss"` and `loss="modified_huber"`
+are more suitable for one-vs-all classification.
+
+|sklearn.linear_model.SGDClassifier| supports both weighted classes and
+weighted instances via the fit parameters `class_weight` and
+`sample_weight`. See the examples below and the docstring of
+|sklearn.linear_model.SGDClassifier.fit| for further information.
+
+|sklearn.linear_model.SGDClassifier| supports averaged SGD (ASGD) [10]
+https://scikit-learn.org/1.9/modules/sgd.html#id14. Averaging can be enabled
+by setting `average=True`. ASGD performs the same updates as the regular SGD
+(see |sklearn-modules-sgd-sgd-mathematical-formulation|), but instead of
+using the last value of the coefficients as the `coef_` attribute (i.e. the
+values of the last update), `coef_` is set instead to the average value of
+the coefficients across all updates. The same is done for the `intercept_`
+attribute. When using ASGD the learning rate can be larger and even
+constant, leading on some datasets to a speed up in training time.
+
+For classification with a logistic loss, another variant of SGD with an
+averaging strategy is available with Stochastic Average Gradient (SAG)
+algorithm, available as a solver in
+|sklearn.linear_model.LogisticRegression|.
+
+Examples: ~
+
+- |sklearn-auto_examples-linear_model-plot_sgd_separating_hyperplane|
+- |sklearn-auto_examples-linear_model-plot_sgd_iris|
+- |sklearn-auto_examples-linear_model-plot_sgd_weighted_samples|
+- |sklearn-auto_examples-svm-plot_separating_hyperplane_unbalanced| (See the
+  Note in the example)
+
+1.5.2. REGRESSION                             *sklearn-modules-sgd-regression*
+
+*sklearn-modules-sgd-id2*
+
+*sklearn-modules-sgd-id1*
+
+The class |sklearn.linear_model.SGDRegressor| implements a plain stochastic
+gradient descent learning routine which supports different loss functions
+and penalties to fit linear regression models.
+|sklearn.linear_model.SGDRegressor| is well suited for regression problems
+with a large number of training samples (> 10.000), for other problems we
+recommend |sklearn.linear_model.Ridge|, |sklearn.linear_model.Lasso|, or
+|sklearn.linear_model.ElasticNet|.
+
+The concrete loss function can be set via the `loss` parameter.
+|sklearn.linear_model.SGDRegressor| supports the following loss functions:
+
+- `loss="squared_error"`: Ordinary least squares,
+- `loss="huber"`: Huber loss for robust regression,
+- `loss="epsilon_insensitive"`: linear Support Vector Regression.
+
+Please refer to the |sklearn-modules-sgd-sgd-mathematical-formulation| for
+formulas. The Huber and epsilon-insensitive loss functions can be used for
+robust regression. The width of the insensitive region has to be specified
+via the parameter `epsilon`. This parameter depends on the scale of the
+target variables.
+
+The `penalty` parameter determines the regularization to be used (see
+description above in the classification section).
+
+|sklearn.linear_model.SGDRegressor| also supports averaged SGD [10]
+https://scikit-learn.org/1.9/modules/sgd.html#id14 (here again, see
+description above in the classification section).
+
+For regression with a squared loss and a `L₂` penalty, another variant of
+SGD with an averaging strategy is available with Stochastic Average Gradient
+(SAG) algorithm, available as a solver in |sklearn.linear_model.Ridge|.
+
+Examples: ~
+
+- |sklearn-auto_examples-applications-plot_prediction_latency|
+
+1.5.3. ONLINE ONE-CLASS SVM         *sklearn-modules-sgd-online-one-class-svm*
+
+*sklearn-modules-sgd-sgd-online-one-class-svm*
+
+*sklearn-modules-sgd-id3*
+
+The class |sklearn.linear_model.SGDOneClassSVM| implements an online linear
+version of the One-Class SVM using a stochastic gradient descent. Combined
+with kernel approximation techniques, |sklearn.linear_model.SGDOneClassSVM|
+can be used to approximate the solution of a kernelized One-Class SVM,
+implemented in |sklearn.svm.OneClassSVM|, with a linear complexity in the
+number of samples. Note that the complexity of a kernelized One-Class SVM is
+at best quadratic in the number of samples.
+|sklearn.linear_model.SGDOneClassSVM| is thus well suited for datasets with
+a large number of training samples (over 10,000) for which the SGD variant
+can be several orders of magnitude faster.
+
+  Mathematical details: ~
+
+  Its implementation is based on the implementation of the stochastic
+  gradient descent. Indeed, the original optimization problem of the
+  One-Class SVM is given by
+
+  >math
+                 1              1    n
+        min     ─── ∥w∥² − ρ + ────  ∑  ξᵢ
+      w, ρ, ξ    2              νn i = 1
+         s.t.   ⟨w, xᵢ⟩ ≥ ρ − ξᵢ  1 ≤ i ≤ n
+                ξᵢ ≥ 0  1 ≤ i ≤ n
+<
+
+  where `ν ∈ (0, 1]` is the user-specified parameter controlling the
+  proportion of outliers and the proportion of support vectors. Getting rid
+  of the slack variables `ξᵢ` this problem is equivalent to
+
+  >math
+            1              1    n
+      min  ─── ∥w∥² − ρ + ────  ∑  max(0, ρ − ⟨w, xᵢ⟩) .
+      w, ρ  2              νn i = 1
+<
+
+  Multiplying by the constant `ν` and introducing the intercept `b = 1 − ρ`
+  we obtain the following equivalent optimization problem
+
+  >math
+            ν               1   n
+      min  ─── ∥w∥² + bν + ───  ∑  max(0, 1 − (⟨w, xᵢ⟩ + b)) .
+      w, b  2               n i = 1
+<
+
+  This is similar to the optimization problems studied in section
+  |sklearn-modules-sgd-sgd-mathematical-formulation| with
+  `yᵢ = 1, 1 ≤ i ≤ n` and `α = ν`, `L` being the hinge loss function and `R`
+  being the `L₂` norm. We just need to add the term `bν` in the optimization
+  loop.
+
+As |sklearn.linear_model.SGDClassifier| and
+|sklearn.linear_model.SGDRegressor|, |sklearn.linear_model.SGDOneClassSVM|
+supports averaged SGD. Averaging can be enabled by setting `average=True`.
+
+Examples: ~
+
+- |sklearn-auto_examples-linear_model-plot_sgdocsvm_vs_ocsvm|
+
+             *sklearn-modules-sgd-stochastic-gradient-descent-for-sparse-data*
+1.5.4. STOCHASTIC GRADIENT DESCENT FOR SPARSE DATA
+
+  Note: ~
+
+  The sparse implementation produces slightly different results from the
+  dense implementation, due to a shrunk learning rate for the intercept. See
+  |sklearn-modules-sgd-implementation-details|.
+
+There is built-in support for sparse data given in any matrix in a format
+supported by scipy.sparse
+https://docs.scipy.org/doc/scipy/reference/sparse.html. For maximum
+efficiency, however, use the CSR matrix format as defined in
+scipy.sparse.csr_matrix
+https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.csr_matrix.html.
+
+Examples: ~
+
+- |sklearn-auto_examples-text-plot_document_classification_20newsgroups|
+
+1.5.5. COMPLEXITY                             *sklearn-modules-sgd-complexity*
+
+The major advantage of SGD is its efficiency, which is basically linear in
+the number of training examples. If `X` is a matrix of size `n × p` (with
+`n` samples and `p` features), training has a cost of `O(knp̄)`, where `k` is
+the number of iterations (epochs) and `p̄` is the average number of non-zero
+attributes per sample.
+
+Recent theoretical results, however, show that the runtime to get some
+desired optimization accuracy does not increase as the training set size
+increases.
+
+1.5.6. STOPPING CRITERION             *sklearn-modules-sgd-stopping-criterion*
+
+The classes |sklearn.linear_model.SGDClassifier| and
+|sklearn.linear_model.SGDRegressor| provide two criteria to stop the
+algorithm when a given level of convergence is reached:
+
+- With `early_stopping=True`, the input data is split into a training set
+  and a validation set. The model is then fitted on the training set, and
+  the stopping criterion is based on the prediction score (using the `score`
+  method) computed on the validation set. The size of the validation set can
+  be changed with the parameter `validation_fraction`.
+- With `early_stopping=False`, the model is fitted on the entire input data
+  and the stopping criterion is based on the objective function computed on
+  the training data.
+
+In both cases, the criterion is evaluated once by epoch, and the algorithm
+stops when the criterion does not improve `n_iter_no_change` times in a row.
+The improvement is evaluated with absolute tolerance `tol`, and the
+algorithm stops in any case after a maximum number of iterations `max_iter`.
+
+See |sklearn-auto_examples-linear_model-plot_sgd_early_stopping| for an
+example of the effects of early stopping.
+
+1.5.7. TIPS ON PRACTICAL USE       *sklearn-modules-sgd-tips-on-practical-use*
+
+- Stochastic Gradient Descent is sensitive to feature scaling, so it is
+  highly recommended to scale your data. For example, scale each attribute
+  on the input vector `X` to `[0, 1]` or `[−1, 1]`, or standardize it to
+  have mean `0` and variance `1`. Note that the same scaling must be applied
+  to the test vector to obtain meaningful results. This can be easily done
+  using |sklearn.preprocessing.StandardScaler|:
+
+  >python
+      from sklearn.preprocessing import StandardScaler
+      scaler = StandardScaler()
+      scaler.fit(X_train)  # Don't cheat - fit only on training data
+      X_train = scaler.transform(X_train)
+      X_test = scaler.transform(X_test)  # apply same transformation to test data
+
+      # Or better yet: use a pipeline!
+      from sklearn.pipeline import make_pipeline
+      est = make_pipeline(StandardScaler(), SGDClassifier())
+      est.fit(X_train)
+      est.predict(X_test)
+<
+
+  If your attributes have an intrinsic scale (e.g. word frequencies or
+  indicator features) scaling is not needed.
+
+- Finding a reasonable regularization term `α` is best done using automatic
+  hyper-parameter search, e.g. |sklearn.model_selection.GridSearchCV| or
+  |sklearn.model_selection.RandomizedSearchCV|, usually in the range
+  `10.0**-np.arange(1,7)`.
+- Empirically, we found that SGD converges after observing approximately
+  `10⁶` training samples. Thus, a reasonable first guess for the number of
+  iterations is `max_iter = np.ceil(10**6 / n)`, where `n` is the size of
+  the training set.
+- If you apply SGD to features extracted using PCA we found that it is often
+  wise to scale the feature values by some constant `c` such that the
+  average `L₂` norm of the training data equals one.
+- We found that Averaged SGD works best with a larger number of features and
+  a higher `eta0`.
+
+References: ~
+
+- “Efficient BackProp” http://yann.lecun.com/exdb/publis/pdf/lecun-98b.pdf
+  Y. LeCun, L. Bottou, G. Orr, K. Müller - In Neural Networks: Tricks of the
+  Trade 1998.
+
+1.5.8. MATHEMATICAL FORMULATION *sklearn-modules-sgd-mathematical-formulation*
+
+*sklearn-modules-sgd-sgd-mathematical-formulation*
+
+We describe here the mathematical details of the SGD procedure. A good
+overview with convergence rates can be found in [12]
+https://scikit-learn.org/1.9/modules/sgd.html#id16.
+
+Given a set of training examples `{(x₁, y₁), …, (xₙ, yₙ)}` where `xᵢ ∈ 𝑹ᵐ`
+and `yᵢ ∈ 𝑹` (`yᵢ ∈ {−1, 1}` for classification), our goal is to learn a
+linear scoring function `f(x) = wᵀx + b` with model parameters `w ∈ 𝑹ᵐ` and
+intercept `b ∈ 𝑹`. In order to make predictions for binary classification,
+we simply look at the sign of `f(x)`. To find the model parameters, we
+minimize the regularized training error given by
+
+>math
+               1   n
+    E(w, b) = ───  ∑  L(yᵢ, f(xᵢ)) + αR(w)
+               n i = 1
+<
+
+where `L` is a loss function that measures model (mis)fit and `R` is a
+regularization term (aka penalty) that penalizes model complexity; `α > 0`
+is a non-negative hyperparameter that controls the regularization strength.
+
+  Loss functions details: ~
+
+  Different choices for `L` entail different classifiers or regressors:
+
+  - Hinge (soft-margin): equivalent to Support Vector Classification.
+    `L(yᵢ, f(xᵢ)) = max(0, 1 − yᵢf(xᵢ))`.
+  - Perceptron: `L(yᵢ, f(xᵢ)) = max(0, −yᵢf(xᵢ))`.
+  - Modified Huber: `L(yᵢ, f(xᵢ)) = max(0, 1 − yᵢf(xᵢ))²` if `yᵢf(xᵢ) > −1`,
+    and `L(yᵢ, f(xᵢ)) = −4yᵢf(xᵢ)` otherwise.
+  - Log Loss: equivalent to Logistic Regression.
+    `L(yᵢ, f(xᵢ)) = log(1 + exp(−yᵢf(xᵢ)))`.
+  - Squared Error: Linear regression (Ridge or Lasso depending on `R`).
+    `L(yᵢ, f(xᵢ)) = (1 / 2)(yᵢ − f(xᵢ))²`.
+  - Huber: less sensitive to outliers than least-squares. It is equivalent
+    to least squares when `∣yᵢ − f(xᵢ)∣ ≤ ε`, and
+    `L(yᵢ, f(xᵢ)) = ε∣yᵢ − f(xᵢ)∣ − (1 / 2)ε²` otherwise.
+  - Epsilon-Insensitive: (soft-margin) equivalent to Support Vector
+    Regression. `L(yᵢ, f(xᵢ)) = max(0, ∣yᵢ − f(xᵢ)∣ − ε)`.
+
+All of the above loss functions can be regarded as an upper bound on the
+misclassification error (Zero-one loss) as shown in the Figure below.
+
+|sklearn-auto_examples-linear_model-plot_sgd_loss_functions|
+Popular choices for the regularization term `R` (the `penalty` parameter)
+include:
+
+- `L₂` norm: `R(w) := (1 / 2)∑ⱼ₌₁ᵐwⱼ² = (1 / 2)∣∣w∣∣₂²`,
+- `L₁` norm: `R(w) := ∑ⱼ₌₁ᵐ∣wⱼ∣`, which leads to sparse solutions.
+- Elastic Net: `R(w) := (ρ / 2)∑ⱼ₌₁ⁿwⱼ² + (1 − ρ)∑ⱼ₌₁ᵐ∣wⱼ∣`, a convex
+  combination of `L₂` and `L₁`, where `ρ` is given by `1 - l1_ratio`.
+
+The Figure below shows the contours of the different regularization terms in
+a 2-dimensional parameter space (`m = 2`) when `R(w) = 1`.
+
+|sklearn-auto_examples-linear_model-plot_sgd_penalties|
+
+1.5.8.1. SGD                                         *sklearn-modules-sgd-id5*
+
+*sklearn-modules-sgd-id4*
+
+Stochastic gradient descent is an optimization method for unconstrained
+optimization problems. In contrast to (batch) gradient descent, SGD
+approximates the true gradient of `E(w, b)` by considering a single training
+example at a time.
+
+The class |sklearn.linear_model.SGDClassifier| implements a first-order SGD
+learning routine. The algorithm iterates over the training examples and for
+each example updates the model parameters according to the update rule given
+by
+
+>math
+              ⎡   ∂R(w)     ∂L(wᵀxᵢ + b, yᵢ) ⎤
+    w ← w − η ⎢α ─────── + ──────────────────⎥
+              ⎣    ∂w              ∂w        ⎦
+<
+
+where `η` is the learning rate which controls the step-size in the parameter
+space. The intercept `b` is updated similarly but without regularization
+(and with additional decay for sparse matrices, as detailed in
+|sklearn-modules-sgd-implementation-details|).
+
+The learning rate `η` can be either constant or gradually decaying. For
+classification, the default learning rate schedule
+(`learning_rate='optimal'`) is given by
+
+>math
+                1
+    η⁽ᵗ⁾ = ───────────
+            α(t₀ + t)
+<
+
+where `t` is the time step (there are a total of `n_samples * n_iter` time
+steps), `t₀` is determined based on a heuristic proposed by Léon Bottou such
+that the expected initial updates are comparable with the expected size of
+the weights (this assumes that the norm of the training samples is
+approximately 1). The exact definition can be found in `_init_t` in
+`BaseSGD`.
+
+For regression the default learning rate schedule is inverse scaling
+(`learning_rate='invscaling'`), given by
+
+>math
+                η₀
+    η⁽ᵗ⁾ = ─────────────
+            t^(power_t)
+<
+
+where `η₀` and `power_t` are hyperparameters chosen by the user via `eta0`
+and `power_t`, respectively.
+
+For a constant learning rate use `learning_rate='constant'` and use `eta0`
+to specify the learning rate.
+
+For an adaptively decreasing learning rate, use `learning_rate='adaptive'`
+and use `eta0` to specify the starting learning rate. When the stopping
+criterion is reached, the learning rate is divided by 5, and the algorithm
+does not stop. The algorithm stops when the learning rate goes below `1e-6`.
+
+The model parameters can be accessed through the `coef_` and `intercept_`
+attributes: `coef_` holds the weights `w` and `intercept_` holds `b`.
+
+When using Averaged SGD (with the `average` parameter), `coef_` is set to
+the average weight across all updates: `coef_` `= (1 / T)∑ₜ₌₀ᵀ⁻¹w⁽ᵗ⁾`, where
+`T` is the total number of updates, found in the `t_` attribute.
+
+1.5.9. IMPLEMENTATION DETAILS     *sklearn-modules-sgd-implementation-details*
+
+*sklearn-modules-sgd-id6*
+
+The implementation of SGD is influenced by the `Stochastic Gradient SVM` of
+[7] https://scikit-learn.org/1.9/modules/sgd.html#id10. Similar to SvmSGD,
+the weight vector is represented as the product of a scalar and a vector
+which allows an efficient weight update in the case of `L₂` regularization.
+In the case of sparse input `X`, the intercept is updated with a smaller
+learning rate (multiplied by 0.01) to account for the fact that it is
+updated more frequently. Training examples are picked up sequentially and
+the learning rate is lowered after each observed example. We adopted the
+learning rate schedule from [8]
+https://scikit-learn.org/1.9/modules/sgd.html#id12. For multi-class
+classification, a “one versus all” approach is used. We use the truncated
+gradient algorithm proposed in [9]
+https://scikit-learn.org/1.9/modules/sgd.html#id13 for `L₁` regularization
+(and the Elastic Net). The code is written in Cython.
+
+References: ~
+
+[7 https://scikit-learn.org/1.9/modules/sgd.html#id7]
+“Stochastic Gradient Descent” https://leon.bottou.org/projects/sgd L. Bottou
+- Website, 2010.
+
+[8 https://scikit-learn.org/1.9/modules/sgd.html#id8]
+“Pegasos: Primal estimated sub-gradient solver for svm”
+https://doi.org/10.1145/1273496.1273598 S. Shalev-Shwartz, Y. Singer, N.
+Srebro - In Proceedings of ICML ‘07.
+
+[9 https://scikit-learn.org/1.9/modules/sgd.html#id9]
+“Stochastic gradient descent training for l1-regularized log-linear models with cumulative penalty”
+https://www.aclweb.org/anthology/P/P09/P09-1054.pdf Y. Tsuruoka, J. Tsujii,
+S. Ananiadou - In Proceedings of the AFNLP/ACL'09.
+
+[10] (|sklearn-modules-sgd-id2|,|sklearn-modules-sgd-id3|)
+“Towards Optimal One Pass Large Scale Learning with Averaged Stochastic Gradient Descent”
+https://arxiv.org/abs/1107.2490v2. Xu, Wei (2011)
+
+[|sklearn-modules-sgd-id1|]
+“Regularization and variable selection via the elastic net”
+https://doi.org/10.1111/j.1467-9868.2005.00503.x H. Zou, T. Hastie - Journal
+of the Royal Statistical Society Series B, 67 (2), 301-320.
+
+[|sklearn-modules-sgd-id4|]
+“Solving large scale linear prediction problems using stochastic gradient descent algorithms”
+https://doi.org/10.1145/1015330.1015332 T. Zhang - In Proceedings of ICML
+‘04.
+
+----------------------------------------------------------------------------
+1.4. Support Vector Machines                             *sklearn-modules-svm*
+
+*sklearn-modules-svm-svm*
+
+Support vector machines (SVMs) are a set of supervised learning methods used
+for |sklearn-modules-svm-svm-classification|,
+|sklearn-modules-svm-svm-regression| and
+|sklearn-modules-svm-svm-outlier-detection|.
+
+The advantages of support vector machines are:
+
+- Effective in high dimensional spaces.
+- Still effective in cases where number of dimensions is greater than the
+  number of samples.
+- Uses a subset of training points in the decision function (called support
+  vectors), so it is also memory efficient.
+- Versatile: different |sklearn-modules-svm-svm-kernels| can be specified
+  for the decision function. Common kernels are provided, but it is also
+  possible to specify custom kernels.
+
+The disadvantages of support vector machines include:
+
+- If the number of features is much greater than the number of samples,
+  avoid over-fitting in choosing |sklearn-modules-svm-svm-kernels| and
+  regularization term is crucial.
+- SVMs do not directly provide probability estimates, these are calculated
+  using an expensive five-fold cross-validation (see
+  |sklearn-modules-svm-scores-probabilities|, below).
+
+The support vector machines in scikit-learn support both dense
+(`numpy.ndarray` and convertible to that by `numpy.asarray`) and sparse (any
+`scipy.sparse`) sample vectors as input. However, to use an SVM to make
+predictions for sparse data, it must have been fit on such data. For optimal
+performance, use C-ordered `numpy.ndarray` (dense) or
+`scipy.sparse.csr_matrix` (sparse) with `dtype=float64`.
+
+1.4.1. CLASSIFICATION                     *sklearn-modules-svm-classification*
+
+*sklearn-modules-svm-svm-classification*
+
+|sklearn.svm.SVC|, |sklearn.svm.NuSVC| and |sklearn.svm.LinearSVC| are
+classes capable of performing binary and multi-class classification on a
+dataset.
+
+|sklearn-auto_examples-svm-plot_iris_svc|
+|sklearn.svm.SVC| and |sklearn.svm.NuSVC| are similar methods, but accept
+slightly different sets of parameters and have different mathematical
+formulations (see section
+|sklearn-modules-svm-svm-mathematical-formulation|). On the other hand,
+|sklearn.svm.LinearSVC| is another (faster) implementation of Support Vector
+Classification for the case of a linear kernel. It also lacks some of the
+attributes of |sklearn.svm.SVC| and |sklearn.svm.NuSVC|, like `support_`.
+|sklearn.svm.LinearSVC| uses `squared_hinge` loss and due to its
+implementation in `liblinear` it also regularizes the intercept, if
+considered. This effect can however be reduced by carefully fine tuning its
+`intercept_scaling` parameter, which allows the intercept term to have a
+different regularization behavior compared to the other features. The
+classification results and score can therefore differ from the other two
+classifiers.
+
+As other classifiers, |sklearn.svm.SVC|, |sklearn.svm.NuSVC| and
+|sklearn.svm.LinearSVC| take as input two arrays: an array `X` of shape
+`(n_samples, n_features)` holding the training samples, and an array `y` of
+class labels (strings or integers), of shape `(n_samples)`:
+
+>python
+    >>> from sklearn import svm
+    >>> X = [[0, 0], [1, 1]]
+    >>> y = [0, 1]
+    >>> clf = svm.SVC()
+    >>> clf.fit(X, y)
+    SVC()
+<
+
+After being fitted, the model can then be used to predict new values:
+
+>python
+    >>> clf.predict([[2., 2.]])
+    array([1])
+<
+
+SVMs decision function (detailed in the
+|sklearn-modules-svm-svm-mathematical-formulation|) depends on some subset
+of the training data, called the support vectors. Some properties of these
+support vectors can be found in attributes `support_vectors_`, `support_`
+and `n_support_`:
+
+>python
+    >>> # get support vectors
+    >>> clf.support_vectors_
+    array([[0., 0.],
+           [1., 1.]])
+    >>> # get indices of support vectors
+    >>> clf.support_
+    array([0, 1]...)
+    >>> # get number of support vectors for each class
+    >>> clf.n_support_
+    array([1, 1]...)
+<
+
+Examples: ~
+
+- |sklearn-auto_examples-svm-plot_separating_hyperplane|
+- |sklearn-auto_examples-svm-plot_svm_anova|
+- |sklearn-auto_examples-classification-plot_classification_probability|
+
+                              *sklearn-modules-svm-multi-class-classification*
+1.4.1.1. Multi-class classification
+
+*sklearn-modules-svm-svm-multi-class*
+
+|sklearn.svm.SVC| and |sklearn.svm.NuSVC| implement the “one-versus-one”
+(“ovo”) approach for multi-class classification, which constructs
+`n_classes * (n_classes - 1) / 2` classifiers, each trained on data from two
+classes. Internally, the solver always uses this “ovo” strategy to train the
+models. However, by default, the `decision_function_shape` parameter is set
+to `"ovr"` (“one-vs-rest”), to have a consistent interface with other
+classifiers by monotonically transforming the “ovo” decision function into
+an “ovr” decision function of shape `(n_samples, n_classes)`.
+
+>python
+    >>> X = [[0], [1], [2], [3]]
+    >>> Y = [0, 1, 2, 3]
+    >>> clf = svm.SVC(decision_function_shape='ovo')
+    >>> clf.fit(X, Y)
+    SVC(decision_function_shape='ovo')
+    >>> dec = clf.decision_function([[1]])
+    >>> dec.shape[1] # 6 classes: 4*3/2 = 6
+    6
+    >>> clf.decision_function_shape = "ovr"
+    >>> dec = clf.decision_function([[1]])
+    >>> dec.shape[1] # 4 classes
+    4
+<
+
+On the other hand, |sklearn.svm.LinearSVC| implements a “one-vs-rest”
+(“ovr”) multi-class strategy, thus training `n_classes` models.
+
+>python
+    >>> lin_clf = svm.LinearSVC()
+    >>> lin_clf.fit(X, Y)
+    LinearSVC()
+    >>> dec = lin_clf.decision_function([[1]])
+    >>> dec.shape[1]
+    4
+<
+
+See |sklearn-modules-svm-svm-mathematical-formulation| for a complete
+description of the decision function.
+
+  Details on multi-class strategies: ~
+
+  Note that the |sklearn.svm.LinearSVC| also implements an alternative
+  multi-class strategy, the so-called multi-class SVM formulated by Crammer
+  and Singer [16] https://scikit-learn.org/1.9/modules/svm.html#id18, by
+  using the option `multi_class='crammer_singer'`. In practice, one-vs-rest
+  classification is usually preferred, since the results are mostly similar,
+  but the runtime is significantly less.
+
+  For “one-vs-rest” |sklearn.svm.LinearSVC| the attributes `coef_` and
+  `intercept_` have the shape `(n_classes, n_features)` and `(n_classes,)`
+  respectively. Each row of the coefficients corresponds to one of the
+  `n_classes` “one-vs-rest” classifiers and similar for the intercepts, in
+  the order of the “one” class.
+
+  In the case of “one-vs-one” |sklearn.svm.SVC| and |sklearn.svm.NuSVC|, the
+  layout of the attributes is a little more involved. In the case of a
+  linear kernel, the attributes `coef_` and `intercept_` have the shape
+  `(n_classes * (n_classes - 1) / 2, n_features)` and
+  `(n_classes * (n_classes - 1) / 2)` respectively. This is similar to the
+  layout for |sklearn.svm.LinearSVC| described above, with each row now
+  corresponding to a binary classifier. The order for classes 0 to n is “0
+  vs 1”, “0 vs 2” , ... “0 vs n”, “1 vs 2”, “1 vs 3”, “1 vs n”, . . . “n-1
+  vs n”.
+
+  The shape of `dual_coef_` is `(n_classes-1, n_SV)` with a somewhat hard to
+  grasp layout. The columns correspond to the support vectors involved in
+  any of the `n_classes * (n_classes - 1) / 2` “one-vs-one” classifiers.
+  Each support vector `v` has a dual coefficient in each of the
+  `n_classes - 1` classifiers comparing the class of `v` against another
+  class. Note that some, but not all, of these dual coefficients, may be
+  zero. The `n_classes - 1` entries in each column are these dual
+  coefficients, ordered by the opposing class.
+
+  This might be clearer with an example: consider a three class problem with
+  class 0 having three support vectors `v₀⁰, v₀¹, v₀²` and class 1 and 2
+  having two support vectors `v₁⁰, v₁¹` and `v₂⁰, v₂¹` respectively. For
+  each support vector `vᵢʲ`, there are two dual coefficients. Let's call the
+  coefficient of support vector `vᵢʲ` in the classifier between classes `i`
+  and `k` `α_(i, k)ʲ`. Then `dual_coef_` looks like this:
+
+  α_(0, 1)⁰     α_(0, 1)¹     α_(0, 1)²     α_(1,    α_(1,    α_(2,    α_(2,
+                                            0)⁰      0)¹      0)⁰      0)¹
+  α_(0, 2)⁰     α_(0, 2)¹     α_(0, 2)²     α_(1,    α_(1,    α_(2,    α_(2,
+                                            2)⁰      2)¹      1)⁰      1)¹
+  Coefficients  Coefficients  Coefficients
+  for SVs of    for SVs of    for SVs of
+  class 0       class 1       class 2
+
+Examples: ~
+
+- |sklearn-auto_examples-svm-plot_iris_svc|
+
+                                *sklearn-modules-svm-scores-and-probabilities*
+1.4.1.2. Scores and probabilities
+
+*sklearn-modules-svm-scores-probabilities*
+
+*sklearn-modules-svm-id1*
+
+The `decision_function` method of |sklearn.svm.SVC| and |sklearn.svm.NuSVC|
+gives per-class scores for each sample (or a single score per sample in the
+binary case). When the constructor option `probability` is set to `True`,
+class membership probability estimates (from the methods `predict_proba` and
+`predict_log_proba`) are enabled. In the binary case, the probabilities are
+calibrated using Platt scaling [9]
+https://scikit-learn.org/1.9/modules/svm.html#id11: logistic regression on
+the SVM's scores, fit by an additional cross-validation on the training
+data. In the multiclass case, this is extended as per [10]
+https://scikit-learn.org/1.9/modules/svm.html#id12.
+
+  Note: ~
+
+  The same probability calibration procedure is available for all estimators
+  via the |sklearn.calibration.CalibratedClassifierCV| (see
+  |sklearn-modules-calibration-calibration|). In the case of
+  |sklearn.svm.SVC| and |sklearn.svm.NuSVC|, this procedure is builtin to
+  libsvm https://www.csie.ntu.edu.tw/~cjlin/libsvm/ which is used under the
+  hood, so it does not rely on scikit-learn's
+  |sklearn.calibration.CalibratedClassifierCV|.
+
+The cross-validation involved in Platt scaling is an expensive operation for
+large datasets. In addition, the probability estimates may be inconsistent
+with the scores:
+
+- the “argmax” of the scores may not be the argmax of the probabilities
+- in binary classification, a sample may be labeled by `predict` as
+  belonging to the positive class even if the output of `predict_proba` is
+  less than 0.5; and similarly, it could be labeled as negative even if the
+  output of `predict_proba` is more than 0.5.
+
+Platt's method is also known to have theoretical issues. If confidence
+scores are required, but these do not have to be probabilities, then it is
+advisable to set `probability=False` and use `decision_function` instead of
+`predict_proba`.
+
+Please note that when `decision_function_shape='ovr'` and `n_classes > 2`,
+unlike `decision_function`, the `predict` method does not try to break ties
+by default. You can set `break_ties=True` for the output of `predict` to be
+the same as `np.argmax(clf.decision_function(...), axis=1)`, otherwise the
+first class among the tied classes will always be returned; but have in mind
+that it comes with a computational cost. See
+|sklearn-auto_examples-svm-plot_svm_tie_breaking| for an example on tie
+breaking.
+
+1.4.1.3. Unbalanced problems         *sklearn-modules-svm-unbalanced-problems*
+
+*sklearn-modules-svm-id3*
+
+*sklearn-modules-svm-id2*
+
+In problems where it is desired to give more importance to certain classes
+or certain individual samples, the parameters `class_weight` and
+`sample_weight` can be used.
+
+|sklearn.svm.SVC| (but not |sklearn.svm.NuSVC|) implements the parameter
+`class_weight` in the `fit` method. It's a dictionary of the form
+`{class_label : value}`, where value is a floating point number > 0 that
+sets the parameter `C` of class `class_label` to `C * value`. The figure
+below illustrates the decision boundary of an unbalanced problem, with and
+without weight correction.
+
+|sklearn-auto_examples-svm-plot_separating_hyperplane_unbalanced|
+|sklearn.svm.SVC|, |sklearn.svm.NuSVC|, |sklearn.svm.SVR|,
+|sklearn.svm.NuSVR|, |sklearn.svm.LinearSVC|, |sklearn.svm.LinearSVR| and
+|sklearn.svm.OneClassSVM| implement also weights for individual samples in
+the `fit` method through the `sample_weight` parameter. Similar to
+`class_weight`, this sets the parameter `C` for the i-th example to
+`C * sample_weight[i]`, which will encourage the classifier to get these
+samples right. The figure below illustrates the effect of sample weighting
+on the decision boundary. The size of the circles is proportional to the
+sample weights:
+
+|sklearn-auto_examples-svm-plot_weighted_samples|
+Examples: ~
+
+- |sklearn-auto_examples-svm-plot_separating_hyperplane_unbalanced|
+- |sklearn-auto_examples-svm-plot_weighted_samples|
+
+1.4.2. REGRESSION                             *sklearn-modules-svm-regression*
+
+*sklearn-modules-svm-svm-regression*
+
+The method of Support Vector Classification can be extended to solve
+regression problems. This method is called Support Vector Regression.
+
+The model produced by support vector classification (as described above)
+depends only on a subset of the training data, because the cost function for
+building the model does not care about training points that lie beyond the
+margin. Analogously, the model produced by Support Vector Regression depends
+only on a subset of the training data, because the cost function ignores
+samples whose prediction is close to their target.
+
+There are three different implementations of Support Vector Regression:
+|sklearn.svm.SVR|, |sklearn.svm.NuSVR| and |sklearn.svm.LinearSVR|.
+|sklearn.svm.LinearSVR| provides a faster implementation than
+|sklearn.svm.SVR| but only considers the linear kernel, while
+|sklearn.svm.NuSVR| implements a slightly different formulation than
+|sklearn.svm.SVR| and |sklearn.svm.LinearSVR|. Due to its implementation in
+`liblinear` |sklearn.svm.LinearSVR| also regularizes the intercept, if
+considered. This effect can however be reduced by carefully fine tuning its
+`intercept_scaling` parameter, which allows the intercept term to have a
+different regularization behavior compared to the other features. The
+classification results and score can therefore differ from the other two
+classifiers. See |sklearn-modules-svm-svm-implementation-details| for
+further details.
+
+As with classification classes, the fit method will take as argument vectors
+X, y, only that in this case y is expected to have floating point values
+instead of integer values:
+
+>python
+    >>> from sklearn import svm
+    >>> X = [[0, 0], [2, 2]]
+    >>> y = [0.5, 2.5]
+    >>> regr = svm.SVR()
+    >>> regr.fit(X, y)
+    SVR()
+    >>> regr.predict([[1, 1]])
+    array([1.5])
+<
+
+Examples: ~
+
+- |sklearn-auto_examples-svm-plot_svm_regression|
+
+                    *sklearn-modules-svm-density-estimation-novelty-detection*
+1.4.3. DENSITY ESTIMATION, NOVELTY DETECTION
+
+*sklearn-modules-svm-svm-outlier-detection*
+
+The class |sklearn.svm.OneClassSVM| implements a One-Class SVM which is used
+in outlier detection.
+
+See |sklearn-modules-outlier_detection-outlier-detection| for the
+description and usage of OneClassSVM.
+
+1.4.4. COMPLEXITY                             *sklearn-modules-svm-complexity*
+
+Support Vector Machines are powerful tools, but their compute and storage
+requirements increase rapidly with the number of training vectors. The core
+of an SVM is a quadratic programming problem (QP), separating support
+vectors from the rest of the training data. The QP solver used by the libsvm
+https://www.csie.ntu.edu.tw/~cjlin/libsvm/-based implementation scales
+between `O(n_(features) × nₛₐₘₚₗₑₛ²)` and `O(n_(features) × nₛₐₘₚₗₑₛ³)`
+depending on how efficiently the libsvm
+https://www.csie.ntu.edu.tw/~cjlin/libsvm/ cache is used in practice
+(dataset dependent). If the data is very sparse `n_(features)` should be
+replaced by the average number of non-zero features in a sample vector.
+
+For the linear case, the algorithm used in |sklearn.svm.LinearSVC| by the
+liblinear https://www.csie.ntu.edu.tw/~cjlin/liblinear/ implementation is
+much more efficient than its libsvm
+https://www.csie.ntu.edu.tw/~cjlin/libsvm/-based |sklearn.svm.SVC|
+counterpart and can scale almost linearly to millions of samples and/or
+features.
+
+1.4.5. TIPS ON PRACTICAL USE       *sklearn-modules-svm-tips-on-practical-use*
+
+- Avoiding data copy: For |sklearn.svm.SVC|, |sklearn.svm.SVR|,
+  |sklearn.svm.NuSVC| and |sklearn.svm.NuSVR|, if the data passed to certain
+  methods is not C-ordered contiguous and double precision, it will be
+  copied before calling the underlying C implementation. You can check
+  whether a given numpy array is C-contiguous by inspecting its `flags`
+  attribute.
+
+  For |sklearn.svm.LinearSVC| (and
+  |sklearn.linear_model.LogisticRegression|) any input passed as a numpy
+  array will be copied and converted to the liblinear
+  https://www.csie.ntu.edu.tw/~cjlin/liblinear/ internal sparse data
+  representation (double precision floats and int32 indices of non-zero
+  components). If you want to fit a large-scale linear classifier without
+  copying a dense numpy C-contiguous double precision array as input, we
+  suggest to use the |sklearn.linear_model.SGDClassifier| class instead. The
+  objective function can be configured to be almost the same as the
+  |sklearn.svm.LinearSVC| model.
+- Kernel cache size: For |sklearn.svm.SVC|, |sklearn.svm.SVR|,
+  |sklearn.svm.NuSVC| and |sklearn.svm.NuSVR|, the size of the kernel cache
+  has a strong impact on run times for larger problems. If you have enough
+  RAM available, it is recommended to set `cache_size` to a higher value
+  than the default of 200(MB), such as 500(MB) or 1000(MB).
+- Setting C: `C` is `1` by default and it's a reasonable default choice. If
+  you have a lot of noisy observations you should decrease it: decreasing C
+  corresponds to more regularization.
+
+  |sklearn.svm.LinearSVC| and |sklearn.svm.LinearSVR| are less sensitive to
+  `C` when it becomes large, and prediction results stop improving after a
+  certain threshold. Meanwhile, larger `C` values will take more time to
+  train, sometimes up to 10 times longer, as shown in [11]
+  https://scikit-learn.org/1.9/modules/svm.html#id13.
+- Support Vector Machine algorithms are not scale invariant, so it is highly
+  recommended to scale your data. For example, scale each attribute on the
+  input vector X to [0,1] or [-1,+1], or standardize it to have mean 0 and
+  variance 1. Note that the same scaling must be applied to the test vector
+  to obtain meaningful results. This can be done easily by using a
+  |sklearn.pipeline.Pipeline|:
+
+  >python
+      >>> from sklearn.pipeline import make_pipeline
+      >>> from sklearn.preprocessing import StandardScaler
+      >>> from sklearn.svm import SVC
+
+      >>> clf = make_pipeline(StandardScaler(), SVC())
+<
+
+  See section |sklearn-modules-preprocessing-preprocessing| for more details
+  on scaling and normalization.
+
+- Regarding the `shrinking` parameter, quoting [12]
+  https://scikit-learn.org/1.9/modules/svm.html#id14: We found that if the
+  number of iterations is large, then shrinking can shorten the training
+  time. However, if we loosely solve the optimization problem (e.g., by
+  using a large stopping tolerance), the code without using shrinking may be
+  much faster
+- Parameter `nu` in
+  |sklearn.svm.NuSVC|/|sklearn.svm.OneClassSVM|/|sklearn.svm.NuSVR|
+  approximates the fraction of training errors and support vectors.
+- In |sklearn.svm.SVC|, if the data is unbalanced (e.g. many positive and
+  few negative), set `class_weight='balanced'` and/or try different penalty
+  parameters `C`.
+- Randomness of the underlying implementations: The underlying
+  implementations of |sklearn.svm.SVC| and |sklearn.svm.NuSVC| use a random
+  number generator only to shuffle the data for probability estimation (when
+  `probability` is set to `True`). This randomness can be controlled with
+  the `random_state` parameter. If `probability` is set to `False` these
+  estimators are not random and `random_state` has no effect on the results.
+  The underlying |sklearn.svm.OneClassSVM| implementation is similar to the
+  ones of |sklearn.svm.SVC| and |sklearn.svm.NuSVC|. As no probability
+  estimation is provided for |sklearn.svm.OneClassSVM|, it is not random.
+
+  The underlying |sklearn.svm.LinearSVC| implementation uses a random number
+  generator to select features when fitting the model with a dual coordinate
+  descent (i.e. when `dual` is set to `True`). It is thus not uncommon to
+  have slightly different results for the same input data. If that happens,
+  try with a smaller `tol` parameter. This randomness can also be controlled
+  with the `random_state` parameter. When `dual` is set to `False` the
+  underlying implementation of |sklearn.svm.LinearSVC| is not random and
+  `random_state` has no effect on the results.
+- Using L1 penalization as provided by `LinearSVC(penalty='l1', dual=False)`
+  yields a sparse solution, i.e. only a subset of feature weights is
+  different from zero and contribute to the decision function. Increasing
+  `C` yields a more complex model (more features are selected). The `C`
+  value that yields a “null” model (all weights equal to zero) can be
+  calculated using |sklearn.svm.l1_min_c|.
+
+1.4.6. KERNEL FUNCTIONS                 *sklearn-modules-svm-kernel-functions*
+
+*sklearn-modules-svm-svm-kernels*
+
+*sklearn-modules-svm-id5*
+
+*sklearn-modules-svm-id4*
+
+The kernel function can be any of the following:
+
+- linear: `⟨x, x′⟩`.
+- polynomial: `(γ⟨x, x′⟩ + r)ᵈ`, where `d` is specified by parameter
+  `degree`, `r` by `coef0`.
+- rbf: `exp(−γ∥x − x′∥²)`, where `γ` is specified by parameter `gamma`, must
+  be greater than 0.
+- sigmoid `tanh(γ⟨x, x′⟩ + r)`, where `r` is specified by `coef0`.
+
+Different kernels are specified by the `kernel` parameter:
+
+>python
+    >>> linear_svc = svm.SVC(kernel='linear')
+    >>> linear_svc.kernel
+    'linear'
+    >>> rbf_svc = svm.SVC(kernel='rbf')
+    >>> rbf_svc.kernel
+    'rbf'
+<
+
+See also Kernel Approximation
+https://scikit-learn.org/1.9/modules/kernel_approximation.html#kernel-approximation
+for a solution to use RBF kernels that is much faster and more scalable.
+
+                            *sklearn-modules-svm-parameters-of-the-rbf-kernel*
+1.4.6.1. Parameters of the RBF Kernel
+
+When training an SVM with the Radial Basis Function (RBF) kernel, two
+parameters must be considered: `C` and `gamma`. The parameter `C`, common to
+all SVM kernels, trades off misclassification of training examples against
+simplicity of the decision surface. A low `C` makes the decision surface
+smooth, while a high `C` aims at classifying all training examples
+correctly. `gamma` defines how much influence a single training example has.
+The larger `gamma` is, the closer other examples must be to be affected.
+
+Proper choice of `C` and `gamma` is critical to the SVM's performance. One
+is advised to use |sklearn.model_selection.GridSearchCV| with `C` and
+`gamma` spaced exponentially far apart to choose good values.
+
+Examples: ~
+
+- |sklearn-auto_examples-svm-plot_rbf_parameters|
+- |sklearn-auto_examples-svm-plot_svm_scale_c|
+
+1.4.6.2. Custom Kernels                   *sklearn-modules-svm-custom-kernels*
+
+You can define your own kernels by either giving the kernel as a python
+function or by precomputing the Gram matrix.
+
+Classifiers with custom kernels behave the same way as any other
+classifiers, except that:
+
+- Field `support_vectors_` is now empty, only indices of support vectors are
+  stored in `support_`
+- A reference (and not a copy) of the first argument in the `fit()` method
+  is stored for future reference. If that array changes between the use of
+  `fit()` and `predict()` you will have unexpected results.
+
+  Using Python functions as kernels: ~
+
+  You can use your own defined kernels by passing a function to the `kernel`
+  parameter.
+
+  Your kernel must take as arguments two matrices of shape
+  `(n_samples_1, n_features)`, `(n_samples_2, n_features)` and return a
+  kernel matrix of shape `(n_samples_1, n_samples_2)`.
+
+  The following code defines a linear kernel and creates a classifier
+  instance that will use that kernel:
+
+  >python
+      >>> import numpy as np
+      >>> from sklearn import svm
+      >>> def my_kernel(X, Y):
+      ...     return np.dot(X, Y.T)
+      ...
+      >>> clf = svm.SVC(kernel=my_kernel)
+<
+
+  Using the Gram matrix: ~
+
+  You can pass pre-computed kernels by using the `kernel='precomputed'`
+  option. You should then pass Gram matrix instead of X to the `fit` and
+  `predict` methods. The kernel values between all training vectors and the
+  test vectors must be provided:
+
+  >python
+      >>> import numpy as np
+      >>> from sklearn.datasets import make_classification
+      >>> from sklearn.model_selection import train_test_split
+      >>> from sklearn import svm
+      >>> X, y = make_classification(n_samples=10, random_state=0)
+      >>> X_train , X_test , y_train, y_test = train_test_split(X, y, random_state=0)
+      >>> clf = svm.SVC(kernel='precomputed')
+      >>> # linear kernel computation
+      >>> gram_train = np.dot(X_train, X_train.T)
+      >>> clf.fit(gram_train, y_train)
+      SVC(kernel='precomputed')
+      >>> # predict on training examples
+      >>> gram_test = np.dot(X_test, X_train.T)
+      >>> clf.predict(gram_test)
+      array([0, 1, 0])
+<
+
+Examples: ~
+
+- |sklearn-auto_examples-svm-plot_custom_kernel|
+
+1.4.7. MATHEMATICAL FORMULATION *sklearn-modules-svm-mathematical-formulation*
+
+*sklearn-modules-svm-svm-mathematical-formulation*
+
+A support vector machine constructs a hyper-plane or set of hyper-planes in
+a high or infinite dimensional space, which can be used for classification,
+regression or other tasks. Intuitively, a good separation is achieved by the
+hyper-plane that has the largest distance to the nearest training data
+points of any class (so-called functional margin), since in general the
+larger the margin the lower the generalization error of the classifier. The
+figure below shows the decision function for a linearly separable problem,
+with three samples on the margin boundaries, called “support vectors”:
+
+Figure source
+https://scikit-learn.org/1.9/_images/sphx_glr_plot_separating_hyperplane_001.png
+
+>text
+      -2 │             ○     ○
+      -3 │       ○  ○     ○
+      -4 │    ○       ○ ○  ○
+      -5 │ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─
+      -6 │ ────────────────────────
+      -7 │ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─
+      -8 │    ●   ●  ●
+      -9 │   ●  ●   ●  ●
+     -10 │  ●    ● ●
+         └─┬─────────┬───────────────────┬───────────────────┬─ x
+           4         6                   8                   10
+<
+
+In general, when the problem isn't linearly separable, the support vectors
+are the samples within the margin boundaries.
+
+We recommend [13] https://scikit-learn.org/1.9/modules/svm.html#id15 and
+[14] https://scikit-learn.org/1.9/modules/svm.html#id16 as good references
+for the theory and practicalities of SVMs.
+
+1.4.7.1. SVC                                         *sklearn-modules-svm-svc*
+
+*sklearn-modules-svm-id7*
+
+*sklearn-modules-svm-id6*
+
+Given training vectors `xᵢ ∈ ℝᵖ`, i=1,..., n, in two classes, and a vector
+`y ∈ {1, −1}ⁿ`, our goal is to find `w ∈ ℝᵖ` and `b ∈ ℝ` such that the
+prediction given by `sign(wᵀϕ(x) + b)` is correct for most samples.
+
+SVC solves the following primal problem:
+
+>math
+                         1           n
+                  min   ─── wᵀw + C  ∑  ζᵢ
+                w, b, ζ  2         i = 1
+    subject to   yᵢ(wᵀϕ(xᵢ) + b) ≥ 1 − ζᵢ,
+                 ζᵢ ≥ 0, i = 1,..., n
+<
+
+Intuitively, we're trying to maximize the margin (by minimizing
+`∣∣w∣∣² = wᵀw`), while incurring a penalty when a sample is misclassified or
+within the margin boundary. Ideally, the value `yᵢ(wᵀϕ(xᵢ) + b)` would be
+`≥ 1` for all samples, which indicates a perfect prediction. But problems
+are usually not always perfectly separable with a hyperplane, so we allow
+some samples to be at a distance `ζᵢ` from their correct margin boundary.
+The penalty term `C` controls the strength of this penalty, and as a result,
+acts as an inverse regularization parameter (see note below).
+
+The dual problem to the primal is
+
+>math
+                            1
+                       min ─── αᵀQα − eᵀα
+                        α   2
+    subject to   yᵀα = 0
+                 0 ≤ αᵢ ≤ C, i = 1,..., n
+<
+
+where `e` is the vector of all ones, and `Q` is an `n` by `n` positive
+semidefinite matrix, `Qᵢⱼ ≡ yᵢyⱼK(xᵢ, xⱼ)`, where `K(xᵢ, xⱼ) = ϕ(xᵢ)ᵀϕ(xⱼ)`
+is the kernel. The terms `αᵢ` are called the dual coefficients, and they are
+upper-bounded by `C`. This dual representation highlights the fact that
+training vectors are implicitly mapped into a higher (maybe infinite)
+dimensional space by the function `ϕ`: see kernel trick
+https://en.wikipedia.org/wiki/Kernel_method.
+
+Once the optimization problem is solved, the output of
+|sklearn-glossary-term-decision_function| for a given sample `x` becomes:
+
+>math
+      ∑   yᵢαᵢK(xᵢ, x) + b,
+    i ∈ SV
+<
+
+and the predicted class corresponds to its sign. We only need to sum over
+the support vectors (i.e. the samples that lie within the margin) because
+the dual coefficients `αᵢ` are zero for the other samples.
+
+These parameters can be accessed through the attributes `dual_coef_` which
+holds the product `yᵢαᵢ`, `support_vectors_` which holds the support
+vectors, and `intercept_` which holds the independent term `b`.
+
+  Note: ~
+
+  While SVM models derived from libsvm
+  https://www.csie.ntu.edu.tw/~cjlin/libsvm/ and liblinear
+  https://www.csie.ntu.edu.tw/~cjlin/liblinear/ use `C` as regularization
+  parameter, most other estimators use `alpha`. The exact equivalence
+  between the amount of regularization of two models depends on the exact
+  objective function optimized by the model. For example, when the estimator
+  used is |sklearn.linear_model.Ridge| regression, the relation between them
+  is given as `C = (1 / α)`.
+
+  LinearSVC: ~
+
+  The primal problem can be equivalently formulated as
+
+  >math
+            1           n
+      min  ─── wᵀw + C  ∑  max(0, 1 − yᵢ(wᵀϕ(xᵢ) + b)),
+      w, b  2         i = 1
+<
+
+  where we make use of the hinge loss
+  https://en.wikipedia.org/wiki/Hinge_loss. This is the form that is
+  directly optimized by |sklearn.svm.LinearSVC|, but unlike the dual form,
+  this one does not involve inner products between samples, so the famous
+  kernel trick cannot be applied. This is why only the linear kernel is
+  supported by |sklearn.svm.LinearSVC| (`ϕ` is the identity function).
+
+  NuSVC: ~
+
+  The `ν`-SVC formulation [15]
+  https://scikit-learn.org/1.9/modules/svm.html#id17 is a reparameterization
+  of the `C`-SVC and therefore mathematically equivalent.
+
+  We introduce a new parameter `ν` (instead of `C`) which controls the
+  number of support vectors and margin errors: `ν ∈ (0, 1]` is an upper
+  bound on the fraction of margin errors and a lower bound of the fraction
+  of support vectors. A margin error corresponds to a sample that lies on
+  the wrong side of its margin boundary: it is either misclassified, or it
+  is correctly classified but does not lie beyond the margin.
+
+1.4.7.2. SVR                                         *sklearn-modules-svm-svr*
+
+*sklearn-modules-svm-id8*
+
+*sklearn-modules-svm-nusvc*
+
+Given training vectors `xᵢ ∈ ℝᵖ`, i=1,..., n, and a vector `y ∈ ℝⁿ` `ε`-SVR
+solves the following primal problem:
+
+>math
+                   1           n
+         min      ─── wᵀw + C  ∑  (ζᵢ + ζᵢ^∗)
+     w, b, ζ, ζ^∗  2         i = 1
+    subject to   yᵢ − wᵀϕ(xᵢ) − b ≤ ε + ζᵢ,
+                 wᵀϕ(xᵢ) + b − yᵢ ≤ ε + ζᵢ^∗,
+                 ζᵢ, ζᵢ^∗ ≥ 0, i = 1,..., n
+<
+
+Here, we are penalizing samples whose prediction is at least `ε` away from
+their true target. These samples penalize the objective by `ζᵢ` or `ζᵢ^∗`,
+depending on whether their predictions lie above or below the `ε` tube.
+
+The dual problem is
+
+>math
+            1
+     min   ─── (α − α^∗)ᵀQ(α − α^∗) + εeᵀ(α + α^∗) − yᵀ(α − α^∗)
+    α, α^∗  2
+                     subject to   eᵀ(α − α^∗) = 0
+                                  0 ≤ αᵢ, αᵢ^∗ ≤ C, i = 1,..., n
+<
+
+where `e` is the vector of all ones, `Q` is an `n` by `n` positive
+semidefinite matrix, `Qᵢⱼ ≡ K(xᵢ, xⱼ) = ϕ(xᵢ)ᵀϕ(xⱼ)` is the kernel. Here
+training vectors are implicitly mapped into a higher (maybe infinite)
+dimensional space by the function `ϕ`.
+
+The prediction is:
+
+>math
+      ∑   (αᵢ − αᵢ^∗)K(xᵢ, x) + b
+    i ∈ SV
+<
+
+These parameters can be accessed through the attributes `dual_coef_` which
+holds the difference `αᵢ − αᵢ^∗`, `support_vectors_` which holds the support
+vectors, and `intercept_` which holds the independent term `b`
+
+  LinearSVR: ~
+
+  The primal problem can be equivalently formulated as
+
+  >math
+            1           n
+      min  ─── wᵀw + C  ∑  max(0, ∣yᵢ − (wᵀϕ(xᵢ) + b)∣ − ε),
+      w, b  2         i = 1
+<
+
+  where we make use of the epsilon-insensitive loss, i.e. errors of less
+  than `ε` are ignored. This is the form that is directly optimized by
+  |sklearn.svm.LinearSVR|.
+
+1.4.8. IMPLEMENTATION DETAILS     *sklearn-modules-svm-implementation-details*
+
+*sklearn-modules-svm-svm-implementation-details*
+
+Internally, we use libsvm https://www.csie.ntu.edu.tw/~cjlin/libsvm/ [12]
+https://scikit-learn.org/1.9/modules/svm.html#id14 and liblinear
+https://www.csie.ntu.edu.tw/~cjlin/liblinear/ [11]
+https://scikit-learn.org/1.9/modules/svm.html#id13 to handle all
+computations. These libraries are wrapped using C and Cython. For a
+description of the implementation and details of the algorithms used, please
+refer to their respective papers.
+
+References: ~
+
+[|sklearn-modules-svm-id2|]
+Platt
+“Probabilistic outputs for SVMs and comparisons to regularized likelihood methods”
+https://www.cs.colorado.edu/~mozer/Teaching/syllabi/6622/papers/Platt1999.pdf.
+
+[|sklearn-modules-svm-id3|]
+Wu, Lin and Weng,
+“Probability estimates for multi-class classification by pairwise coupling”
+https://www.csie.ntu.edu.tw/~cjlin/papers/svmprob/svmprob.pdf, JMLR
+5:975-1005, 2004.
+
+[11] (|sklearn-modules-svm-id4|,2
+https://scikit-learn.org/1.9/modules/svm.html#id10)
+Fan, Rong-En, et al.,
+“LIBLINEAR: A library for large linear classification.”
+https://www.csie.ntu.edu.tw/~cjlin/papers/liblinear.pdf, Journal of machine
+learning research 9.Aug (2008): 1871-1874.
+
+[12] (|sklearn-modules-svm-id5|,2
+https://scikit-learn.org/1.9/modules/svm.html#id9)
+Chang and Lin, LIBSVM: A Library for Support Vector Machines
+https://www.csie.ntu.edu.tw/~cjlin/papers/libsvm.pdf.
+
+[|sklearn-modules-svm-id6|]
+Bishop, Pattern recognition and machine learning
+https://www.microsoft.com/en-us/research/uploads/prod/2006/01/Bishop-Pattern-Recognition-and-Machine-Learning-2006.pdf,
+chapter 7 Sparse Kernel Machines.
+
+[|sklearn-modules-svm-id7|]
+“A Tutorial on Support Vector Regression”
+https://doi.org/10.1023/B:STCO.0000035301.49549.88 Alex J. Smola, Bernhard
+Schölkopf - Statistics and Computing archive Volume 14 Issue 3, August 2004,
+p. 199-222.
+
+[|sklearn-modules-svm-id8|]
+Schölkopf et. al New Support Vector Algorithms
+https://www.stat.purdue.edu/~yuzhu/stat598m3/Papers/NewSVM.pdf, Neural
+Computation 12, 1207-1245 (2000).
+
+[|sklearn-modules-svm-id1|]
+Crammer and Singer
+On the Algorithmic Implementation of Multiclass Kernel-based Vector Machines
+https://jmlr.csail.mit.edu/papers/volume2/crammer01a/crammer01a.pdf, JMLR
+2001.
+
+----------------------------------------------------------------------------
+1.10. Decision Trees                                    *sklearn-modules-tree*
+
+*sklearn-modules-tree-tree*
+
+Decision Trees (DTs) are a non-parametric supervised learning method used
+for |sklearn-modules-tree-tree-classification| and
+|sklearn-modules-tree-tree-regression|. The goal is to create a model that
+predicts the value of a target variable by learning simple decision rules
+inferred from the data features. A tree can be seen as a piecewise constant
+approximation.
+
+For instance, in the example below, decision trees learn from data to
+approximate a sine curve with a set of if-then-else decision rules. The
+deeper the tree, the more complex the decision rules and the fitter the
+model.
+
+|sklearn-auto_examples-tree-plot_tree_regression|
+Some advantages of decision trees are:
+
+- Simple to understand and to interpret. Trees can be visualized.
+- Requires little data preparation. Other techniques often require data
+  normalization, dummy variables need to be created and blank values to be
+  removed. Some tree and algorithm combinations support
+  |sklearn-modules-tree-tree-missing-value-support|.
+- The cost of using the tree (i.e., predicting data) is logarithmic in the
+  number of data points used to train the tree.
+- Able to handle both numerical and categorical data. However, the
+  scikit-learn implementation does not support categorical variables for
+  now. Other techniques are usually specialized in analyzing datasets that
+  have only one type of variable. See |sklearn-modules-tree-tree-algorithms|
+  for more information.
+- Able to handle multi-output problems.
+- Uses a white box model. If a given situation is observable in a model, the
+  explanation for the condition is easily explained by boolean logic. By
+  contrast, in a black box model (e.g., in an artificial neural network),
+  results may be more difficult to interpret.
+- Possible to validate a model using statistical tests. That makes it
+  possible to account for the reliability of the model.
+- Performs well even if its assumptions are somewhat violated by the true
+  model from which the data were generated.
+
+The disadvantages of decision trees include:
+
+- Decision-tree learners can create over-complex trees that do not
+  generalize the data well. This is called overfitting. Mechanisms such as
+  pruning, setting the minimum number of samples required at a leaf node or
+  setting the maximum depth of the tree are necessary to avoid this problem.
+- Decision trees can be unstable because small variations in the data might
+  result in a completely different tree being generated. This problem is
+  mitigated by using decision trees within an ensemble.
+- Predictions of decision trees are neither smooth nor continuous, but
+  piecewise constant approximations as seen in the above figure. Therefore,
+  they are not good at extrapolation.
+- The problem of learning an optimal decision tree is known to be
+  NP-complete under several aspects of optimality and even for simple
+  concepts. Consequently, practical decision-tree learning algorithms are
+  based on heuristic algorithms such as the greedy algorithm where locally
+  optimal decisions are made at each node. Such algorithms cannot guarantee
+  to return the globally optimal decision tree. This can be mitigated by
+  training multiple trees in an ensemble learner, where the features and
+  samples are randomly sampled with replacement.
+- There are concepts that are hard to learn because decision trees do not
+  express them easily, such as XOR, parity or multiplexer problems.
+- Decision tree learners create biased trees if some classes dominate. It is
+  therefore recommended to balance the dataset prior to fitting with the
+  decision tree.
+
+1.10.1. CLASSIFICATION                   *sklearn-modules-tree-classification*
+
+*sklearn-modules-tree-tree-classification*
+
+|sklearn.tree.DecisionTreeClassifier| is a class capable of performing
+multi-class classification on a dataset.
+
+As with other classifiers, |sklearn.tree.DecisionTreeClassifier| takes as
+input two arrays: an array X, sparse or dense, of shape
+`(n_samples, n_features)` holding the training samples, and an array Y of
+integer values, shape `(n_samples,)`, holding the class labels for the
+training samples:
+
+>python
+    >>> from sklearn import tree
+    >>> X = [[0, 0], [1, 1]]
+    >>> Y = [0, 1]
+    >>> clf = tree.DecisionTreeClassifier()
+    >>> clf = clf.fit(X, Y)
+<
+
+After being fitted, the model can then be used to predict the class of
+samples:
+
+>python
+    >>> clf.predict([[2., 2.]])
+    array([1])
+<
+
+In case that there are multiple classes with the same and highest
+probability, the classifier will predict the class with the lowest index
+amongst those classes.
+
+As an alternative to outputting a specific class, the probability of each
+class can be predicted, which is the fraction of training samples of the
+class in a leaf:
+
+>python
+    >>> clf.predict_proba([[2., 2.]])
+    array([[0., 1.]])
+<
+
+|sklearn.tree.DecisionTreeClassifier| is capable of both binary (where the
+labels are [-1, 1]) classification and multiclass (where the labels are [0,
+..., K-1]) classification.
+
+Using the Iris dataset, we can construct a tree as follows:
+
+>python
+    >>> from sklearn.datasets import load_iris
+    >>> from sklearn import tree
+    >>> iris = load_iris()
+    >>> X, y = iris.data, iris.target
+    >>> clf = tree.DecisionTreeClassifier()
+    >>> clf = clf.fit(X, y)
+<
+
+Once trained, you can plot the tree with the |sklearn.tree.plot_tree|
+function:
+
+>python
+    >>> tree.plot_tree(clf)
+    [...]
+<
+
+|sklearn-auto_examples-tree-plot_iris_dtc|
+  Alternative ways to export trees: ~
+
+  We can also export the tree in Graphviz https://www.graphviz.org/ format
+  using the |sklearn.tree.export_graphviz| exporter. If you use the conda
+  https://conda.io package manager, the graphviz binaries and the python
+  package can be installed with `conda install python-graphviz`.
+
+  Alternatively binaries for graphviz can be downloaded from the graphviz
+  project homepage, and the Python wrapper installed from pypi with
+  `pip install graphviz`.
+
+  Below is an example graphviz export of the above tree trained on the
+  entire iris dataset; the results are saved in an output file `iris.pdf`:
+
+  >python
+      >>> import graphviz
+      >>> dot_data = tree.export_graphviz(clf, out_file=None)
+      >>> graph = graphviz.Source(dot_data)
+      >>> graph.render("iris")
+<
+
+  The |sklearn.tree.export_graphviz| exporter also supports a variety of
+  aesthetic options, including coloring nodes by their class (or value for
+  regression) and using explicit variable and class names if desired.
+  Jupyter notebooks also render these plots inline automatically:
+
+  >python
+      >>> dot_data = tree.export_graphviz(clf, out_file=None,
+      ...                      feature_names=iris.feature_names,
+      ...                      class_names=iris.target_names,
+      ...                      filled=True, rounded=True,
+      ...                      special_characters=True)
+      >>> graph = graphviz.Source(dot_data)
+      >>> graph
+<
+
+  Figure source: https://scikit-learn.org/1.9/_images/iris.svg
+  |sklearn-auto_examples-tree-plot_iris_dtc|
+  Alternatively, the tree can also be exported in textual format with the
+  function |sklearn.tree.export_text|. This method doesn't require the
+  installation of external libraries and is more compact:
+
+  >python
+      >>> from sklearn.datasets import load_iris
+      >>> from sklearn.tree import DecisionTreeClassifier
+      >>> from sklearn.tree import export_text
+      >>> iris = load_iris()
+      >>> decision_tree = DecisionTreeClassifier(random_state=0, max_depth=2)
+      >>> decision_tree = decision_tree.fit(iris.data, iris.target)
+      >>> r = export_text(decision_tree, feature_names=iris['feature_names'])
+      >>> print(r)
+      |--- petal width (cm) <= 0.80
+      |   |--- class: 0
+      |--- petal width (cm) >  0.80
+      |   |--- petal width (cm) <= 1.75
+      |   |   |--- class: 1
+      |   |--- petal width (cm) >  1.75
+      |   |   |--- class: 2
+<
+
+Examples: ~
+
+- |sklearn-auto_examples-tree-plot_iris_dtc|
+- |sklearn-auto_examples-tree-plot_unveil_tree_structure|
+
+1.10.2. REGRESSION                           *sklearn-modules-tree-regression*
+
+*sklearn-modules-tree-tree-regression*
+
+|sklearn-auto_examples-tree-plot_tree_regression|
+Decision trees can also be applied to regression problems, using the
+|sklearn.tree.DecisionTreeRegressor| class.
+
+As in the classification setting, the fit method will take as argument
+arrays X and y, only that in this case y is expected to have floating point
+values instead of integer values:
+
+>python
+    >>> from sklearn import tree
+    >>> X = [[0, 0], [2, 2]]
+    >>> y = [0.5, 2.5]
+    >>> clf = tree.DecisionTreeRegressor()
+    >>> clf = clf.fit(X, y)
+    >>> clf.predict([[1, 1]])
+    array([0.5])
+<
+
+Examples: ~
+
+- |sklearn-auto_examples-tree-plot_tree_regression|
+
+1.10.3. MULTI-OUTPUT PROBLEMS     *sklearn-modules-tree-multi-output-problems*
+
+*sklearn-modules-tree-tree-multioutput*
+
+A multi-output problem is a supervised learning problem with several outputs
+to predict, that is when Y is a 2d array of shape `(n_samples, n_outputs)`.
+
+When there is no correlation between the outputs, a very simple way to solve
+this kind of problem is to build n independent models, i.e. one for each
+output, and then to use those models to independently predict each one of
+the n outputs. However, because it is likely that the output values related
+to the same input are themselves correlated, an often better way is to build
+a single model capable of predicting simultaneously all n outputs. First, it
+requires lower training time since only a single estimator is built. Second,
+the generalization accuracy of the resulting estimator may often be
+increased.
+
+With regard to decision trees, this strategy can readily be used to support
+multi-output problems. This requires the following changes:
+
+- Store n output values in leaves, instead of 1;
+- Use splitting criteria that compute the average reduction across all n
+  outputs.
+
+This module offers support for multi-output problems by implementing this
+strategy in both |sklearn.tree.DecisionTreeClassifier| and
+|sklearn.tree.DecisionTreeRegressor|. If a decision tree is fit on an output
+array Y of shape `(n_samples, n_outputs)` then the resulting estimator will:
+
+- Output n_output values upon `predict`;
+- Output a list of n_output arrays of class probabilities upon
+  `predict_proba`.
+
+The use of multi-output trees for regression is demonstrated in
+|sklearn-auto_examples-tree-plot_tree_regression|. In this example, the
+input X is a single real value and the outputs Y are the sine and cosine of
+X.
+
+|sklearn-auto_examples-tree-plot_tree_regression|
+The use of multi-output trees for classification is demonstrated in
+|sklearn-auto_examples-miscellaneous-plot_multioutput_face_completion|. In
+this example, the inputs X are the pixels of the upper half of faces and the
+outputs Y are the pixels of the lower half of those faces.
+
+|sklearn-auto_examples-miscellaneous-plot_multioutput_face_completion|
+Examples: ~
+
+- |sklearn-auto_examples-miscellaneous-plot_multioutput_face_completion|
+
+References: ~
+
+- M. Dumont et al,
+  Fast multi-class image annotation with random subwindows and multiple output randomized trees
+  https://www.montefiore.ulg.ac.be/services/stochastic/pubs/2009/DMWG09/dumont-visapp09-shortpaper.pdf,
+  International Conference on Computer Vision Theory and Applications 2009
+
+1.10.4. COMPLEXITY                           *sklearn-modules-tree-complexity*
+
+*sklearn-modules-tree-tree-complexity*
+
+The following table shows the worst-case complexity estimates for a balanced
+binary tree:
+
+Splitter  Total training cost                           Total inference cost
+--------  --------------------------------------------  ----------------------
+“best”    𝒪(n_(features) nₛₐₘₚₗₑₛ² log(nₛₐₘₚₗₑₛ))       𝒪(log(nₛₐₘₚₗₑₛ))
+“random”  𝒪(n_(features) nₛₐₘₚₗₑₛ²)                     𝒪(log(nₛₐₘₚₗₑₛ))
+
+In general, the training cost to construct a balanced binary tree at each
+node is
+
+>math
+    𝒪(n_(features)nₛₐₘₚₗₑₛ log(nₛₐₘₚₗₑₛ)) + 𝒪(n_(features)nₛₐₘₚₗₑₛ)
+<
+
+The first term is the cost of sorting `nₛₐₘₚₗₑₛ` repeated for
+`n_(features)`. The second term is the linear scan over candidate split
+points to find the feature that offers the largest reduction in the impurity
+criterion. The latter is sub-leading for the greedy splitter strategy
+“best”, and is therefore typically discarded.
+
+Regardless of the splitting strategy, after summing the cost over all
+internal nodes, the total complexity scales linearly with
+`n_(nodes) = nₗₑₐᵥₑₛ − 1`, which is `𝒪(nₛₐₘₚₗₑₛ)` in the worst-case
+complexity, that is, when the tree is grown until each sample ends up in its
+own leaf.
+
+Many implementations such as scikit-learn use efficient caching tricks to
+keep track of the general order of indices at each node such that the
+features do not need to be re-sorted at each node; hence, the time
+complexity of these implementations is just
+`𝒪(n_(features)nₛₐₘₚₗₑₛ log(nₛₐₘₚₗₑₛ))` [1]
+https://scikit-learn.org/1.9/modules/tree.html#id2.
+
+Inference cost is independent of the splitter strategy. It depends only on
+the tree depth, `𝒪(depth)`. In an approximately balanced binary tree, each
+split halves the data, and then the number of such halvings grows with the
+depth as powers of two. If this process continues until each sample is
+isolated in its own leaf, the resulting depth is `𝒪(log(nₛₐₘₚₗₑₛ))`.
+
+References: ~
+
+[|sklearn-modules-tree-id1|]
+S. Raschka, Stat 451: Machine learning lecture notes.
+https://sebastianraschka.com/pdf/lecture-notes/stat451fs20/06-trees__notes.pdf
+University of Wisconsin-Madison (2020).
+
+1.10.5. TIPS ON PRACTICAL USE     *sklearn-modules-tree-tips-on-practical-use*
+
+*sklearn-modules-tree-id1*
+
+- Decision trees tend to overfit on data with a large number of features.
+  Getting the right ratio of samples to number of features is important,
+  since a tree with few samples in high dimensional space is very likely to
+  overfit.
+- Consider performing dimensionality reduction
+  (|sklearn-modules-decomposition-pca|, |sklearn-modules-decomposition-ica|,
+  or Feature selection
+  https://scikit-learn.org/1.9/modules/feature_selection.html#feature-selection)
+  beforehand to give your tree a better chance of finding features that are
+  discriminative.
+- |sklearn-auto_examples-tree-plot_unveil_tree_structure| will help in
+  gaining more insights about how the decision tree makes predictions, which
+  is important for understanding the important features in the data.
+- Visualize your tree as you are training by using the `export` function.
+  Use `max_depth=3` as an initial tree depth to get a feel for how the tree
+  is fitting to your data, and then increase the depth.
+- Remember that the number of samples required to populate the tree doubles
+  for each additional level the tree grows to. Use `max_depth` to control
+  the size of the tree to prevent overfitting.
+- Use `min_samples_split` or `min_samples_leaf` to ensure that multiple
+  samples inform every decision in the tree, by controlling which splits
+  will be considered. A very small number will usually mean the tree will
+  overfit, whereas a large number will prevent the tree from learning the
+  data. Try `min_samples_leaf=5` as an initial value. If the sample size
+  varies greatly, a float number can be used as percentage in these two
+  parameters. While `min_samples_split` can create arbitrarily small leaves,
+  `min_samples_leaf` guarantees that each leaf has a minimum size, avoiding
+  low-variance, over-fit leaf nodes in regression problems. For
+  classification with few classes, `min_samples_leaf=1` is often the best
+  choice.
+
+  Note that `min_samples_split` considers samples directly and independent
+  of `sample_weight`, if provided (e.g. a node with m weighted samples is
+  still treated as having exactly m samples). Consider
+  `min_weight_fraction_leaf` or `min_impurity_decrease` if accounting for
+  sample weights is required at splits.
+- Balance your dataset before training to prevent the tree from being biased
+  toward the classes that are dominant. Class balancing can be done by
+  sampling an equal number of samples from each class, or preferably by
+  normalizing the sum of the sample weights (`sample_weight`) for each class
+  to the same value. Also note that weight-based pre-pruning criteria, such
+  as `min_weight_fraction_leaf`, will then be less biased toward dominant
+  classes than criteria that are not aware of the sample weights, like
+  `min_samples_leaf`.
+- If the samples are weighted, it will be easier to optimize the tree
+  structure using weight-based pre-pruning criterion such as
+  `min_weight_fraction_leaf`, which ensures that leaf nodes contain at least
+  a fraction of the overall sum of the sample weights.
+- All decision trees use `np.float32` arrays internally. If training data is
+  not in this format, a copy of the dataset will be made.
+- If the input matrix X is very sparse, it is recommended to convert to
+  sparse `csc_matrix` before calling fit and sparse `csr_matrix` before
+  calling predict. Training time can be orders of magnitude faster for a
+  sparse matrix input compared to a dense matrix when features have zero
+  values in most of the samples.
+
+                 *sklearn-modules-tree-tree-algorithms-id3-c4-5-c5-0-and-cart*
+1.10.6. TREE ALGORITHMS: ID3, C4.5, C5.0 AND CART
+
+*sklearn-modules-tree-tree-algorithms*
+
+What are all the various decision tree algorithms and how do they differ
+from each other? Which one is implemented in scikit-learn?
+
+  Various decision tree algorithms: ~
+
+  ID3 https://en.wikipedia.org/wiki/ID3_algorithm (Iterative Dichotomiser 3)
+  was developed in 1986 by Ross Quinlan. The algorithm creates a multiway
+  tree, finding for each node (i.e. in a greedy manner) the categorical
+  feature that will yield the largest information gain for categorical
+  targets. Trees are grown to their maximum size and then a pruning step is
+  usually applied to improve the ability of the tree to generalize to unseen
+  data.
+
+  C4.5 is the successor to ID3 and removed the restriction that features
+  must be categorical by dynamically defining a discrete attribute (based on
+  numerical variables) that partitions the continuous attribute value into a
+  discrete set of intervals. C4.5 converts the trained trees (i.e. the
+  output of the ID3 algorithm) into sets of if-then rules. The accuracy of
+  each rule is then evaluated to determine the order in which they should be
+  applied. Pruning is done by removing a rule's precondition if the accuracy
+  of the rule improves without it.
+
+  C5.0 is Quinlan's latest version release under a proprietary license. It
+  uses less memory and builds smaller rulesets than C4.5 while being more
+  accurate.
+
+  CART (Classification and Regression Trees) is very similar to C4.5, but it
+  differs in that it supports numerical target variables (regression) and
+  does not compute rule sets. CART constructs binary trees using the feature
+  and threshold that yield the largest information gain at each node.
+
+scikit-learn uses an optimized version of the CART algorithm; however, the
+scikit-learn implementation does not support categorical variables for now.
+
+                               *sklearn-modules-tree-mathematical-formulation*
+1.10.7. MATHEMATICAL FORMULATION
+
+*sklearn-modules-tree-tree-mathematical-formulation*
+
+Given training vectors `xᵢ ∈ Rⁿ`, i=1,..., l and a label vector `y ∈ Rˡ`, a
+decision tree recursively partitions the feature space such that the samples
+with the same labels or similar target values are grouped together.
+
+Let the data at node `m` be represented by `Qₘ` with `nₘ` samples. For each
+candidate split `θ = (j, tₘ)` consisting of a feature `j` and threshold
+`tₘ`, partition the data into `Qₘˡᵉᶠᵗ(θ)` and `Qₘʳⁱᵍʰᵗ(θ)` subsets
+
+>math
+    Qₘˡᵉᶠᵗ(θ) = {(x, y)∣xⱼ ≤ tₘ}
+       Qₘʳⁱᵍʰᵗ(θ) = Qₘ\Qₘˡᵉᶠᵗ(θ)
+<
+
+The quality of a candidate split of node `m` is then computed using an
+impurity function or loss function `H()`, the choice of which depends on the
+task being solved (classification or regression)
+
+>math
+                nₘˡᵉᶠᵗ                  nₘʳⁱᵍʰᵗ
+    G(Qₘ, θ) = ──────── H(Qₘˡᵉᶠᵗ(θ)) + ───────── H(Qₘʳⁱᵍʰᵗ(θ))
+                  nₘ                      nₘ
+<
+
+Select the parameters that minimises the impurity
+
+>math
+    θ^∗ = argmin_θ G(Qₘ, θ)
+<
+
+The strategy to choose the split at each node is controlled by the
+`splitter` parameter:
+
+- With the best splitter (default, `splitter='best'`), `θ^∗` is found by
+  performing a greedy exhaustive search over all available features and all
+  possible thresholds `tₘ` (i.e. midpoints between sorted, distinct feature
+  values), selecting the pair that exactly minimizes `G(Qₘ, θ)`.
+- With the random splitter (`splitter='random'`), `θ^∗` is found by sampling
+  a single random candidate threshold for each available feature. This
+  performs a stochastic approximation of the greedy search, effectively
+  reducing computation time (see |sklearn-modules-tree-tree-complexity|).
+
+|sklearn.tree.ExtraTreeClassifier| and |sklearn.tree.ExtraTreeRegressor| use
+`splitter='random'` by default and share the same implementation as their
+corresponding decision tree estimators, apart from default parameter values.
+
+After choosing the optimal split `θ^∗` at node `m`, the same splitting
+procedure is then applied recursively to each partition `Qₘˡᵉᶠᵗ(θ^∗)` and
+`Qₘʳⁱᵍʰᵗ(θ^∗)` until a stopping condition is reached, such as:
+
+- the maximum allowable depth is reached (`max_depth`);
+- `nₘ` is smaller than `min_samples_split`;
+- the impurity decrease for this split is smaller than
+  `min_impurity_decrease`.
+
+See the respective estimator docstring for other stopping conditions.
+
+                                *sklearn-modules-tree-classification-criteria*
+1.10.7.1. Classification criteria
+
+If a target is a classification outcome taking on values 0,1,...,K-1, for
+node `m`, let
+
+>math
+           1
+    pₘₖ = ────  ∑   I(y = k)
+           nₘ y ∈ Qₘ
+<
+
+be the proportion of class k observations in node `m`. If `m` is a terminal
+node, `predict_proba` for this region is set to `pₘₖ`. Common measures of
+impurity are the following.
+
+Gini:
+
+>math
+    H(Qₘ) = ∑ pₘₖ(1 − pₘₖ)
+            k
+<
+
+Log Loss or Entropy:
+
+>math
+    H(Qₘ) = −∑ pₘₖ log(pₘₖ)
+             k
+<
+
+  Shannon entropy: ~
+
+  The entropy criterion computes the Shannon entropy of the possible
+  classes. It takes the class frequencies of the training data points that
+  reached a given leaf `m` as their probability. Using the Shannon entropy
+  as tree node splitting criterion is equivalent to minimizing the log loss
+  (also known as cross-entropy and multinomial deviance) between the true
+  labels `yᵢ` and the probabilistic predictions `Tₖ(xᵢ)` of the tree model
+  `T` for class `k`.
+
+  To see this, first recall that the log loss of a tree model `T` computed
+  on a dataset `D` is defined as follows:
+
+  >math
+                   1
+      LL(D, T) = −───     ∑      ∑ I(yᵢ = k) log(Tₖ(xᵢ))
+                   n (xᵢ, yᵢ) ∈ Dk
+<
+
+  where `D` is a training dataset of `n` pairs `(xᵢ, yᵢ)`.
+
+  In a classification tree, the predicted class probabilities within leaf
+  nodes are constant, that is: for all `(xᵢ, yᵢ) ∈ Qₘ`, one has:
+  `Tₖ(xᵢ) = pₘₖ` for each class `k`.
+
+  This property makes it possible to rewrite `LL(D, T)` as the sum of the
+  Shannon entropies computed for each leaf of `T` weighted by the number of
+  training data points that reached each leaf:
+
+  >math
+                       nₘ
+      LL(D, T) =   ∑  ──── H(Qₘ)
+                 m ∈ T n
+<
+
+1.10.7.2. Regression criteria       *sklearn-modules-tree-regression-criteria*
+
+If the target is a continuous value, then for node `m`, common criteria to
+minimize as for determining locations for future splits are Mean Squared
+Error (MSE or L2 error), Poisson deviance as well as Mean Absolute Error
+(MAE or L1 error). MSE and Poisson deviance both set the predicted value of
+terminal nodes to the learned mean value `ȳₘ` of the node whereas the MAE
+sets the predicted value of terminal nodes to the median `median(y)ₘ`.
+
+Mean Squared Error:
+
+>math
+                     1
+               ȳₘ = ────  ∑   y
+                     nₘ y ∈ Qₘ
+             1
+    H(Qₘ) = ────  ∑   (y − ȳₘ)²
+             nₘ y ∈ Qₘ
+<
+
+Mean Poisson deviance:
+
+>math
+             2        ⎛       y           ⎞
+    H(Qₘ) = ────  ∑   ⎜y log ──── − y + ȳₘ⎟
+             nₘ y ∈ Qₘ⎝       ȳₘ          ⎠
+<
+
+Setting `criterion="poisson"` might be a good choice if your target is a
+count or a frequency (count per some unit). In any case, `y ≥ 0` is a
+necessary condition to use this criterion. For performance reasons the
+actual implementation minimizes the half mean poisson deviance, i.e. the
+mean poisson deviance divided by 2.
+
+Mean Absolute Error:
+
+>math
+               median(y)ₘ = median (y)
+                            y ∈ Qₘ
+             1
+    H(Qₘ) = ────  ∑   ∣y − median(y)ₘ∣
+             nₘ y ∈ Qₘ
+<
+
+Note that it is 3--6× slower to fit than the MSE criterion as of version
+1.8.
+
+1.10.8. MISSING VALUES SUPPORT   *sklearn-modules-tree-missing-values-support*
+
+*sklearn-modules-tree-tree-missing-value-support*
+
+|sklearn.tree.DecisionTreeClassifier|, |sklearn.tree.DecisionTreeRegressor|
+have built-in support for missing values using `splitter='best'`, where the
+splits are determined in a greedy fashion.
+|sklearn.tree.ExtraTreeClassifier|, and |sklearn.tree.ExtraTreeRegressor|
+have built-in support for missing values for `splitter='random'`, where the
+splits are determined randomly. For more details on how the splitter differs
+on non-missing values, see the |sklearn-modules-ensemble-forest|.
+
+First we will describe how |sklearn.tree.DecisionTreeClassifier|,
+|sklearn.tree.DecisionTreeRegressor| handle missing-values in the data.
+
+For each potential threshold on the non-missing data, the splitter will
+evaluate the split with all the missing values going to the left node or the
+right node.
+
+Decisions are made as follows:
+
+- By default when predicting, the samples with missing values are classified
+  with the class used in the split found during training:
+
+  >python
+      >>> from sklearn.tree import DecisionTreeClassifier
+      >>> import numpy as np
+
+      >>> X = np.array([0, 1, 6, np.nan]).reshape(-1, 1)
+      >>> y = [0, 0, 1, 1]
+
+      >>> tree = DecisionTreeClassifier(random_state=0).fit(X, y)
+      >>> tree.predict(X)
+      array([0, 0, 1, 1])
+<
+
+- If the criterion evaluation is the same for both nodes, then the tie for
+  missing value at predict time is broken by going to the right node. The
+  splitter also checks the split where all the missing values go to one
+  child and non-missing values go to the other:
+
+  >python
+      >>> from sklearn.tree import DecisionTreeClassifier
+      >>> import numpy as np
+
+      >>> X = np.array([np.nan, -1, np.nan, 1]).reshape(-1, 1)
+      >>> y = [0, 0, 1, 1]
+
+      >>> tree = DecisionTreeClassifier(random_state=0, max_depth=1).fit(X, y)
+
+      >>> X_test = np.array([np.nan]).reshape(-1, 1)
+      >>> tree.predict(X_test)
+      array([1])
+<
+
+- If no missing values are seen during training for a given feature, then
+  during prediction missing values are mapped to the child with the most
+  samples:
+
+  >python
+      >>> from sklearn.tree import DecisionTreeClassifier
+      >>> import numpy as np
+
+      >>> X = np.array([0, 1, 2, 3]).reshape(-1, 1)
+      >>> y = [0, 1, 1, 1]
+
+      >>> tree = DecisionTreeClassifier(random_state=0).fit(X, y)
+
+      >>> X_test = np.array([np.nan]).reshape(-1, 1)
+      >>> tree.predict(X_test)
+      array([1])
+<
+
+|sklearn.tree.ExtraTreeClassifier|, and |sklearn.tree.ExtraTreeRegressor|
+handle missing values in a slightly different way. When splitting a node, a
+random threshold will be chosen to split the non-missing values on. Then the
+non-missing values will be sent to the left and right child based on the
+randomly selected threshold, while the missing values will also be randomly
+sent to the left or right child. This is repeated for every feature
+considered at each split. The best split among these is chosen.
+
+During prediction, the treatment of missing-values is the same as that of
+the decision tree:
+
+- By default when predicting, the samples with missing values are classified
+  with the class used in the split found during training.
+- If no missing values are seen during training for a given feature, then
+  during prediction missing values are mapped to the child with the most
+  samples.
+
+                        *sklearn-modules-tree-minimal-cost-complexity-pruning*
+1.10.9. MINIMAL COST-COMPLEXITY PRUNING
+
+*sklearn-modules-tree-id4*
+
+Minimal cost-complexity pruning is an algorithm used to prune a tree to
+avoid over-fitting, described in Chapter 3 of [BRE]
+https://scikit-learn.org/1.9/modules/tree.html#bre. This algorithm is
+parameterized by `α ≥ 0` known as the complexity parameter. The complexity
+parameter is used to define the cost-complexity measure, `R_α(T)` of a given
+tree `T`:
+
+>math
+    R_α(T) = R(T) + α∣T̃∣
+<
+
+where `∣T̃∣` is the number of terminal nodes in `T` and `R(T)` is
+traditionally defined as the total misclassification rate of the terminal
+nodes. Alternatively, scikit-learn uses the total sample weighted impurity
+of the terminal nodes for `R(T)`. As shown above, the impurity of a node
+depends on the criterion. Minimal cost-complexity pruning finds the subtree
+of `T` that minimizes `R_α(T)`.
+
+The cost complexity measure of a single node is `R_α(t) = R(t) + α`. The
+branch, `Tₜ`, is defined to be a tree where node `t` is its root. In
+general, the impurity of a node is greater than the sum of impurities of its
+terminal nodes, `R(Tₜ) < R(t)`. However, the cost complexity measure of a
+node, `t`, and its branch, `Tₜ`, can be equal depending on `α`. We define
+the effective `α` of a node to be the value where they are equal,
+`R_α(Tₜ) = R_α(t)` or `α_(eff)(t) = ((R(t) − R(Tₜ)) / (∣T∣ − 1))`. A
+non-terminal node with the smallest value of `α_(eff)` is the weakest link
+and will be pruned. This process stops when the pruned tree's minimal
+`α_(eff)` is greater than the `ccp_alpha` parameter.
+
+Examples: ~
+
+- |sklearn-auto_examples-tree-plot_cost_complexity_pruning|
+
+References: ~
+
+[BRE https://scikit-learn.org/1.9/modules/tree.html#id5]
+L. Breiman, J. Friedman, R. Olshen, and C. Stone. Classification and
+Regression Trees. Wadsworth, Belmont, CA, 1984.
+
+- https://en.wikipedia.org/wiki/Decision_tree_learning
+- https://en.wikipedia.org/wiki/Predictive_analytics
+- J.R. Quinlan. C4. 5: programs for machine learning. Morgan Kaufmann, 1993.
+- T. Hastie, R. Tibshirani and J. Friedman. Elements of Statistical
+  Learning, Springer, 2009.
+
+----------------------------------------------------------------------------
+                                      *sklearn-modules-unsupervised_reduction*
+8.5. Unsupervised dimensionality reduction
+
+*sklearn-modules-unsupervised_reduction-data-reduction*
+
+If your number of features is high, it may be useful to reduce it with an
+unsupervised step prior to supervised steps. Many of the
+Unsupervised learning
+https://scikit-learn.org/1.9/unsupervised_learning.html#unsupervised-learning
+methods implement a `transform` method that can be used to reduce the
+dimensionality. Below we discuss two specific examples of this pattern that
+are heavily used.
+
+Pipelining
+
+The unsupervised data reduction and the supervised estimator can be chained
+in one step. See |sklearn-modules-compose-pipeline|.
+
+     *sklearn-modules-unsupervised_reduction-pca-principal-component-analysis*
+8.5.1. PCA: PRINCIPAL COMPONENT ANALYSIS
+
+|sklearn.decomposition.PCA| looks for a combination of features that capture
+well the variance of the original features. See
+|sklearn-modules-decomposition-decompositions|.
+
+Examples: ~
+
+- |sklearn-auto_examples-applications-plot_face_recognition|
+
+                   *sklearn-modules-unsupervised_reduction-random-projections*
+8.5.2. RANDOM PROJECTIONS
+
+The module: `random_projection`
+https://scikit-learn.org/1.9/api/sklearn.random_projection.html#module-sklearn.random_projection
+provides several tools for data reduction by random projections. See the
+relevant section of the documentation: Random Projection
+https://scikit-learn.org/1.9/modules/random_projection.html#random-projection.
+
+Examples: ~
+
+- |sklearn-auto_examples-miscellaneous-plot_johnson_lindenstrauss_bound|
+
+                *sklearn-modules-unsupervised_reduction-feature-agglomeration*
+8.5.3. FEATURE AGGLOMERATION
+
+|sklearn.cluster.FeatureAgglomeration| applies
+|sklearn-modules-clustering-hierarchical-clustering| to group together
+features that behave similarly.
+
+Examples: ~
+
+- |sklearn-auto_examples-cluster-plot_feature_agglomeration_vs_univariate_selection|
+- |sklearn-auto_examples-cluster-plot_digits_agglomeration|
+
+Feature scaling
+
+Note that if features have very different scaling or statistical properties,
+|sklearn.cluster.FeatureAgglomeration| may not be able to capture the links
+between related features. Using a |sklearn.preprocessing.StandardScaler| can
+be useful in these settings.
+
+ vim:tw=78:ts=8:ft=help:norl:

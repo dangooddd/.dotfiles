@@ -6,6 +6,811 @@ REFERENCE (PART 3)                           *pandas-section-reference-part-3*
 
 
 ----------------------------------------------------------------------------
+                                      *pandas.arrays.IntervalArray.set_closed*
+
+IntervalArray.set_closed(closed)
+
+    Return an identical IntervalArray closed on the specified side.
+
+    This method creates a new IntervalArray with the same bounds but with a
+    different closure specification.
+
+    Parameters: ~
+        closed {`left`, `right`, `both`, `neither`}
+            Whether the intervals are closed on the left-side, right-side,
+            both or neither.
+
+    Returns: ~
+        IntervalArray
+            A new IntervalArray with the specified side closures.
+
+      See also: ~
+
+      |pandas.arrays.IntervalArray.closed|
+          Returns inclusive side of the Interval.
+
+      `arrays.IntervalArray.closed`
+          Returns inclusive side of the IntervalArray.
+
+    Examples: ~
+
+    >python
+        >>> index = pd.arrays.IntervalArray.from_breaks(range(4))
+        >>> index
+        <IntervalArray>
+        [(0, 1], (1, 2], (2, 3]]
+        Length: 3, dtype: interval[int64, right]
+        >>> index.set_closed("both")
+        <IntervalArray>
+        [[0, 1], [1, 2], [2, 3]]
+        Length: 3, dtype: interval[int64, both]
+<
+
+----------------------------------------------------------------------------
+                                       *pandas.arrays.IntervalArray.to_tuples*
+
+IntervalArray.to_tuples(na_tuple=True)
+
+    Return an ndarray (if self is IntervalArray) or Index (if self is
+    IntervalIndex) of tuples of the form (left, right).
+
+    This method extracts the bounds of each interval as a tuple, useful for
+    iteration or conversion to other data structures.
+
+    Parameters: ~
+        na_tuple bool, default True
+            If `True`, return `NA` as a tuple `(nan, nan)`. If `False`, just
+            return `NA` as `nan`.
+
+    Returns: ~
+        ndarray or Index
+            An ndarray of tuples representing the intervals
+                if self is an IntervalArray.
+
+            An Index of tuples representing the intervals
+                if self is an IntervalIndex.
+
+      See also: ~
+
+      `IntervalArray.to_list`
+          Convert IntervalArray to a list of tuples.
+
+      `IntervalArray.to_numpy`
+          Convert IntervalArray to a numpy array.
+
+      `IntervalArray.unique`
+          Find unique intervals in an IntervalArray.
+
+    Examples: ~
+
+    For `pandas.IntervalArray`:
+
+    >python
+        >>> idx = pd.arrays.IntervalArray.from_tuples([(0, 1), (1, 2)])
+        >>> idx
+        <IntervalArray>
+        [(0, 1], (1, 2]]
+        Length: 2, dtype: interval[int64, right]
+        >>> idx.to_tuples()
+        array([(np.int64(0), np.int64(1)), (np.int64(1), np.int64(2))],
+              dtype=object)
+<
+
+    For |pandas.IntervalIndex|:
+
+    >python
+        >>> idx = pd.interval_range(start=0, end=2)
+        >>> idx
+        IntervalIndex([(0, 1], (1, 2]], dtype='interval[int64, right]')
+        >>> idx.to_tuples()
+        Index([(0, 1), (1, 2)], dtype='object')
+<
+
+----------------------------------------------------------------------------
+                                           *pandas.arrays.NumpyExtensionArray*
+
+class pandas.arrays.NumpyExtensionArray(values, copy=False)
+
+    A pandas ExtensionArray for NumPy data.
+
+    This is mostly for internal compatibility, and is not especially useful
+    on its own.
+
+    Parameters: ~
+        values ndarray
+            The NumPy ndarray to wrap. Must be 1-dimensional.
+
+        copy bool, default False
+            Whether to copy values.
+
+      See also: ~
+
+      `array` https://docs.python.org/3/library/array.html#module-array
+          Create an array.
+
+      `Series.to_numpy`
+          Convert a Series to a NumPy array.
+
+    Examples: ~
+
+    >python
+        >>> pd.arrays.NumpyExtensionArray(np.array([0, 1, 2, 3]))
+        <NumpyExtensionArray>
+        [0, 1, 2, 3]
+        Length: 4, dtype: int64
+<
+
+----------------------------------------------------------------------------
+                                                   *pandas.arrays.PeriodArray*
+
+class pandas.arrays.PeriodArray(values, dtype=None, copy=False)
+
+    Pandas ExtensionArray for storing Period data.
+
+    Users should use |pandas.array| to create new instances.
+
+    Parameters: ~
+        values Union[PeriodArray, Series[period], ndarray[int], PeriodIndex]
+            The data to store. These should be arrays that can be directly
+            converted to ordinals without inference or copy (PeriodArray,
+            ndarray[int64]), or a box around such an array (Series[period],
+            PeriodIndex).
+
+        dtype PeriodDtype, optional
+            A PeriodDtype instance from which to extract a freq. If both
+            freq and dtype are specified, then the frequencies must match.
+
+        copy bool, default False
+            Whether to copy the ordinals before storing.
+
+      See also: ~
+
+      `Period`
+          Represents a period of time.
+
+      `PeriodIndex`
+          Immutable Index for period data.
+
+      `period_range`
+          Create a fixed-frequency PeriodArray.
+
+      `array` https://docs.python.org/3/library/array.html#module-array
+          Construct a pandas array.
+
+    Notes: ~
+
+    There are two components to a PeriodArray
+
+    - ordinals : integer ndarray
+    - freq : pd.tseries.offsets.Offset
+
+    The values are physically stored as a 1-D ndarray of integers. These are
+    called “ordinals” and represent some kind of offset from a base.
+
+    The freq indicates the span covered by each element of the array. All
+    elements in the PeriodArray have the same freq.
+
+    Examples: ~
+
+    >python
+        >>> pd.arrays.PeriodArray(pd.PeriodIndex(["2023-01-01", "2023-01-02"], freq="D"))
+        <PeriodArray>
+        ['2023-01-01', '2023-01-02']
+        Length: 2, dtype: period[D]
+<
+
+----------------------------------------------------------------------------
+                                                   *pandas.arrays.SparseArray*
+
+class pandas.arrays.SparseArray(data, sparse_index=<no_default>,
+    fill_value=None, kind='integer', dtype=None, copy=False)
+
+    An ExtensionArray for storing sparse data.
+
+    SparseArray efficiently stores data with a high frequency of a specific
+    fill value (e.g., zeros), saving memory by only retaining non-fill
+    elements and their indices. This class is particularly useful for large
+    datasets where most values are redundant.
+
+    Parameters: ~
+        data array-like or scalar
+            A dense array of values to store in the SparseArray. This may
+            contain fill_value.
+
+        sparse_index SparseIndex, optional
+            Index indicating the locations of sparse elements.
+
+              Deprecated since version 3.1.0: ~
+
+              `SparseArray.from_indices()` instead.
+
+        fill_value scalar, optional
+            Elements in data that are `fill_value` are not stored in the
+            SparseArray. For memory savings, this should be the most common
+            value in data. By default, fill_value depends on the dtype of
+            data:
+
+            data.dtype   na_value
+            -----------  -----------------------------------------------------
+            float        np.nan
+            int          0
+            bool         False
+            datetime64   np.datetime64("NaT")
+            timedelta64  np.timedelta64("NaT")
+
+            The fill value is potentially specified in three ways. In order
+            of precedence, these are
+
+            1. The fill_value argument
+            2. `dtype.fill_value` if fill_value is None and dtype is a
+               `SparseDtype`
+            3. `data.dtype.fill_value` if fill_value is None and dtype is
+               not a `SparseDtype` and data is a `SparseArray`.
+
+        kind str
+            Can be ‘integer’ or ‘block’, default is `integer`. The type of
+            storage for sparse locations.
+
+            - ‘block’: Stores a block and block_length for each contiguous
+              span of sparse values. This is best when sparse data tends to
+              be clumped together, with large regions of `fill-value` values
+              between sparse values.
+            - ‘integer’: uses an integer to store the location of each
+              sparse value.
+
+        dtype np.dtype or SparseDtype, optional
+            The dtype to use for the SparseArray. For numpy dtypes, this
+            determines the dtype of `self.sp_values`. For SparseDtype, this
+            determines `self.sp_values` and `self.fill_value`.
+
+        copy bool, default False
+            Whether to explicitly copy the incoming data array.
+
+      See also: ~
+
+      `SparseDtype`
+          Dtype for sparse data.
+
+    Examples: ~
+
+    >python
+        >>> from pandas.arrays import SparseArray
+        >>> arr = SparseArray([0, 0, 1, 2])
+        >>> arr
+        <SparseArray>
+        [0, 0, 1, 2]
+        Length: 4, dtype: Sparse[int64, 0]
+<
+
+----------------------------------------------------------------------------
+                                                   *pandas.arrays.StringArray*
+
+class pandas.arrays.StringArray(values, *, dtype=None, copy=False)
+
+    Extension array for string data.
+
+      Warning: ~
+
+      StringArray is considered experimental. The implementation and parts
+      of the API may change without warning.
+
+    Parameters: ~
+        values array-like
+            The array of data.
+
+              Warning: ~
+
+              Currently, this expects an object-dtype ndarray where the
+              elements are Python strings or nan-likes (`None`, `np.nan`,
+              `NA`). This may change without warning in the future. Use
+              |pandas.array| with `dtype="string"` for a stable way of
+              creating a StringArray from any sequence.
+
+              StringArray accepts array-likes containing nan-likes(`None`,
+              `np.nan`) for the `values` parameter in addition to strings
+              and |pandas.NA|
+
+        dtype StringDtype
+            Dtype for the array.
+
+        copy bool, default False
+            Whether to copy the array of data.
+
+      See also: ~
+
+      `array()`
+          The recommended function for creating a StringArray.
+
+      `Series.str`
+          The string methods are available on Series backed by a
+          StringArray.
+
+    Notes: ~
+
+    StringArray returns a BooleanArray for comparison methods.
+
+    Examples: ~
+
+    >python
+        >>> pd.array(["This is", "some text", None, "data."], dtype="string")
+        <ArrowStringArray>
+        ['This is', 'some text', <NA>, 'data.']
+        Length: 4, dtype: string
+<
+
+    Unlike arrays instantiated with `dtype="object"`, `StringArray` will
+    convert the values to strings.
+
+    >python
+        >>> pd.array(["1", 1], dtype="object")
+        <NumpyExtensionArray>
+        ['1', 1]
+        Length: 2, dtype: object
+        >>> pd.array(["1", 1], dtype="string")
+        <ArrowStringArray>
+        ['1', '1']
+        Length: 2, dtype: string
+<
+
+    However, instantiating StringArrays directly with non-strings will raise
+    an error.
+
+    For comparison methods, StringArray returns a `pandas.BooleanArray`:
+
+    >python
+        >>> pd.array(["a", None, "c"], dtype="string[python]") == "a"
+        <BooleanArray>
+        [True, <NA>, False]
+        Length: 3, dtype: boolean
+<
+
+----------------------------------------------------------------------------
+                                                *pandas.arrays.TimedeltaArray*
+
+class pandas.arrays.TimedeltaArray(data, dtype=None, freq=None, copy=False)
+
+    Pandas ExtensionArray for timedelta data.
+
+      Warning: ~
+
+      TimedeltaArray is currently experimental, and its API may change
+      without warning. In particular, `TimedeltaArray.dtype` is expected to
+      change to be an instance of an `ExtensionDtype` subclass.
+
+    Parameters: ~
+        data array-like
+            The timedelta data.
+
+        dtype numpy.dtype
+            Valid `numpy` dtypes are `timedelta64[ns]`, `timedelta64[us]`,
+            `timedelta64[ms]`, and `timedelta64[s]`.
+
+        freq Offset, optional
+            Frequency of the data.
+
+        copy bool, default False
+            Whether to copy the underlying array of data.
+
+      See also: ~
+
+      `Timedelta`
+          Represents a duration, the difference between two dates or times.
+
+      `TimedeltaIndex`
+          Immutable Index of timedelta64 data.
+
+      `to_timedelta`
+          Convert argument to timedelta.
+
+    Examples: ~
+
+    >python
+        >>> pd.arrays.TimedeltaArray._from_sequence(pd.TimedeltaIndex(["1h", "2h"]))
+        <TimedeltaArray>
+        ['0 days 01:00:00', '0 days 02:00:00']
+        Length: 2, dtype: timedelta64[us]
+<
+
+----------------------------------------------------------------------------
+                                                          *pandas.bdate_range*
+
+pandas.bdate_range(start=None, end=None, periods=None, freq='B', tz=None,
+    normalize=True, name=None, weekmask=None, holidays=None, inclusive='both',
+    **kwargs)
+
+    Return a fixed frequency DatetimeIndex with business day as the default.
+
+    This function generates a DatetimeIndex using business day frequency by
+    default, skipping weekends. Custom business day calendars can be
+    specified via `weekmask` and `holidays`.
+
+    Parameters: ~
+        start str or datetime-like, default None
+            Left bound for generating dates.
+
+        end str or datetime-like, default None
+            Right bound for generating dates.
+
+        periods int, default None
+            Number of periods to generate.
+
+        freq str, Timedelta, datetime.timedelta, or DateOffset, default `B`
+            Frequency strings can have multiples, e.g. ‘5h’. The default is
+            business daily (‘B’).
+
+        tz str or None
+            Time zone name for returning localized DatetimeIndex, for
+            example Asia/Beijing.
+
+        normalize bool, default False
+            Normalize start/end dates to midnight before generating date
+            range.
+
+        name Hashable, default None
+            Name of the resulting DatetimeIndex.
+
+        weekmask str or None, default None
+            Weekmask of valid business days, passed to
+            `numpy.busdaycalendar`, only used when custom frequency strings
+            are passed. The default value None is equivalent to ‘Mon Tue Wed
+            Thu Fri'.
+
+        holidays list-like or None, default None
+            Dates to exclude from the set of valid business days, passed to
+            `numpy.busdaycalendar`, only used when custom frequency strings
+            are passed.
+
+        inclusive {`both`, `neither`, `left`, `right`}, default `both`
+            Include boundaries; Whether to set each bound as closed or open.
+
+        **kwargs
+            For compatibility. Has no effect on the result.
+
+    Returns: ~
+        DatetimeIndex
+            Fixed frequency DatetimeIndex.
+
+      See also: ~
+
+      |pandas.date_range|
+          Return a fixed frequency DatetimeIndex.
+
+      |pandas.period_range|
+          Return a fixed frequency PeriodIndex.
+
+      |pandas.timedelta_range|
+          Return a fixed frequency TimedeltaIndex.
+
+    Notes: ~
+
+    Of the four parameters: `start`, `end`, `periods`, and `freq`, exactly
+    three must be specified. Specifying `freq` is a requirement for
+    `bdate_range`. Use `date_range` if specifying `freq` is not desired.
+
+    To learn more about the frequency strings, please see
+    |user_guide-timeseries-timeseries-offset-aliases|.
+
+    Examples: ~
+
+    Note how the two weekend days are skipped in the result.
+
+    >python
+        >>> pd.bdate_range(start="1/1/2018", end="1/08/2018")
+        DatetimeIndex(['2018-01-01', '2018-01-02', '2018-01-03', '2018-01-04',
+                   '2018-01-05', '2018-01-08'],
+                  dtype='datetime64[us]', freq='B')
+<
+
+----------------------------------------------------------------------------
+                                                                  *pandas.col*
+
+pandas.col(col_name)
+
+    Generate deferred object representing a column of a DataFrame.
+
+    Any place which accepts `lambda df: df[col_name]`, such as
+    |pandas.DataFrame.assign| or |pandas.DataFrame.loc|, can also accept
+    `pd.col(col_name)`.
+
+      Added in version 3.0.0.: ~
+
+    Parameters: ~
+        col_name Hashable
+            Column name.
+
+    Returns: ~
+        |pandas.api.typing.Expression|
+            A deferred object representing a column of a DataFrame.
+
+      See also: ~
+
+      |pandas.DataFrame.query|
+          Query columns of a dataframe using string expressions.
+
+      |pandas.DataFrame.select|
+          Select a subset of columns from the DataFrame.
+
+    Examples: ~
+
+    You can use col in assign.
+
+    >python
+        >>> df = pd.DataFrame({"name": ["beluga", "narwhal"], "speed": [100, 110]})
+        >>> df.assign(name_titlecase=pd.col("name").str.title())
+              name  speed name_titlecase
+        0   beluga    100         Beluga
+        1  narwhal    110        Narwhal
+<
+
+    You can also use it for filtering.
+
+    >python
+        >>> df.loc[pd.col("speed") > 105]
+              name  speed
+        1  narwhal    110
+<
+
+----------------------------------------------------------------------------
+                                                               *pandas.concat*
+
+pandas.concat(objs, *, axis=0, join='outer', ignore_index=False, keys=None,
+    levels=None, names=None, verify_integrity=False, sort=<no_default>,
+    copy=<no_default>, union_categories=False)
+
+    Concatenate pandas objects along a particular axis.
+
+    Allows optional set logic along the other axes.
+
+    Can also add a layer of hierarchical indexing on the concatenation axis,
+    which may be useful if the labels are the same (or overlapping) on the
+    passed axis number.
+
+    Parameters: ~
+        objs an iterable or mapping of Series or DataFrame objects
+            If a mapping is passed, the keys will be used as the keys
+            argument, unless it is passed, in which case the values will be
+            selected (see below). Any None objects will be dropped silently
+            unless they are all None in which case a ValueError will be
+            raised.
+
+        axis {0/'index', 1/'columns'}, default 0
+            The axis to concatenate along.
+
+        join {`inner`, `outer`}, default `outer`
+            How to handle indexes on other axis (or axes).
+
+        ignore_index bool, default False
+            If True, do not use the index values along the concatenation
+            axis. The resulting axis will be labeled 0, ..., n - 1. This is
+            useful if you are concatenating objects where the concatenation
+            axis does not have meaningful indexing information. Note the
+            index values on the other axes are still respected in the join.
+
+        keys sequence, default None
+            If multiple levels passed, should contain tuples. Construct
+            hierarchical index using the passed keys as the outermost level.
+
+        levels list of sequences, default None
+            Specific levels (unique values) to use for constructing a
+            MultiIndex. Otherwise they will be inferred from the keys.
+
+        names list, default None
+            Names for the levels in the resulting hierarchical index.
+
+        verify_integrity bool, default False
+            Check whether the new concatenated axis contains duplicates.
+            This can be very expensive relative to the actual data
+            concatenation.
+
+        sort bool, default False
+            Sort non-concatenation axis. One exception to this is when the
+            non-concatenation axis is a DatetimeIndex and join='outer' and
+            the axis is not already aligned. In that case, the
+            non-concatenation axis is always sorted lexicographically.
+
+        copy bool, default False
+            This keyword is now ignored; changing its value will have no
+            impact on the method.
+
+              Deprecated since version 3.0.0: ~
+
+              user guide on Copy-on-Write
+              https://pandas.pydata.org/docs/dev/user_guide/migration.html
+              for more details.
+
+        union_categories bool, default False
+            If True and all values for a given column have categorical
+            dtype, the resulting column will preserve categorical dtype with
+            the union of the categories, rather than casting to the
+            underlying dtype. Categories whose dtypes differ are cast to a
+            common dtype. The result is unordered unless every input is
+            ordered with the same categories (after any casting to a common
+            dtype) in the same order, in which case the result is ordered.
+            Has no effect when concatenating mixed categorical and
+            non-categorical data.
+
+              Added in version 3.1.0.: ~
+
+    Returns: ~
+        object, type of objs
+            When concatenating all `Series` along the index (axis=0), a
+            `Series` is returned. When `objs` contains at least one
+            `DataFrame`, a `DataFrame` is returned. When concatenating along
+            the columns (axis=1), a `DataFrame` is returned.
+
+      See also: ~
+
+      |pandas.DataFrame.join|
+          Join DataFrames using indexes.
+
+      |pandas.DataFrame.merge|
+          Merge DataFrames by indexes or columns.
+
+    Notes: ~
+
+    The keys, levels, and names arguments are all optional.
+
+    A walkthrough of how this method fits in with other tools for combining
+    pandas objects can be found here
+    https://pandas.pydata.org/pandas-docs/stable/user_guide/merging.html.
+
+    It is not recommended to build DataFrames by adding single rows in a for
+    loop. Build a list of rows and make a DataFrame in a single concat.
+
+    Examples: ~
+
+    Combine two `Series`.
+
+    >python
+        >>> s1 = pd.Series(["a", "b"])
+        >>> s2 = pd.Series(["c", "d"])
+        >>> pd.concat([s1, s2])
+        0    a
+        1    b
+        0    c
+        1    d
+        dtype: str
+<
+
+    Clear the existing index and reset it in the result by setting the
+    `ignore_index` option to `True`.
+
+    >python
+        >>> pd.concat([s1, s2], ignore_index=True)
+        0    a
+        1    b
+        2    c
+        3    d
+        dtype: str
+<
+
+    Add a hierarchical index at the outermost level of the data with the
+    `keys` option.
+
+    >python
+        >>> pd.concat([s1, s2], keys=["s1", "s2"])
+        s1  0    a
+            1    b
+        s2  0    c
+            1    d
+        dtype: str
+<
+
+    Label the index keys you create with the `names` option.
+
+    >python
+        >>> pd.concat([s1, s2], keys=["s1", "s2"], names=["Series name", "Row ID"])
+        Series name  Row ID
+        s1           0         a
+                     1         b
+        s2           0         c
+                     1         d
+        dtype: str
+<
+
+    Combine two `DataFrame` objects with identical columns.
+
+    >python
+        >>> df1 = pd.DataFrame([["a", 1], ["b", 2]], columns=["letter", "number"])
+        >>> df1
+          letter  number
+        0      a       1
+        1      b       2
+        >>> df2 = pd.DataFrame([["c", 3], ["d", 4]], columns=["letter", "number"])
+        >>> df2
+          letter  number
+        0      c       3
+        1      d       4
+        >>> pd.concat([df1, df2])
+          letter  number
+        0      a       1
+        1      b       2
+        0      c       3
+        1      d       4
+<
+
+    Combine `DataFrame` objects with overlapping columns and return
+    everything. Columns outside the intersection will be filled with `NaN`
+    values.
+
+    >python
+        >>> df3 = pd.DataFrame(
+        ...     [["c", 3, "cat"], ["d", 4, "dog"]], columns=["letter", "number", "animal"]
+        ... )
+        >>> df3
+          letter  number animal
+        0      c       3    cat
+        1      d       4    dog
+        >>> pd.concat([df1, df3], sort=False)
+          letter  number animal
+        0      a       1    NaN
+        1      b       2    NaN
+        0      c       3    cat
+        1      d       4    dog
+<
+
+    Combine `DataFrame` objects with overlapping columns and return only
+    those that are shared by passing `inner` to the `join` keyword argument.
+
+    >python
+        >>> pd.concat([df1, df3], join="inner")
+          letter  number
+        0      a       1
+        1      b       2
+        0      c       3
+        1      d       4
+<
+
+    Combine `DataFrame` objects horizontally along the x axis by passing in
+    `axis=1`.
+
+    >python
+        >>> df4 = pd.DataFrame(
+        ...     [["bird", "polly"], ["monkey", "george"]], columns=["animal", "name"]
+        ... )
+        >>> pd.concat([df1, df4], axis=1)
+          letter  number  animal    name
+        0      a       1    bird   polly
+        1      b       2  monkey  george
+<
+
+    Prevent the result from including duplicate index values with the
+    `verify_integrity` option.
+
+    >python
+        >>> df5 = pd.DataFrame([1], index=["a"])
+        >>> df5
+           0
+        a  1
+        >>> df6 = pd.DataFrame([2], index=["a"])
+        >>> df6
+           0
+        a  2
+        >>> pd.concat([df5, df6], verify_integrity=True)
+        Traceback (most recent call last):
+            ...
+        ValueError: Indexes have overlapping values: ['a']
+<
+
+    Append a single row to the end of a `DataFrame` object.
+
+    >python
+        >>> df7 = pd.DataFrame({"a": 1, "b": 2}, index=[0])
+        >>> df7
+            a   b
+        0   1   2
+        >>> new_row = pd.Series({"a": 3, "b": 4})
+        >>> new_row
+        a    3
+        b    4
+        dtype: int64
+        >>> pd.concat([df7, new_row.to_frame().T], ignore_index=True)
+            a   b
+        0   1   2
+        1   3   4
+<
+
+----------------------------------------------------------------------------
                                                              *pandas.crosstab*
 
 pandas.crosstab(index, columns, values=None, rownames=None, colnames=None,
@@ -40,19 +845,19 @@ pandas.crosstab(index, columns, values=None, rownames=None, colnames=None,
         margins bool, default False
             Add row/column margins (subtotals).
 
-        margins_name str, default ‘All'
+        margins_name str, default `All`
             Name of the row/column that will contain the totals when margins
             is True.
 
         dropna bool, default True
             Do not include columns whose entries are all NaN.
 
-        normalize bool, {‘all', ‘index', ‘columns'}, or {0,1}, default False
+        normalize bool, {`all`, `index`, `columns`}, or {0,1}, default False
             Normalize by dividing all values by the sum of values.
 
-            - If passed ‘all' or True, will normalize over all values.
-            - If passed ‘index' will normalize over each row.
-            - If passed ‘columns' will normalize over each column.
+            - If passed ‘all’ or True, will normalize over all values.
+            - If passed ‘index’ will normalize over each row.
+            - If passed ‘columns’ will normalize over each column.
             - If margins is True, will also normalize margin values.
 
     Returns: ~
@@ -157,7 +962,7 @@ pandas.crosstab(index, columns, values=None, rownames=None, colnames=None,
         foo   17   23
 <
 
-    Here ‘c' and ‘f' are not represented in the data and will not be shown
+    Here ‘c’ and ‘f’ are not represented in the data and will not be shown
     in the output because dropna is True by default. Set dropna=False to
     preserve categories with no data.
 
@@ -235,7 +1040,7 @@ pandas.cut(x, bins, right=True, labels=None, retbins=False, precision=3,
             between the lowered edge and the first bin edge are still NA. No
             effect when `right=False` or when bins is an IntervalIndex.
 
-        duplicates {‘raise', ‘drop'}, default ‘raise'
+        duplicates {`raise`, `drop`}, default `raise`
             If bin edges are not unique, raise ValueError or drop
             non-uniques.
 
@@ -447,14 +1252,14 @@ pandas.date_range(start=None, end=None, periods=None, freq=None, tz=None,
         periods int, optional
             Number of periods to generate.
 
-        freq str, Timedelta, datetime.timedelta, or DateOffset, default ‘D'
-            Frequency strings can have multiples, e.g. ‘5h'. See
+        freq str, Timedelta, datetime.timedelta, or DateOffset, default `D`
+            Frequency strings can have multiples, e.g. ‘5h’. See
             |user_guide-timeseries-timeseries-offset-aliases| for a list of
             frequency aliases.
 
         tz str or tzinfo, optional
             Time zone name for returning localized DatetimeIndex, for
-            example ‘Asia/Hong_Kong'. By default, the resulting
+            example ‘Asia/Hong_Kong’. By default, the resulting
             DatetimeIndex is timezone-naive unless timezone-aware
             datetime-likes are passed.
 
@@ -465,18 +1270,18 @@ pandas.date_range(start=None, end=None, periods=None, freq=None, tz=None,
         name Hashable, default None
             Name of the resulting DatetimeIndex.
 
-        inclusive {“both”, “neither”, “left”, “right”}, default “both”
+        inclusive {`both`, `neither`, `left`, `right`}, default `both`
             Include boundaries; Whether to set each bound as closed or open.
 
-        unit {‘s', ‘ms', ‘us', ‘ns', None}, default None
+        unit {`s`, `ms`, `us`, `ns`, None}, default None
             Specify the desired resolution of the result. If not specified,
-            this is inferred from the ‘start', ‘end', and ‘freq' using the
+            this is inferred from the ‘start’, ‘end’, and ‘freq’ using the
             same inference as |pandas.Timestamp| taking the highest
             resolution of the three that are provided.
 
               Added in version 2.0.0.: ~
 
-        ambiguous ‘infer', bool-ndarray, ‘NaT', default ‘raise'
+        ambiguous ‘infer’, bool-ndarray, ‘NaT’, default `raise`
             When clocks moved backward due to DST, ambiguous times may
             arise. For example in Central European Time (UTC+01), when going
             from 03:00 DST to 02:00 non-DST, 02:30:00 local time occurs both
@@ -484,27 +1289,27 @@ pandas.date_range(start=None, end=None, periods=None, freq=None, tz=None,
             ambiguous parameter dictates how ambiguous times should be
             handled.
 
-            - ‘infer' will attempt to infer fall dst-transition hours based
+            - ‘infer’ will attempt to infer fall dst-transition hours based
               on order. Requires that the timestamps are monotonically
               increasing.
             - bool-ndarray where True signifies a DST time, False signifies
               a non-DST time (note that this flag is only applicable for
               ambiguous times)
-            - ‘NaT' will return NaT where there are ambiguous times
-            - ‘raise' will raise a ValueError if there are ambiguous times.
+            - ‘NaT’ will return NaT where there are ambiguous times
+            - ‘raise’ will raise a ValueError if there are ambiguous times.
 
-        nonexistent ‘shift_forward', ‘shift_backward', ‘NaT', timedelta,
-        default ‘raise'
+        nonexistent ‘shift_forward’, ‘shift_backward’, ‘NaT’, timedelta,
+        default `raise`
             A nonexistent time does not exist in a particular timezone where
             clocks moved forward due to DST.
-            - ‘shift_forward' will shift the nonexistent time forward to the
+            - ‘shift_forward’ will shift the nonexistent time forward to the
               closest existing time
-            - ‘shift_backward' will shift the nonexistent time backward to
+            - ‘shift_backward’ will shift the nonexistent time backward to
               the closest existing time
-            - ‘NaT' will return NaT where there are nonexistent times
+            - ‘NaT’ will return NaT where there are nonexistent times
             - timedelta objects will shift nonexistent times by the
               timedelta
-            - ‘raise' will raise a ValueError if there are nonexistent
+            - ‘raise’ will raise a ValueError if there are nonexistent
               times.
 
         **kwargs
@@ -750,9 +1555,9 @@ methodtype='method')
             The instance of the class where the abstract method is being
             called.
 
-        methodtype str, default “method”
+        methodtype str, default `method`
             A string indicating the type of method that is abstract. Must be
-            one of {“method”, “classmethod”, “staticmethod”, “property”}.
+            one of {`method`, `classmethod`, `staticmethod`, `property`}.
 
       See also: ~
 
@@ -1055,7 +1860,7 @@ exception pandas.errors.DtypeWarning
 <
 
     Important to notice that `df2` will contain both str and int for the
-    same input, ‘1'.
+    same input, ‘1’.
 
     >python
         >>> df2.iloc[262140, 0]
@@ -1439,7 +2244,7 @@ exception pandas.errors.NumExprClobberingError
     variable name.
 
     `eval` or `query` will throw the error if the engine is set to
-    ‘numexpr'. ‘numexpr' is the default engine value for these methods if
+    ‘numexpr’. ‘numexpr’ is the default engine value for these methods if
     the numexpr package is installed.
 
       See also: ~
@@ -1792,16 +2597,16 @@ exception pandas.errors.ParserError
 
 exception pandas.errors.ParserWarning
 
-    Warning raised when reading a file that doesn't use the default ‘c'
+    Warning raised when reading a file that doesn't use the default `c`
     parser.
 
     Raised by pd.read_csv and pd.read_table when it is necessary to change
-    parsers, generally from the default ‘c' parser to ‘python'.
+    parsers, generally from the default `c` parser to ‘python’.
 
     It happens due to a lack of support or functionality for parsing a
     particular attribute of a CSV file with the requested engine.
 
-    Currently, ‘c' unsupported options include the following parameters:
+    Currently, ‘c’ unsupported options include the following parameters:
 
     1. sep other than a single character (e.g. regex separators)
     2. skipfooter higher than 0
@@ -2180,7 +2985,7 @@ pandas.eval(expr, parser='pandas', engine=None, local_dict=None,
             `not` https://docs.python.org/3/reference/expressions.html#not
             with the same semantics as the corresponding bitwise operators.
 
-        parser {‘pandas', ‘python'}, default ‘pandas'
+        parser {`pandas`, `python`}, default `pandas`
             The parser to use to construct the syntax tree from the
             expression. The default of `'pandas'` parses code slightly
             different than standard Python. Alternatively, you can parse an
@@ -2188,7 +2993,7 @@ pandas.eval(expr, parser='pandas', engine=None, local_dict=None,
             semantics. See the |user_guide-enhancingperf-enhancingperf-eval|
             documentation for more details.
 
-        engine {‘python', ‘numexpr'}, optional, default None
+        engine {`python`, `numexpr`}, optional, default None
             The engine used to evaluate the expression. Supported engines
             are
             - None : tries to use `numexpr`, falls back to `python`
@@ -2468,7 +3273,7 @@ pandas.from_dummies(data, sep=None, default_category=None)
             Separator used in the column names of the dummy categories they
             are character indicating the separation of the categorical names
             from the prefixes. For example, if your column names are
-            ‘prefix_A' and ‘prefix_B', you can strip the underscore by
+            ‘prefix_A’ and ‘prefix_B’, you can strip the underscore by
             specifying sep='_'.
 
         default_category None, Hashable or dict of Hashables, default None
@@ -2618,7 +3423,7 @@ pandas.get_dummies(data, prefix=None, prefix_sep='_', dummy_na=False,
             get_dummies on a DataFrame. Alternatively, prefix can be a
             dictionary mapping column names to prefixes.
 
-        prefix_sep str, list of str, or dict of str, default ‘_'
+        prefix_sep str, list of str, or dict of str, default `_`
             Should you choose to prepend DataFrame column names with a
             prefix, this is the separator/delimiter to use between the two.
             Alternatively, prefix_sep can be a list with length equal to the
@@ -2804,8 +3609,8 @@ pandas.infer_freq(index)
       `pd.set_option('future.infer_freq_returns_offset', True)` to opt in to
       the future behavior.
 
-    This method attempts to deduce the most probable frequency (e.g., ‘D'
-    for daily, ‘H' for hourly) from a sequence of datetime-like objects. It
+    This method attempts to deduce the most probable frequency (e.g., ‘D’
+    for daily, ‘H’ for hourly) from a sequence of datetime-like objects. It
     is particularly useful when the frequency of a time series is not
     explicitly set or known but can be inferred from its values.
 
@@ -2872,13 +3677,13 @@ pandas.interval_range(start=None, end=None, periods=None, freq=None,
         freq numeric, str, Timedelta, datetime.timedelta, or DateOffset,
         default None
             The length of each interval. Must be consistent with the type of
-            start and end, e.g. 2 for numeric, or ‘5H' for datetime-like.
-            Default is 1 for numeric and ‘D' for datetime-like.
+            start and end, e.g. 2 for numeric, or ‘5H’ for datetime-like.
+            Default is 1 for numeric and ‘D’ for datetime-like.
 
         name str, default None
             Name of the resulting IntervalIndex.
 
-        closed {‘left', ‘right', ‘both', ‘neither'}, default ‘right'
+        closed {`left`, `right`, `both`, `neither`}, default `right`
             Whether the intervals are closed on the left-side, right-side,
             both or neither.
 
@@ -2981,7 +3786,7 @@ Styler.apply(func, axis=0, subset=None, **kwargs)
             necessarily of the same shape, with valid index and columns
             labels considering `subset`.
 
-        axis {0 or ‘index', 1 or ‘columns', None}, default 0
+        axis {0 or ‘index’, 1 or ‘columns’, None}, default 0
             Apply to each column (`axis=0` or `'index'`), to each row
             (`axis=1` or `'columns'`), or to the entire DataFrame at once
             with `axis=None`.
@@ -3013,7 +3818,7 @@ Styler.apply(func, axis=0, subset=None, **kwargs)
     Notes: ~
 
     The elements of the output of `func` should be CSS styles as strings, in
-    the format ‘attribute: value; attribute2: value2; ...' or, if nothing is
+    the format ‘attribute: value; attribute2: value2; ...’ or, if nothing is
     to be applied to that element, an empty string or `None`.
 
     This is similar to `DataFrame.apply`, except that `axis=None` applies
@@ -3077,7 +3882,7 @@ Styler.apply_index(func, axis=0, level=None, **kwargs)
             `func` should take a Series and return a string array of the
             same length.
 
-        axis {0, 1, “index”, “columns”}
+        axis {0, 1, `index`, `columns`}
             The headers over which to apply the function.
 
         level int, str, list, optional
@@ -3121,6 +3926,7 @@ Styler.apply_index(func, axis=0, level=None, **kwargs)
         >>> df.style.apply_index(color_b)
 <
 
+    Figure source: https://pandas.pydata.org/docs/_images/appmaphead1.png
     Selectively applying to specific levels of MultiIndex columns.
 
     >python
@@ -3132,6 +3938,8 @@ Styler.apply_index(func, axis=0, level=None, **kwargs)
         ...     highlight_x, axis="columns", level=[0, 2]
         ... )
 <
+
+    Figure source: https://pandas.pydata.org/docs/_images/appmaphead2.png
 
 ----------------------------------------------------------------------------
                           *pandas.io.formats.style.Styler.background_gradient*
@@ -3158,7 +3966,7 @@ Styler.background_gradient(cmap='PuBu', low=0, high=0, axis=0, subset=None,
             the data range to extend above the maximum; good values usually
             in [0, 1], defaults to 0.
 
-        axis {0, 1, “index”, “columns”, None}, default 0
+        axis {0, 1, `index`, `columns`, None}, default 0
             Apply to each column (`axis=0` or `'index'`), to each row
             (`axis=1` or `'columns'`), or to the entire DataFrame at once
             with `axis=None`.
@@ -3237,12 +4045,14 @@ Styler.background_gradient(cmap='PuBu', low=0, high=0, axis=0, subset=None,
         >>> df.style.background_gradient(axis=0)
 <
 
+    Figure source: https://pandas.pydata.org/docs/_images/bg_ax0.png
     Shading all values collectively using `axis=None`
 
     >python
         >>> df.style.background_gradient(axis=None)
 <
 
+    Figure source: https://pandas.pydata.org/docs/_images/bg_axNone.png
     Compress the color map from the both `low` and `high` ends
 
     >python
@@ -3251,6 +4061,8 @@ Styler.background_gradient(cmap='PuBu', low=0, high=0, axis=0, subset=None,
         ... )
 <
 
+    Figure source:
+    https://pandas.pydata.org/docs/_images/bg_axNone_lowhigh.png
     Manually setting `vmin` and `vmax` gradient thresholds
 
     >python
@@ -3259,6 +4071,8 @@ Styler.background_gradient(cmap='PuBu', low=0, high=0, axis=0, subset=None,
         ... )
 <
 
+    Figure source:
+    https://pandas.pydata.org/docs/_images/bg_axNone_vminvmax.png
     Setting a `gmap` and applying to all columns with another `cmap`
 
     >python
@@ -3266,6 +4080,7 @@ Styler.background_gradient(cmap='PuBu', low=0, high=0, axis=0, subset=None,
         ...
 <
 
+    Figure source: https://pandas.pydata.org/docs/_images/bg_gmap.png
     Setting the gradient map for a dataframe (i.e. `axis=None`), we need to
     explicitly state `subset` to match the `gmap` shape
 
@@ -3278,6 +4093,8 @@ Styler.background_gradient(cmap='PuBu', low=0, high=0, axis=0, subset=None,
         ...     subset=["Temp (c)", "Rain (mm)", "Wind (m/s)"],
         ... )
 <
+
+    Figure source: https://pandas.pydata.org/docs/_images/bg_axNone_gmap.png
 
 ----------------------------------------------------------------------------
                                           *pandas.io.formats.style.Styler.bar*
@@ -3298,7 +4115,7 @@ Styler.bar(subset=None, axis=0, *, color=None, cmap=None, width=100,
             the columns are prioritised, to limit `data` to before applying
             the function.
 
-        axis {0 or ‘index', 1 or ‘columns', None}, default 0
+        axis {0 or ‘index’, 1 or ‘columns’, None}, default 0
             Apply to each column (`axis=0` or `'index'`), to each row
             (`axis=1` or `'columns'`), or to the entire DataFrame at once
             with `axis=None`.
@@ -3307,7 +4124,7 @@ Styler.bar(subset=None, axis=0, *, color=None, cmap=None, width=100,
             If a str is passed, the color is the same for both negative and
             positive numbers. If 2-tuple/list is used, the first element is
             the color_negative and the second is the color_positive (eg:
-            [‘#d65f5f', ‘#5fba7d']).
+            [‘#d65f5f’, ‘#5fba7d’]).
 
         cmap str, matplotlib.cm.ColorMap
             A string name of a matplotlib Colormap, or a Colormap object.
@@ -3321,19 +4138,19 @@ Styler.bar(subset=None, axis=0, *, color=None, cmap=None, width=100,
             The percentage height of the bar in the cell, centrally aligned,
             in [0,100].
 
-        align str, int, float, callable, default ‘mid'
+        align str, int, float, callable, default `mid`
             How to align the bars within the cells relative to a width
             adjusted center. If string must be one of:
 
-            - ‘left' : bars are drawn rightwards from the minimum data
+            - ‘left’ : bars are drawn rightwards from the minimum data
               value.
-            - ‘right' : bars are drawn leftwards from the maximum data
+            - ‘right’ : bars are drawn leftwards from the maximum data
               value.
-            - ‘zero' : a value of zero is located at the center of the cell.
-            - ‘mid' : a value of (max-min)/2 is located at the center of the
+            - ‘zero’ : a value of zero is located at the center of the cell.
+            - ‘mid’ : a value of (max-min)/2 is located at the center of the
               cell, or if all values are negative (positive) the zero is
               aligned at the right (left) of the cell.
-            - ‘mean' : the mean value of the data is located at the center
+            - ‘mean’ : the mean value of the data is located at the center
               of the cell.
 
             If a float or integer is given this will indicate the center of
@@ -3485,7 +4302,7 @@ Styler.concat(other)
       - `css` will be inherited from the original Styler, and the value of
         keys `data`, `row_heading` and `row` will be prepended with
         `foot0_`. If more concats are chained, their styles will be
-        prepended with `foot1_`, ‘'foot_2'', etc., and if a concatenated
+        prepended with `foot1_`, ‘'foot_2’', etc., and if a concatenated
         style have another concatenated style, the second style will be
         prepended with `foot{parent}_foot{child}_`.
 
@@ -3507,6 +4324,7 @@ Styler.concat(other)
         >>> styler = df.style.concat(df.agg(["sum"]).style)
 <
 
+    Figure source: https://pandas.pydata.org/docs/_images/footer_simple.png
     Since the concatenated object is a Styler the existing functionality can
     be used to conditionally format it as well as the original.
 
@@ -3526,6 +4344,8 @@ Styler.concat(other)
         >>> styler.concat(other)
 <
 
+    Figure source:
+    https://pandas.pydata.org/docs/_images/footer_extended.png
     When `other` has fewer index levels than the original Styler it is
     possible to extend the index in `other`, with placeholder levels.
 
@@ -3630,7 +4450,7 @@ Styler.format(formatter=None, subset=None, na_rep=None, precision=None,
             Floating point precision to use for display purposes, if not
             determined by the specified `formatter`.
 
-        decimal str, default “.”
+        decimal str, default `.`
             Character used as decimal separator for floats, complex and
             integers.
 
@@ -3639,16 +4459,16 @@ Styler.format(formatter=None, subset=None, na_rep=None, precision=None,
             integers.
 
         escape str, optional
-            Use ‘html' to replace the characters `&`, `<`, `>`, `'`, and `"`
-            in cell display string with HTML-safe sequences. Use ‘latex' to
+            Use ‘html’ to replace the characters `&`, `<`, `>`, `'`, and `"`
+            in cell display string with HTML-safe sequences. Use ‘latex’ to
             replace the characters `&`, `%`, `$`, `#`, `_`, `{`, `}`, `~`,
             `^`, and `\` in the cell display string with LaTeX-safe
-            sequences. Use ‘latex-math' to replace the characters the same
-            way as in ‘latex' mode, except for math substrings, which either
+            sequences. Use ‘latex-math’ to replace the characters the same
+            way as in ‘latex’ mode, except for math substrings, which either
             are surrounded by two characters `$` or start with the character
             `\(` and end with `\)`. Escaping is done before `formatter`.
 
-        hyperlinks {“html”, “latex”}, optional
+        hyperlinks {`html`, `latex`}, optional
             Convert string patterns containing
             |pandas.io.formats.style.Styler.format|, http://, ftp:// or www.
             to HTML <a> tags as clickable URL hyperlinks if “html”, or LaTeX
@@ -3694,7 +4514,7 @@ Styler.format(formatter=None, subset=None, na_rep=None, precision=None,
       - `styler.format.formatter`: default None.
       - `styler.format.na_rep`: default None.
       - `styler.format.precision`: default 6.
-      - `styler.format.decimal`: default “.”.
+      - `styler.format.decimal`: default `.`.
       - `styler.format.thousands`: default None.
       - `styler.format.escape`: default None.
 
@@ -3772,7 +4592,7 @@ Styler.format(formatter=None, subset=None, na_rep=None, precision=None,
         ...
 <
 
-    Using a `formatter` with `escape` in ‘latex' mode.
+    Using a `formatter` with `escape` in ‘latex’ mode.
 
     >python
         >>> df = pd.DataFrame([["123"], ["~ ^"], ["$%#"]])
@@ -3786,7 +4606,7 @@ Styler.format(formatter=None, subset=None, na_rep=None, precision=None,
         \end{tabular}
 <
 
-    Applying `escape` in ‘latex-math' mode. In the example below we enter
+    Applying `escape` in ‘latex-math’ mode. In the example below we enter
     math mode using the character `$`.
 
     >python
@@ -3846,6 +4666,9 @@ Styler.format(formatter=None, subset=None, na_rep=None, precision=None,
         >>> df.style.map(lambda v: pseudo_css).to_excel(filename)
 <
 
+    Figure source:
+    https://pandas.pydata.org/docs/_images/format_excel_css.png
+
 ----------------------------------------------------------------------------
                                  *pandas.io.formats.style.Styler.format_index*
 
@@ -3864,7 +4687,7 @@ Styler.format_index(formatter=None, axis=0, level=None, na_rep=None,
         formatter str, callable, dict or None
             Object to define how values are displayed. See notes.
 
-        axis {0, “index”, 1, “columns”}
+        axis {0, `index`, 1, `columns`}
             Whether to apply the formatter to the index or column headers.
 
         level int, str, list
@@ -3878,7 +4701,7 @@ Styler.format_index(formatter=None, axis=0, level=None, na_rep=None,
             Floating point precision to use for display purposes, if not
             determined by the specified `formatter`.
 
-        decimal str, default “.”
+        decimal str, default `.`
             Character used as decimal separator for floats, complex and
             integers.
 
@@ -3887,13 +4710,13 @@ Styler.format_index(formatter=None, axis=0, level=None, na_rep=None,
             integers.
 
         escape str, optional
-            Use ‘html' to replace the characters `&`, `<`, `>`, `'`, and `"`
-            in cell display string with HTML-safe sequences. Use ‘latex' to
+            Use ‘html’ to replace the characters `&`, `<`, `>`, `'`, and `"`
+            in cell display string with HTML-safe sequences. Use ‘latex’ to
             replace the characters `&`, `%`, `$`, `#`, `_`, `{`, `}`, `~`,
             `^`, and `\` in the cell display string with LaTeX-safe
             sequences. Escaping is done before `formatter`.
 
-        hyperlinks {“html”, “latex”}, optional
+        hyperlinks {`html`, `latex`}, optional
             Convert string patterns containing
             |pandas.io.formats.style.Styler.format_index|, http://, ftp://
             or www. to HTML <a> tags as clickable URL hyperlinks if “html”,
@@ -4024,7 +4847,7 @@ Styler.format_index_names(formatter=None, axis=0, level=None, na_rep=None,
         formatter str, callable, dict or None
             Object to define how values are displayed. See notes.
 
-        axis {0, “index”, 1, “columns”}
+        axis {0, `index`, 1, `columns`}
             Whether to apply the formatter to the index or column headers.
 
         level int, str, list
@@ -4038,7 +4861,7 @@ Styler.format_index_names(formatter=None, axis=0, level=None, na_rep=None,
             Floating point precision to use for display purposes, if not
             determined by the specified `formatter`.
 
-        decimal str, default “.”
+        decimal str, default `.`
             Character used as decimal separator for floats, complex and
             integers.
 
@@ -4047,13 +4870,13 @@ Styler.format_index_names(formatter=None, axis=0, level=None, na_rep=None,
             integers.
 
         escape str, optional
-            Use ‘html' to replace the characters `&`, `<`, `>`, `'`, and `"`
-            in cell display string with HTML-safe sequences. Use ‘latex' to
+            Use ‘html’ to replace the characters `&`, `<`, `>`, `'`, and `"`
+            in cell display string with HTML-safe sequences. Use ‘latex’ to
             replace the characters `&`, `%`, `$`, `#`, `_`, `{`, `}`, `~`,
             `^`, and `\` in the cell display string with LaTeX-safe
             sequences. Escaping is done before `formatter`.
 
-        hyperlinks {“html”, “latex”}, optional
+        hyperlinks {`html`, `latex`}, optional
             Convert string patterns containing
             |pandas.io.formats.style.Styler.format_index_names|, http://,
             ftp:// or www. to HTML <a> tags as clickable URL hyperlinks if
@@ -4171,7 +4994,7 @@ Styler.hide(subset=None, axis=0, level=None, names=False)
             depending upon `axis`, to limit `data` to select hidden rows /
             columns.
 
-        axis {“index”, 0, “columns”, 1}
+        axis {`index`, 0, `columns`, 1}
             Apply to the index or columns.
 
         level int, str, list
@@ -4330,10 +5153,10 @@ Styler.highlight_between(subset=None, color='yellow', axis=0, left=None,
             the columns are prioritised, to limit `data` to before applying
             the function.
 
-        color str, default ‘yellow'
+        color str, default `yellow`
             Background color to use for highlighting.
 
-        axis {0 or ‘index', 1 or ‘columns', None}, default 0
+        axis {0 or ‘index’, 1 or ‘columns’, None}, default 0
             If `left` or `right` given as sequence, axis along which to
             apply those boundaries. See examples.
 
@@ -4345,7 +5168,7 @@ Styler.highlight_between(subset=None, color='yellow', axis=0, left=None,
         None
             Right bound for defining the range.
 
-        inclusive {‘both', ‘neither', ‘left', ‘right'}
+        inclusive {`both`, `neither`, `left`, `right`}
             Identify whether bounds are closed or open.
 
         props str, default None
@@ -4400,6 +5223,7 @@ Styler.highlight_between(subset=None, color='yellow', axis=0, left=None,
         >>> df.style.highlight_between(left=2.1, right=2.9)
 <
 
+    Figure source: https://pandas.pydata.org/docs/_images/hbetw_basic.png
     Using a range input sequence along an `axis`, in this case setting a
     `left` and `right` for each column individually
 
@@ -4409,6 +5233,7 @@ Styler.highlight_between(subset=None, color='yellow', axis=0, left=None,
         ... )
 <
 
+    Figure source: https://pandas.pydata.org/docs/_images/hbetw_seq.png
     Using `axis=None` and providing the `left` argument as an array that
     matches the input DataFrame, with a constant `right`
 
@@ -4421,6 +5246,7 @@ Styler.highlight_between(subset=None, color='yellow', axis=0, left=None,
         ... )
 <
 
+    Figure source: https://pandas.pydata.org/docs/_images/hbetw_axNone.png
     Using `props` instead of default background coloring
 
     >python
@@ -4428,6 +5254,8 @@ Styler.highlight_between(subset=None, color='yellow', axis=0, left=None,
         ...     left=1.5, right=3.5, props="font-weight:bold;color:#e83e8c"
         ... )
 <
+
+    Figure source: https://pandas.pydata.org/docs/_images/hbetw_props.png
 
 ----------------------------------------------------------------------------
                                 *pandas.io.formats.style.Styler.highlight_max*
@@ -4446,10 +5274,10 @@ Styler.highlight_max(subset=None, color='yellow', axis=0, props=None)
             the columns are prioritised, to limit `data` to before applying
             the function.
 
-        color str, default ‘yellow'
+        color str, default `yellow`
             Background color to use for highlighting.
 
-        axis {0 or ‘index', 1 or ‘columns', None}, default 0
+        axis {0 or ‘index’, 1 or ‘columns’, None}, default 0
             Apply to each column (`axis=0` or `'index'`), to each row
             (`axis=1` or `'columns'`), or to the entire DataFrame at once
             with `axis=None`.
@@ -4502,10 +5330,10 @@ Styler.highlight_min(subset=None, color='yellow', axis=0, props=None)
             the columns are prioritised, to limit `data` to before applying
             the function.
 
-        color str, default ‘yellow'
+        color str, default `yellow`
             Background color to use for highlighting.
 
-        axis {0 or ‘index', 1 or ‘columns', None}, default 0
+        axis {0 or ‘index’, 1 or ‘columns’, None}, default 0
             Apply to each column (`axis=0` or `'index'`), to each row
             (`axis=1` or `'columns'`), or to the entire DataFrame at once
             with `axis=None`.
@@ -4552,7 +5380,7 @@ Styler.highlight_null(color='red', subset=None, props=None)
     missing (NaN) values in the DataFrame.
 
     Parameters: ~
-        color str, default ‘red'
+        color str, default `red`
             Background color to use for highlighting.
 
         subset label, array-like, IndexSlice, optional
@@ -4612,10 +5440,10 @@ Styler.highlight_quantile(subset=None, color='yellow', axis=0, q_left=0.0,
             the columns are prioritised, to limit `data` to before applying
             the function.
 
-        color str, default ‘yellow'
+        color str, default `yellow`
             Background color to use for highlighting.
 
-        axis {0 or ‘index', 1 or ‘columns', None}, default 0
+        axis {0 or ‘index’, 1 or ‘columns’, None}, default 0
             Axis along which to determine and highlight quantiles. If `None`
             quantiles are measured over the entire DataFrame. See examples.
 
@@ -4625,11 +5453,11 @@ Styler.highlight_quantile(subset=None, color='yellow', axis=0, q_left=0.0,
         q_right float, default 1
             Right bound, in (q_left, 1], for the target quantile range.
 
-        interpolation {‘linear', ‘lower', ‘higher', ‘midpoint', ‘nearest'}
+        interpolation {`linear`, `lower`, `higher`, `midpoint`, `nearest`}
             Argument passed to `Series.quantile` or `DataFrame.quantile` for
             quantile estimation.
 
-        inclusive {‘both', ‘neither', ‘left', ‘right'}
+        inclusive {`both`, `neither`, `left`, `right`}
             Identify whether quantile bounds are closed or open.
 
         props str, default None
@@ -4669,6 +5497,7 @@ Styler.highlight_quantile(subset=None, color='yellow', axis=0, q_left=0.0,
         ...
 <
 
+    Figure source: https://pandas.pydata.org/docs/_images/hq_axNone.png
     Or highlight quantiles row-wise or column-wise, in this case by row-wise
 
     >python
@@ -4676,6 +5505,7 @@ Styler.highlight_quantile(subset=None, color='yellow', axis=0, q_left=0.0,
         ...
 <
 
+    Figure source: https://pandas.pydata.org/docs/_images/hq_ax1.png
     Use `props` instead of default background coloring
 
     >python
@@ -4686,6 +5516,8 @@ Styler.highlight_quantile(subset=None, color='yellow', axis=0, q_left=0.0,
         ...     props="font-weight:bold;color:#e83e8c",
         ... )
 <
+
+    Figure source: https://pandas.pydata.org/docs/_images/hq_props.png
 
 ----------------------------------------------------------------------------
                                               *pandas.io.formats.style.Styler*
@@ -4756,13 +5588,13 @@ class pandas.io.formats.style.Styler(data, precision=None,
             `pandas.options.styler.format.thousands`.
 
         escape str, optional
-            Use ‘html' to replace the characters `&`, `<`, `>`, `'`, and `"`
+            Use ‘html’ to replace the characters `&`, `<`, `>`, `'`, and `"`
             in cell display string with HTML-safe sequences.
 
-            Use ‘latex' to replace the characters `&`, `%`, `$`, `#`, `_`,
+            Use ‘latex’ to replace the characters `&`, `%`, `$`, `#`, `_`,
             `{`, `}`, `~`, `^`, and `\` in the cell display string with
-            LaTeX-safe sequences. Use ‘latex-math' to replace the characters
-            the same way as in ‘latex' mode, except for math substrings,
+            LaTeX-safe sequences. Use ‘latex-math’ to replace the characters
+            the same way as in ‘latex’ mode, except for math substrings,
             which either are surrounded by two characters `$` or start with
             the character `\(` and end with `\)`. If not given uses
             `pandas.options.styler.format.escape`.
@@ -4977,7 +5809,7 @@ Styler.map(func, subset=None, **kwargs)
     Notes: ~
 
     The elements of the output of `func` should be CSS styles as strings, in
-    the format ‘attribute: value; attribute2: value2; ...' or, if nothing is
+    the format ‘attribute: value; attribute2: value2; ...’ or, if nothing is
     to be applied to that element, an empty string or `None`.
 
     Examples: ~
@@ -5027,7 +5859,7 @@ Styler.map_index(func, axis=0, level=None, **kwargs)
         func function
             `func` should take a scalar and return a string.
 
-        axis {0, 1, “index”, “columns”}
+        axis {0, 1, `index`, `columns`}
             The headers over which to apply the function.
 
         level int, str, list, optional
@@ -5056,7 +5888,7 @@ Styler.map_index(func, axis=0, level=None, **kwargs)
 
     Each input to `func` will be an index value, if an Index, or a level
     value of a MultiIndex. The output of `func` should be CSS styles as a
-    string, in the format ‘attribute: value; attribute2: value2; ...' or, if
+    string, in the format ‘attribute: value; attribute2: value2; ...’ or, if
     nothing is to be applied to that element, an empty string or `None`.
 
     Examples: ~
@@ -5070,6 +5902,7 @@ Styler.map_index(func, axis=0, level=None, **kwargs)
         >>> df.style.map_index(color_b)
 <
 
+    Figure source: https://pandas.pydata.org/docs/_images/appmaphead1.png
     Selectively applying to specific levels of MultiIndex columns.
 
     >python
@@ -5081,6 +5914,8 @@ Styler.map_index(func, axis=0, level=None, **kwargs)
         ...     highlight_x, axis="columns", level=[0, 2]
         ... )
 <
+
+    Figure source: https://pandas.pydata.org/docs/_images/appmaphead2.png
 
 ----------------------------------------------------------------------------
                                          *pandas.io.formats.style.Styler.pipe*
@@ -5153,6 +5988,7 @@ Styler.pipe(func, *args, **kwargs)
         >>> df.style.pipe(some_highlights, min_color="green")
 <
 
+    Figure source: https://pandas.pydata.org/docs/_images/df_pipe_hl.png
     Since the method returns a `Styler` object it can be chained with other
     methods as if applying the underlying highlighters directly.
 
@@ -5164,6 +6000,7 @@ Styler.pipe(func, *args, **kwargs)
         ... )
 <
 
+    Figure source: https://pandas.pydata.org/docs/_images/df_pipe_hl2.png
     Advanced Use
 
     Sometimes it may be necessary to pre-define styling functions, but in
@@ -5188,6 +6025,8 @@ Styler.pipe(func, *args, **kwargs)
         >>> df.style.pipe(highlight_last_level)
 <
 
+    Figure source:
+    https://pandas.pydata.org/docs/_images/df_pipe_applymap.png
     Additionally suppose we want to highlight a column header if there is
     any missing data in that column. In this case we need the data object
     itself to determine the effect on the column headers.
@@ -5202,6 +6041,9 @@ Styler.pipe(func, *args, **kwargs)
         ...     return styler.apply_index(dynamic_highlight, axis=1, level=level)
         >>> df.style.pipe(highlight_header_missing, level=1)
 <
+
+    Figure source:
+    https://pandas.pydata.org/docs/_images/df_pipe_applydata.png
 
 ----------------------------------------------------------------------------
                                 *pandas.io.formats.style.Styler.relabel_index*
@@ -5222,7 +6064,7 @@ Styler.relabel_index(labels, axis=0, level=None)
             New labels to display. Must have same length as the underlying
             values not hidden.
 
-        axis {“index”, 0, “columns”, 1}
+        axis {`index`, 0, `columns`, 1}
             Apply to the index or columns.
 
         level int, str, list, optional
@@ -5457,7 +6299,7 @@ Styler.set_sticky(axis=0, pixel_size=None, levels=None)
     for header cell dimensions.
 
     Parameters: ~
-        axis {0 or ‘index', 1 or ‘columns'}, default 0
+        axis {0 or ‘index’, 1 or ‘columns’}, default 0
             Whether to make the index or column headers sticky.
 
         pixel_size int, optional
@@ -5483,7 +6325,7 @@ Styler.set_sticky(axis=0, pixel_size=None, levels=None)
 
     Notes: ~
 
-    This method uses the CSS ‘position: sticky;' property to display. It is
+    This method uses the CSS ‘position: sticky;’ property to display. It is
     designed to work with visible axes, therefore both:
 
       - styler.set_sticky(axis=”index”).hide(axis=”index”)
@@ -5559,7 +6401,7 @@ Styler.set_table_styles(table_styles=None, axis=0, overwrite=True,
             should be a list as specified in the form with CSS selectors and
             props that will be applied to the specified row or column.
 
-        axis {0 or ‘index', 1 or ‘columns', None}, default 0
+        axis {0 or ‘index’, 1 or ‘columns’, None}, default 0
             Apply to each column (`axis=0` or `'index'`), to each row
             (`axis=1` or `'columns'`). Only used if table_styles is dict.
 
@@ -5761,7 +6603,7 @@ Styler.set_tooltips(ttips, props=None, css_class=None,
         css_class str, optional
             Name of the tooltip class used in CSS, should conform to HTML
             standards. Only useful if integrating tooltips with external
-            CSS. If `None` uses the internal default value ‘pd-t'.
+            CSS. If `None` uses the internal default value ‘pd-t’.
 
         as_title_attribute bool, default False
             Add the tooltip text as title attribute to resultant <td>
@@ -5795,7 +6637,7 @@ Styler.set_tooltips(ttips, props=None, css_class=None,
     - color: white
     - transform: translate(-20px, -20px)
 
-    The property ‘visibility: hidden;' is a key prerequisite to the hover
+    The property ‘visibility: hidden;’ is a key prerequisite to the hover
     functionality, and should always be included in any manual properties
     specification, using the `props` argument.
 
@@ -5961,7 +6803,7 @@ Styler.text_gradient(cmap='PuBu', low=0, high=0, axis=0, subset=None,
             the data range to extend above the maximum; good values usually
             in [0, 1], defaults to 0.
 
-        axis {0, 1, “index”, “columns”, None}, default 0
+        axis {0, 1, `index`, `columns`, None}, default 0
             Apply to each column (`axis=0` or `'index'`), to each row
             (`axis=1` or `'columns'`), or to the entire DataFrame at once
             with `axis=None`.
@@ -6035,24 +6877,30 @@ Styler.text_gradient(cmap='PuBu', low=0, high=0, axis=0, subset=None,
         >>> df.style.text_gradient(axis=0)
 <
 
+    Figure source: https://pandas.pydata.org/docs/_images/tg_ax0.png
     Shading all values collectively using `axis=None`
 
     >python
         >>> df.style.text_gradient(axis=None)
 <
 
+    Figure source: https://pandas.pydata.org/docs/_images/tg_axNone.png
     Compress the color map from the both `low` and `high` ends
 
     >python
         >>> df.style.text_gradient(axis=None, low=0.75, high=1.0)
 <
 
+    Figure source:
+    https://pandas.pydata.org/docs/_images/tg_axNone_lowhigh.png
     Manually setting `vmin` and `vmax` gradient thresholds
 
     >python
         >>> df.style.text_gradient(axis=None, vmin=6.7, vmax=21.6)
 <
 
+    Figure source:
+    https://pandas.pydata.org/docs/_images/tg_axNone_vminvmax.png
     Setting a `gmap` and applying to all columns with another `cmap`
 
     >python
@@ -6060,6 +6908,7 @@ Styler.text_gradient(cmap='PuBu', low=0, high=0, axis=0, subset=None,
         ...
 <
 
+    Figure source: https://pandas.pydata.org/docs/_images/tg_gmap.png
     Setting the gradient map for a dataframe (i.e. `axis=None`), we need to
     explicitly state `subset` to match the `gmap` shape
 
@@ -6072,6 +6921,8 @@ Styler.text_gradient(cmap='PuBu', low=0, high=0, axis=0, subset=None,
         ...     subset=["Temp (c)", "Rain (mm)", "Wind (m/s)"],
         ... )
 <
+
+    Figure source: https://pandas.pydata.org/docs/_images/tg_axNone_gmap.png
 
 ----------------------------------------------------------------------------
                                      *pandas.io.formats.style.Styler.to_excel*
@@ -6098,10 +6949,10 @@ Styler.to_excel(excel_writer, sheet_name='Sheet1', na_rep='',
         excel_writer path-like, file-like, or ExcelWriter object
             File path or existing ExcelWriter.
 
-        sheet_name str, default ‘Sheet1'
+        sheet_name str, default `Sheet1`
             Name of sheet which will contain DataFrame.
 
-        na_rep str, default ‘'
+        na_rep str, default ‘’
             Missing data representation.
 
         float_format str, optional
@@ -6130,18 +6981,18 @@ Styler.to_excel(excel_writer, sheet_name='Sheet1', na_rep='',
             Upper left cell column to dump data frame.
 
         engine str, optional
-            Write engine to use, ‘openpyxl' or ‘xlsxwriter'. You can also
+            Write engine to use, ‘openpyxl’ or ‘xlsxwriter’. You can also
             set this via the options `io.excel.xlsx.writer` or
             `io.excel.xlsm.writer`.
 
-        merge_cells bool or ‘columns', default True
+        merge_cells bool or ‘columns’, default True
             If True, write MultiIndex index and columns as merged cells. If
-            ‘columns', merge MultiIndex column cells only.
+            ‘columns’, merge MultiIndex column cells only.
 
         encoding str or None, default None
             Unused parameter, present for compatibility.
 
-        inf_rep str, default ‘inf'
+        inf_rep str, default `inf`
             Representation for infinity (there is no native representation
             for infinity in Excel).
 
@@ -6379,17 +7230,17 @@ Styler.to_latex(buf=None, *, column_format=None, position=None,
 
             \begin{tabular}{<column_format>}
 
-            Defaults to ‘l' for index and non-numeric data columns, and, for
-            numeric data columns, to ‘r' by default, or ‘S' if `siunitx` is
+            Defaults to `l` for index and non-numeric data columns, and, for
+            numeric data columns, to ‘r’ by default, or ‘S’ if `siunitx` is
             `True`.
 
         position str, optional
-            The LaTeX positional argument (e.g. ‘h!') for tables, placed in
+            The LaTeX positional argument (e.g. ‘h!’) for tables, placed in
             location:
 
             `\\begin{table}[<position>]`.
 
-        position_float {“centering”, “raggedleft”, “raggedright”}, optional
+        position_float {`centering`, `raggedleft`, `raggedright`}, optional
             The LaTeX float command placed in location:
 
             \begin{table}[<position>]
@@ -6440,14 +7291,14 @@ Styler.to_latex(buf=None, *, column_format=None, position=None,
             hierarchical key for each column. Defaults to
             `pandas.options.styler.sparse.columns`, which is True.
 
-        multirow_align {“c”, “t”, “b”, “naive”}, optional
+        multirow_align {`c`, `t`, `b`, `naive`}, optional
             If sparsifying hierarchical MultiIndexes whether to align text
             centrally, at the top or bottom using the multirow package. If
             not given defaults to
             `pandas.options.styler.latex.multirow_align`, which is “c”. If
             “naive” is given renders without multirow.
 
-        multicol_align {“r”, “c”, “l”, “naive-l”, “naive-r”}, optional
+        multicol_align {`r`, `c`, `l`, `naive-l`, `naive-r`}, optional
             If sparsifying hierarchical MultiIndex columns whether to align
             text at the left, centrally, or at the right. If not given
             defaults to `pandas.options.styler.latex.multicol_align`, which
@@ -6461,8 +7312,8 @@ Styler.to_latex(buf=None, *, column_format=None, position=None,
             package.
 
         environment str, optional
-            If given, the environment that will replace ‘table' in
-            `\\begin{table}`. If ‘longtable' is specified then a more
+            If given, the environment that will replace ‘table’ in
+            `\\begin{table}`. If ‘longtable’ is specified then a more
             suitable template is rendered. If not given defaults to
             `pandas.options.styler.latex.environment`, which is None.
 
@@ -6571,6 +7422,7 @@ Styler.to_latex(buf=None, *, column_format=None, position=None,
         >>> s.to_latex()
 <
 
+    Figure source: https://pandas.pydata.org/docs/_images/latex_1.png
     Table Styles
 
     Internally Styler uses its `table_styles` object to parse the
@@ -6601,7 +7453,7 @@ Styler.to_latex(buf=None, *, column_format=None, position=None,
 <
 
     If other `commands` are added to table styles they will be detected, and
-    positioned immediately above the ‘\begin{tabular}' command. For example
+    positioned immediately above the ‘\begin{tabular}’ command. For example
     to add odd and even row coloring, from the {colortbl} package, in format
     `\rowcolors{1}{pink}{red}`, use:
 
@@ -6632,6 +7484,7 @@ Styler.to_latex(buf=None, *, column_format=None, position=None,
         ... )
 <
 
+    Figure source: https://pandas.pydata.org/docs/_images/latex_2.png
     Formatting
 
     To format values |pandas.io.formats.style.Styler.format| should be used
@@ -6774,6 +7627,8 @@ Styler.to_latex(buf=None, *, column_format=None, position=None,
     All the above styles will work with HTML (see below) and LaTeX upon
     conversion:
 
+    Figure source:
+    https://pandas.pydata.org/docs/_images/latex_stocks_html.png
     However, we finally want to add one LaTeX only style (from the
     {graphicx} package), that is not easy to convert from CSS and pandas
     does not support it. Notice the --latex flag used here, as well as
@@ -6835,6 +7690,8 @@ Styler.to_latex(buf=None, *, column_format=None, position=None,
         \end{tabular}
         \end{table}
 <
+
+    Figure source: https://pandas.pydata.org/docs/_images/latex_stocks.png
 
 ----------------------------------------------------------------------------
                                     *pandas.io.formats.style.Styler.to_string*
@@ -7049,7 +7906,7 @@ pandas.io.json.build_table_schema(data, index=True, primary_key=None,
 
         primary_key bool or None, default True
             Column names to designate as the primary key. The default None
-            will set ‘primaryKey' to the index level or levels if the index
+            will set ‘primaryKey’ to the index level or levels if the index
             is unique.
 
         version bool, default True
@@ -7180,7 +8037,7 @@ class pandas.io.parsers.TextFileReader(f, engine=None, **kwds)
         f str, path object, or file-like object
             Source to read from. Accepts the same inputs as `read_csv()`.
 
-        engine {‘c', ‘python', ‘pyarrow', ‘python-fwf'}, optional
+        engine {`c`, `python`, `pyarrow`, `python-fwf`}, optional
             Parser engine to use. If not specified, defaults to `'python'`.
 
         **kwds
@@ -7667,17 +8524,17 @@ pandas.json_normalize(data, record_path=None, meta=None, meta_prefix=None,
         record_prefix str, default None
             If not None, prefix record fields with this string.
 
-        errors {‘raise', ‘ignore'}, default ‘raise'
+        errors {`raise`, `ignore`}, default `raise`
             Configures error handling.
 
-            - ‘ignore' : will ignore KeyError if keys listed in meta are not
+            - ‘ignore’ : will ignore KeyError if keys listed in meta are not
               always present.
-            - ‘raise' : will raise KeyError if keys listed in meta are not
+            - ‘raise’ : will raise KeyError if keys listed in meta are not
               always present.
 
-        sep str, default ‘.'
+        sep str, default `.`
             Nested records will generate names separated by sep. e.g., for
-            sep='.', {‘foo': {‘bar': 0}} -> foo.bar.
+            sep='.', {‘foo’: {‘bar’: 0}} -> foo.bar.
 
         max_level int, default None
             Max number of levels(depth of dict) to normalize. if None,
@@ -7931,7 +8788,7 @@ pandas.melt(frame, id_vars=None, value_vars=None, var_name=None,
     or more columns are identifier variables (id_vars), while all other
     columns are considered measured variables (value_vars), and are
     “unpivoted” to the row axis, leaving just two non-identifier columns,
-    ‘variable' and ‘value'.
+    ‘variable’ and ‘value’.
 
     Parameters: ~
         frame DataFrame
@@ -7945,12 +8802,12 @@ pandas.melt(frame, id_vars=None, value_vars=None, var_name=None,
             are not set as id_vars.
 
         var_name scalar, tuple, list, or ndarray, optional
-            Name to use for the ‘variable' column. If None it uses
-            `frame.columns.name` or ‘variable'. Must be a scalar if columns
+            Name to use for the ‘variable’ column. If None it uses
+            `frame.columns.name` or ‘variable’. Must be a scalar if columns
             are a MultiIndex.
 
-        value_name scalar, default ‘value'
-            Name to use for the ‘value' column, can't be an existing column
+        value_name scalar, default `value`
+            Name to use for the ‘value’ column, can't be an existing column
             label.
 
         col_level scalar, optional
@@ -8019,7 +8876,7 @@ pandas.melt(frame, id_vars=None, value_vars=None, var_name=None,
         5  c        C      6
 <
 
-    The names of ‘variable' and ‘value' columns can be customized:
+    The names of ‘variable’ and ‘value’ columns can be customized:
 
     >python
         >>> pd.melt(
@@ -8107,9 +8964,9 @@ pandas.merge(left, right, how='inner', on=None, left_on=None, right_on=None,
         right DataFrame or named Series
             Second pandas object to merge.
 
-        how {‘left', ‘right', ‘outer', ‘inner', ‘cross', ‘left_anti',
-        ‘right_anti},
-            default ‘inner' Type of merge to be performed.
+        how {‘left’, ‘right’, ‘outer’, ‘inner’, ‘cross’, ‘left_anti’,
+        ‘right_anti}, default `inner`
+            Type of merge to be performed.
 
             - left: use only keys from left frame, similar to a SQL left
               outer join; preserve key order.
@@ -8337,19 +9194,19 @@ pandas.merge_asof(left, right, on=None, left_on=None, right_on=None,
     This is similar to a left-join except that we match on nearest key
     rather than equal keys. Both DataFrames must be first sorted by the
     merge key in ascending order before calling this function. Sorting by
-    any additional ‘by' grouping columns is not required.
+    any additional ‘by’ grouping columns is not required.
 
     For each row in the left DataFrame:
 
       - A “backward” search selects the last row in the right DataFrame
-        whose ‘on' key is less than or equal to the left's key.
+        whose ‘on’ key is less than or equal to the left's key.
       - A “forward” search selects the first row in the right DataFrame
-        whose ‘on' key is greater than or equal to the left's key.
-      - A “nearest” search selects the row in the right DataFrame whose ‘on'
+        whose ‘on’ key is greater than or equal to the left's key.
+      - A “nearest” search selects the row in the right DataFrame whose ‘on’
         key is closest in absolute distance to the left's key.
 
-    Optionally match on equivalent keys with ‘by' before searching with
-    ‘on'.
+    Optionally match on equivalent keys with ‘by’ before searching with
+    ‘on’.
 
     Parameters: ~
         left DataFrame or named Series
@@ -8401,12 +9258,12 @@ pandas.merge_asof(left, right, on=None, left_on=None, right_on=None,
             the merge index.
 
         allow_exact_matches bool, default True
-            - If True, allow matching with the same ‘on' value (i.e.
+            - If True, allow matching with the same ‘on’ value (i.e.
               less-than-or-equal-to / greater-than-or-equal-to)
-            - If False, don't match the same ‘on' value (i.e., strictly
+            - If False, don't match the same ‘on’ value (i.e., strictly
               less-than / strictly greater-than).
 
-        direction ‘backward' (default), ‘forward', or ‘nearest'
+        direction ‘backward’ (default), ‘forward’, or ‘nearest’
             Whether to search for prior, subsequent, or closest matches.
 
     Returns: ~
@@ -8662,7 +9519,7 @@ pandas.merge_ordered(left, right, on=None, left_on=None, right_on=None,
             with left DataFrame. Must be None if either left or right are a
             Series.
 
-        fill_method {‘ffill', None}, default None
+        fill_method {`ffill`, None}, default None
             Interpolation method for data.
 
         suffixes list-like, default is (“_x”, “_y”)
@@ -8673,7 +9530,7 @@ pandas.merge_ordered(left, right, on=None, left_on=None, right_on=None,
             left as-is, with no suffix. At least one of the values must not
             be None.
 
-        how {‘left', ‘right', ‘outer', ‘inner'}, default ‘outer'
+        how {`left`, `right`, `outer`, `inner`}, default `outer`
             - left: use only keys from left frame (SQL: left outer join)
             - right: use only keys from right frame (SQL: right outer join)
             - outer: use union of keys from both frames (SQL: full outer
@@ -8683,7 +9540,7 @@ pandas.merge_ordered(left, right, on=None, left_on=None, right_on=None,
 
     Returns: ~
         DataFrame
-            The merged DataFrame output type will be the same as ‘left', if
+            The merged DataFrame output type will be the same as ‘left’, if
             it is a subclass of DataFrame.
 
       See also: ~
@@ -9276,7 +10133,7 @@ pandas.pivot_table(data, values=None, index=None, columns=None,
             is passed, it must be the same length as the data and will be
             used in the same manner as column values.
 
-        aggfunc function, list of functions, dict, default “mean”
+        aggfunc function, list of functions, dict, default `mean`
             If a list of functions is passed, the resulting pivot table will
             have hierarchical columns whose top level are the function names
             (inferred from the function objects themselves). If a dict is
@@ -9299,9 +10156,9 @@ pandas.pivot_table(data, values=None, index=None, columns=None,
             - rows with an NA value in any column will be omitted before
               computing margins,
             - index/column keys containing NA values will be dropped (see
-              `dropna` parameter in :meth:`DataFrame.groupby`).
+              `dropna` parameter in `DataFrame.groupby`).
 
-        margins_name str, default ‘All'
+        margins_name str, default `All`
             Name of the row / column that will contain the totals when
             margins is True.
 
@@ -9532,6 +10389,9 @@ pandas.plotting.andrews_curves(frame, class_column, ax=None, samples=200,
         >>> pd.plotting.andrews_curves(df, "Name")
 <
 
+    Figure source:
+    https://pandas.pydata.org/docs/_images/pandas-plotting-andrews_curves-1.png
+
 ----------------------------------------------------------------------------
                                         *pandas.plotting.autocorrelation_plot*
 
@@ -9584,6 +10444,9 @@ pandas.plotting.autocorrelation_plot(series, ax=None, **kwargs)
         >>> pd.plotting.autocorrelation_plot(s)
 <
 
+    Figure source:
+    https://pandas.pydata.org/docs/_images/pandas-plotting-autocorrelation_plot-1.png
+
 ----------------------------------------------------------------------------
                                               *pandas.plotting.bootstrap_plot*
 
@@ -9593,12 +10456,13 @@ pandas.plotting.bootstrap_plot(series, fig=None, size=50, samples=500,
     Bootstrap plot on mean, median and mid-range statistics.
 
     The bootstrap plot is used to estimate the uncertainty of a statistic by
-    relying on random sampling with replacement
-    |reference-api-pandas.plotting.bootstrap_plot-r11075647b7c8-1|. This
-    function will generate bootstrapping plots for mean, median and
+    relying on random sampling with replacement [1]
+    https://pandas.pydata.org/docs/reference/api/pandas.plotting.bootstrap_plot.html#r11075647b7c8-1.
+    This function will generate bootstrapping plots for mean, median and
     mid-range statistics for the given number of samples of the given size.
 
-    [|reference-api-pandas.plotting.bootstrap_plot-id1|]
+    [1
+    https://pandas.pydata.org/docs/reference/api/pandas.plotting.bootstrap_plot.html#id1]
     “Bootstrapping (statistics)” in
     https://en.wikipedia.org/wiki/Bootstrapping_%28statistics%29
 
@@ -9642,6 +10506,9 @@ pandas.plotting.bootstrap_plot(series, fig=None, size=50, samples=500,
         >>> pd.plotting.bootstrap_plot(s)
         <Figure size 640x480 with 6 Axes>
 <
+
+    Figure source:
+    https://pandas.pydata.org/docs/_images/pandas-plotting-bootstrap_plot-1.png
 
 ----------------------------------------------------------------------------
                                                      *pandas.plotting.boxplot*
@@ -9695,13 +10562,13 @@ pandas.plotting.boxplot(data, column=None, by=None, ax=None, fontsize=None,
             For example, (3, 5) will display the subplots using 3 rows and 5
             columns, starting from the top-left.
 
-        return_type {‘axes', ‘dict', ‘both'} or None, default ‘axes'
+        return_type {`axes`, `dict`, `both`} or None, default `axes`
             The kind of object to return. The default is `axes`.
 
-            - ‘axes' returns the matplotlib axes the boxplot is drawn on.
-            - ‘dict' returns a dictionary whose values are the matplotlib
+            - ‘axes’ returns the matplotlib axes the boxplot is drawn on.
+            - ‘dict’ returns a dictionary whose values are the matplotlib
               lines of the boxplot.
-            - ‘both' returns a namedtuple with the axes and dict.
+            - ‘both’ returns a namedtuple with the axes and dict.
             - when grouping with `by`, a Series mapping columns to
               `return_type` is returned.
 
@@ -9730,9 +10597,9 @@ pandas.plotting.boxplot(data, column=None, by=None, ax=None, fontsize=None,
 
     The return type depends on the return_type parameter:
 
-    - ‘axes' : object of class matplotlib.axes.Axes
-    - ‘dict' : dict of matplotlib.lines.Line2D objects
-    - ‘both' : a namedtuple with structure (ax, lines)
+    - ‘axes’ : object of class matplotlib.axes.Axes
+    - ‘dict’ : dict of matplotlib.lines.Line2D objects
+    - ‘both’ : a namedtuple with structure (ax, lines)
 
     For data grouped with `by`, return a Series of the above or a numpy
     array:
@@ -9756,6 +10623,8 @@ pandas.plotting.boxplot(data, column=None, by=None, ax=None, fontsize=None,
         >>> boxplot = df.boxplot(column=["Col1", "Col2", "Col3"])
 <
 
+    Figure source:
+    https://pandas.pydata.org/docs/_images/pandas-plotting-boxplot-1.png
     Boxplots of variables distributions grouped by the values of a third
     variable can be created using the option `by`. For instance:
 
@@ -9765,6 +10634,8 @@ pandas.plotting.boxplot(data, column=None, by=None, ax=None, fontsize=None,
         >>> boxplot = df.boxplot(by="X")
 <
 
+    Figure source:
+    https://pandas.pydata.org/docs/_images/pandas-plotting-boxplot-2.png
     A list of strings (i.e. `['X', 'Y']`) can be passed to boxplot in order
     to group the data by combination of the variables in the x-axis:
 
@@ -9777,12 +10648,16 @@ pandas.plotting.boxplot(data, column=None, by=None, ax=None, fontsize=None,
         >>> boxplot = df.boxplot(column=["Col1", "Col2"], by=["X", "Y"])
 <
 
+    Figure source:
+    https://pandas.pydata.org/docs/_images/pandas-plotting-boxplot-3.png
     The layout of boxplot can be adjusted giving a tuple to `layout`:
 
     >python
         >>> boxplot = df.boxplot(column=["Col1", "Col2"], by="X", layout=(2, 1))
 <
 
+    Figure source:
+    https://pandas.pydata.org/docs/_images/pandas-plotting-boxplot-4.png
     Additional formatting can be done to the boxplot, like suppressing the
     grid (`grid=False`), rotating the labels in the x-axis (i.e. `rot=45`)
     or changing the fontsize (i.e. `fontsize=15`):
@@ -9791,6 +10666,8 @@ pandas.plotting.boxplot(data, column=None, by=None, ax=None, fontsize=None,
         >>> boxplot = df.boxplot(grid=False, rot=45, fontsize=15)
 <
 
+    Figure source:
+    https://pandas.pydata.org/docs/_images/pandas-plotting-boxplot-5.png
     The parameter `return_type` can be used to select the type of element
     returned by boxplot. When `return_type='axes'` is selected, the
     matplotlib axes on which the boxplot is drawn are returned:
@@ -9853,6 +10730,8 @@ pandas.plotting.deregister_matplotlib_converters()
         >>> plot = df.plot.line(x="ts", y="y")
 <
 
+    Figure source:
+    https://pandas.pydata.org/docs/_images/pandas-plotting-deregister_matplotlib_converters-1.png
     Unsetting the register manually an error will be raised:
 
     >python
@@ -9917,11 +10796,16 @@ pandas.plotting.lag_plot(series, lag=1, ax=None, **kwds)
         >>> s.plot()
 <
 
+    Figure source:
+    https://pandas.pydata.org/docs/_images/pandas-plotting-lag_plot-1.png
     A lag plot with `lag=1` returns
 
     >python
         >>> _ = pd.plotting.lag_plot(s, lag=1)
 <
+
+    Figure source:
+    https://pandas.pydata.org/docs/_images/pandas-plotting-lag_plot-2.png
 
 ----------------------------------------------------------------------------
                                         *pandas.plotting.parallel_coordinates*
@@ -10015,6 +10899,9 @@ pandas.plotting.parallel_coordinates(frame, class_column, cols=None,
         ... )
 <
 
+    Figure source:
+    https://pandas.pydata.org/docs/_images/pandas-plotting-parallel_coordinates-1.png
+
 ----------------------------------------------------------------------------
                                                  *pandas.plotting.plot_params*
 
@@ -10053,6 +10940,9 @@ pandas.plotting.plot_params  = {'xaxis.compat': False}
         ...     _ = df["B"].plot(color="g")
 <
 
+    Figure source:
+    https://pandas.pydata.org/docs/_images/pandas-plotting-plot_params-1.png
+
 ----------------------------------------------------------------------------
                                                       *pandas.plotting.radviz*
 
@@ -10086,7 +10976,7 @@ pandas.plotting.radviz(frame, class_column, ax=None, color=None,
             A plot instance to which to add the information.
 
         color list[str] or tuple[str], optional
-            Assign a color to each category. Example: [‘blue', ‘green'].
+            Assign a color to each category. Example: [‘blue’, ‘green’].
 
         colormap str or `matplotlib.colors.Colormap`
         https://matplotlib.org/stable/api/_as_gen/matplotlib.colors.Colormap.html#matplotlib.colors.Colormap,
@@ -10133,6 +11023,9 @@ pandas.plotting.radviz(frame, class_column, ax=None, color=None,
         >>> pd.plotting.radviz(df, "Category")
 <
 
+    Figure source:
+    https://pandas.pydata.org/docs/_images/pandas-plotting-radviz-1.png
+
 ----------------------------------------------------------------------------
                               *pandas.plotting.register_matplotlib_converters*
 
@@ -10171,6 +11064,8 @@ pandas.plotting.register_matplotlib_converters()
         >>> plot = df.plot.line(x="ts", y="y")
 <
 
+    Figure source:
+    https://pandas.pydata.org/docs/_images/pandas-plotting-register_matplotlib_converters-1.png
     Unsetting the register manually an error will be raised:
 
     >python
@@ -10213,12 +11108,12 @@ pandas.plotting.scatter_matrix(frame, alpha=0.5, figsize=None, ax=None,
         grid bool, optional
             Setting this to True will show the grid.
 
-        diagonal {‘hist', ‘kde'}
-            Pick between ‘kde' and ‘hist' for either Kernel Density
+        diagonal {`hist`, `kde`}
+            Pick between ‘kde’ and ‘hist’ for either Kernel Density
             Estimation or Histogram plot in the diagonal.
 
         marker str, optional
-            Matplotlib marker type, default ‘.'.
+            Matplotlib marker type, default `.`.
 
         density_kwds keywords
             Keyword arguments to be passed to kernel density estimate plot.
@@ -10268,6 +11163,9 @@ pandas.plotting.scatter_matrix(frame, alpha=0.5, figsize=None, ax=None,
                 <Axes: xlabel='C', ylabel='D'>, <Axes: xlabel='D', ylabel='D'>]],
               dtype=object)
 <
+
+    Figure source:
+    https://pandas.pydata.org/docs/_images/pandas-plotting-scatter_matrix-1.png
 
 ----------------------------------------------------------------------------
                                                        *pandas.plotting.table*
@@ -10322,6 +11220,9 @@ pandas.plotting.table(ax, data, **kwargs)
         ... )
 <
 
+    Figure source:
+    https://pandas.pydata.org/docs/_images/pandas-plotting-table-1.png
+
 ----------------------------------------------------------------------------
                                                                  *pandas.qcut*
 
@@ -10355,7 +11256,7 @@ pandas.qcut(x, q, labels=None, retbins=False, precision=3,
         precision int, optional
             The precision at which to store and display the bins labels.
 
-        duplicates {default ‘raise', ‘drop'}, optional
+        duplicates {default `raise`, ‘drop’}, optional
             If bin edges are not unique, raise ValueError or drop
             non-uniques.
 
@@ -10414,11 +11315,11 @@ pandas.read_clipboard(sep='\\s+', dtype_backend=<no_default>, **kwargs)
     |pandas.read_csv|.
 
     Parameters: ~
-        sep str, default ‘\s+'
+        sep str, default ‘\s+’
             A string or regex delimiter. The default of `'\\s+'` denotes one
             or more whitespace characters.
 
-        dtype_backend {‘numpy_nullable', ‘pyarrow'}
+        dtype_backend {`numpy_nullable`, `pyarrow`}
             Back-end data type applied to the resultant |pandas.DataFrame|
             (still experimental). If not specified, the default behavior is
             to not use nullable data types. If specified, the behavior is as
@@ -10502,7 +11403,7 @@ pandas.read_csv(filepath_or_buffer, *, sep=<no_default>,
             that accepts an optional size argument, such as a file handle
             (e.g. via builtin `open` function) or `StringIO`.
 
-        sep str, default ‘,'
+        sep str, default ‘,’
             Character or regex pattern to treat as the delimiter. `sep=None`
             detects the separator from the first valid row of the file with
             Python's builtin sniffer tool, `csv.Sniffer`; it is supported
@@ -10516,7 +11417,7 @@ pandas.read_csv(filepath_or_buffer, *, sep=<no_default>,
         delimiter str, optional
             Alias for `sep`.
 
-        header int, Sequence of int, ‘infer' or None, default ‘infer'
+        header int, Sequence of int, ‘infer’ or None, default `infer`
             Row index or indices in the file to use as DataFrame column
             labels. Indexing starts at 0 and counts only non-blank,
             non-commented lines when `skip_blank_lines=True`, so `header=0`
@@ -10595,7 +11496,7 @@ pandas.read_csv(filepath_or_buffer, *, sep=<no_default>,
             `defaultdict` as input where the default determines the `dtype`
             of the columns which are not explicitly listed.
 
-        engine {‘c', ‘python', ‘pyarrow'}, optional
+        engine {`c`, `python`, `pyarrow`}, optional
             Parser engine to use. The C and pyarrow engines are faster,
             while the python engine is currently more feature-complete. The
             pyarrow engine is multithreaded, and the C engine reads
@@ -10612,11 +11513,11 @@ pandas.read_csv(filepath_or_buffer, *, sep=<no_default>,
 
         true_values list, optional
             Values to consider as `True` in addition to case-insensitive
-            variants of ‘True'.
+            variants of ‘True’.
 
         false_values list, optional
             Values to consider as `False` in addition to case-insensitive
-            variants of ‘False'.
+            variants of ‘False’.
 
         skipinitialspace bool, default False
             Skip spaces after delimiter.
@@ -10732,12 +11633,12 @@ pandas.read_csv(filepath_or_buffer, *, sep=<no_default>,
             iteration. See the |user_guide-io-io-chunking| for more
             information on `iterator` and `chunksize`.
 
-        compression str or dict, default ‘infer'
-            For on-the-fly decompression of on-disk data. If ‘infer' and
-            ‘filepath_or_buffer' is path-like, then detect compression from
-            the following extensions: ‘.gz', ‘.bz2', ‘.zip', ‘.xz', ‘.zst',
-            ‘.tar', ‘.tar.gz', ‘.tar.xz' or ‘.tar.bz2' (otherwise no
-            compression). If using ‘zip' or ‘tar', the ZIP file must contain
+        compression str or dict, default `infer`
+            For on-the-fly decompression of on-disk data. If ‘infer’ and
+            ‘filepath_or_buffer’ is path-like, then detect compression from
+            the following extensions: ‘.gz’, ‘.bz2’, ‘.zip’, ‘.xz’, ‘.zst’,
+            ‘.tar’, ‘.tar.gz’, ‘.tar.xz’ or ‘.tar.bz2’ (otherwise no
+            compression). If using ‘zip’ or ‘tar’, the ZIP file must contain
             only one data file to be read in. Set to `None` for no
             decompression. Can also be a dict with key `'method'` set to one
             of {`'zip'`, `'gzip'`, `'bz2'`, `'zstd'`, `'xz'`, `'tar'`} and
@@ -10751,8 +11652,8 @@ pandas.read_csv(filepath_or_buffer, *, sep=<no_default>,
         thousands str (length 1), optional
             Character acting as the thousands separator in numerical values.
 
-        decimal str (length 1), default ‘.'
-            Character to recognize as decimal point (e.g., use ‘,' for
+        decimal str (length 1), default `.`
+            Character to recognize as decimal point (e.g., use ‘,’ for
             European data).
 
         lineterminator str (length 1), optional
@@ -10788,13 +11689,13 @@ pandas.read_csv(filepath_or_buffer, *, sep=<no_default>,
             `#empty\na,b,c\n1,2,3` with `header=0` will result in `'a,b,c'`
             being treated as the header.
 
-        encoding str, optional, default ‘utf-8'
+        encoding str, optional, default `utf-8`
             Encoding to use for UTF when reading/writing (ex. `'utf-8'`).
             List of Python standard encodings
             https://docs.python.org/3/library/codecs.html#standard-encodings
             .
 
-        encoding_errors str, optional, default ‘strict'
+        encoding_errors str, optional, default `strict`
             How encoding errors are treated. List of possible values
             https://docs.python.org/3/library/codecs.html#error-handlers .
 
@@ -10805,7 +11706,7 @@ pandas.read_csv(filepath_or_buffer, *, sep=<no_default>,
             it is necessary to override values, a `ParserWarning` will be
             issued. See `csv.Dialect` documentation for more details.
 
-        on_bad_lines {‘error', ‘warn', ‘skip'} or Callable, default ‘error'
+        on_bad_lines {`error`, `warn`, `skip`} or Callable, default `error`
             Specifies what to do upon encountering a bad line (a line with
             too many fields). Allowed values are:
 
@@ -10851,7 +11752,7 @@ pandas.read_csv(filepath_or_buffer, *, sep=<no_default>,
             there. Using this option can improve performance because there
             is no longer any I/O overhead.
 
-        float_precision {‘high', ‘legacy', ‘round_trip'}, optional
+        float_precision {`high`, `legacy`, `round_trip`}, optional
             Specifies which converter the C engine should use for
             floating-point values. The options are `None` or `'high'` for
             the ordinary converter, `'legacy'` for the original lower
@@ -10873,7 +11774,7 @@ pandas.read_csv(filepath_or_buffer, *, sep=<no_default>,
             more details, and for more examples on storage options refer
             |user_guide-io-reading-writing-remote-files|.
 
-        dtype_backend {‘numpy_nullable', ‘pyarrow'}
+        dtype_backend {`numpy_nullable`, `pyarrow`}
             Back-end data type applied to the resultant |pandas.DataFrame|
             (still experimental). If not specified, the default behavior is
             to not use nullable data types. If specified, the behavior is as
@@ -11127,7 +12028,7 @@ pandas.read_excel(io, sheet_name=0, *, header=0, names=None, index_col=None,
             for `['bar', 'foo']` order.
 
         dtype Type name or dict of column -> type, default None
-            Data type for data or columns. E.g. {‘a': np.float64, ‘b':
+            Data type for data or columns. E.g. {‘a’: np.float64, ‘b’:
             np.int32} Use `object` to preserve data as stored in Excel and
             not interpret dtype, which will necessarily result in `object`
             dtype. Specifying a `dtype` does not change how missing values
@@ -11138,7 +12039,7 @@ pandas.read_excel(io, sheet_name=0, *, header=0, names=None, index_col=None,
             If you use `None`, it will infer the dtype of each column based
             on the data.
 
-        engine {‘openpyxl', ‘calamine', ‘odf', ‘pyxlsb', ‘xlrd'}, default
+        engine {`openpyxl`, `calamine`, `odf`, `pyxlsb`, `xlrd`}, default
         None
             Engine compatibility :
             - `openpyxl` supports newer Excel file formats.
@@ -11194,10 +12095,10 @@ pandas.read_excel(io, sheet_name=0, *, header=0, names=None, index_col=None,
         na_values scalar, str, list-like, or dict, default None
             Additional strings to recognize as NA/NaN. If dict passed,
             specific per-column NA values. By default the following values
-            are interpreted as NaN: ‘', ‘#N/A', ‘#N/A N/A', ‘#NA',
-            ‘-1.#IND', ‘-1.#QNAN', ‘-NaN', ‘-nan', ‘1.#IND', ‘1.#QNAN',
-            ‘<NA>', ‘N/A', ‘NA', ‘NULL', ‘NaN', ‘None', ‘n/a', ‘nan',
-            ‘null'.
+            are interpreted as NaN: ‘’, ‘#N/A’, ‘#N/A N/A’, ‘#NA’,
+            ‘-1.#IND’, ‘-1.#QNAN’, ‘-NaN’, ‘-nan’, ‘1.#IND’, ‘1.#QNAN’,
+            ‘<NA>’, ‘N/A’, ‘NA’, ‘NULL’, ‘NaN’, ‘None’, ‘n/a’, ‘nan’,
+            ‘null’.
 
         keep_default_na bool, default True
             Whether or not to include the default NaN values when parsing
@@ -11233,8 +12134,8 @@ pandas.read_excel(io, sheet_name=0, *, header=0, names=None, index_col=None,
               columns 1, 2, 3 each as a separate date column.
             - `list` of lists. e.g. If [[1, 3]] -> combine columns 1 and 3
               and parse as a single date column.
-            - `dict`, e.g. {‘foo' : [1, 3]} -> parse columns 1, 3 as date
-              and call result ‘foo'
+            - `dict`, e.g. {‘foo’ : [1, 3]} -> parse columns 1, 3 as date
+              and call result ‘foo’
 
             If a column or index contains an unparsable date, the entire
             column or index will be returned unaltered as an object data
@@ -11257,12 +12158,12 @@ pandas.read_excel(io, sheet_name=0, *, header=0, names=None, index_col=None,
             in Excel, any numeric columns will automatically be parsed,
             regardless of display format.
 
-        decimal str, default ‘.'
+        decimal str, default `.`
             Character to recognize as decimal point for parsing string
             columns to numeric. Note that this parameter is only necessary
             for columns stored as TEXT in Excel, any numeric columns will
             automatically be parsed, regardless of display format.(e.g. use
-            ‘,' for European data).
+            ‘,’ for European data).
 
         comment str, default None
             Comments out remainder of line. Pass a character or characters
@@ -11283,7 +12184,7 @@ pandas.read_excel(io, sheet_name=0, *, header=0, names=None, index_col=None,
             more details, and for more examples on storage options refer
             |user_guide-io-reading-writing-remote-files|.
 
-        dtype_backend {‘numpy_nullable', ‘pyarrow'}
+        dtype_backend {`numpy_nullable`, `pyarrow`}
             Back-end data type applied to the resultant |pandas.DataFrame|
             (still experimental). If not specified, the default behavior is
             to not use nullable data types. If specified, the behavior is as
@@ -11441,7 +12342,7 @@ pandas.read_feather(path, columns=None, use_threads=True,
             more details, and for more examples on storage options refer
             |user_guide-io-reading-writing-remote-files|.
 
-        dtype_backend {‘numpy_nullable', ‘pyarrow'}
+        dtype_backend {`numpy_nullable`, `pyarrow`}
             Back-end data type applied to the resultant |pandas.DataFrame|
             (still experimental). If not specified, the default behavior is
             to not use nullable data types. If specified, the behavior is as
@@ -11513,16 +12414,16 @@ pandas.read_fwf(filepath_or_buffer, *, colspecs='infer', widths=None,
             that accepts an optional size argument, such as a file handle
             (e.g. via builtin `open` function) or `StringIO`.
 
-        colspecs list of tuple (int, int) or ‘infer'. optional
+        colspecs list of tuple (int, int) or ‘infer’. optional
             A list of tuples giving the extents of the fixed-width fields of
             each line as half-open intervals (i.e., [from, to] ). String
-            value ‘infer' can be used to instruct the parser to try
+            value ‘infer’ can be used to instruct the parser to try
             detecting the column specifications from the first 100 rows of
             the data which are not being skipped via skiprows
             (default='infer').
 
         widths list of int, optional
-            A list of field widths which can be used instead of ‘colspecs'
+            A list of field widths which can be used instead of ‘colspecs’
             if the intervals are contiguous.
 
         infer_nrows int, default 100
@@ -11606,11 +12507,11 @@ pandas.read_hdf(path_or_buf, key=None, mode='r', errors='strict',
             The group identifier in the store. Can be omitted if the HDF
             file contains a single pandas object.
 
-        mode {‘r', ‘r+', ‘a'}, default ‘r'
+        mode {`r`, `r+`, `a`}, default `r`
             Mode to use when opening the file. Ignored if path_or_buf is a
-            `pandas.HDFStore`. Default is ‘r'.
+            `pandas.HDFStore`. Default is `r`.
 
-        errors str, default ‘strict'
+        errors str, default `strict`
             Specifies how encoding and decoding errors are to be handled.
             See the errors argument for `open()`
             https://docs.python.org/3/builtins/functions.html#open for a
@@ -11696,15 +12597,15 @@ pandas.read_html(io, *, match='.+', flavor=None, header=None,
         match str or compiled regular expression, optional
             The set of tables containing text matching this regex or string
             will be returned. Unless the HTML is extremely simple you will
-            probably need to pass a non-empty string here. Defaults to ‘.+'
+            probably need to pass a non-empty string here. Defaults to `.+`
             (match any non-empty string). The default value will return all
             tables contained on a page. This value is converted to a regular
             expression so that there is consistent behavior between
             Beautiful Soup and lxml.
 
-        flavor {“lxml”, “html5lib”, “bs4”} or list-like, optional
-            The parsing engine (or list of parsing engines) to use. ‘bs4'
-            and ‘html5lib' are synonymous with each other, they are both
+        flavor {`lxml`, `html5lib`, `bs4`} or list-like, optional
+            The parsing engine (or list of parsing engines) to use. ‘bs4’
+            and ‘html5lib’ are synonymous with each other, they are both
             there for backwards compatibility. The default of `None` tries
             to use `lxml` to parse and if that fails it falls back on `bs4`
             + `html5lib`.
@@ -11720,7 +12621,7 @@ pandas.read_html(io, *, match='.+', flavor=None, header=None,
             Number of rows to skip after parsing the header. 0-based. If a
             sequence of integers or a slice is given, will skip the rows
             indexed by that sequence. Note that a single element sequence
-            means ‘skip the nth row' whereas an integer means ‘skip n rows'.
+            means ‘skip the nth row’ whereas an integer means ‘skip n rows’.
 
         attrs dict, optional
             This is a dictionary of attributes that you can pass to use to
@@ -11733,7 +12634,7 @@ pandas.read_html(io, *, match='.+', flavor=None, header=None,
                 attrs = {"id": "table"}
 <
 
-            is a valid attribute dictionary because the ‘id' HTML tag
+            is a valid attribute dictionary because the ‘id’ HTML tag
             attribute is a valid HTML attribute for any HTML tag as per
             this document
             https://html.spec.whatwg.org/multipage/dom.html#global-attributes.
@@ -11742,7 +12643,7 @@ pandas.read_html(io, *, match='.+', flavor=None, header=None,
                 attrs = {"asdf": "table"}
 <
 
-            is not a valid attribute dictionary because ‘asdf' is not a
+            is not a valid attribute dictionary because ‘asdf’ is not a
             valid HTML attribute even if it is a valid XML attribute. Valid
             HTML 4.01 table attributes can be found here
             http://www.w3.org/TR/REC-html40/struct/tables.html#h-11.2. A
@@ -11762,8 +12663,8 @@ pandas.read_html(io, *, match='.+', flavor=None, header=None,
             depends on the underlying parser library (e.g., the parser
             library will try to use the encoding provided by the document).
 
-        decimal str, default ‘.'
-            Character to recognize as decimal point (e.g. use ‘,' for
+        decimal str, default `.`
+            Character to recognize as decimal point (e.g. use ‘,’ for
             European data).
 
         converters dict, default None
@@ -11783,11 +12684,11 @@ pandas.read_html(io, *, match='.+', flavor=None, header=None,
         displayed_only bool, default True
             Whether elements with “display: none” should be parsed.
 
-        extract_links {None, “all”, “header”, “body”, “footer”}
+        extract_links {None, `all`, `header`, `body`, `footer`}
             Table elements in the specified section(s) with <a> tags will
             have their href extracted.
 
-        dtype_backend {‘numpy_nullable', ‘pyarrow'}
+        dtype_backend {`numpy_nullable`, `pyarrow`}
             Back-end data type applied to the resultant |pandas.DataFrame|
             (still experimental). If not specified, the default behavior is
             to not use nullable data types. If specified, the behavior is as
@@ -11998,7 +12899,7 @@ pandas.read_json(path_or_buf, *, orient=None, typ='frame', dtype=None,
               - The DataFrame columns must be unique for orients `'index'`,
                 `'columns'`, and `'records'`.
 
-        typ {‘frame', ‘series'}, default ‘frame'
+        typ {`frame`, `series`}, default `frame`
             The type of object to recover.
 
         dtype bool or dict, default None
@@ -12048,14 +12949,14 @@ pandas.read_json(path_or_buf, *, orient=None, typ='frame', dtype=None,
         date_unit str, default None
             The timestamp unit to detect if converting dates. The default
             behaviour is to try and detect the correct precision, but if
-            this is not desired then pass one of ‘s', ‘ms', ‘us' or ‘ns' to
+            this is not desired then pass one of ‘s’, ‘ms’, ‘us’ or ‘ns’ to
             force parsing only seconds, milliseconds, microseconds or
             nanoseconds respectively.
 
-        encoding str, default is ‘utf-8'
+        encoding str, default is `utf-8`
             The encoding to use to decode py3 bytes.
 
-        encoding_errors str, optional, default “strict”
+        encoding_errors str, optional, default `strict`
             How encoding errors are treated. List of possible values
             https://docs.python.org/3/library/codecs.html#error-handlers .
 
@@ -12070,12 +12971,12 @@ pandas.read_json(path_or_buf, *, orient=None, typ='frame', dtype=None,
             lines=True. If this is None, the file will be read into memory
             all at once.
 
-        compression str or dict, default ‘infer'
-            For on-the-fly decompression of on-disk data. If ‘infer' and
-            ‘path_or_buf' is path-like, then detect compression from the
-            following extensions: ‘.gz', ‘.bz2', ‘.zip', ‘.xz', ‘.zst',
-            ‘.tar', ‘.tar.gz', ‘.tar.xz' or ‘.tar.bz2' (otherwise no
-            compression). If using ‘zip' or ‘tar', the ZIP file must contain
+        compression str or dict, default `infer`
+            For on-the-fly decompression of on-disk data. If ‘infer’ and
+            ‘path_or_buf’ is path-like, then detect compression from the
+            following extensions: ‘.gz’, ‘.bz2’, ‘.zip’, ‘.xz’, ‘.zst’,
+            ‘.tar’, ‘.tar.gz’, ‘.tar.xz’ or ‘.tar.bz2’ (otherwise no
+            compression). If using ‘zip’ or ‘tar’, the ZIP file must contain
             only one data file to be read in. Set to `None` for no
             decompression. Can also be a dict with key `'method'` set to one
             of {`'zip'`, `'gzip'`, `'bz2'`, `'zstd'`, `'xz'`, `'tar'`} and
@@ -12101,7 +13002,7 @@ pandas.read_json(path_or_buf, *, orient=None, typ='frame', dtype=None,
             more details, and for more examples on storage options refer
             |user_guide-io-reading-writing-remote-files|.
 
-        dtype_backend {‘numpy_nullable', ‘pyarrow'}
+        dtype_backend {`numpy_nullable`, `pyarrow`}
             Back-end data type applied to the resultant |pandas.DataFrame|
             (still experimental). If not specified, the default behavior is
             to not use nullable data types. If specified, the behavior is as
@@ -12114,7 +13015,7 @@ pandas.read_json(path_or_buf, *, orient=None, typ='frame', dtype=None,
 
               Added in version 2.0.: ~
 
-        engine {“ujson”, “pyarrow”}, default “ujson”
+        engine {`ujson`, `pyarrow`}, default `ujson`
             Parser engine to use. The `"pyarrow"` engine is only available
             when `lines=True`, and only supports `typ="frame"` with default
             parsing options; passing an option it cannot apply (for example
@@ -12263,7 +13164,7 @@ pandas.read_orc(path, columns=None, dtype_backend=<no_default>,
             `pyarrow.orc.ORCFile.read()`
             https://arrow.apache.org/docs/python/generated/pyarrow.orc.ORCFile.html#pyarrow.orc.ORCFile.read.
 
-        dtype_backend {‘numpy_nullable', ‘pyarrow'}
+        dtype_backend {`numpy_nullable`, `pyarrow`}
             Back-end data type applied to the resultant |pandas.DataFrame|
             (still experimental). If not specified, the default behavior is
             to not use nullable data types. If specified, the behavior is as
@@ -12308,7 +13209,8 @@ pandas.read_orc(path, columns=None, dtype_backend=<no_default>,
     Notes: ~
 
     Before using this function you should read the |user_guide-io-io-orc|
-    and |getting_started-install-install-warn-orc|.
+    and install optional dependencies
+    https://pandas.pydata.org/docs/getting_started/install.html#install-warn-orc.
 
     If `path` is a URI scheme pointing to a local or remote file (e.g.
     “s3://”), a `pyarrow.fs` filesystem will be attempted to read the file.
@@ -12355,11 +13257,11 @@ pandas.read_parquet(path, engine=<no_default>, columns=None,
             path could be: `file://localhost/path/to/tables` or
             `s3://bucket/partition_dir`.
 
-        engine {‘auto', ‘pyarrow', ‘fastparquet'}, default ‘auto'
-            Parquet library to use. If ‘auto', then the option
+        engine {`auto`, `pyarrow`, `fastparquet`}, default `auto`
+            Parquet library to use. If ‘auto’, then the option
             `io.parquet.engine` is used. The default `io.parquet.engine`
-            behavior is to try ‘pyarrow', falling back to ‘fastparquet' if
-            ‘pyarrow' is unavailable.
+            behavior is to try ‘pyarrow’, falling back to ‘fastparquet’ if
+            ‘pyarrow’ is unavailable.
 
             When using the `'pyarrow'` engine and no storage options are
             provided and a filesystem is implemented by both `pyarrow.fs`
@@ -12385,7 +13287,7 @@ pandas.read_parquet(path, engine=<no_default>, columns=None,
             more details, and for more examples on storage options refer
             |user_guide-io-reading-writing-remote-files|.
 
-        dtype_backend {‘numpy_nullable', ‘pyarrow'}
+        dtype_backend {`numpy_nullable`, `pyarrow`}
             Back-end data type applied to the resultant |pandas.DataFrame|
             (still experimental). If not specified, the default behavior is
             to not use nullable data types. If specified, the behavior is as
@@ -12523,12 +13425,12 @@ pandas.read_pickle(filepath_or_buffer, compression='infer',
             |getting_started-install-install-optional-dependencies| for a
             full list.
 
-        compression str or dict, default ‘infer'
-            For on-the-fly decompression of on-disk data. If ‘infer' and
-            ‘filepath_or_buffer' is path-like, then detect compression from
-            the following extensions: ‘.gz', ‘.bz2', ‘.zip', ‘.xz', ‘.zst',
-            ‘.tar', ‘.tar.gz', ‘.tar.xz' or ‘.tar.bz2' (otherwise no
-            compression). If using ‘zip' or ‘tar', the ZIP file must contain
+        compression str or dict, default `infer`
+            For on-the-fly decompression of on-disk data. If ‘infer’ and
+            ‘filepath_or_buffer’ is path-like, then detect compression from
+            the following extensions: ‘.gz’, ‘.bz2’, ‘.zip’, ‘.xz’, ‘.zst’,
+            ‘.tar’, ‘.tar.gz’, ‘.tar.xz’ or ‘.tar.bz2’ (otherwise no
+            compression). If using ‘zip’ or ‘tar’, the ZIP file must contain
             only one data file to be read in. Set to `None` for no
             decompression. Can also be a dict with key `'method'` set to one
             of {`'zip'`, `'gzip'`, `'bz2'`, `'zstd'`, `'xz'`, `'tar'`} and
@@ -12629,15 +13531,15 @@ pandas.read_sas(filepath_or_buffer, *, format=None, index=None,
             |getting_started-install-install-optional-dependencies| for a
             full list.
 
-        format str {‘xport', ‘sas7bdat'} or None
-            If None, file format is inferred from file extension. If ‘xport'
-            or ‘sas7bdat', uses the corresponding format.
+        format str {`xport`, `sas7bdat`} or None
+            If None, file format is inferred from file extension. If ‘xport’
+            or ‘sas7bdat’, uses the corresponding format.
 
         index identifier of index column, defaults to None
             Identifier of column that should be used as index of the
             DataFrame.
 
-        encoding str, ‘infer' or None, default is None
+        encoding str, ‘infer’ or None, default is None
             Encoding for text data. If None, text data are stored as raw
             bytes. `'infer'` decodes SAS7BDAT files using the encoding
             recorded in the file header, falling back to latin-1 if the
@@ -12656,11 +13558,11 @@ pandas.read_sas(filepath_or_buffer, *, format=None, index=None,
         iterator bool, defaults to False
             If True, returns an iterator for reading the file incrementally.
 
-        compression str or dict, default ‘infer'
-            For on-the-fly decompression of on-disk data. If ‘infer' and
-            ‘filepath_or_buffer' is path-like, then detect compression from
-            the following extensions: ‘.gz', ‘.bz2', ‘.zip', ‘.xz', ‘.zst',
-            ‘.tar', ‘.tar.gz', ‘.tar.xz' or ‘.tar.bz2' (otherwise no
+        compression str or dict, default `infer`
+            For on-the-fly decompression of on-disk data. If ‘infer’ and
+            ‘filepath_or_buffer’ is path-like, then detect compression from
+            the following extensions: ‘.gz’, ‘.bz2’, ‘.zip’, ‘.xz’, ‘.zst’,
+            ‘.tar’, ‘.tar.gz’, ‘.tar.xz’ or ‘.tar.bz2’ (otherwise no
             compression). Set to `None` for no decompression. Can also be a
             dict with key `'method'` set to one of {`'zip'`, `'gzip'`,
             `'bz2'`, `'zstd'`, `'xz'`, `'tar'`} and other key-value pairs
@@ -12721,7 +13623,7 @@ pandas.read_spss(path, usecols=None, convert_categoricals=True,
         convert_categoricals bool, default is True
             Convert categorical columns into pd.Categorical.
 
-        dtype_backend {‘numpy_nullable', ‘pyarrow'}
+        dtype_backend {`numpy_nullable`, `pyarrow`}
             Back-end data type applied to the resultant |pandas.DataFrame|
             (still experimental). If not specified, the default behavior is
             to not use nullable data types. If specified, the behavior is as
@@ -12815,7 +13717,7 @@ pandas.read_sql(sql, con, index_col=None, coerce_float=True, params=None,
             pass parameters is database driver dependent. Check your
             database driver documentation for which of the five syntax
             styles, described in PEP 249's paramstyle, is supported. Eg. for
-            psycopg2, uses %(name)s so use params={‘name' : ‘value'}.
+            psycopg2, uses %(name)s so use params={‘name’ : ‘value’}.
 
         parse_dates list or dict, default: None
             - List of column names to parse as dates.
@@ -12836,9 +13738,11 @@ pandas.read_sql(sql, con, index_col=None, coerce_float=True, params=None,
             of rows to include in each chunk. By itself this typically does
             not reduce peak memory usage, as most drivers buffer the full
             result set unless a server-side cursor is used; see the
-            |user_guide-io-io-sql-chunksize| on streaming results.
+            user guide
+            https://pandas.pydata.org/docs/user_guide/io.html#io-sql-chunksize
+            on streaming results.
 
-        dtype_backend {‘numpy_nullable', ‘pyarrow'}
+        dtype_backend {`numpy_nullable`, `pyarrow`}
             Back-end data type applied to the resultant |pandas.DataFrame|
             (still experimental). If not specified, the default behavior is
             to not use nullable data types. If specified, the behavior is as
@@ -12851,8 +13755,8 @@ pandas.read_sql(sql, con, index_col=None, coerce_float=True, params=None,
               Added in version 2.0.: ~
 
         dtype Type name or dict of columns
-            Data type for data or columns. E.g. np.float64 or {‘a':
-            np.float64, ‘b': np.int32, ‘c': ‘Int64'}. The argument is
+            Data type for data or columns. E.g. np.float64 or {‘a’:
+            np.float64, ‘b’: np.int32, ‘c’: ‘Int64’}. The argument is
             ignored if a table is passed instead of a query.
 
               Added in version 2.0.0.: ~
@@ -12984,7 +13888,7 @@ pandas.read_sql_query(sql, con, index_col=None, coerce_float=True,
             pass parameters is database driver dependent. Check your
             database driver documentation for which of the five syntax
             styles, described in PEP 249's paramstyle, is supported. Eg. for
-            psycopg2, uses %(name)s so use params={‘name' : ‘value'}.
+            psycopg2, uses %(name)s so use params={‘name’ : ‘value’}.
 
         parse_dates list or dict, default: None
             - List of column names to parse as dates.
@@ -13001,13 +13905,15 @@ pandas.read_sql_query(sql, con, index_col=None, coerce_float=True,
             of rows to include in each chunk. By itself this typically does
             not reduce peak memory usage, as most drivers buffer the full
             result set unless a server-side cursor is used; see the
-            |user_guide-io-io-sql-chunksize| on streaming results.
+            user guide
+            https://pandas.pydata.org/docs/user_guide/io.html#io-sql-chunksize
+            on streaming results.
 
         dtype Type name or dict of columns
-            Data type for data or columns. E.g. np.float64 or {‘a':
-            np.float64, ‘b': np.int32, ‘c': ‘Int64'}.
+            Data type for data or columns. E.g. np.float64 or {‘a’:
+            np.float64, ‘b’: np.int32, ‘c’: ‘Int64’}.
 
-        dtype_backend {‘numpy_nullable', ‘pyarrow'}
+        dtype_backend {`numpy_nullable`, `pyarrow`}
             Back-end data type applied to the resultant |pandas.DataFrame|
             (still experimental). If not specified, the default behavior is
             to not use nullable data types. If specified, the behavior is as
@@ -13098,9 +14004,11 @@ pandas.read_sql_table(table_name, con, schema=None, index_col=None,
             of rows to include in each chunk. By itself this typically does
             not reduce peak memory usage, as most drivers buffer the full
             result set unless a server-side cursor is used; see the
-            |user_guide-io-io-sql-chunksize| on streaming results.
+            user guide
+            https://pandas.pydata.org/docs/user_guide/io.html#io-sql-chunksize
+            on streaming results.
 
-        dtype_backend {‘numpy_nullable', ‘pyarrow'}
+        dtype_backend {`numpy_nullable`, `pyarrow`}
             Back-end data type applied to the resultant |pandas.DataFrame|
             (still experimental). If not specified, the default behavior is
             to not use nullable data types. If specified, the behavior is as
@@ -13203,12 +14111,12 @@ pandas.read_stata(filepath_or_buffer, *, convert_dates=True,
         iterator bool, default False
             Return StataReader object.
 
-        compression str or dict, default ‘infer'
-            For on-the-fly decompression of on-disk data. If ‘infer' and
-            ‘filepath_or_buffer' is path-like, then detect compression from
-            the following extensions: ‘.gz', ‘.bz2', ‘.zip', ‘.xz', ‘.zst',
-            ‘.tar', ‘.tar.gz', ‘.tar.xz' or ‘.tar.bz2' (otherwise no
-            compression). If using ‘zip' or ‘tar', the ZIP file must contain
+        compression str or dict, default `infer`
+            For on-the-fly decompression of on-disk data. If ‘infer’ and
+            ‘filepath_or_buffer’ is path-like, then detect compression from
+            the following extensions: ‘.gz’, ‘.bz2’, ‘.zip’, ‘.xz’, ‘.zst’,
+            ‘.tar’, ‘.tar.gz’, ‘.tar.xz’ or ‘.tar.bz2’ (otherwise no
+            compression). If using ‘zip’ or ‘tar’, the ZIP file must contain
             only one data file to be read in. Set to `None` for no
             decompression. Can also be a dict with key `'method'` set to one
             of {`'zip'`, `'gzip'`, `'bz2'`, `'zstd'`, `'xz'`, `'tar'`} and
@@ -13327,7 +14235,7 @@ pandas.read_table(filepath_or_buffer, *, sep=<no_default>,
             that accepts an optional size argument, such as a file handle
             (e.g. via builtin `open` function) or `StringIO`.
 
-        sep str, default ‘t' (tab-stop)
+        sep str, default `t` (tab-stop)
             Character or regex pattern to treat as the delimiter. `sep=None`
             detects the separator from the first valid row of the file with
             Python's builtin sniffer tool, `csv.Sniffer`; it is supported
@@ -13341,7 +14249,7 @@ pandas.read_table(filepath_or_buffer, *, sep=<no_default>,
         delimiter str, optional
             Alias for `sep`.
 
-        header int, Sequence of int, ‘infer' or None, default ‘infer'
+        header int, Sequence of int, ‘infer’ or None, default `infer`
             Row index or indices in the file to use as DataFrame column
             labels. Indexing starts at 0 and counts only non-blank,
             non-commented lines when `skip_blank_lines=True`, so `header=0`
@@ -13420,11 +14328,11 @@ pandas.read_table(filepath_or_buffer, *, sep=<no_default>,
             `defaultdict` as input where the default determines the `dtype`
             of the columns which are not explicitly listed.
 
-        engine {‘c', ‘python', ‘pyarrow'}, optional
+        engine {`c`, `python`, `pyarrow`}, optional
             Parser engine to use. The C and pyarrow engines are faster,
             while the python engine is currently more feature-complete. The
             pyarrow engine is multithreaded, and the C engine reads
-            sufficiently large files in parallel. The ‘pyarrow' engine is an
+            sufficiently large files in parallel. The ‘pyarrow’ engine is an
             experimental engine, and some features are unsupported, or may
             not work correctly, with this engine.
 
@@ -13438,11 +14346,11 @@ pandas.read_table(filepath_or_buffer, *, sep=<no_default>,
 
         true_values list, optional
             Values to consider as `True` in addition to case-insensitive
-            variants of ‘True'.
+            variants of ‘True’.
 
         false_values list, optional
             Values to consider as `False` in addition to case-insensitive
-            variants of ‘False'.
+            variants of ‘False’.
 
         skipinitialspace bool, default False
             Skip spaces after delimiter.
@@ -13559,12 +14467,12 @@ pandas.read_table(filepath_or_buffer, *, sep=<no_default>,
             https://pandas.pydata.org/docs/dev/user_guide/io.html#io-chunking
             for more information on `iterator` and `chunksize`.
 
-        compression str or dict, default ‘infer'
-            For on-the-fly decompression of on-disk data. If ‘infer' and
-            ‘filepath_or_buffer' is path-like, then detect compression from
-            the following extensions: ‘.gz', ‘.bz2', ‘.zip', ‘.xz', ‘.zst',
-            ‘.tar', ‘.tar.gz', ‘.tar.xz' or ‘.tar.bz2' (otherwise no
-            compression). If using ‘zip' or ‘tar', the ZIP file must contain
+        compression str or dict, default `infer`
+            For on-the-fly decompression of on-disk data. If ‘infer’ and
+            ‘filepath_or_buffer’ is path-like, then detect compression from
+            the following extensions: ‘.gz’, ‘.bz2’, ‘.zip’, ‘.xz’, ‘.zst’,
+            ‘.tar’, ‘.tar.gz’, ‘.tar.xz’ or ‘.tar.bz2’ (otherwise no
+            compression). If using ‘zip’ or ‘tar’, the ZIP file must contain
             only one data file to be read in. Set to `None` for no
             decompression. Can also be a dict with key `'method'` set to one
             of {`'zip'`, `'gzip'`, `'bz2'`, `'zstd'`, `'xz'`, `'tar'`} and
@@ -13578,8 +14486,8 @@ pandas.read_table(filepath_or_buffer, *, sep=<no_default>,
         thousands str (length 1), optional
             Character acting as the thousands separator in numerical values.
 
-        decimal str (length 1), default ‘.'
-            Character to recognize as decimal point (e.g., use ‘,' for
+        decimal str (length 1), default `.`
+            Character to recognize as decimal point (e.g., use ‘,’ for
             European data).
 
         lineterminator str (length 1), optional
@@ -13615,13 +14523,13 @@ pandas.read_table(filepath_or_buffer, *, sep=<no_default>,
             `#empty\na,b,c\n1,2,3` with `header=0` will result in `'a,b,c'`
             being treated as the header.
 
-        encoding str, optional, default ‘utf-8'
+        encoding str, optional, default `utf-8`
             Encoding to use for UTF when reading/writing (ex. `'utf-8'`).
             List of Python standard encodings
             https://docs.python.org/3/library/codecs.html#standard-encodings
             .
 
-        encoding_errors str, optional, default ‘strict'
+        encoding_errors str, optional, default `strict`
             How encoding errors are treated. List of possible values
             https://docs.python.org/3/library/codecs.html#error-handlers .
 
@@ -13632,7 +14540,7 @@ pandas.read_table(filepath_or_buffer, *, sep=<no_default>,
             it is necessary to override values, a `ParserWarning` will be
             issued. See `csv.Dialect` documentation for more details.
 
-        on_bad_lines {‘error', ‘warn', ‘skip'} or Callable, default ‘error'
+        on_bad_lines {`error`, `warn`, `skip`} or Callable, default `error`
             Specifies what to do upon encountering a bad line (a line with
             too many fields). Allowed values are:
 
@@ -13678,7 +14586,7 @@ pandas.read_table(filepath_or_buffer, *, sep=<no_default>,
             there. Using this option can improve performance because there
             is no longer any I/O overhead.
 
-        float_precision {‘high', ‘legacy', ‘round_trip'}, optional
+        float_precision {`high`, `legacy`, `round_trip`}, optional
             Specifies which converter the C engine should use for
             floating-point values. The options are `None` or `'high'` for
             the ordinary converter, `'legacy'` for the original lower
@@ -13700,7 +14608,7 @@ pandas.read_table(filepath_or_buffer, *, sep=<no_default>,
             more details, and for more examples on storage options refer
             |user_guide-io-reading-writing-remote-files|.
 
-        dtype_backend {‘numpy_nullable', ‘pyarrow'}
+        dtype_backend {`numpy_nullable`, `pyarrow`}
             Back-end data type applied to the resultant |pandas.DataFrame|
             (still experimental). If not specified, the default behavior is
             to not use nullable data types. If specified, the behavior is as
@@ -13868,7 +14776,7 @@ pandas.read_xml(path_or_buffer, *, xpath='./*', namespaces=None,
             |getting_started-install-install-optional-dependencies| for a
             full list.
 
-        xpath str, optional, default ‘./*'
+        xpath str, optional, default ‘./*’
             The `XPath` to parse required set of nodes for migration to
             |pandas.DataFrame|.``XPath`` should return a collection of
             elements and not a single element. Note: The `etree` parser
@@ -13881,7 +14789,7 @@ pandas.read_xml(path_or_buffer, *, xpath='./*', namespaces=None,
             all namespaces in XML, only the ones used in `xpath` expression.
             Note: if XML document uses default namespace denoted as
             xmlns='<URI>' without a prefix, you must assign any temporary
-            namespace prefix such as ‘doc' to the URI in order to parse
+            namespace prefix such as ‘doc’ to the URI in order to parse
             underlying nodes and/or attributes.
 
         elems_only bool, optional, default False
@@ -13899,8 +14807,8 @@ pandas.read_xml(path_or_buffer, *, xpath='./*', namespaces=None,
             named elements and attributes.
 
         dtype Type name or dict of column -> type, optional
-            Data type for data or columns. E.g. {‘a': np.float64, ‘b':
-            np.int32, ‘c': ‘Int64'} Use `str` or `object` to preserve and
+            Data type for data or columns. E.g. {‘a’: np.float64, ‘b’:
+            np.int32, ‘c’: ‘Int64’} Use `str` or `object` to preserve and
             not interpret dtype. If converters are specified, they will be
             applied INSTEAD of dtype conversion.
 
@@ -13918,22 +14826,22 @@ pandas.read_xml(path_or_buffer, *, xpath='./*', namespaces=None,
               1, 2, 3 each as a separate date column.
             - list of lists. e.g. If [[1, 3]] -> combine columns 1 and 3 and
               parse as a single date column.
-            - dict, e.g. {‘foo' : [1, 3]} -> parse columns 1, 3 as date and
-              call result ‘foo'
+            - dict, e.g. {‘foo’ : [1, 3]} -> parse columns 1, 3 as date and
+              call result ‘foo’
 
-        encoding str, optional, default ‘utf-8'
+        encoding str, optional, default `utf-8`
             Encoding of XML document.
 
-        parser {‘lxml','etree'}, default ‘lxml'
-            Parser module to use for retrieval of data. Only ‘lxml' and
-            ‘etree' are supported. With ‘lxml' more complex `XPath` searches
+        parser {`lxml`,'etree'}, default `lxml`
+            Parser module to use for retrieval of data. Only ‘lxml’ and
+            ‘etree’ are supported. With ‘lxml’ more complex `XPath` searches
             and ability to use XSLT stylesheet are supported.
 
         stylesheet str, path object or file-like object
             A URL, file-like object, or a string path containing an XSLT
             script. This stylesheet should flatten complex, deeply nested
             XML documents for easier parsing. To use this feature you must
-            have `lxml` module installed and specify ‘lxml' as `parser`. The
+            have `lxml` module installed and specify ‘lxml’ as `parser`. The
             `xpath` must reference nodes of transformed XML document
             generated after XSLT transformation and not the original XML
             document. Only XSLT 1.0 scripts and not later versions is
@@ -13953,12 +14861,12 @@ pandas.read_xml(path_or_buffer, *, xpath='./*', namespaces=None,
             (500MB, 1GB, or 5GB+). For example,
             `{"row_element": ["child_elem", "attr", "grandchild_elem"]}`.
 
-        compression str or dict, default ‘infer'
-            For on-the-fly decompression of on-disk data. If ‘infer' and
-            ‘path_or_buffer' is path-like, then detect compression from the
-            following extensions: ‘.gz', ‘.bz2', ‘.zip', ‘.xz', ‘.zst',
-            ‘.tar', ‘.tar.gz', ‘.tar.xz' or ‘.tar.bz2' (otherwise no
-            compression). If using ‘zip' or ‘tar', the ZIP file must contain
+        compression str or dict, default `infer`
+            For on-the-fly decompression of on-disk data. If ‘infer’ and
+            ‘path_or_buffer’ is path-like, then detect compression from the
+            following extensions: ‘.gz’, ‘.bz2’, ‘.zip’, ‘.xz’, ‘.zst’,
+            ‘.tar’, ‘.tar.gz’, ‘.tar.xz’ or ‘.tar.bz2’ (otherwise no
+            compression). If using ‘zip’ or ‘tar’, the ZIP file must contain
             only one data file to be read in. Set to `None` for no
             decompression. Can also be a dict with key `'method'` set to one
             of {`'zip'`, `'gzip'`, `'bz2'`, `'zstd'`, `'xz'`, `'tar'`} and
@@ -13979,7 +14887,7 @@ pandas.read_xml(path_or_buffer, *, xpath='./*', namespaces=None,
             more details, and for more examples on storage options refer
             |user_guide-io-reading-writing-remote-files|.
 
-        dtype_backend {‘numpy_nullable', ‘pyarrow'}
+        dtype_backend {`numpy_nullable`, `pyarrow`}
             Back-end data type applied to the resultant |pandas.DataFrame|
             (still experimental). If not specified, the default behavior is
             to not use nullable data types. If specified, the behavior is as
@@ -14499,7 +15407,7 @@ pandas.testing.assert_extension_array_equal(left, right, check_dtype=True,
             only applied to numeric dtypes; values of other dtypes, such as
             interval, are always compared exactly.
 
-        obj str, default ‘ExtensionArray'
+        obj str, default `ExtensionArray`
             Specify object name being compared, internally used to show
             appropriate assertion message.
 
@@ -14558,11 +15466,11 @@ pandas.testing.assert_frame_equal(left, right, check_dtype=True,
         check_dtype bool, default True
             Whether to check the DataFrame dtype is identical.
 
-        check_index_type bool or {‘equiv'}, default ‘equiv'
+        check_index_type bool or {‘equiv’}, default `equiv`
             Whether to check the Index class, dtype and inferred_type are
             identical.
 
-        check_column_type bool or {‘equiv'}, default ‘equiv'
+        check_column_type bool or {‘equiv’}, default `equiv`
             Whether to check the columns class, dtype and inferred_type are
             identical. Is passed as the `exact` argument of
             |pandas.testing.assert_index_equal|.
@@ -14640,7 +15548,7 @@ pandas.testing.assert_frame_equal(left, right, check_dtype=True,
             only applied to numeric dtypes; values of other dtypes, such as
             interval, are always compared exactly.
 
-        obj str, default ‘DataFrame'
+        obj str, default `DataFrame`
             Specify object name being compared, internally used to show
             appropriate assertion message.
 
@@ -14669,7 +15577,7 @@ pandas.testing.assert_frame_equal(left, right, check_dtype=True,
         >>> assert_frame_equal(df1, df1)
 <
 
-    df1 differs from df2 as column ‘b' is of a different type.
+    df1 differs from df2 as column ‘b’ is of a different type.
 
     >python
         >>> assert_frame_equal(df1, df2)
@@ -14707,9 +15615,9 @@ pandas.testing.assert_index_equal(left, right, exact=<no_default>,
         right Index
             The second index to compare.
 
-        exact bool or {‘equiv'}, default ‘equiv'
+        exact bool or {‘equiv’}, default `equiv`
             Whether to check the Index class, dtype and inferred_type are
-            identical. If ‘equiv', then RangeIndex can be substituted for
+            identical. If ‘equiv’, then RangeIndex can be substituted for
             Index with an int64 dtype as well.
 
               Deprecated since version 3.1.0: ~
@@ -14739,7 +15647,7 @@ pandas.testing.assert_index_equal(left, right, exact=<no_default>,
             only applied to numeric dtypes; values of other dtypes, such as
             interval, are always compared exactly.
 
-        obj str, default ‘Index' or ‘MultiIndex'
+        obj str, default `Index` or ‘MultiIndex’
             Specify object name being compared, internally used to show
             appropriate assertion message.
 
@@ -14799,7 +15707,7 @@ pandas.testing.assert_series_equal(left, right, check_dtype=True,
         check_dtype bool, default True
             Whether to check the Series dtype is identical.
 
-        check_index_type bool or {‘equiv'}, default ‘equiv'
+        check_index_type bool or {‘equiv’}, default `equiv`
             Whether to check the Index class, dtype and inferred_type are
             identical.
 
@@ -14865,7 +15773,7 @@ pandas.testing.assert_series_equal(left, right, check_dtype=True,
             only applied to numeric dtypes; values of other dtypes, such as
             interval, are always compared exactly.
 
-        obj str, default ‘Series'
+        obj str, default `Series`
             Specify object name being compared, internally used to show
             appropriate assertion message.
 
@@ -14916,19 +15824,19 @@ pandas.timedelta_range(start=None, end=None, periods=None, freq=None,
         periods int, default None
             Number of periods to generate.
 
-        freq str, Timedelta, datetime.timedelta, or DateOffset, default ‘D'
-            Frequency strings can have multiples, e.g. ‘5h'.
+        freq str, Timedelta, datetime.timedelta, or DateOffset, default `D`
+            Frequency strings can have multiples, e.g. ‘5h’.
 
         name Hashable, default None
             Name of the resulting TimedeltaIndex.
 
         closed str, default None
             Make the interval closed with respect to the given frequency to
-            the ‘left', ‘right', or both sides (None).
+            the ‘left’, ‘right’, or both sides (None).
 
-        unit {‘s', ‘ms', ‘us', ‘ns', None}, default None
+        unit {`s`, `ms`, `us`, `ns`, None}, default None
             Specify the desired resolution of the result. If not specified,
-            this is inferred from the ‘start', ‘end', and ‘freq' using the
+            this is inferred from the ‘start’, ‘end’, and ‘freq’ using the
             same inference as |pandas.Timedelta| taking the highest
             resolution of the three that are provided.
 
@@ -14975,7 +15883,7 @@ pandas.timedelta_range(start=None, end=None, periods=None, freq=None,
 <
 
     The `freq` parameter specifies the frequency of the TimedeltaIndex. Only
-    fixed frequencies can be passed, non-fixed frequencies such as ‘M'
+    fixed frequencies can be passed, non-fixed frequencies such as ‘M’
     (month end) will raise.
 
     >python
@@ -15023,7 +15931,7 @@ pandas.to_datetime(arg, errors='raise', dayfirst=False, yearfirst=False,
             `"year"`, `"month"`, `"day"`. The column “year” must be
             specified in 4-digit format.
 
-        errors {‘raise', ‘coerce'}, default ‘raise'
+        errors {`raise`, `coerce`}, default `raise`
             - If `'raise'`, then invalid parsing will raise an exception.
             - If `'coerce'`, then invalid parsing will be set as
               |pandas.NaT|.
@@ -15062,8 +15970,8 @@ pandas.to_datetime(arg, errors='raise', dayfirst=False, yearfirst=False,
             - If `False` (default), inputs will not be coerced to UTC.
               Timezone-naive inputs will remain naive, while timezone-aware
               ones will keep their time offsets. Limitations exist for mixed
-              offsets (typically, daylight savings), see
-              |reference-api-pandas.to_datetime-to-datetime-tz-examples|
+              offsets (typically, daylight savings), see Examples
+              https://pandas.pydata.org/docs/reference/api/pandas.to_datetime.html#to-datetime-tz-examples
               section for details.
 
             See also: pandas general documentation about
@@ -15114,7 +16022,7 @@ pandas.to_datetime(arg, errors='raise', dayfirst=False, yearfirst=False,
 
             Cannot be used alongside `format='ISO8601'` or `format='mixed'`.
 
-        unit str, default ‘ns'
+        unit str, default `ns`
             The unit of the numeric arg (Y, M, W, D, h, m, s, ms, us, ns,
             ps, fs, as). Specifies the unit of the input values when arg is
             numeric (int or float), interpreted relative to `origin`. For
@@ -15130,7 +16038,7 @@ pandas.to_datetime(arg, errors='raise', dayfirst=False, yearfirst=False,
             Only applicable to numeric input; has no effect on datetime-like
             input or when `format` is specified.
 
-        origin scalar, default ‘unix'
+        origin scalar, default `unix`
             Define the reference date. The numeric values would be parsed as
             number of units (defined by `unit`) since this reference date.
             - If `'unix'` (or POSIX) time; origin is set to 1970-01-01.
@@ -15187,7 +16095,7 @@ pandas.to_datetime(arg, errors='raise', dayfirst=False, yearfirst=False,
 
         ValueError
             When another datetime conversion error happens. For example when
-            one of ‘year', ‘month', day' columns is missing in a
+            one of ‘year’, ‘month’, day' columns is missing in a
             |pandas.DataFrame|, or when a Timezone-aware `datetime.datetime`
             https://docs.python.org/3/library/datetime.html#datetime.datetime
             is found in an array-like of mixed time offsets, and
@@ -15235,7 +16143,7 @@ pandas.to_datetime(arg, errors='raise', dayfirst=False, yearfirst=False,
     - DataFrame/dict-like are converted to |pandas.Series| with `datetime64`
       dtype. For each row a datetime is created from assembling the various
       dataframe columns. Column keys can be common abbreviations like
-      [‘year', ‘month', ‘day', ‘minute', ‘second', ‘ms', ‘us', ‘ns']) or
+      [‘year’, ‘month’, ‘day’, ‘minute’, ‘second’, ‘ms’, ‘us’, ‘ns’]) or
       plurals of the same.
 
     The following causes are responsible for `datetime.datetime`
@@ -15259,8 +16167,8 @@ pandas.to_datetime(arg, errors='raise', dayfirst=False, yearfirst=False,
     Handling various input formats
 
     Assembling a datetime from multiple columns of a |pandas.DataFrame|. The
-    keys can be common abbreviations like [‘year', ‘month', ‘day', ‘minute',
-    ‘second', ‘ms', ‘us', ‘ns']) or plurals of the same
+    keys can be common abbreviations like [‘year’, ‘month’, ‘day’, ‘minute’,
+    ‘second’, ‘ms’, ‘us’, ‘ns’]) or plurals of the same
 
     >python
         >>> df = pd.DataFrame({"year": [2015, 2016], "month": [2, 3], "day": [4, 5]})
@@ -15425,31 +16333,31 @@ pandas.to_numeric(arg, errors='raise', downcast=None,
         arg scalar, list, tuple, 1-d array, Index, or Series
             Argument to be converted.
 
-        errors {‘raise', ‘coerce'}, default ‘raise'
-            - If ‘raise', then invalid parsing will raise an exception.
-            - If ‘coerce', then invalid parsing will be set as NaN.
+        errors {`raise`, `coerce`}, default `raise`
+            - If ‘raise’, then invalid parsing will raise an exception.
+            - If ‘coerce’, then invalid parsing will be set as NaN.
 
         downcast str, default None
-            Can be ‘integer', ‘signed', ‘unsigned', or ‘float'. If not None,
+            Can be ‘integer’, ‘signed’, ‘unsigned’, or ‘float’. If not None,
             and if the data has been successfully cast to a numerical dtype
             (or if the data was numeric to begin with), downcast that
             resulting data to the smallest numerical dtype possible
             according to the following rules:
-            - ‘integer' or ‘signed': smallest signed int dtype (min.:
+            - ‘integer’ or ‘signed’: smallest signed int dtype (min.:
               np.int8)
-            - ‘unsigned': smallest unsigned int dtype (min.: np.uint8)
-            - ‘float': smallest float dtype (min.: np.float32)
+            - ‘unsigned’: smallest unsigned int dtype (min.: np.uint8)
+            - ‘float’: smallest float dtype (min.: np.float32)
 
             As this behaviour is separate from the core conversion to
             numeric values, any errors raised during the downcasting will be
-            surfaced regardless of the value of the ‘errors' input.
+            surfaced regardless of the value of the ‘errors’ input.
 
             In addition, downcasting will only occur if the size of the
             resulting data's dtype is strictly larger than the dtype it is
             to be cast to, so if none of the dtypes checked satisfy that
             specification, no downcasting will be performed on the data.
 
-        dtype_backend {‘numpy_nullable', ‘pyarrow'}
+        dtype_backend {`numpy_nullable`, `pyarrow`}
             Back-end data type applied to the result (still experimental).
             If not specified, the default behavior is to not use nullable
             data types. If specified, the behavior is as follows:
@@ -15587,21 +16495,21 @@ pandas.to_timedelta(arg, unit=None, errors='raise')
 
             Possible values:
 
-            - ‘W'
-            - ‘D' / ‘days' / ‘day'
-            - ‘hours' / ‘hour' / ‘hr' / ‘h'
-            - ‘m' / ‘minute' / ‘min' / ‘minutes'
-            - ‘s' / ‘seconds' / ‘sec' / ‘second'
-            - ‘ms' / ‘milliseconds' / ‘millisecond' / ‘milli' / ‘millis'
-            - ‘us' / ‘microseconds' / ‘microsecond' / ‘micro' / ‘micros'
-            - ‘ns' / ‘nanoseconds' / ‘nano' / ‘nanos' / ‘nanosecond'
+            - ‘W’
+            - ‘D’ / ‘days’ / ‘day’
+            - ‘hours’ / ‘hour’ / ‘hr’ / ‘h’
+            - ‘m’ / ‘minute’ / ‘min’ / ‘minutes’
+            - ‘s’ / ‘seconds’ / ‘sec’ / ‘second’
+            - ‘ms’ / ‘milliseconds’ / ‘millisecond’ / ‘milli’ / ‘millis’
+            - ‘us’ / ‘microseconds’ / ‘microsecond’ / ‘micro’ / ‘micros’
+            - ‘ns’ / ‘nanoseconds’ / ‘nano’ / ‘nanos’ / ‘nanosecond’
 
             Must not be specified when arg contains strings and
             `errors="raise"`.
 
-        errors {‘raise', ‘coerce'}, default ‘raise'
-            - If ‘raise', then invalid parsing will raise an exception.
-            - If ‘coerce', then invalid parsing will be set as NaT.
+        errors {`raise`, `coerce`}, default `raise`
+            - If ‘raise’, then invalid parsing will raise an exception.
+            - If ‘coerce’, then invalid parsing will be set as NaT.
 
     Returns: ~
         timedelta
@@ -17782,7 +18690,7 @@ BaseOffset.name
 
       `.name` property is deprecated. Use `.rule_code` instead.
 
-    This is typically a short string alias (e.g., ‘h' for hourly, ‘D' for
+    This is typically a short string alias (e.g., ‘h’ for hourly, ‘D’ for
     daily) used to identify the offset type, regardless of the n multiplier.
 
       See also: ~
@@ -17976,17 +18884,17 @@ BaseOffset.rule_code
     Return a string representing the base frequency.
 
     This property provides a short string code that identifies the type of
-    frequency offset, such as ‘h' for hourly, ‘D' for daily, or ‘W' for
+    frequency offset, such as ‘h’ for hourly, ‘D’ for daily, or ‘W’ for
     weekly. This code is used internally for frequency string
     representations and parsing.
 
       See also: ~
 
       `tseries.offsets.Hour.rule_code`
-          Returns a string representing the base frequency of ‘h'.
+          Returns a string representing the base frequency of ‘h’.
 
       `tseries.offsets.Day.rule_code`
-          Returns a string representing the base frequency of ‘D'.
+          Returns a string representing the base frequency of ‘D’.
 
     Examples: ~
 
@@ -18266,7 +19174,7 @@ BusinessDay.weekmask
     week are considered business days. For non-custom business offsets
     (e.g., standard BusinessDay, BusinessHour), this will be None. For
     custom business day offsets, this returns the weekmask that was
-    specified or the default ‘Mon Tue Wed Thu Fri'.
+    specified or the default ‘Mon Tue Wed Thu Fri’.
 
     Returns: ~
         str or None
@@ -18523,10 +19431,10 @@ class pandas.tseries.offsets.BusinessHour
             Normalize start/end dates to midnight before generating date
             range.
 
-        start str, time, or list of str/time, default “09:00”
+        start str, time, or list of str/time, default `09:00`
             Start time of your custom business hour in 24h format.
 
-        end str, time, or list of str/time, default: “17:00”
+        end str, time, or list of str/time, default: `17:00`
             End time of your custom business hour in 24h format.
 
         offset timedelta, default timedelta(0)
@@ -18673,7 +19581,7 @@ BusinessHour.weekmask
     week are considered business days. For non-custom business offsets
     (e.g., standard BusinessDay, BusinessHour), this will be None. For
     custom business day offsets, this returns the weekmask that was
-    specified or the default ‘Mon Tue Wed Thu Fri'.
+    specified or the default ‘Mon Tue Wed Thu Fri’.
 
     Returns: ~
         str or None
@@ -19014,7 +19922,7 @@ class pandas.tseries.offsets.CustomBusinessDay(n=1, normalize=False,
             Normalize start/end dates to midnight before generating date
             range.
 
-        weekmask str, Default ‘Mon Tue Wed Thu Fri'
+        weekmask str, Default ‘Mon Tue Wed Thu Fri’
             Weekmask of valid business days, passed to
             `numpy.busdaycalendar`.
 
@@ -19141,7 +20049,7 @@ CustomBusinessDay.weekmask
     week are considered business days. For non-custom business offsets
     (e.g., standard BusinessDay, BusinessHour), this will be None. For
     custom business day offsets, this returns the weekmask that was
-    specified or the default ‘Mon Tue Wed Thu Fri'.
+    specified or the default ‘Mon Tue Wed Thu Fri’.
 
     Returns: ~
         str or None
@@ -19395,7 +20303,7 @@ class pandas.tseries.offsets.CustomBusinessHour
             Normalize start/end dates to midnight before generating date
             range.
 
-        weekmask str, Default ‘Mon Tue Wed Thu Fri'
+        weekmask str, Default ‘Mon Tue Wed Thu Fri’
             Weekmask of valid business days, passed to
             `numpy.busdaycalendar`.
 
@@ -19406,10 +20314,10 @@ class pandas.tseries.offsets.CustomBusinessHour
         calendar np.busdaycalendar
             Calendar to integrate.
 
-        start str, time, or list of str/time, default “09:00”
+        start str, time, or list of str/time, default `09:00`
             Start time of your custom business hour in 24h format.
 
-        end str, time, or list of str/time, default: “17:00”
+        end str, time, or list of str/time, default: `17:00`
             End time of your custom business hour in 24h format.
 
         offset timedelta, default timedelta(0)
@@ -19586,7 +20494,7 @@ CustomBusinessHour.weekmask
     week are considered business days. For non-custom business offsets
     (e.g., standard BusinessDay, BusinessHour), this will be None. For
     custom business day offsets, this returns the weekmask that was
-    specified or the default ‘Mon Tue Wed Thu Fri'.
+    specified or the default ‘Mon Tue Wed Thu Fri’.
 
     Returns: ~
         str or None
@@ -19815,7 +20723,7 @@ class pandas.tseries.offsets.CustomBusinessMonthBegin(n=1, normalize=False,
         normalize bool, default False
             Normalize start dates to midnight before generating date range.
 
-        weekmask str, Default ‘Mon Tue Wed Thu Fri'
+        weekmask str, Default ‘Mon Tue Wed Thu Fri’
             Weekmask of valid business days, passed to
             `numpy.busdaycalendar`.
 
@@ -19958,7 +20866,7 @@ CustomBusinessMonthBegin.weekmask
     week are considered business days. For non-custom business offsets
     (e.g., standard BusinessDay, BusinessHour), this will be None. For
     custom business day offsets, this returns the weekmask that was
-    specified or the default ‘Mon Tue Wed Thu Fri'.
+    specified or the default ‘Mon Tue Wed Thu Fri’.
 
     Returns: ~
         str or None
@@ -20187,7 +21095,7 @@ class pandas.tseries.offsets.CustomBusinessMonthEnd(n=1, normalize=False,
         normalize bool, default False
             Normalize end dates to midnight before generating date range.
 
-        weekmask str, Default ‘Mon Tue Wed Thu Fri'
+        weekmask str, Default ‘Mon Tue Wed Thu Fri’
             Weekmask of valid business days, passed to
             `numpy.busdaycalendar`.
 
@@ -20330,7 +21238,7 @@ CustomBusinessMonthEnd.weekmask
     week are considered business days. For non-custom business offsets
     (e.g., standard BusinessDay, BusinessHour), this will be None. For
     custom business day offsets, this returns the weekmask that was
-    specified or the default ‘Mon Tue Wed Thu Fri'.
+    specified or the default ‘Mon Tue Wed Thu Fri’.
 
     Returns: ~
         str or None
@@ -20757,7 +21665,7 @@ class pandas.tseries.offsets.FY5253
         startingMonth int {1, 2, ... 12}, default 1
             The month in which the fiscal year ends.
 
-        variation str, default “nearest”
+        variation str, default `nearest`
             Method of employing 4-4-5 calendar.
 
             There are two options:
@@ -21032,7 +21940,7 @@ class pandas.tseries.offsets.FY5253Quarter
         qtr_with_extra_week int {1, 2, 3, 4}, default 1
             The quarter number that has the leap or 14 week when needed.
 
-        variation str, default “nearest”
+        variation str, default `nearest`
             Method of employing 4-4-5 calendar.
 
             There are two options:
@@ -22913,7 +23821,7 @@ pandas.util.hash_array(vals, encoding='utf8', hash_key='0123456789123456',
         vals ndarray or ExtensionArray
             The input array to hash.
 
-        encoding str, default ‘utf8'
+        encoding str, default `utf8`
             Encoding for data & key when strings.
 
         hash_key str, default _default_hash_key
@@ -22964,7 +23872,7 @@ pandas.util.hash_pandas_object(obj, index=True, encoding='utf8',
             label, so the same value at a different index position will
             produce a different hash.
 
-        encoding str, default ‘utf8'
+        encoding str, default `utf8`
             Encoding for data & key when strings.
 
         hash_key str, default _default_hash_key
@@ -23039,7 +23947,7 @@ pandas.wide_to_long(df, stubnames, i, j, sep='', suffix='\\d+')
 
     Less flexible but more user-friendly than melt.
 
-    With stubnames [‘A', ‘B'], this function expects to find one or more
+    With stubnames [‘A’, ‘B’], this function expects to find one or more
     group of columns with format A-suffix1, A-suffix2,..., B-suffix1,
     B-suffix2,... You specify what you want to call this suffix in the
     resulting long format with j (for example j='year')
@@ -23070,10 +23978,10 @@ pandas.wide_to_long(df, stubnames, i, j, sep='', suffix='\\d+')
             format. For example, if your column names are A-suffix1,
             A-suffix2, you can strip the hyphen by specifying sep='-'.
 
-        suffix str, default ‘\d+'
-            A regular expression capturing the wanted suffixes. ‘\d+'
+        suffix str, default ‘\d+’
+            A regular expression capturing the wanted suffixes. ‘\d+’
             captures numeric suffixes. Suffixes with no numbers could be
-            specified with the negated character class ‘\D+'. You can also
+            specified with the negated character class ‘\D+’. You can also
             further disambiguate suffixes, for example, if your wide
             variables are of the form A-one, B-two,.., and you have an
             unrelated column A-rating, you can ignore the last one by

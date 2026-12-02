@@ -2338,6 +2338,9 @@ Overview of the Reinforcement Learning Computation Flow
 5. update: Based on the computed R_N, ref logprob, and logprob, compute the
    optimization function and policy gradient, and update the actor model.
 
+rl_data_stream
+https://github.com/wucong25/verl-data/blob/main/en/figures/rl_data_stream.png
+
 *dev_guide-performance-ascend_performance_analysis_guide-enabling-the-profiling-tool*
 ENABLING THE PROFILING TOOL
 
@@ -2363,6 +2366,9 @@ Overall Performance Overview Analysis
 - Value: Quickly grasp the time proportion of different stages.
 - Demo:
 
+Bubble_analysis
+https://github.com/wucong25/verl-data/blob/main/en/figures/Bubble_analysis.png
+
 *dev_guide-performance-ascend_performance_analysis_guide-load-balancing-analysis*
 2. Load Balancing Analysis
 
@@ -2371,6 +2377,9 @@ Overall Performance Overview Analysis
   Rollout phase.
 - Value: Quickly identify load imbalance issues.
 - Demo:
+
+Load_Balancing_Analysis
+https://github.com/chengminhua/verl_data/raw/main/MindStudio_Insight_use/Load_Balancing_Analysis.gif
 
 *dev_guide-performance-ascend_performance_analysis_guide-cluster-overall-performance-analysis*
 3. Cluster Overall Performance Analysis
@@ -2381,6 +2390,9 @@ Overall Performance Overview Analysis
 - Guide: rl_analysis documentation
   https://gitcode.com/Ascend/mstt/blob/pre-research/profiler/msprof_analyze/docs/features/rl_analysis.md
 - Demo:
+
+Cluster%20Performance%20Analysis
+https://github.com/chengminhua/verl_data/raw/main/MindStudio_Insight_use/Cluster%20Performance%20Analysis.png
 
 *dev_guide-performance-ascend_performance_analysis_guide-fine-grained-analysis*
 Fine-Grained Analysis
@@ -2398,6 +2410,9 @@ Performance Analysis
   tool for AI tuning), and supports mouse-interactive analysis.
 - Demo:
 
+performance%20analysis
+https://github.com/chengminhua/verl_data/raw/main/MindStudio_Insight_use/performance%20analysis.png
+
      *dev_guide-performance-ascend_performance_analysis_guide-memory-analysis*
 Memory Analysis
 
@@ -2411,6 +2426,9 @@ Analyzing System Memory Changes with Profiling Combined with the Call Stack
 - Demo: Analyze memory changes in combination with the call stack. The
   effect is shown below:
 
+in-memory%20analytics
+https://github.com/chengminhua/verl_data/raw/main/MindStudio_Insight_use/in-memory%20analytics.gif
+
 *dev_guide-performance-ascend_performance_analysis_guide-deep-memory-analysis-with-the-msleaks-tool*
 Deep Memory Analysis with the msleaks Tool
 
@@ -2420,6 +2438,9 @@ Deep Memory Analysis with the msleaks Tool
   chart/memory block diagram, and directly map it to the call stack,
   enabling deep analysis of framework memory usage.
 - Demo:
+
+msleaks
+https://github.com/chengminhua/verl_data/raw/main/MindStudio_Insight_use/msleaks.gif
 
 *dev_guide-performance-ascend_performance_analysis_guide-performance-analysis-cases*
 PERFORMANCE ANALYSIS CASES
@@ -2437,11 +2458,17 @@ lines are all skewed, it proves that the set signal comes earlier than the
 wait signal, and the NPU executes as soon as it is ready, which is actually
 device bound:
 
+host_bound_1
+https://github.com/chengminhua/verl_data/raw/main/MindStudio_Insight_use/host_bound_1.png
+
 If diagnosed as host bound, we can open the CPU side and find the dispatch
 time of each operator. Note that you need to find the cumulative value of
 all CPU time, not a single layer, because the first call takes a long time.
 For example, for GmmSwigluQuant in the figure below, the first call on the
 CPU takes 1ms, and each subsequent call only takes 200μs.
+
+host_bound_2
+https://github.com/chengminhua/verl_data/raw/main/MindStudio_Insight_use/host_bound_2.png
 
 At this point, some operators are carrying a heavy load while others are
 dragging behind, and the latter outnumber the former. We prioritize finding
@@ -2484,6 +2511,9 @@ matrix multiplication task into two (provided the combined time of the two
 is not much worse than before, and the core-splitting strategy does not
 cause issues), thereby completely eliminating the slice/split operation.
 
+network_1
+https://github.com/chengminhua/verl_data/raw/main/MindStudio_Insight_use/network_1.png
+
 As a negative example, consider Rmsnorm(fp16)+Cast(fp16->fp32)+Matmul(fp32).
 Although Rmsnorm has fp16 inputs and outputs, internally it computes in fp32
 to preserve the precision of accumulation. If the Cast is fused into
@@ -2495,6 +2525,9 @@ violates the principle (the core input and output should be of the same data
 type). Unless we can frequently find such a structure in widely-used
 open-source models, proving its universality, the operator team will not
 allow such an operator.
+
+network_2
+https://github.com/chengminhua/verl_data/raw/main/MindStudio_Insight_use/network_2.png
 
 *dev_guide-performance-ascend_performance_analysis_guide-operator-performance-initial-diagnosis*
 3. Operator Performance Initial Diagnosis
@@ -2518,6 +2551,9 @@ Taking the figure below as an example, the first row is an FA operator and
 the second row is a Matmul operator. FA achieves 88.1% utilization on the
 vec pipeline, and the Matmul operator achieves 89.8% utilization on the mac
 pipeline. Their performance can be considered acceptable.
+
+Operator%20performance
+https://github.com/chengminhua/verl_data/raw/main/MindStudio_Insight_use/Operator%20performance.png
 
 *dev_guide-performance-ascend_performance_analysis_guide-affinity-shape-adjustment*
 4. Affinity Shape Adjustment
@@ -2946,6 +2982,8 @@ computation exhibits high-frequency and repetitive characteristics:
 These characteristics cause full profiling to produce massive and repetitive
 operator records. As shown in the figure below:
 
+Schematic of massive repetitive operator records produced by full profiling
+https://raw.githubusercontent.com/mengchengTang/verl-data/master/verl_ascend_profiler.png
 Even with `discrete` mode enabled, a single stage's performance data file
 can still reach several TB, leading to parsing failures or visualization
 tool lag.
@@ -3411,6 +3449,8 @@ operator dispatch queue, defaulting to Level 1. This configuration can
 reduce host dispatch time and can be used to alleviate the issue of
 excessive overall free time caused by dispatch.
 
+Figure source:
+https://github.com/wucong25/verl-data/blob/main/en/figures/perf_tuning_task_queue.png
 Level 0: Dispatch pipeline optimization is not enabled.
 
 Level 1: Splits operator dispatch tasks into two stages. Some tasks (mainly
@@ -4831,18 +4871,18 @@ account_for_embedding_in_pipeline_  parallelism, the input embedding layer is
 split                               treated as a standard Transformer layer.
                                     Default is False.
 actor_rollout_ref.actor.megatron.   The granularity of activation
-override_transformer_config.        recomputation, options are ‘full',
-recompute_granularity               ‘selective' and ‘none'. ‘full' means
+override_transformer_config.        recomputation, options are ‘full’,
+recompute_granularity               ‘selective’ and ‘none’. ‘full’ means
                                     recomputing the entire transformer layer,
-                                    ‘selective' means only recomputing the
+                                    ‘selective’ means only recomputing the
                                     core attention part of the transformer
-                                    layer. Default is ‘none'.
+                                    layer. Default is `none`.
 actor_rollout_ref.actor.megatron.   This parameter takes effect only when
-override_transformer_config.        recompute_granularity is set to ‘full',
-recompute_method                    options are ‘uniform', ‘block'. Default is
+override_transformer_config.        recompute_granularity is set to ‘full’,
+recompute_method                    options are ‘uniform’, ‘block’. Default is
                                     None.
 actor_rollout_ref.actor.megatron.   This parameter takes effect only when
-override_transformer_config.        recompute_granularity is set to ‘full',
+override_transformer_config.        recompute_granularity is set to ‘full’,
 recompute_num_layers                default is None. If recompute_method is
                                     set to uniform, this parameter means the
                                     number of transformer layers in each
@@ -8165,6 +8205,9 @@ First, let's look at enabling only ACLgraph, as follows:
 After `FULL_DECODE_ONLY` is successfully enabled, the following output
 appears:
 
+FULL_DECODE_ONLY result
+https://github.com/wucong25/verl-data/blob/main/ascend_acl_graph.png
+
 `cudagraph_capture_sizes` Parameter Setting Guide
 
 The values set in cudagraph_capture_sizes correspond to batch sizes. Here,
@@ -8174,10 +8217,16 @@ tokens.
 
 The default generated algorithm is as follows, for reference:
 
+cudagraph_capture_sizes
+https://github.com/wucong25/verl-data/blob/main/ascend_set_cudagraph_sizes.png
+
 *model_support-examples-gspo_optimization_practice-inference-backend-switching*
 Inference Backend Switching
 
 Usage: `export VLLM_ATTENTION_BACKEND=XFORMERS`
+
+VLLM_ATTENTION_BACKEND
+https://github.com/wucong25/verl-data/blob/main/ascend_vllm_attn_backend.png
 
 Note: Some backends are not supported in older vllm-ascend versions.
 
@@ -8213,6 +8262,8 @@ The following describes two expansion mechanisms:
             *model_support-examples-gspo_optimization_practice-host-expansion*
 HOST Expansion
 
+image-20260113194257095
+https://github.com/wucong25/verl-data/blob/main/en/figures/ascend_task_queue1.png
 - The software stack runs on the host CPU, expanding communication
   algorithms into individual tasks.
 - Each task calls the runtime interface and is dispatched to the device's
@@ -8227,6 +8278,8 @@ HOST Expansion
  *model_support-examples-gspo_optimization_practice-aicpu-mechanism-expansion*
 AICPU Mechanism Expansion
 
+image-20260113194333218
+https://github.com/wucong25/verl-data/blob/main/en/figures/ascend_task_queue3.png
 - The host side does not dispatch individual tasks. Instead, it treats
   communication operators as kernels and places them on the communication
   operator kernel queue.
@@ -8247,6 +8300,9 @@ TASK_QUEUE_ENABLE: dispatch optimization. Set to 1 for graph mode (that is,
 when graph mode is enabled, set this to 1), and 2 for non-graph mode.
 
 Schematic diagram:
+
+ascend task queue
+https://github.com/wucong25/verl-data/blob/main/en/figures/ascend_task_queue2.png
 
  *model_support-examples-gspo_optimization_practice-cpu-affinity-optimization*
 CPU Affinity Optimization
@@ -8309,6 +8365,9 @@ VLLM_ASCEND_ENABLE_PREFETCH_MLP
 Usage: `export VLLM_ASCEND_ENABLE_PREFETCH_MLP=1`
 
 Enables the weight prefetch mechanism for MLP layers.
+
+image-20251124173132677
+https://github.com/wucong25/verl-data/blob/main/en/figures/ascend_prefetch.png
 
 *model_support-examples-gspo_optimization_practice-verl-framework-parameter-settings*
 verl Framework Parameter Settings
@@ -8662,13 +8721,18 @@ HARDWARE AND PARALLEL CONFIGURATION
 The example scripts use the following default NPU configuration, which can
 be overridden through environment variables with the same name:
 
-model              nnodes  devices  TP  PP  CP  EP  ETP  GEN_DP  GEN_TP  GEN_EP
-                           per
+model              nnodes  devices per     TP  PP  CP  EP  ETP  GEN_DP  GEN_TP
                            node
------------------  ------  -------  --  --  --  --  ---  ------  ------  ------
-Qwen3.5-35B-A3B    1       16       2   2   1   8   1    1       8       1
-Qwen3.5-122B-A10B  4       16       2   4   1   16  1    1       16      1
-Qwen3.5-397B-A17B  16      16       2   4   1   64  1    16      16      256
+-----------------  ------  --------------  --  --  --  --  ---  ------  ------
+Qwen3.5-35B-A3B    1       16              2   2   1   8   1    1       8
+Qwen3.5-122B-A10B  4       16              2   4   1   16  1    1       16
+Qwen3.5-397B-A17B  16      16              2   4   1   64  1    16      16
+
+model                                                                   GEN_EP
+----------------------------------------------------------------------  ------
+Qwen3.5-35B-A3B                                                         1
+Qwen3.5-122B-A10B                                                       1
+Qwen3.5-397B-A17B                                                       256
 
       *model_support-examples-qwen3_5_megatron_npu-data-and-model-preparation*
 DATA AND MODEL PREPARATION
@@ -8804,225 +8868,143 @@ Last updated: 09/21/2026.
           *en-model_support-model_and_algorithm_support-table-1-rl-algorithms*
 TABLE 1 RL ALGORITHMS
 
-No.  model               algorithm      download  actor.strategy  rollout.name  shell     Usage  hardware
-                                        link                                    location  Guide
----  ------------------  -------------  --------  --------------  ------------  --------  -----  -----------
-1    Qwen2.5-7B-         DAPO           7B        FSDP            vllm          link      -      Atlas A2
-     Instruct                                                                                    training
-                                                                                                 products,
-                                                                                                 Atlas A3
-                                                                                                 training
-                                                                                                 products
-2    Qwen2.5-VL-3B-      DAPO           3B        FSDP2           vllm          link      -      Atlas A2
-     Instruct                                                                                    training
-                                                                                                 products
-3    Qwen2.5-VL-7B-      GRPO           7B        FSDP            vllm          link      -      Atlas A2
-     Instruct                                                                                    training
-                                                                                                 products,
-                                                                                                 Atlas A3
-                                                                                                 training
-                                                                                                 products
-4    Qwen2.5-VL-7B-      GRPO           7B        FSDP            sglang        link      -      Atlas A2
-     Instruct                                                                                    training
-                                                                                                 products,
-                                                                                                 Atlas A3
-                                                                                                 training
-                                                                                                 products
-5    Qwen2.5-VL-7B-      DAPO           7B        FSDP2           vllm          link      -      Atlas A2
-     Instruct                                                                                    training
-                                                                                                 products
-6    Qwen2.5-32B         GRPO           32B       FSDP            vllm          link      -      Atlas A2
-                                                                                                 training
-                                                                                                 products,
-                                                                                                 Atlas A3
-                                                                                                 training
-                                                                                                 products
-7    Qwen2.5-32B         DAPO           32B       FSDP            vllm          link      -      Atlas A2
-                                                                                                 training
-                                                                                                 products,
-                                                                                                 Atlas A3
-                                                                                                 training
-                                                                                                 products
-8    Qwen2.5-32B         DAPO           32B       FSDP2           vllm          link      -      Atlas A2
-                                                                                                 training
-                                                                                                 products,
-                                                                                                 Atlas A3
-                                                                                                 training
-                                                                                                 products
-9    Qwen2.5-32B         DAPO           32B       FSDP2           vllm          link      -      Atlas A2
-                                                                                                 training
-                                                                                                 products,
-                                                                                                 Atlas A3
-                                                                                                 training
-                                                                                                 products
-10   Qwen2.5-VL-32B-     DAPO           32B       FSDP2           vllm          link      -      Atlas A2
-     Instruct                                                                                    training
-                                                                                                 products,
-                                                                                                 Atlas A3
-                                                                                                 training
-                                                                                                 products
-11   Qwen3-4B            GRPO           4B        FSDP            vllm          link      -      Atlas A2
-                                                                                                 training
-                                                                                                 products,
-                                                                                                 Atlas A3
-                                                                                                 training
-                                                                                                 products
-12   Qwen3-8B            GRPO           8B        FSDP            vllm          link      -      Atlas A2
-                                                                                                 training
-                                                                                                 products
-13   Qwen3-8B            GRPO           8B        FSDP            sglang        link      -      Atlas A2
-                                                                                                 training
-                                                                                                 products
-14   Qwen3-8B            PPO            8B        FSDP            vllm          link      -      Atlas A2
-                                                                                                 training
-                                                                                                 products
-15   Qwen3-8B            SAPO           8B        FSDP            vllm          link      -      Atlas A2
-                                                                                                 training
-                                                                                                 products,
-                                                                                                 Atlas A3
-                                                                                                 training
-                                                                                                 products
-16   Qwen3-8B            GSPO           8B        FSDP2           vllm          link      -      Atlas A2
-                                                                                                 training
-                                                                                                 products,
-                                                                                                 Atlas A3
-                                                                                                 training
-                                                                                                 products
-18   Qwen3-8B            GRPO(One_      8B        FSDP2           vllm          link      -      Atlas A2
-                         Step_Off_                                                               training
-                         Policy)                                                                 products,
-                                                                                                 Atlas A3
-                                                                                                 training
-                                                                                                 products
-19   Qwen3-8B-Base       DAPO           8B        FSDP            vllm          link      -      Atlas A2
-                                                                                                 training
-                                                                                                 products,
-                                                                                                 Atlas A3
-                                                                                                 training
-                                                                                                 products
-20   Qwen3-14B-Base      DAPO           14B       FSDP            vllm          link      -      Atlas A2
-                                                                                                 training
-                                                                                                 products,
-                                                                                                 Atlas A3
-                                                                                                 training
-                                                                                                 products
-21   Qwen3-30B-A3B       DAPO           30B       FSDP            vllm          link      -      Atlas A2
-                                                                                                 training
-                                                                                                 products,
-                                                                                                 Atlas A3
-                                                                                                 training
-                                                                                                 products
-22   Qwen3-30B-A3B-Base  DAPO           30B       FSDP            vllm          link      -      Atlas A2
-                                                                                                 training
-                                                                                                 products,
-                                                                                                 Atlas A3
-                                                                                                 training
-                                                                                                 products
-23   Qwen3-30B-A3B       GRPO           30B       Megatron        sglang        link      -      Atlas A2
-                                                                                                 training
-                                                                                                 products,
-                                                                                                 Atlas A3
-                                                                                                 training
-                                                                                                 products
-25   Qwen3-30B-A3B       DAPO           30B       Megatron        vllm          link      -      Atlas A2
-                                                                                                 training
-                                                                                                 products,
-                                                                                                 Atlas A3
-                                                                                                 training
-                                                                                                 products
-26   Qwen3-30B-A3B       GRPO           30B       FSDP            vllm          link      -      Atlas A2
-                         (fully_async)                                                           training
-                                                                                                 products,
-                                                                                                 Atlas A3
-                                                                                                 training
-                                                                                                 products
-27   Qwen3-32B           GRPO           32B       FSDP            vllm          link      -      Atlas A2
-                                                                                                 training
-                                                                                                 products,
-                                                                                                 Atlas A3
-                                                                                                 training
-                                                                                                 products
-29   Qwen3-235B-A22B     GRPO           235B      Megatron        vllm          link      -      Atlas A2
-                                                                                                 training
-                                                                                                 products,
-                                                                                                 Atlas A3
-                                                                                                 training
-                                                                                                 products
-30   Qwen3-235B-A22B-    GRPO           235B      Megatron        vllm          link      -      Atlas A2
-     Instruct-2507                                                                               training
-                                                                                                 products,
-                                                                                                 Atlas A3
-                                                                                                 training
-                                                                                                 products
-31   Qwen3-VL-8B-        GRPO           8B        FSDP2           vllm          link      -      Atlas A2
-     Instruct                                                                                    training
-                                                                                                 products,
-                                                                                                 Atlas A3
-                                                                                                 training
-                                                                                                 products
-32   Qwen3-VL-8B-        GRPO           8B        FSDP2           vllm          link      -      Atlas A2
-     Instruct            (fully_async)                                                           training
-                                                                                                 products,
-                                                                                                 Atlas A3
-                                                                                                 training
-                                                                                                 products
-33   Qwen3-VL-30B-A3B-   GRPO           30B       FSDP2           vllm          link      -      Atlas A2
-     Instruct                                                                                    training
-                                                                                                 products,
-                                                                                                 Atlas A3
-                                                                                                 training
-                                                                                                 products
-34   Qwen3-VL-30B-A3B-   DAPO           30B       FSDP2           vllm          link      -      Atlas A2
-     Instruct                                                                                    training
-                                                                                                 products,
-                                                                                                 Atlas A3
-                                                                                                 training
-                                                                                                 products
-35   Qwen3.5-27B         GRPO           27B       FSDP2           vllm          link      -      Atlas A2
-                                                                                                 training
-                                                                                                 products,
-                                                                                                 Atlas A3
-                                                                                                 training
-                                                                                                 products
-36   Qwen3.5-35B-A3B     GRPO           35B       FSDP2           vllm          link      -      Atlas A2
-                                                                                                 training
-                                                                                                 products,
-                                                                                                 Atlas A3
-                                                                                                 training
-                                                                                                 products
-37   Qwen3.5-122B-A10B   GRPO           122B      Megatron        vllm          link      link   Atlas A3
-                                                                                                 training
-                                                                                                 products
-38   Qwen3-Next-80B-     GRPO           80B       FSDP2           vllm          link      -      Atlas A2
-     A3B-Instruct                                                                                training
-                                                                                                 products,
-                                                                                                 Atlas A3
-                                                                                                 training
-                                                                                                 products
-39   DeepSeek-V3         DAPO           671B      Megatron        vllm          link      link   Atlas A3
-                                                                                                 training
-                                                                                                 products
-40   Qwen3-1.7B          GRPO           1.7B      VeOmni          vllm          link      -      Atlas A3
-                                                                                                 training
-                                                                                                 products
-41   Qwen3-30B-A3B       GRPO           30B       VeOmni          vllm          link      -      Atlas A3
-                                                                                                 training
-                                                                                                 products
-42   Qwen3-VL-30B-A3B-   GRPO           30B       VeOmni          vllm          link      -      Atlas A3
-     Instruct                                                                                    training
-                                                                                                 products
-43   DeepSeek-V4-Flash   GRPO           284B      MindSpeed-llm   vllm          link      -      Atlas A3
-                                                                                                 training
-                                                                                                 products
-44   DeepSeek-V4-Flash   GRPO           284B      MindSpeed-llm   vllm          link      -      Ascend
-                                                                                                 950PR&950DT
-                                                                                                 products
-45   Qwen3.8-27B         GRPO           27B       Megatron        vllm          link      -      Atlas A3
-                                                                                                 training
-                                                                                                 products
-46   GLM-5.2             GRPO           753B      Megatron        vllm          link      -      Atlas A3
-                                                                                                 training
-                                                                                                 products
+No.  model               algorithm      download  actor.strategy  rollout.name
+                                        link
+---  ------------------  -------------  --------  --------------  ------------
+1    Qwen2.5-7B-         DAPO           7B        FSDP            vllm
+     Instruct
+2    Qwen2.5-VL-3B-      DAPO           3B        FSDP2           vllm
+     Instruct
+3    Qwen2.5-VL-7B-      GRPO           7B        FSDP            vllm
+     Instruct
+4    Qwen2.5-VL-7B-      GRPO           7B        FSDP            sglang
+     Instruct
+5    Qwen2.5-VL-7B-      DAPO           7B        FSDP2           vllm
+     Instruct
+6    Qwen2.5-32B         GRPO           32B       FSDP            vllm
+7    Qwen2.5-32B         DAPO           32B       FSDP            vllm
+8    Qwen2.5-32B         DAPO           32B       FSDP2           vllm
+9    Qwen2.5-32B         DAPO           32B       FSDP2           vllm
+10   Qwen2.5-VL-32B-     DAPO           32B       FSDP2           vllm
+     Instruct
+11   Qwen3-4B            GRPO           4B        FSDP            vllm
+12   Qwen3-8B            GRPO           8B        FSDP            vllm
+13   Qwen3-8B            GRPO           8B        FSDP            sglang
+14   Qwen3-8B            PPO            8B        FSDP            vllm
+15   Qwen3-8B            SAPO           8B        FSDP            vllm
+16   Qwen3-8B            GSPO           8B        FSDP2           vllm
+18   Qwen3-8B            GRPO(One_      8B        FSDP2           vllm
+                         Step_Off_
+                         Policy)
+19   Qwen3-8B-Base       DAPO           8B        FSDP            vllm
+20   Qwen3-14B-Base      DAPO           14B       FSDP            vllm
+21   Qwen3-30B-A3B       DAPO           30B       FSDP            vllm
+22   Qwen3-30B-A3B-Base  DAPO           30B       FSDP            vllm
+23   Qwen3-30B-A3B       GRPO           30B       Megatron        sglang
+25   Qwen3-30B-A3B       DAPO           30B       Megatron        vllm
+26   Qwen3-30B-A3B       GRPO           30B       FSDP            vllm
+                         (fully_async)
+27   Qwen3-32B           GRPO           32B       FSDP            vllm
+29   Qwen3-235B-A22B     GRPO           235B      Megatron        vllm
+30   Qwen3-235B-A22B-    GRPO           235B      Megatron        vllm
+     Instruct-2507
+31   Qwen3-VL-8B-        GRPO           8B        FSDP2           vllm
+     Instruct
+32   Qwen3-VL-8B-        GRPO           8B        FSDP2           vllm
+     Instruct            (fully_async)
+33   Qwen3-VL-30B-A3B-   GRPO           30B       FSDP2           vllm
+     Instruct
+34   Qwen3-VL-30B-A3B-   DAPO           30B       FSDP2           vllm
+     Instruct
+35   Qwen3.5-27B         GRPO           27B       FSDP2           vllm
+36   Qwen3.5-35B-A3B     GRPO           35B       FSDP2           vllm
+37   Qwen3.5-122B-A10B   GRPO           122B      Megatron        vllm
+38   Qwen3-Next-80B-     GRPO           80B       FSDP2           vllm
+     A3B-Instruct
+39   DeepSeek-V3         DAPO           671B      Megatron        vllm
+40   Qwen3-1.7B          GRPO           1.7B      VeOmni          vllm
+41   Qwen3-30B-A3B       GRPO           30B       VeOmni          vllm
+42   Qwen3-VL-30B-A3B-   GRPO           30B       VeOmni          vllm
+     Instruct
+43   DeepSeek-V4-Flash   GRPO           284B      MindSpeed-llm   vllm
+44   DeepSeek-V4-Flash   GRPO           284B      MindSpeed-llm   vllm
+45   Qwen3.8-27B         GRPO           27B       Megatron        vllm
+46   GLM-5.2             GRPO           753B      Megatron        vllm
+
+No.  shell location  Usage Guide  hardware
+---  --------------  -----------  --------------------------------------------
+1    link            -            Atlas A2 training products, Atlas A3
+                                  training products
+2    link            -            Atlas A2 training products
+3    link            -            Atlas A2 training products, Atlas A3
+                                  training products
+4    link            -            Atlas A2 training products, Atlas A3
+                                  training products
+5    link            -            Atlas A2 training products
+6    link            -            Atlas A2 training products, Atlas A3
+                                  training products
+7    link            -            Atlas A2 training products, Atlas A3
+                                  training products
+8    link            -            Atlas A2 training products, Atlas A3
+                                  training products
+9    link            -            Atlas A2 training products, Atlas A3
+                                  training products
+10   link            -            Atlas A2 training products, Atlas A3
+                                  training products
+11   link            -            Atlas A2 training products, Atlas A3
+                                  training products
+12   link            -            Atlas A2 training products
+13   link            -            Atlas A2 training products
+14   link            -            Atlas A2 training products
+15   link            -            Atlas A2 training products, Atlas A3
+                                  training products
+16   link            -            Atlas A2 training products, Atlas A3
+                                  training products
+18   link            -            Atlas A2 training products, Atlas A3
+                                  training products
+19   link            -            Atlas A2 training products, Atlas A3
+                                  training products
+20   link            -            Atlas A2 training products, Atlas A3
+                                  training products
+21   link            -            Atlas A2 training products, Atlas A3
+                                  training products
+22   link            -            Atlas A2 training products, Atlas A3
+                                  training products
+23   link            -            Atlas A2 training products, Atlas A3
+                                  training products
+25   link            -            Atlas A2 training products, Atlas A3
+                                  training products
+26   link            -            Atlas A2 training products, Atlas A3
+                                  training products
+27   link            -            Atlas A2 training products, Atlas A3
+                                  training products
+29   link            -            Atlas A2 training products, Atlas A3
+                                  training products
+30   link            -            Atlas A2 training products, Atlas A3
+                                  training products
+31   link            -            Atlas A2 training products, Atlas A3
+                                  training products
+32   link            -            Atlas A2 training products, Atlas A3
+                                  training products
+33   link            -            Atlas A2 training products, Atlas A3
+                                  training products
+34   link            -            Atlas A2 training products, Atlas A3
+                                  training products
+35   link            -            Atlas A2 training products, Atlas A3
+                                  training products
+36   link            -            Atlas A2 training products, Atlas A3
+                                  training products
+37   link            link         Atlas A3 training products
+38   link            -            Atlas A2 training products, Atlas A3
+                                  training products
+39   link            link         Atlas A3 training products
+40   link            -            Atlas A3 training products
+41   link            -            Atlas A3 training products
+42   link            -            Atlas A3 training products
+43   link            -            Atlas A3 training products
+44   link            -            Ascend 950PR&950DT products
+45   link            -            Atlas A3 training products
+46   link            -            Atlas A3 training products
 
          *en-model_support-model_and_algorithm_support-table-2-sft-algorithms*
 TABLE 2 SFT ALGORITHMS

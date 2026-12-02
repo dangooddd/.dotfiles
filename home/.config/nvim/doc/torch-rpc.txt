@@ -12,13 +12,17 @@ Distributed Autograd Design                   *torch-rpc-distributed_autograd*
 
 This note will present the detailed design for distributed autograd and walk
 through the internals of the same. Make sure you're familiar with
-|notes-autograd-autograd-mechanics| and the |rpc-distributed-rpc-framework|
-before proceeding.
+Autograd mechanics
+https://docs.pytorch.org/docs/2.15/notes/autograd.html#autograd-mechanics
+and the Distributed RPC Framework
+https://docs.pytorch.org/docs/2.15/rpc.html#distributed-rpc-framework before
+proceeding.
 
 BACKGROUND                               *rpc-distributed_autograd-background*
 
 Let's say you have two nodes and a very simple model partitioned across two
-nodes. This can be implemented using |rpc-module-torch.distributed.rpc| as
+nodes. This can be implemented using `torch.distributed.rpc`
+https://docs.pytorch.org/docs/2.15/rpc.html#module-torch.distributed.rpc as
 follows:
 
 >python
@@ -77,6 +81,9 @@ perform an RPC.
 
 As an example, this is what the autograd graph for our example above would
 look like (t5.sum() excluded for simplicity):
+
+send and recv functions
+https://docs.pytorch.org/docs/2.15/_images/send_recv_functions.png
 
                        *rpc-distributed_autograd-distributed-autograd-context*
 DISTRIBUTED AUTOGRAD CONTEXT
@@ -143,6 +150,9 @@ Consider the following piece of code being run on a single machine
 
 This is what the autograd graph for the code above would look like:
 
+local dependencies
+https://docs.pytorch.org/docs/2.15/_images/local_dependencies.png
+
 The first step the autograd engine performs as part of the backward pass is
 computing the number of dependencies for each node in the autograd graph.
 This helps the autograd engine know when a node in the graph is ready for
@@ -171,6 +181,9 @@ piece of code which uses RPC.
 <
 
 The associated autograd graph for the code above would be:
+
+distributed dependencies
+https://docs.pytorch.org/docs/2.15/_images/distributed_dependencies.png
 
 Computing dependencies of this distributed autograd graph is much more
 challenging and requires some overhead (either in terms of computation or
@@ -267,6 +280,9 @@ follows:
 
 The distributed autograd graph with dependencies would be as follows
 (t5.sum() excluded for simplicity):
+
+distributed dependencies computed
+https://docs.pytorch.org/docs/2.15/_images/distributed_dependencies_computed.png
 
 The |rpc-distributed_autograd-fast-mode-algorithm| applied to the above
 example would be as follows:
@@ -383,7 +399,9 @@ Remote Reference Protocol                                     *torch-rpc-rref*
 
 This note describes the design details of Remote Reference protocol and
 walks through message flows in different scenarios. Make sure you're
-familiar with the |rpc-distributed-rpc-framework| before proceeding.
+familiar with the Distributed RPC Framework
+https://docs.pytorch.org/docs/2.15/rpc.html#distributed-rpc-framework before
+proceeding.
 
 BACKGROUND                                               *rpc-rref-background*
 
@@ -562,6 +580,8 @@ will create the `OwnerRRef`, and returns an ACK to acknowledge `{100, 1}`
 `OwnerRRef` is a child of the `UserRRef`, and the `UserRRef` is not deleted
 until it receives the ACK from the owner.
 
+user_to_owner_ret.png
+https://user-images.githubusercontent.com/16999635/69164772-98181300-0abe-11ea-93a7-9ad9f757cd94.png
 The diagram above shows the message flow, where solid arrow contains user
 function and dashed arrow are builtin messages. Note that the first two
 messages from A to B (|torch.distributed.rpc.remote| and `to_here()`) may
@@ -598,6 +618,8 @@ before usage as we do not guarantee message delivery order. This is done by
 creating a child `ForkId` of RRef, holding them in a map until receives the
 owner confirms the child `ForkId`. The figure below shows the message flow.
 
+user_to_owner_arg.png
+https://user-images.githubusercontent.com/16999635/69164845-b67e0e80-0abe-11ea-93fa-d24674e75a2b.png
 Note that the `UserRRef` could be deleted on B before func finishes or even
 starts. However this is OK, as at the time B sends out ACK for the child
 `ForkId`, it already acquired the `OwnerRRef` instance, which would prevent
@@ -624,6 +646,8 @@ owner immediately, as the parent is the owner.
     dist.rpc_async('C', func, args=(rref, ))
 <
 
+owner_to_user.png
+https://user-images.githubusercontent.com/16999635/69164921-c990de80-0abe-11ea-9250-d32ad00cf4ae.png
 The figure above shows the message flow. Note that when the `OwnerRRef`
 exits scope after the rpc_async call, it will not be deleted, because
 internally there is a map to hold it alive if there is any known forks, in
@@ -648,6 +672,8 @@ callee user (child `UserRRef`), and the owner all need to get involved.
     rpc.rpc_async('C', func, args=(rref, ))
 <
 
+user_to_user.png
+https://user-images.githubusercontent.com/16999635/69164971-d6adcd80-0abe-11ea-971d-6b7af131f0fd.png
 When C receives the child `UserRRef` from A, it sends out a fork request to
 the owner B. Later, when the B confirms the `UserRRef` on C, C will perform
 two actions in parallel: 1) send out the child ACK to A ,and 2) run the user

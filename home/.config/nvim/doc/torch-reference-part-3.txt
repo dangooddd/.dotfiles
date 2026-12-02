@@ -6,6 +6,322 @@ REFERENCE (PART 3)                            *torch-section-reference-part-3*
 
 
 ----------------------------------------------------------------------------
+                                           *torch.nn.utils.rnn.unpad_sequence*
+
+torch.nn.utils.rnn.unpad_sequence(padded_sequences, lengths,
+    batch_first=False)
+
+    Unpad padded Tensor into a list of variable length Tensors.
+
+    `unpad_sequence` unstacks padded Tensor into a list of variable length
+    Tensors.
+
+    Example: ~
+
+    >python
+        >>> from torch.nn.utils.rnn import pad_sequence, unpad_sequence
+        >>> a = torch.ones(25, 300)
+        >>> b = torch.ones(22, 300)
+        >>> c = torch.ones(15, 300)
+        >>> sequences = [a, b, c]
+        >>> padded_sequences = pad_sequence(sequences)
+        >>> lengths = torch.as_tensor([v.size(0) for v in sequences])
+        >>> unpadded_sequences = unpad_sequence(padded_sequences, lengths)
+        >>> torch.allclose(sequences[0], unpadded_sequences[0])
+        True
+        >>> torch.allclose(sequences[1], unpadded_sequences[1])
+        True
+        >>> torch.allclose(sequences[2], unpadded_sequences[2])
+        True
+<
+
+    Parameters: ~
+        - padded_sequences (|torch.Tensor|) -- padded sequences.
+        - lengths (|torch.Tensor|) -- length of original (unpadded)
+          sequences.
+        - batch_first (bool, optional) -- whether batch dimension first or
+          not. Default: `False`.
+
+    Returns: ~
+        a list of `Tensor` objects
+
+    Return type: ~
+        list[|torch.Tensor|]
+
+----------------------------------------------------------------------------
+                                                    *torch.nn.utils.skip_init*
+
+torch.nn.utils.skip_init(module_cls, *args, **kwargs)
+
+    Given a module class object and args / kwargs, instantiate the module
+    without initializing parameters / buffers.
+
+    This can be useful if initialization is slow or if custom initialization
+    will be performed, making the default initialization unnecessary. There
+    are some caveats to this, due to the way this function is implemented:
+
+    1. The module must accept a device arg in its constructor that is passed
+    to any parameters or buffers created during construction.
+    2. The module must not perform any computation on parameters in its
+    constructor except initialization (i.e. functions from `torch.nn.init`
+    https://docs.pytorch.org/docs/2.15/nn.html#module-torch.nn.init).
+
+    If these conditions are satisfied, the module can be instantiated with
+    parameter / buffer values uninitialized, as if having been created using
+    |torch.empty|.
+
+    Parameters: ~
+        - module_cls -- Class object; should be a subclass of
+          |torch.nn.Module|
+        - args -- args to pass to the module's constructor
+        - kwargs -- kwargs to pass to the module's constructor
+
+    Returns: ~
+        Instantiated module with uninitialized parameters / buffers
+
+    Example: ~
+
+    >python
+        >>> import torch
+        >>> m = torch.nn.utils.skip_init(torch.nn.Linear, 5, 1)
+        >>> m.weight
+        Parameter containing:
+        tensor([[0.0000e+00, 1.5846e+29, 7.8307e+00, 2.5250e-29, 1.1210e-44]],
+               requires_grad=True)
+        >>> m2 = torch.nn.utils.skip_init(torch.nn.Linear, in_features=6, out_features=1)
+        >>> m2.weight
+        Parameter containing:
+        tensor([[-1.4677e+24,  4.5915e-41,  1.4013e-45,  0.0000e+00, -1.4677e+24,
+                  4.5915e-41]], requires_grad=True)
+<
+
+----------------------------------------------------------------------------
+                                                *torch.nn.utils.spectral_norm*
+
+torch.nn.utils.spectral_norm(module, name='weight', n_power_iterations=1,
+    eps=1e-12, dim=None)
+
+    Apply spectral normalization to a parameter in the given module.
+
+    >math
+                   𝑾                     ∥𝑾𝒉∥₂
+        𝑾_(SN) = ──────, σ(𝑾) =   max   ───────
+                  σ(𝑾)          𝒉:𝒉 ≠ 0  ∥𝒉∥₂
+<
+
+    Spectral normalization stabilizes the training of discriminators
+    (critics) in Generative Adversarial Networks (GANs) by rescaling the
+    weight tensor with spectral norm `σ` of the weight matrix calculated
+    using power iteration method. If the dimension of the weight tensor is
+    greater than 2, it is reshaped to 2D in power iteration method to get
+    spectral norm. This is implemented via a hook that calculates spectral
+    norm and rescales weight before every `forward()` call.
+
+    See Spectral Normalization for Generative Adversarial Networks
+    https://arxiv.org/abs/1802.05957 .
+
+    Parameters: ~
+        - module (|torch.nn.Module|) -- containing module
+        - name (str, optional) -- name of weight parameter
+        - n_power_iterations (int, optional) -- number of power iterations
+          to calculate spectral norm
+        - eps (float, optional) -- epsilon for numerical stability in
+          calculating norms
+        - dim (int, optional) -- dimension corresponding to number of
+          outputs, the default is `0`, except for modules that are instances
+          of ConvTranspose{1,2,3}d, when it is `1`
+
+    Returns: ~
+        The original module with the spectral norm hook
+
+    Return type: ~
+        T_module
+
+      Note: ~
+
+      This function has been reimplemented as
+      |torch.nn.utils.parametrizations.spectral_norm| using the new
+      parametrization functionality in
+      |torch.nn.utils.parametrize.register_parametrization|. Please use the
+      newer version. This function will be deprecated in a future version of
+      PyTorch.
+
+    Example: ~
+
+    >python
+        >>> m = spectral_norm(nn.Linear(20, 40))
+        >>> m
+        Linear(in_features=20, out_features=40, bias=True)
+        >>> m.weight_u.size()
+        torch.Size([40])
+<
+
+----------------------------------------------------------------------------
+                           *torch.nn.utils.spectral_norm.remove_spectral_norm*
+
+torch.nn.utils.spectral_norm.remove_spectral_norm(module, name='weight')
+
+    Remove the spectral normalization reparameterization from a module.
+
+    Parameters: ~
+        - module (|torch.nn.Module|) -- containing module
+        - name (str, optional) -- name of weight parameter
+
+    Return type: ~
+        T_module
+
+    Example: ~
+
+    >python
+        >>> m = spectral_norm(nn.Linear(40, 10))
+        >>> remove_spectral_norm(m)
+<
+
+----------------------------------------------------------------------------
+                                  *torch.nn.utils.spectral_norm.spectral_norm*
+
+torch.nn.utils.spectral_norm.spectral_norm(module, name='weight',
+    n_power_iterations=1, eps=1e-12, dim=None)
+
+    Apply spectral normalization to a parameter in the given module.
+
+    >math
+                   𝑾                     ∥𝑾𝒉∥₂
+        𝑾_(SN) = ──────, σ(𝑾) =   max   ───────
+                  σ(𝑾)          𝒉:𝒉 ≠ 0  ∥𝒉∥₂
+<
+
+    Spectral normalization stabilizes the training of discriminators
+    (critics) in Generative Adversarial Networks (GANs) by rescaling the
+    weight tensor with spectral norm `σ` of the weight matrix calculated
+    using power iteration method. If the dimension of the weight tensor is
+    greater than 2, it is reshaped to 2D in power iteration method to get
+    spectral norm. This is implemented via a hook that calculates spectral
+    norm and rescales weight before every `forward()` call.
+
+    See Spectral Normalization for Generative Adversarial Networks
+    https://arxiv.org/abs/1802.05957 .
+
+    Parameters: ~
+        - module (|torch.nn.Module|) -- containing module
+        - name (str, optional) -- name of weight parameter
+        - n_power_iterations (int, optional) -- number of power iterations
+          to calculate spectral norm
+        - eps (float, optional) -- epsilon for numerical stability in
+          calculating norms
+        - dim (int, optional) -- dimension corresponding to number of
+          outputs, the default is `0`, except for modules that are instances
+          of ConvTranspose{1,2,3}d, when it is `1`
+
+    Returns: ~
+        The original module with the spectral norm hook
+
+    Return type: ~
+        T_module
+
+      Note: ~
+
+      This function has been reimplemented as
+      |torch.nn.utils.parametrizations.spectral_norm| using the new
+      parametrization functionality in
+      |torch.nn.utils.parametrize.register_parametrization|. Please use the
+      newer version. This function will be deprecated in a future version of
+      PyTorch.
+
+    Example: ~
+
+    >python
+        >>> m = spectral_norm(nn.Linear(20, 40))
+        >>> m
+        Linear(in_features=20, out_features=40, bias=True)
+        >>> m.weight_u.size()
+        torch.Size([40])
+<
+
+----------------------------------------------------------------------------
+                                    *torch.nn.utils.stateless.functional_call*
+
+torch.nn.utils.stateless.functional_call(module, parameters_and_buffers,
+    args=None, kwargs=None, *, tie_weights=True, strict=False)
+
+    Perform a functional call on the module by replacing the module
+    parameters and buffers with the provided ones.
+
+      Warning: ~
+
+      This API is deprecated as of PyTorch 2.0 and will be removed in a
+      future version of PyTorch. Please use |torch.func.functional_call|
+      instead, which is a drop-in replacement for this API.
+
+      Note: ~
+
+      If the module has active parametrizations, passing a value in the
+      `parameters_and_buffers` argument with the name set to the regular
+      parameter name will completely disable the parametrization. If you
+      want to apply the parametrization function to the value passed please
+      set the key as
+      `{submodule_name}.parametrizations.{parameter_name}.original`.
+
+      Note: ~
+
+      If the module performs in-place operations on parameters/buffers,
+      these will be reflected in the parameters_and_buffers input.
+
+      Example: ~
+
+      >python
+          >>> a = {'foo': torch.zeros(())}
+          >>> mod = Foo()  # does self.foo = self.foo + 1
+          >>> print(mod.foo)  # tensor(0.)
+          >>> functional_call(mod, a, torch.ones(()))
+          >>> print(mod.foo)  # tensor(0.)
+          >>> print(a['foo'])  # tensor(1.)
+<
+
+      Note: ~
+
+      If the module has tied weights, whether or not functional_call
+      respects the tying is determined by the tie_weights flag.
+
+      Example: ~
+
+      >python
+          >>> a = {'foo': torch.zeros(())}
+          >>> mod = Foo()  # has both self.foo and self.foo_tied which are tied. Returns x + self.foo + self.foo_tied
+          >>> print(mod.foo)  # tensor(1.)
+          >>> mod(torch.zeros(()))  # tensor(2.)
+          >>> functional_call(mod, a, torch.zeros(()))  # tensor(0.) since it will change self.foo_tied too
+          >>> functional_call(mod, a, torch.zeros(()), tie_weights=False)  # tensor(1.)--self.foo_tied is not updated
+          >>> new_a = {'foo': torch.zeros(()), 'foo_tied': torch.zeros(())}
+          >>> functional_call(mod, new_a, torch.zeros()) # tensor(0.)
+<
+
+    Parameters: ~
+        - module (|torch.nn.Module|) -- the module to call
+        - parameters_and_buffers (dict of str and Tensor) -- the parameters
+          that will be used in the module call.
+        - args (Any or tuple) -- arguments to be passed to the module call.
+          If not a tuple, considered a single argument.
+        - kwargs (dict) -- keyword arguments to be passed to the module call
+        - tie_weights (bool, optional) -- If True, then parameters and
+          buffers tied in the original model will be treated as tied in the
+          reparameterized version. Therefore, if True and different values
+          are passed for the tied parameters and buffers, it will error. If
+          False, it will not respect the originally tied parameters and
+          buffers unless the values passed for both weights are the same.
+          Default: True.
+        - strict (bool, optional) -- If True, then the parameters and
+          buffers passed in must match the parameters and buffers in the
+          original module. Therefore, if True and there are any missing or
+          unexpected keys, it will error. Default: False.
+
+    Returns: ~
+        the result of calling `module`.
+
+    Return type: ~
+        Any
+
+----------------------------------------------------------------------------
                                          *torch.nn.utils.vector_to_parameters*
 
 torch.nn.utils.vector_to_parameters(vec, parameters)
@@ -367,7 +683,7 @@ torch.norm(input, p='fro', dim=None, keepdim=False, out=None, dtype=None)
           ord     matrix norm            vector norm
           ------  ---------------------  ---------------------------------------
           'fro'   Frobenius norm         --
-          ‘nuc'   nuclear norm           --
+          ‘nuc’   nuclear norm           --
           Number  --                      sum(abs(x)**ord)**(1./ord)
 
           The vector norm can be calculated across any number of dimensions.
@@ -3743,7 +4059,7 @@ class torch.optim.LBFGS(params, lr=1, max_iter=20, max_eval=None,
           function value/parameter changes (default: 1e-9).
         - history_size (int, optional) -- update history size (default:
           100).
-        - line_search_fn (str, optional) -- either ‘strong_wolfe' or None
+        - line_search_fn (str, optional) -- either ‘strong_wolfe’ or None
           (default: None).
         - maximize (bool, optional) -- maximize the objective with respect
           to the params, instead of minimizing (default: False)
@@ -4149,7 +4465,7 @@ class torch.optim.Muon(params, lr=0.001, weight_decay=0.1, momentum=0.95,
     which follows Keller's implementation, “match_rms_adamw”, which refers
     to Moonshot's implementation, and “spectral_unclamped”, which matches
     Bernstein's implementation. If adjust_lr_fn is not specified, the
-    default is “original”.
+    default is `original`.
 
     For further details regarding the algorithm we refer to
     Muon: An optimizer for hidden layers in neural networks
@@ -7798,6 +8114,9 @@ class torch.optim.lr_scheduler.ChainedScheduler(schedulers, optimizer=None)
         >>>     scheduler.step()
 <
 
+    Figure source:
+    https://docs.pytorch.org/docs/2.15/_images/ChainedScheduler.png
+
     get_last_lr()
     *torch.optim.lr_scheduler.ChainedScheduler.get_last_lr*
 
@@ -7905,6 +8224,8 @@ class torch.optim.lr_scheduler.ConstantLR(optimizer,
         >>>     validate(...)
         >>>     scheduler.step()
 <
+
+    Figure source: https://docs.pytorch.org/docs/2.15/_images/ConstantLR.png
 
     get_last_lr()
     *torch.optim.lr_scheduler.ConstantLR.get_last_lr*
@@ -8054,6 +8375,9 @@ class torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max,
         >>>     scheduler.step()
 <
 
+    Figure source:
+    https://docs.pytorch.org/docs/2.15/_images/CosineAnnealingLR.png
+
     get_last_lr()
     *torch.optim.lr_scheduler.CosineAnnealingLR.get_last_lr*
 
@@ -8194,6 +8518,9 @@ class torch.optim.lr_scheduler.CosineAnnealingWarmRestarts(optimizer, T_0,
         >>>     validate(...)
         >>>     scheduler.step()
 <
+
+    Figure source:
+    https://docs.pytorch.org/docs/2.15/_images/CosineAnnealingWarmRestarts.png
 
     get_last_lr()
     *torch.optim.lr_scheduler.CosineAnnealingWarmRestarts.get_last_lr*
@@ -8354,23 +8681,23 @@ class torch.optim.lr_scheduler.CyclicLR(optimizer, base_lr, max_lr,
           to step_size_up. Default: None
         - mode (str) -- One of {triangular, triangular2, exp_range}. Values
           correspond to policies detailed above. If scale_fn is not None,
-          this argument is ignored. Default: ‘triangular'
-        - gamma (float) -- Constant in ‘exp_range' scaling function:
+          this argument is ignored. Default: `triangular`
+        - gamma (float) -- Constant in ‘exp_range’ scaling function:
           gamma**(cycle iterations) Default: 1.0
         - scale_fn (function) -- Custom scaling policy defined by a single
           argument lambda function, where 0 <= scale_fn(x) <= 1 for all x >=
-          0. If specified, then ‘mode' is ignored. Default: None
+          0. If specified, then ‘mode’ is ignored. Default: None
 
-        - scale_mode (str) -- {‘cycle', ‘iterations'}. Defines whether
+        - scale_mode (str) -- {`cycle`, `iterations`}. Defines whether
           scale_fn is evaluated on cycle number or cycle iterations
-          (training iterations since start of cycle). Default: ‘cycle'
+          (training iterations since start of cycle). Default: `cycle`
         - cycle_momentum (bool) -- If `True`, momentum is cycled inversely
-          to learning rate between ‘base_momentum' and ‘max_momentum'.
+          to learning rate between ‘base_momentum’ and ‘max_momentum’.
           Default: True
         - base_momentum (float or list) -- Lower momentum boundaries in the
           cycle for each parameter group. Note that momentum is cycled
           inversely to learning rate; at the peak of a cycle, momentum is
-          ‘base_momentum' and learning rate is ‘max_lr'. Default: 0.8
+          ‘base_momentum’ and learning rate is ‘max_lr’. Default: 0.8
         - max_momentum (float or list) -- Upper momentum boundaries in the
           cycle for each parameter group. Functionally, it defines the cycle
           amplitude (max_momentum - base_momentum). The momentum at any
@@ -8378,7 +8705,7 @@ class torch.optim.lr_scheduler.CyclicLR(optimizer, base_lr, max_lr,
           amplitude; therefore base_momentum may not actually be reached
           depending on scaling function. Note that momentum is cycled
           inversely to learning rate; at the start of a cycle, momentum is
-          ‘max_momentum' and learning rate is ‘base_lr' Default: 0.9
+          ‘max_momentum’ and learning rate is ‘base_lr’ Default: 0.9
         - last_epoch (int) -- The index of the last batch. This parameter is
           used when resuming a training job. Since step() should be invoked
           after each batch instead of after each epoch, this number
@@ -8402,6 +8729,8 @@ class torch.optim.lr_scheduler.CyclicLR(optimizer, base_lr, max_lr,
         >>>         train_batch(...)
         >>>         scheduler.step()
 <
+
+    Figure source: https://docs.pytorch.org/docs/2.15/_images/CyclicLR.png
 
     get_last_lr()
     *torch.optim.lr_scheduler.CyclicLR.get_last_lr*
@@ -8534,6 +8863,9 @@ class torch.optim.lr_scheduler.ExponentialLR(optimizer, gamma,
         >>>     validate(...)
         >>>     scheduler.step()
 <
+
+    Figure source:
+    https://docs.pytorch.org/docs/2.15/_images/ExponentialLR.png
 
     get_last_lr()
     *torch.optim.lr_scheduler.ExponentialLR.get_last_lr*
@@ -8769,6 +9101,8 @@ class torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda, last_epoch=-1)
         >>>     scheduler.step()
 <
 
+    Figure source: https://docs.pytorch.org/docs/2.15/_images/LambdaLR.png
+
     get_last_lr()
     *torch.optim.lr_scheduler.LambdaLR.get_last_lr*
 
@@ -8906,6 +9240,8 @@ class torch.optim.lr_scheduler.LinearLR(optimizer,
         >>>     scheduler.step()
 <
 
+    Figure source: https://docs.pytorch.org/docs/2.15/_images/LinearLR.png
+
     get_last_lr()
     *torch.optim.lr_scheduler.LinearLR.get_last_lr*
 
@@ -9027,6 +9363,9 @@ class torch.optim.lr_scheduler.MultiStepLR(optimizer, milestones, gamma=0.1,
         >>>     scheduler.step()
 <
 
+    Figure source:
+    https://docs.pytorch.org/docs/2.15/_images/MultiStepLR.png
+
     get_last_lr()
     *torch.optim.lr_scheduler.MultiStepLR.get_last_lr*
 
@@ -9146,6 +9485,9 @@ class torch.optim.lr_scheduler.MultiplicativeLR(optimizer, lr_lambda,
         >>>     validate(...)
         >>>     scheduler.step()
 <
+
+    Figure source:
+    https://docs.pytorch.org/docs/2.15/_images/MultiplicativeLR.png
 
     get_last_lr()
     *torch.optim.lr_scheduler.MultiplicativeLR.get_last_lr*
@@ -9292,30 +9634,30 @@ class torch.optim.lr_scheduler.OneCycleLR(optimizer, max_lr,
           provided. Default: None
         - pct_start (float) -- The percentage of the cycle (in number of
           steps) spent increasing the learning rate. Default: 0.3
-        - anneal_strategy (str) -- {‘cos', ‘linear'} Specifies the annealing
+        - anneal_strategy (str) -- {`cos`, `linear`} Specifies the annealing
           strategy: “cos” for cosine annealing, “linear” for linear
-          annealing. Default: ‘cos'
+          annealing. Default: `cos`
         - cycle_momentum (bool) -- If `True`, momentum is cycled inversely
-          to learning rate between ‘base_momentum' and ‘max_momentum'.
+          to learning rate between ‘base_momentum’ and ‘max_momentum’.
           Default: True
         - base_momentum (float or list) -- Lower momentum boundaries in the
           cycle for each parameter group. Note that momentum is cycled
           inversely to learning rate; at the peak of a cycle, momentum is
-          ‘base_momentum' and learning rate is ‘max_lr'. Default: 0.85
+          ‘base_momentum’ and learning rate is ‘max_lr’. Default: 0.85
         - max_momentum (float or list) -- Upper momentum boundaries in the
           cycle for each parameter group. Functionally, it defines the cycle
           amplitude (max_momentum - base_momentum). Note that momentum is
           cycled inversely to learning rate; at the start of a cycle,
-          momentum is ‘max_momentum' and learning rate is ‘base_lr' Default:
+          momentum is ‘max_momentum’ and learning rate is ‘base_lr’ Default:
           0.95
         - div_factor (float) -- Determines the initial learning rate via
           initial_lr = max_lr/div_factor Default: 25
         - final_div_factor (float) -- Determines the minimum learning rate
           via min_lr = initial_lr/final_div_factor Default: 1e4
         - three_phase (bool) -- If `True`, use a third phase of the schedule
-          to annihilate the learning rate according to ‘final_div_factor'
+          to annihilate the learning rate according to ‘final_div_factor’
           instead of modifying the second phase (the first two phases will
-          be symmetrical about the step indicated by ‘pct_start').
+          be symmetrical about the step indicated by ‘pct_start’).
         - last_epoch (int) -- The index of the last batch. This parameter is
           used when resuming a training job. Since step() should be invoked
           after each batch instead of after each epoch, this number
@@ -9337,6 +9679,8 @@ class torch.optim.lr_scheduler.OneCycleLR(optimizer, max_lr,
         >>>         optimizer.step()
         >>>         scheduler.step()
 <
+
+    Figure source: https://docs.pytorch.org/docs/2.15/_images/OneCycleLR.png
 
     get_last_lr()
     *torch.optim.lr_scheduler.OneCycleLR.get_last_lr*
@@ -9463,6 +9807,9 @@ class torch.optim.lr_scheduler.PolynomialLR(optimizer, total_iters=5,
         >>>     scheduler.step()
 <
 
+    Figure source:
+    https://docs.pytorch.org/docs/2.15/_images/PolynomialLR.png
+
     get_last_lr()
     *torch.optim.lr_scheduler.PolynomialLR.get_last_lr*
 
@@ -9569,7 +9916,7 @@ class torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode='min',
 
     Models often benefit from reducing the learning rate by a factor of 2-10
     once learning stagnates. This scheduler reads a metrics quantity and if
-    no improvement is seen for a ‘patience' number of epochs, the learning
+    no improvement is seen for a ‘patience’ number of epochs, the learning
     rate is reduced.
 
     Parameters: ~
@@ -9577,7 +9924,7 @@ class torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode='min',
         - mode (str) -- One of min, max. In min mode, lr will be reduced
           when the quantity monitored has stopped decreasing; in max mode it
           will be reduced when the quantity monitored has stopped
-          increasing. Default: ‘min'.
+          increasing. Default: `min`.
         - factor (float) -- Factor by which the learning rate will be
           reduced. new_lr = lr * factor. Default: 0.1.
         - patience (int) -- The number of allowed epochs with no improvement
@@ -9600,14 +9947,14 @@ class torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode='min',
           One of rel, abs. In rel mode, the dynamic threshold is computed
           as:
 
-          - best * (1 + threshold) if mode == ‘max'
-          - best * (1 - threshold) if mode == ‘min'
+          - best * (1 + threshold) if mode == ‘max’
+          - best * (1 - threshold) if mode == ‘min’
 
           In abs mode, the dynamic threshold is computed as:
-          - best + threshold if mode == ‘max'
-          - best - threshold if mode == ‘min'
+          - best + threshold if mode == ‘max’
+          - best - threshold if mode == ‘min’
 
-          Default: ‘rel'.
+          Default: `rel`.
 
         - cooldown (int) -- Number of epochs to wait before resuming normal
           operation after lr has been reduced. Default: 0.
@@ -9629,6 +9976,9 @@ class torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode='min',
         >>> # Note that step should be called after validate()
         >>>     scheduler.step(val_loss)
 <
+
+    Figure source:
+    https://docs.pytorch.org/docs/2.15/_images/ReduceLROnPlateau.png
 
     get_last_lr()
     *torch.optim.lr_scheduler.ReduceLROnPlateau.get_last_lr*
@@ -9738,6 +10088,9 @@ class torch.optim.lr_scheduler.SequentialLR(optimizer, schedulers,
         >>>     validate(...)
         >>>     scheduler.step()
 <
+
+    Figure source:
+    https://docs.pytorch.org/docs/2.15/_images/SequentialLR.png
 
     get_last_lr()
     *torch.optim.lr_scheduler.SequentialLR.get_last_lr*
@@ -9849,6 +10202,8 @@ class torch.optim.lr_scheduler.StepLR(optimizer, step_size, gamma=0.1,
         >>>     validate(...)
         >>>     scheduler.step()
 <
+
+    Figure source: https://docs.pytorch.org/docs/2.15/_images/StepLR.png
 
     get_last_lr()
     *torch.optim.lr_scheduler.StepLR.get_last_lr*
@@ -11441,7 +11796,7 @@ class torch.optim.swa_utils.SWALR(optimizer, swa_lr, anneal_epochs=10,
           (default: 10)
         - annealing_strategy (str) -- “cos” or “linear”; specifies the
           annealing strategy: “cos” for cosine annealing, “linear” for
-          linear annealing (default: “cos”)
+          linear annealing (default: `cos`)
         - last_epoch (int) -- the index of the last epoch (default: -1)
 
     The |torch.optim.swa_utils.SWALR| scheduler can be used together with
@@ -11672,7 +12027,8 @@ torch.outer(input, vec2, *, out=None) → |torch.Tensor|
 
       Note: ~
 
-      This function does not |notes-broadcasting-broadcasting-semantics|.
+      This function does not broadcast
+      https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics.
 
     Parameters: ~
         - input (|torch.Tensor|) -- 1-D input vector
@@ -11997,7 +12353,8 @@ torch.pow(input, exponent, *, out=None) → |torch.Tensor|
 <
 
     When `exponent` is a tensor, the shapes of `input` and `exponent` must
-    be |notes-broadcasting-broadcasting-semantics|.
+    be broadcastable
+    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics.
 
     Parameters: ~
         - input (|torch.Tensor|) -- the input tensor.
@@ -12068,7 +12425,8 @@ torch.prelu(input, weight) → |torch.Tensor|
       input.size(1) when input.dim() >= 2, otherwise 1. In the 1-D case,
       note that when input has dim > 2, weight can be expanded to the shape
       of input in a way that is not possible using normal
-      |notes-broadcasting-broadcasting-semantics|.
+      broadcasting semantics
+      https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics.
 
     See |torch.nn.PReLU| for more details.
 
@@ -12141,8 +12499,9 @@ torch.promote_types(type1, type2) → |torch.dtype|
 
     Returns the |torch.dtype| with the smallest size and scalar kind that is
     not smaller nor of lower kind than either type1 or type2. See type
-    promotion |tensor_attributes-type-promotion-doc| for more information on
-    the type promotion logic.
+    promotion documentation
+    https://docs.pytorch.org/docs/2.15/tensor_attributes.html#type-promotion-doc
+    for more information on the type promotion logic.
 
     Parameters: ~
         - type1 (|torch.dtype|) --
@@ -13106,8 +13465,9 @@ torch.reciprocal(input, *, out=None) → |torch.Tensor|
       Note: ~
 
       Unlike NumPy's reciprocal, torch.reciprocal supports integral inputs.
-      Integral inputs to reciprocal are automatically
-      |tensor_attributes-type-promotion-doc| to the default scalar type.
+      Integral inputs to reciprocal are automatically promoted
+      https://docs.pytorch.org/docs/2.15/tensor_attributes.html#type-promotion-doc
+      to the default scalar type.
 
     Parameters: ~
         input (|torch.Tensor|) -- the input tensor.
@@ -13155,8 +13515,11 @@ torch.remainder(input, other, *, out=None) → |torch.Tensor|
         torch.remainder(a, b) == a - a.div(b, rounding_mode="floor") * b
 <
 
-    Supports |notes-broadcasting-broadcasting-semantics|,
-    |tensor_attributes-type-promotion-doc|, and integer and float inputs.
+    Supports broadcasting to a common shape
+    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics,
+    type promotion
+    https://docs.pytorch.org/docs/2.15/tensor_attributes.html#type-promotion-doc,
+    and integer and float inputs.
 
       Note: ~
 
@@ -13410,8 +13773,9 @@ torch.result_type(tensor1, tensor2) → |torch.dtype|
 
     Returns the |torch.dtype| that would result from performing an
     arithmetic operation on the provided input tensors. See type promotion
-    |tensor_attributes-type-promotion-doc| for more information on the type
-    promotion logic.
+    documentation
+    https://docs.pytorch.org/docs/2.15/tensor_attributes.html#type-promotion-doc
+    for more information on the type promotion logic.
 
     Parameters: ~
         - tensor1 (|torch.Tensor| or Number) -- an input tensor or number
@@ -13556,7 +13920,7 @@ torch.round(input, *, decimals=0, out=None) → |torch.Tensor|
       This function implements the “round half to even” to break ties when a
       number is equidistant from two integers (e.g. round(2.5) is 2).
 
-      When the :attr:`decimals` argument is specified the algorithm used is
+      When the `decimals` argument is specified the algorithm used is
       similar to NumPy's around. This algorithm is fast but inexact and it
       can easily overflow for low precision dtypes. Eg.
       round(tensor([10000], dtype=torch.float16), decimals=3) is inf.
@@ -14224,25 +14588,26 @@ torch.set_float32_matmul_precision(precision)
     When using “high” precision, float32 multiplications may use a
     bfloat16-based algorithm that is more complicated than simply truncating
     to some smaller number mantissa bits (e.g. 10 for TensorFloat32, 7 for
-    bfloat16 explicitly stored). Refer to
-    |reference-torch.set_float32_matmul_precision-henry2019| for a complete
-    description of this algorithm. To briefly explain here, the first step
-    is to realize that we can perfectly encode a single float32 number as
-    the sum of three bfloat16 numbers (because float32 has 23 mantissa bits
-    while bfloat16 has 7 explicitly stored, and both have the same number of
-    exponent bits). This means that the product of two float32 numbers can
-    be exactly given by the sum of nine products of bfloat16 numbers. We can
-    then trade accuracy for speed by dropping some of these products. The
-    “high” precision algorithm specifically keeps only the three most
-    significant products, which conveniently excludes all of the products
-    involving the last 8 mantissa bits of either input. This means that we
-    can represent our inputs as the sum of two bfloat16 numbers rather than
-    three. Because bfloat16 fused-multiply-add (FMA) instructions are
-    typically >10x faster than float32 ones, it's faster to do three
-    multiplications and 2 additions with bfloat16 precision than it is to do
-    a single multiplication with float32 precision.
+    bfloat16 explicitly stored). Refer to [Henry2019]
+    https://docs.pytorch.org/docs/2.15/generated/torch.set_float32_matmul_precision.html#henry2019
+    for a complete description of this algorithm. To briefly explain here,
+    the first step is to realize that we can perfectly encode a single
+    float32 number as the sum of three bfloat16 numbers (because float32 has
+    23 mantissa bits while bfloat16 has 7 explicitly stored, and both have
+    the same number of exponent bits). This means that the product of two
+    float32 numbers can be exactly given by the sum of nine products of
+    bfloat16 numbers. We can then trade accuracy for speed by dropping some
+    of these products. The “high” precision algorithm specifically keeps
+    only the three most significant products, which conveniently excludes
+    all of the products involving the last 8 mantissa bits of either input.
+    This means that we can represent our inputs as the sum of two bfloat16
+    numbers rather than three. Because bfloat16 fused-multiply-add (FMA)
+    instructions are typically >10x faster than float32 ones, it's faster to
+    do three multiplications and 2 additions with bfloat16 precision than it
+    is to do a single multiplication with float32 precision.
 
-    [|reference-torch.set_float32_matmul_precision-id1|]
+    [Henry2019
+    https://docs.pytorch.org/docs/2.15/generated/torch.set_float32_matmul_precision.html#id1]
     http://arxiv.org/abs/1904.06376
 
       Note: ~
@@ -15807,9 +16172,9 @@ add(other, *, alpha=1) → |torch.Tensor|
     specified, each element of `other` is scaled by `alpha` before being
     used.
 
-    When `other` is a tensor, the shape of `other` must be
-    |notes-broadcasting-broadcasting-semantics| with the shape of the
-    underlying tensor
+    When `other` is a tensor, the shape of `other` must be broadcastable
+    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics
+    with the shape of the underlying tensor
 
     See |torch.add|
 
@@ -16573,7 +16938,8 @@ copy_(src, non_blocking=False) → |torch.Tensor|
 
     Copies the elements from `src` into `self` tensor and returns `self`.
 
-    The `src` tensor must be |notes-broadcasting-broadcasting-semantics|
+    The `src` tensor must be broadcastable
+    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics
     with the `self` tensor. It may be of a different data type or reside on
     a different device.
 
@@ -17190,7 +17556,7 @@ fill_diagonal_(fill_value, wrap=False) → |torch.Tensor|
 
     Parameters: ~
         - fill_value (Scalar) -- the fill value
-        - wrap (bool, optional) -- the diagonal ‘wrapped' after N columns
+        - wrap (bool, optional) -- the diagonal ‘wrapped’ after N columns
           for tall matrices. Default: `False`
 
     Example: ~
@@ -17436,9 +17802,12 @@ grad
 grad_dtype
 *torch.sparse.semi_structured.SparseSemiStructuredTensorCUSPARSELT.grad_dtype*
 
-    The allowed dtype of :attr:`grad` for this tensor.
+    The allowed dtype of
+    |torch.sparse.semi_structured.SparseSemiStructuredTensorCUSPARSELT.grad|
+    for this tensor.
 
-    :attr:`grad_dtype` can be set to a specific dtype or `None`. By default,
+    |torch.sparse.semi_structured.SparseSemiStructuredTensorCUSPARSELT.grad_dtype|
+    can be set to a specific dtype or `None`. By default,
     `t.grad_dtype == t.dtype`. When not None, the autograd engine casts
     incoming gradients to this dtype. This attribute is readable for both
     leaf and non-leaf tensors, but can only be set for leaf tensors. For a
@@ -18523,7 +18892,8 @@ map_(tensor, callable)
 
     Applies `callable` for each element in `self` tensor and the given
     `tensor` and stores the results in `self` tensor. `self` tensor and the
-    given `tensor` must be |notes-broadcasting-broadcasting-semantics|.
+    given `tensor` must be broadcastable
+    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics.
 
     The `callable` should have the signature:
 
@@ -18542,8 +18912,9 @@ masked_fill(mask, value) → |torch.Tensor|
 masked_fill_(mask, value)
 
     Fills elements of `self` tensor with `value` where `mask` is True. The
-    shape of `mask` must be |notes-broadcasting-broadcasting-semantics| with
-    the shape of the underlying tensor.
+    shape of `mask` must be broadcastable
+    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics
+    with the shape of the underlying tensor.
 
     Parameters: ~
         - mask (BoolTensor) -- the boolean mask
@@ -18557,8 +18928,8 @@ masked_scatter(mask, tensor) → |torch.Tensor|
 
       Note: ~
 
-      The inputs `self` and `mask`
-      |notes-broadcasting-broadcasting-semantics|.
+      The inputs `self` and `mask` broadcast
+      https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics.
 
     Example: ~
 
@@ -18582,9 +18953,10 @@ masked_scatter_(mask, source)
     `mask` is True. Elements from `source` are copied into `self` starting
     at position 0 of `source` and continuing in order one-by-one for each
     occurrence of `mask` being True. The shape of `mask` must be
-    |notes-broadcasting-broadcasting-semantics| with the shape of the
-    underlying tensor. The `source` should have at least as many elements as
-    the number of ones in `mask`.
+    broadcastable
+    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics
+    with the shape of the underlying tensor. The `source` should have at
+    least as many elements as the number of ones in `mask`.
 
     Parameters: ~
         - mask (BoolTensor) -- the boolean mask
@@ -19082,7 +19454,7 @@ new_tensor(data, *, dtype=None, device=None, requires_grad=False,
 
       When data is a tensor x,
       |torch.sparse.semi_structured.SparseSemiStructuredTensorCUSPARSELT.new_tensor|
-      reads out ‘the data' from whatever it is passed, and constructs a leaf
+      reads out ‘the data’ from whatever it is passed, and constructs a leaf
       variable. Therefore `tensor.new_tensor(x)` is equivalent to
       `x.detach().clone()` and `tensor.new_tensor(x, requires_grad=True)` is
       equivalent to `x.detach().clone().requires_grad_(True)`. The
@@ -21836,9 +22208,9 @@ add(other, *, alpha=1) → |torch.Tensor|
     specified, each element of `other` is scaled by `alpha` before being
     used.
 
-    When `other` is a tensor, the shape of `other` must be
-    |notes-broadcasting-broadcasting-semantics| with the shape of the
-    underlying tensor
+    When `other` is a tensor, the shape of `other` must be broadcastable
+    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics
+    with the shape of the underlying tensor
 
     See |torch.add|
 
@@ -22602,7 +22974,8 @@ copy_(src, non_blocking=False) → |torch.Tensor|
 
     Copies the elements from `src` into `self` tensor and returns `self`.
 
-    The `src` tensor must be |notes-broadcasting-broadcasting-semantics|
+    The `src` tensor must be broadcastable
+    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics
     with the `self` tensor. It may be of a different data type or reside on
     a different device.
 
@@ -23219,7 +23592,7 @@ fill_diagonal_(fill_value, wrap=False) → |torch.Tensor|
 
     Parameters: ~
         - fill_value (Scalar) -- the fill value
-        - wrap (bool, optional) -- the diagonal ‘wrapped' after N columns
+        - wrap (bool, optional) -- the diagonal ‘wrapped’ after N columns
           for tall matrices. Default: `False`
 
     Example: ~
@@ -23464,9 +23837,12 @@ grad *torch.sparse.semi_structured.SparseSemiStructuredTensorCUTLASS.grad*
 grad_dtype
 *torch.sparse.semi_structured.SparseSemiStructuredTensorCUTLASS.grad_dtype*
 
-    The allowed dtype of :attr:`grad` for this tensor.
+    The allowed dtype of
+    |torch.sparse.semi_structured.SparseSemiStructuredTensorCUTLASS.grad|
+    for this tensor.
 
-    :attr:`grad_dtype` can be set to a specific dtype or `None`. By default,
+    |torch.sparse.semi_structured.SparseSemiStructuredTensorCUTLASS.grad_dtype|
+    can be set to a specific dtype or `None`. By default,
     `t.grad_dtype == t.dtype`. When not None, the autograd engine casts
     incoming gradients to this dtype. This attribute is readable for both
     leaf and non-leaf tensors, but can only be set for leaf tensors. For a
@@ -24549,7 +24925,8 @@ map_(tensor, callable)
 
     Applies `callable` for each element in `self` tensor and the given
     `tensor` and stores the results in `self` tensor. `self` tensor and the
-    given `tensor` must be |notes-broadcasting-broadcasting-semantics|.
+    given `tensor` must be broadcastable
+    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics.
 
     The `callable` should have the signature:
 
@@ -24568,8 +24945,9 @@ masked_fill(mask, value) → |torch.Tensor|
 masked_fill_(mask, value)
 
     Fills elements of `self` tensor with `value` where `mask` is True. The
-    shape of `mask` must be |notes-broadcasting-broadcasting-semantics| with
-    the shape of the underlying tensor.
+    shape of `mask` must be broadcastable
+    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics
+    with the shape of the underlying tensor.
 
     Parameters: ~
         - mask (BoolTensor) -- the boolean mask
@@ -24583,8 +24961,8 @@ masked_scatter(mask, tensor) → |torch.Tensor|
 
       Note: ~
 
-      The inputs `self` and `mask`
-      |notes-broadcasting-broadcasting-semantics|.
+      The inputs `self` and `mask` broadcast
+      https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics.
 
     Example: ~
 
@@ -24608,9 +24986,10 @@ masked_scatter_(mask, source)
     `mask` is True. Elements from `source` are copied into `self` starting
     at position 0 of `source` and continuing in order one-by-one for each
     occurrence of `mask` being True. The shape of `mask` must be
-    |notes-broadcasting-broadcasting-semantics| with the shape of the
-    underlying tensor. The `source` should have at least as many elements as
-    the number of ones in `mask`.
+    broadcastable
+    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics
+    with the shape of the underlying tensor. The `source` should have at
+    least as many elements as the number of ones in `mask`.
 
     Parameters: ~
         - mask (BoolTensor) -- the boolean mask
@@ -25107,7 +25486,7 @@ new_tensor(data, *, dtype=None, device=None, requires_grad=False,
 
       When data is a tensor x,
       |torch.sparse.semi_structured.SparseSemiStructuredTensorCUTLASS.new_tensor|
-      reads out ‘the data' from whatever it is passed, and constructs a leaf
+      reads out ‘the data’ from whatever it is passed, and constructs a leaf
       variable. Therefore `tensor.new_tensor(x)` is equivalent to
       `x.detach().clone()` and `tensor.new_tensor(x, requires_grad=True)` is
       equivalent to `x.detach().clone().requires_grad_(True)`. The
@@ -29032,9 +29411,11 @@ torch.sub(input, other, *, alpha=1, out=None) → |torch.Tensor|
         outᵢ = inputᵢ − alpha × otherᵢ
 <
 
-    Supports |notes-broadcasting-broadcasting-semantics|,
-    |tensor_attributes-type-promotion-doc|, and integer, float, and complex
-    inputs.
+    Supports broadcasting to a common shape
+    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics,
+    type promotion
+    https://docs.pytorch.org/docs/2.15/tensor_attributes.html#type-promotion-doc,
+    and integer, float, and complex inputs.
 
     Parameters: ~
         - input (|torch.Tensor|) -- the input tensor.
@@ -31020,8 +31401,9 @@ torch.use_deterministic_algorithms(mode, *, warn_only=False)
       Note: ~
 
       This setting alone is not always enough to make an application
-      reproducible. Refer to |notes-randomness-reproducibility| for more
-      information.
+      reproducible. Refer to Reproducibility
+      https://docs.pytorch.org/docs/2.15/notes/randomness.html#reproducibility
+      for more information.
 
       Note: ~
 
@@ -32022,10 +32404,10 @@ torch.vmap(func, in_dims=0, out_dims=0, randomness='error', *,
           dimension should appear in the outputs. If `out_dims` is a Tuple,
           then it should have one element per output. Default: 0.
         - randomness (str) -- Specifies whether the randomness in this vmap
-          should be the same or different across batches. If ‘different',
-          the randomness for each batch will be different. If ‘same', the
-          randomness will be the same across batches. If ‘error', any calls
-          to random functions will error. Default: ‘error'. WARNING: this
+          should be the same or different across batches. If ‘different’,
+          the randomness for each batch will be different. If ‘same’, the
+          randomness will be the same across batches. If ‘error’, any calls
+          to random functions will error. Default: `error`. WARNING: this
           flag only applies to random PyTorch operations and does not apply
           to Python's random module or numpy randomness.
         - chunk_size (None or int) -- If None (default), apply a single vmap
@@ -32276,8 +32658,8 @@ torch.where(condition, input, other, *, out=None) → |torch.Tensor|
 
       Note: ~
 
-      The tensors `condition`, `input`, `other` must be
-      |notes-broadcasting-broadcasting-semantics|.
+      The tensors `condition`, `input`, `other` must be broadcastable
+      https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics.
 
     Parameters: ~
         - condition (BoolTensor) -- When True (nonzero), yield input,
@@ -32824,8 +33206,8 @@ torch.xpu.get_device_properties(device=None)
     - `total_memory` (int): device global memory in bytes.
     - `gpu_subslice_count` (int): number of subslice.
     - `architecture` (int): device architecture identifier (experimental).
-    - `type` (str): device type, e.g. ‘cpu', ‘gpu', accelerator', ‘host',
-      ‘unknown'.
+    - `type` (str): device type, e.g. ‘cpu’, ‘gpu’, accelerator', ‘host’,
+      ‘unknown’.
     - `uuid` (Any): device UUID (Universal Unique ID), 16 bytes.
 
     Parameters: ~

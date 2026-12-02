@@ -150,6 +150,8 @@ https://huggingface.co/collections/BytedTsinghua-SIA/dapo-67d7f1517ee33c8aed059d
   outperform the previous state-of-the-art DeepSeek-R1-Zero-Qwen-32B on AIME
   2024, achieving 50% accuracy with 50% less training steps.
 
+  dapo-main-result https://dapo-sia.github.io/static/images/score.png
+
 QUICKSTART                                              *algo-dapo-quickstart*
 
 1. Prepare the datasets on the Ray cluster:
@@ -171,11 +173,11 @@ QUICKSTART                                              *algo-dapo-quickstart*
 
 REPRODUCTION RUNS                                *algo-dapo-reproduction-runs*
 
-Setup        AIME  Hardware   Image         Commit  Environment       Training  Training
-             2024                                   Variables         Script    Record
+Setup        AIME  Hardware   Image         Commit  Environment       Training
+             2024                                   Variables         Script
              Acc.
------------  ----  ---------  ------------  ------  ----------------  --------  --------
-DAPO         52%   16x8xH800  hiyouga/      4f80e4  runtime_env.yaml  run_      W&B
+-----------  ----  ---------  ------------  ------  ----------------  --------
+DAPO         52%   16x8xH800  hiyouga/      4f80e4  runtime_env.yaml  run_
                               verl:ngc-                               dapo_
                               th2.6.0-                                qwen2.5_
                               cu126-vllm0.                            32b.sh
@@ -183,7 +185,7 @@ DAPO         52%   16x8xH800  hiyouga/      4f80e4  runtime_env.yaml  run_      
                               flashinfer0.
                               2.2-
                               cxx11abi0
-DAPO w/o     50%   16x8xH800  hiyouga/      4f80e4  runtime_env.yaml  run_      W&B
+DAPO w/o     50%   16x8xH800  hiyouga/      4f80e4  runtime_env.yaml  run_
 Dynamic                       verl:ngc-                               dapo_wo_
 Sampling                      th2.6.0-                                ds_
                               cu126-vllm0.                            qwen2.5_
@@ -191,13 +193,19 @@ Sampling                      th2.6.0-                                ds_
                               flashinfer0.
                               2.2-
                               cxx11abi0
-DAPO w/o     44%   16x8xH20   hiyouga/      4f80e4  runtime_env.yaml  run_      W&B
+DAPO w/o     44%   16x8xH20   hiyouga/      4f80e4  runtime_env.yaml  run_
 Token-level                   verl:ngc-                               dapo_
 Loss &                        th2.5.1-                                early_
 Dynamic                       cu120-vllm0.                            qwen2.5_
 Sampling                      7.4-hotfix                              32b.sh
 
-  [!IMPORTANT]
+Setup                                                  Training Record
+-----------------------------------------------------  -----------------------
+DAPO                                                   W&B
+DAPO w/o Dynamic Sampling                              W&B
+DAPO w/o Token-level Loss & Dynamic Sampling           W&B
+
+  Important: ~
 
   📢 Call for Contribution!
 
@@ -378,6 +386,13 @@ Divergence Proximal Policy Optimization (DPPO)                *verl-algo-dppo*
 
 Last updated: 02/25/2026.
 
+         *algo-dppo-rethinking-the-trust-region-in-llm-reinforcement-learning*
+RETHINKING THE TRUST REGION IN LLM REINFORCEMENT LEARNING
+
+Paper https://arxiv.org/pdf/2602.04879 Github
+https://github.com/sail-sg/Stable-RL Twitter
+https://x.com/QPHutu/status/2019435642539897303
+
 ✨GETTING STARTED                                   *algo-dppo-getting-started*
 
 1. Prepare the datasets by running prepare_dapo_data.sh
@@ -410,6 +425,8 @@ Last updated: 02/25/2026.
 
 📖INTRODUCTION                                         *algo-dppo-introduction*
 
+issue
+https://github.com/sail-sg/Stable-RL/blob/main/figures/ppo_vs_dppo.jpg?raw=true
 Comparison of PPO and the proposed DPPO (the Binary-TV variant). (Left) The
 surrogate objective and corresponding masks for PPO and DPPO. PPO (and
 variants like GRPO) employs a heuristic mask based on the probability ratio.
@@ -420,11 +437,15 @@ results on the AIME24 using Qwen3-30B-A3B-Base. DPPO significantly
 outperforms GRPO baselines, achieving superior training stability and final
 performance even without rollout routing replay (R3).
 
+issue
+https://github.com/sail-sg/Stable-RL/blob/main/figures/sanity_test.png?raw=true
 DPPO variants achieve stable training while controlling the
 training-inference mismatch at a low level. In contrast, methods without a
 trust region (PG-IS, CISPO) or with a misspecified one (MiniRL) suffer from
 growing mismatch and eventual collapse.
 
+issue
+https://github.com/sail-sg/Stable-RL/blob/main/figures/moe_prob_ratio_tv.png?raw=true
 The plots show numerical differences between a training and an inference
 engine for Qwen3-30B-A3B-Base with identical parameters. (Left) The
 probability ratio (used in PPO) is highly volatile for low-probability
@@ -433,6 +454,8 @@ highlights a key flaw of PPO's clipping mechanism: it over-penalizes
 low-probability tokens, which can slow down learning; and under-penalizes
 high-probability tokens, which can permit large, destabilizing updates.
 
+issue
+https://github.com/sail-sg/Stable-RL/blob/main/figures/clipped_tokens.png?raw=true
 The most frequently clipped tokens (by GRPO) are important to the reasoning
 task! They are dominated by:
 
@@ -495,6 +518,32 @@ Recipe: Entropy Mechanism                                  *verl-algo-entropy*
 
 Last updated: 06/27/2025.
 
+The Entropy Mechanism of Reinforcement Learning for Large Language Model
+Reasoning.
+
+Paper https://arxiv.org/pdf/2505.22617 Github
+https://github.com/PRIME-RL/Entropy-Mechanism-of-RL alphaXiv
+https://www.alphaxiv.org/abs/2505.22617 Twitter
+https://x.com/stingning/status/1928088554166505667 Twitter
+https://x.com/charlesfornlp/status/1928089451080585283 Twitter-ak
+https://x.com/_akhaliq/status/1928077929105268861
+
+🎉 News
+https://verl.readthedocs.io/en/latest/algo/entropy.html#%F0%9F%8E%89news •
+✨ Getting Started
+https://verl.readthedocs.io/en/latest/algo/entropy.html#%E2%9C%A8getting-started
+• 📖 Introduction
+https://verl.readthedocs.io/en/latest/algo/entropy.html#%F0%9F%93%96introduction
+
+🎈 Citation
+https://verl.readthedocs.io/en/latest/algo/entropy.html#%F0%9F%8E%88citation
+• 🌻 Acknowledgement
+https://verl.readthedocs.io/en/latest/algo/entropy.html#%F0%9F%8C%BBacknowledgement
+• 📬 Contact
+https://verl.readthedocs.io/en/latest/algo/entropy.html#%F0%9F%93%ACContact
+• 📈 Star History
+https://verl.readthedocs.io/en/latest/algo/entropy.html#%F0%9F%93%88star-history
+
 🎉NEWS                                                      *algo-entropy-news*
 
 - [2025/05/29] 🎉 Ranked #1 of the day on Huggingface Daily Papers
@@ -526,6 +575,8 @@ commands:
 
 📖INTRODUCTION                                      *algo-entropy-introduction*
 
+issue
+https://github.com/PRIME-RL/Entropy-Mechanism-of-RL/blob/main/figures/e2a.jpg?raw=true
 This paper addresses the entropy collapse issue in scaling reinforcement
 learning (RL) for large language models (LLMs), where policy entropy drops
 sharply during training, leading to overconfidence and performance
@@ -533,6 +584,8 @@ saturation. We empirically establish a relationship between entropy (`H`)
 and performance (`R`): `R = −aexp(H) + b`, showing performance is
 bottlenecked by entropy exhaustion.
 
+issue
+https://github.com/PRIME-RL/Entropy-Mechanism-of-RL/blob/main/figures/cov.jpg?raw=true
 Theoretically, we find entropy changes are driven by the covariance between
 action probability and logit updates, which correlates with advantage in
 Policy Gradient methods. High-probability, high-advantage actions reduce
@@ -544,6 +597,8 @@ and improve performance.
 
 📃EVALUATION                                          *algo-entropy-evaluation*
 
+issue
+https://github.com/PRIME-RL/Entropy-Mechanism-of-RL/blob/main/figures/performance_fig.jpg?raw=true
 Our method is able to maintain a considerably higher level of entropy
 throughout training. For example, when the baseline's entropy reaches a
 plateau and can no longer be consumed, the KL-Cov method still sustains an
@@ -553,20 +608,33 @@ consistently surpasses that of the baseline. This indicates that our model
 is able to explore more freely during training, learning better policy
 through RL.
 
-Method       AIME24  AIME25  AMC   MATH-500  OMNI-MATH  OlympiadBench  Minerva  Avg.
------------  ------  ------  ----  --------  ---------  -------------  -------  ----
+Method       AIME24  AIME25  AMC   MATH-500  OMNI-MATH  OlympiadBench  Minerva
+-----------  ------  ------  ----  --------  ---------  -------------  -------
 Qwen2.5-7B
-GRPO         21.2    9.6     58.7  78.8      27.9       40.7           36.7     38.6
-w.           18.1    11.5    56.6  79.2      29.8       43.3           40.4     38.8
+GRPO         21.2    9.6     58.7  78.8      27.9       40.7           36.7
+w.           18.1    11.5    56.6  79.2      29.8       43.3           40.4
 Clip-higher
-w. CLIP-Cov  22.1    15.8    58.2  80.4      30.5       44.1           41.1     40.4
-w. KL-Cov    22.6    12.9    61.4  80.8      29.1       42.6           38.2     40.6
+w. CLIP-Cov  22.1    15.8    58.2  80.4      30.5       44.1           41.1
+w. KL-Cov    22.6    12.9    61.4  80.8      29.1       42.6           38.2
 Qwen2.5-32B
-GRPO         21.8    16.2    69.7  84.2      35.2       43.6           45.5     45.8
-w.           35.6    22.3    69.5  77.2      35.1       42.5           43.0     47.2
+GRPO         21.8    16.2    69.7  84.2      35.2       43.6           45.5
+w.           35.6    22.3    69.5  77.2      35.1       42.5           43.0
 Clip-higher
-w. CLIP-Cov  32.3    22.7    67.2  87.0      42.0       57.2           46.0     50.3
-w. KL-Cov    36.8    30.8    74.5  84.6      39.1       49.0           46.3     52.2
+w. CLIP-Cov  32.3    22.7    67.2  87.0      42.0       57.2           46.0
+w. KL-Cov    36.8    30.8    74.5  84.6      39.1       49.0           46.3
+
+Method                                                                    Avg.
+------------------------------------------------------------------------  ----
+Qwen2.5-7B
+GRPO                                                                      38.6
+w. Clip-higher                                                            38.8
+w. CLIP-Cov                                                               40.4
+w. KL-Cov                                                                 40.6
+Qwen2.5-32B
+GRPO                                                                      45.8
+w. Clip-higher                                                            47.2
+w. CLIP-Cov                                                               50.3
+w. KL-Cov                                                                 52.2
 
 Our two approaches both achieve non-trivial improvements across all
 benchmarks. Compared to GRPO, our method outperforms it by 2.0% on average
@@ -709,6 +777,9 @@ Despite that many configurations start with the `ppo_` prefix, they work
 across different RL algorithms in verl, as the GRPO training loop is similar
 to that of PPO (without critic).
 
+Figure source:
+https://github.com/user-attachments/assets/16aebad1-0da6-4eb3-806d-54a74e712c2d
+
 - `actor_rollout.ref.rollout.n`: For each prompt, sample n times. Default to
   1. For GRPO, please set it to a value larger than 1 for group sampling.
 
@@ -724,7 +795,7 @@ to that of PPO (without critic).
   one set of sampled trajectories for actor
 - `actor_rollout_ref.actor.clip_ratio`: The GRPO clip range. Default to 0.2
 - `algorithm.adv_estimator`: Default is gae. Please set it to grpo instead
-- `actor_rollout_ref.actor.loss_agg_mode`: Default is “token-mean”. Options
+- `actor_rollout_ref.actor.loss_agg_mode`: Default is `token-mean`. Options
   include “token-mean”, “seq-mean-token-sum”, “seq-mean-token-mean”. The
   original GRPO paper takes the sample-level loss (seq-mean-token-mean),
   which may be unstable in long-CoT scenarios. All GRPO example scripts
@@ -741,7 +812,7 @@ to the loss:
 - `actor_rollout_ref.actor.kl_loss_coef`: The coefficient of kl loss.
   Default is 0.001.
 - `actor_rollout_ref.actor.kl_loss_type`: Support kl(k1), abs, mse(k2),
-  low_var_kl(k3) and full. Appending “+” in the end (e.g., ‘k1+' and ‘k3+')
+  low_var_kl(k3) and full. Appending “+” in the end (e.g., ‘k1+’ and ‘k3+’)
   would apply straight through to employ k2 for unbiased gradient
   estimation, regardless of the kl value estimation (see
   https://github.com/verl-project/verl/pull/2953#issuecomment-3162113848 for
@@ -2005,6 +2076,9 @@ OOMs, whose value should not change algorithmic/convergence behavior.
 Most critic configs are similar to those of actors. Note that the critic
 model is omitted from the figure below.
 
+Figure source:
+https://github.com/user-attachments/assets/16aebad1-0da6-4eb3-806d-54a74e712c2d
+
 - `data.train_batch_size`: The global batch size of prompts used to generate
   a set of sampled trajectories/rollouts. The number of
   responses/trajectories is
@@ -2046,7 +2120,7 @@ Options to use KL loss for KL divergence control:
 - `actor_rollout_ref.actor.kl_loss_coef`: The coefficient of kl loss.
   Default is 0.001.
 - `actor_rollout_ref.actor.kl_loss_type`: Support kl(k1), abs, mse(k2),
-  low_var_kl(k3) and full. Appending “+” in the end (e.g., ‘k1+' and ‘k3+')
+  low_var_kl(k3) and full. Appending “+” in the end (e.g., ‘k1+’ and ‘k3+’)
   would apply straight through to employ k2 for unbiased gradient
   estimation, regardless of the kl value estimation (see
   https://github.com/verl-project/verl/pull/2953#issuecomment-3162113848 for
@@ -2065,7 +2139,7 @@ Options to use KL penalty in the reward:
   http://joschu.net/blog/kl-approx.html
 - `algorithm.kl_ctrl.kl_coef`: The (initial) coefficient of in-reward
   kl_penalty. Default is 0.001.
-- `algorithm.kl_ctrl.type`: ‘fixed' for FixedKLController and ‘adaptive' for
+- `algorithm.kl_ctrl.type`: ‘fixed’ for FixedKLController and ‘adaptive’ for
   AdaptiveKLController.
 - `algorithm.kl_ctrl.horizon`: See source code of AdaptiveKLController for
   details.
@@ -2077,6 +2151,9 @@ Dual-clip PPO                                         *algo-ppo-dual-clip-ppo*
 The Dual-Clip PPO introduces a approach by applying a lower bound to the
 policy ratio when the advantage is less than zero, when multiplied by a
 large raito, does not exceed a specified lower bound.
+
+Figure source:
+https://github.com/user-attachments/assets/fc232181-d8b0-4307-8dd2-4dc0a4c1c139
 
 - `actor_rollout_ref.actor.clip_ratio_c`: lower bound of the value for
   Dual-clip PPO, defaults to 3.0
@@ -2570,54 +2647,72 @@ Understanding the Presets        *algo-rollout_corr-understanding-the-presets*
 
 Available Preset Methods          *algo-rollout_corr-available-preset-methods*
 
-Preset Method       Estimator         Mode         IS Level  RS Level  Properties
-------------------  ----------------  -----------  --------  --------  --------------
+Preset Method         Estimator         Mode                IS Level  RS Level
+--------------------  ----------------  ------------------  --------  --------
 Decoupled PPO Mode
 (3 policies:
 π_rollout, π_old,
 π_θ)
-decoupled_token_    Token-TIS         Decoupled    token     -         Token-level IS
-is()                                                                   weights
-    decoupled_seq_is()  Seq-TIS           Decoupled    sequence  -         Sequence-level
-                                                                       IS weights
-decoupled_seq_is_   Seq-MIS           Decoupled    sequence  sequence  Sequence IS +
-rs()                                                                   seq_sum_k1 RS
-    decoupled_geo_rs()  Geo-RS            Decoupled    -         sequence  Geometric RS
-                                                                       (seq_mean_k1)
-decoupled_geo_rs_   Geo-RS-Token-TIS  Decoupled    token     sequence  Geometric RS +
-token_tis()                                                            token IS
+decoupled_token_is()  Token-TIS         Decoupled           token     -
+    decoupled_seq_is()    Seq-TIS           Decoupled           sequence  -
+    decoupled_seq_is_     Seq-MIS           Decoupled           sequence  sequence
+    rs()
+    decoupled_geo_rs()    Geo-RS            Decoupled           -         sequence
+    decoupled_geo_rs_     Geo-RS-Token-TIS  Decoupled           token     sequence
+    token_tis()
     K3 KL Estimator
     (more stable for
     small KL values)
-    decoupled_k3_rs()   K3-RS             Decoupled    -         sequence  seq_mean_k3 RS
-    decoupled_k3_rs_    K3-RS-Token-TIS   Decoupled    token     sequence  seq_mean_k3 RS
-    token_tis()                                                            + token IS
+    decoupled_k3_rs()     K3-RS             Decoupled           -         sequence
+    decoupled_k3_rs_      K3-RS-Token-TIS   Decoupled           token     sequence
+    token_tis()
     Bypass Mode
     (PPO-clip) (2
     policies; ratio
-    handles IS, RS
-    masks outliers)
-    bypass_ppo_clip()   -                 Bypass       -         -         PPO-clip only
-                                      (PPO-clip)
-bypass_ppo_clip_    Geo-RS            Bypass       -         sequence  PPO-clip +
-geo_rs()                              (PPO-clip)                       Geo-RS
-    bypass_ppo_clip_    K3-RS             Bypass       -         sequence  PPO-clip +
-    k3_rs()                               (PPO-clip)                       K3-RS
+    handles IS, RS masks
+    outliers)
+    bypass_ppo_clip()     -                 Bypass (PPO-clip)   -         -
+    bypass_ppo_clip_geo_  Geo-RS            Bypass (PPO-clip)   -         sequence
+    rs()
+    bypass_ppo_clip_k3_   K3-RS             Bypass (PPO-clip)   -         sequence
+    rs()
     Bypass Mode
     (REINFORCE) (2
     policies; explicit
     IS weights, no PPO
     clipping)
-    bypass_pg_is()      Seq-TIS           Bypass       sequence  -         REINFORCE with
-                                      (REINFORCE)                      explicit IS
-bypass_pg_geo_rs()  Geo-RS            Bypass       -         sequence  REINFORCE with
-                                      (REINFORCE)                      Geo-RS
-bypass_pg_geo_rs_   Geo-RS-Token-TIS  Bypass       token     sequence  REINFORCE +
-token_tis()                           (REINFORCE)                      Geo-RS + token
-                                                                       IS
-Other
-disabled()          -                 -            -         -         Metrics only,
-                                                                       no correction
+    bypass_pg_is()        Seq-TIS           Bypass (REINFORCE)  sequence  -
+    bypass_pg_geo_rs()    Geo-RS            Bypass (REINFORCE)  -         sequence
+    bypass_pg_geo_rs_     Geo-RS-Token-TIS  Bypass (REINFORCE)  token     sequence
+    token_tis()
+    Other
+    disabled()            -                 -                   -         -
+
+Preset Method                               Properties
+------------------------------------------  ----------------------------------
+Decoupled PPO Mode (3 policies: π_rollout,
+π_old, π_θ)
+decoupled_token_is()                        Token-level IS weights
+    decoupled_seq_is()                          Sequence-level IS weights
+    decoupled_seq_is_rs()                       Sequence IS + seq_sum_k1 RS
+    decoupled_geo_rs()                          Geometric RS (seq_mean_k1)
+    decoupled_geo_rs_token_tis()                Geometric RS + token IS
+    K3 KL Estimator (more stable for small KL
+    values)
+    decoupled_k3_rs()                           seq_mean_k3 RS
+    decoupled_k3_rs_token_tis()                 seq_mean_k3 RS + token IS
+    Bypass Mode (PPO-clip) (2 policies; ratio
+    handles IS, RS masks outliers)
+    bypass_ppo_clip()                           PPO-clip only
+    bypass_ppo_clip_geo_rs()                    PPO-clip + Geo-RS
+    bypass_ppo_clip_k3_rs()                     PPO-clip + K3-RS
+    Bypass Mode (REINFORCE) (2 policies;
+    explicit IS weights, no PPO clipping)
+    bypass_pg_is()                              REINFORCE with explicit IS
+    bypass_pg_geo_rs()                          REINFORCE with Geo-RS
+    bypass_pg_geo_rs_token_tis()                REINFORCE + Geo-RS + token IS
+    Other
+    disabled()                                  Metrics only, no correction
 
 Note: ~
 

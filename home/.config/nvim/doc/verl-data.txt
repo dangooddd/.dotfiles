@@ -28,11 +28,17 @@ TransferQueue is a high-performance data storage and transfer module with
 panoramic data visibility and streaming scheduling capabilities, optimized
 for efficient dataflow in post-training workflows.
 
+Figure source:
+https://github.com/TransferQueue/community_doc/blob/main/docs/tq_arch.png?raw=true
+
 TransferQueue offers fine-grained, sub-sample-level data management and
 load-balancing capabilities. It serves as a data gateway that decouples
 explicit data dependencies across computational tasks, enabling a
 divide-and-conquer approach that significantly simplifies algorithm
 controller design.
+
+Figure source:
+https://github.com/TransferQueue/community_doc/blob/main/docs/main_func.png?raw=true
 
 UPDATES                                          *data-transfer_queue-updates*
 
@@ -125,6 +131,9 @@ We also track the consumption history for each computational task (e.g.,
 different computational tasks require the same data field, they can consume
 the data independently without interfering with each other.
 
+Figure source:
+https://github.com/TransferQueue/community_doc/blob/main/docs/control_plane.png?raw=true
+
 To make the data retrieval process more customizable, we provide a `Sampler`
 class that allows users to define their own data retrieval and consumption
 logic. Refer to the |data-transfer_queue-customize| section for details.
@@ -156,8 +165,8 @@ Currently, we support the following storage backends:
 
 - SimpleStorage: A basic CPU memory storage with minimal data format
   constraints and ease of use.
-- Yuanrong https://gitee.com/openeuler/yuanrong-datasystem
-  (|latest-data-transfer_queue-docs/storage_backends/openyuanrong_datasystem.md|,
+- Yuanrong https://gitee.com/openeuler/yuanrong-datasystem (usage guide
+  https://verl.readthedocs.io/en/latest/data/transfer_queue.html#docs/storage_backends/openyuanrong_datasystem.md,
   beta, #PR107 https://github.com/TransferQueue/TransferQueue/pull/107,
   #PR96 https://github.com/TransferQueue/TransferQueue/pull/96): An Ascend
   native data system that provides hierarchical storage interfaces including
@@ -188,17 +197,25 @@ relayed manner across task pipelines. It provides precise addressing
 capabilities, enabling fine-grained, concurrent data read/write operations
 in a streaming manner.
 
+Figure source:
+https://github.com/TransferQueue/community_doc/blob/main/docs/data_plane.png?raw=true
+
                 *data-transfer_queue-user-interface-high-level-low-level-apis*
 USER INTERFACE: HIGH-LEVEL & LOW-LEVEL APIS
 
-Level  Tier                 Style               Fine-Grained  Streaming  Sampler  Multiple-Backends
-                                                Access
------  -------------------  ------------------  ------------  ---------  -------  -----------------
-High   KV Interface         Put/Get/List/Clear  ✓             ○          ✗        ✓
+Level  Tier                 Style               Fine-Grained Access  Streaming
+-----  -------------------  ------------------  -------------------  ---------
+High   KV Interface         Put/Get/List/Clear  ✓                    ○
        (PR#28)
-High   StreamingDataLoader  PyTorch DataLoader  ✓             ✓          ✓        ✓
+High   StreamingDataLoader  PyTorch DataLoader  ✓                    ✓
        (PR#23)
-Low    TransferQueueClient  Metadata-based      ✓             ✓          ✓        ✓
+Low    TransferQueueClient  Metadata-based      ✓                    ✓
+
+Level  Sampler  Multiple-Backends
+-----  -------  --------------------------------------------------------------
+High   ✗        ✓
+High   ✓        ✓
+Low    ✓        ✓
 
 Key-Value based API                  *data-transfer_queue-key-value-based-api*
 
@@ -278,6 +295,9 @@ V1 uses TransferQueue to exchange training data without routing every
 verl v0.9.1 https://github.com/verl-project/verl/tree/v0.9.1, routed all
 batches through a single controller.
 
+Figure source:
+https://raw.githubusercontent.com/wuxibin89/verl/refs/heads/wuxibin/doc_images/docs/_static/transfer_queue.png
+
 Official integration with verl is available at verl/pull/5401
 https://github.com/verl-project/verl/pull/5401, with the design doc at
 [RFC] PPOTrainer with TransferQueue Integration
@@ -301,6 +321,9 @@ Please refer to our Roadmap https://github.com/Ascend/TransferQueue/issues/1
 and tutorials/06_streaming_dataloader.py
 https://github.com/Ascend/TransferQueue/blob/main/tutorial/06_streaming_dataloader.py
 for more details.
+
+Figure source:
+https://github.com/TransferQueue/community_doc/blob/main/docs/tq_streaming_dataloader.png?raw=true
 
 🚀 QUICK START                                *data-transfer_queue-quick-start*
 
@@ -352,8 +375,14 @@ BUILD WHEEL PACKAGE FROM SOURCE CODE
 
 SIMPLE CASE: REGULAR TENSOR   *data-transfer_queue-simple-case-regular-tensor*
 
+Figure source:
+https://github.com/TransferQueue/community_doc/blob/main/docs/performance_simple_0.1.8.png?raw=true
+
       *data-transfer_queue-complex-case-regular-tensor-nestedtensor-nontensor*
 COMPLEX CASE: REGULAR TENSOR + NESTEDTENSOR + NONTENSOR
+
+Figure source:
+https://github.com/TransferQueue/community_doc/blob/main/docs/performance_complex_0.1.8.png?raw=true
 
   Note: The openYuanrong benchmark uses only a single NPU, so it doesn't
   reflect multi-NPU scalability. Additionally, openYuanrong was tested on a

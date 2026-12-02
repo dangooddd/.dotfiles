@@ -6,6 +6,160 @@ REFERENCE (PART 2)                            *torch-section-reference-part-2*
 
 
 ----------------------------------------------------------------------------
+                                                           *torch.from_dlpack*
+
+torch.from_dlpack(ext_tensor) → |torch.Tensor|
+
+    Converts a tensor from an external library into a `torch.Tensor`.
+
+    The returned PyTorch tensor will share the memory with the input tensor
+    (which may have come from another library). Note that in-place
+    operations will therefore also affect the data of the input tensor. This
+    may lead to unexpected issues (e.g., other libraries may have read-only
+    flags or immutable data structures), so the user should only do this if
+    they know for sure that this is fine.
+
+    Parameters: ~
+        - ext_tensor (object with `__dlpack__` attribute, or a DLPack
+          capsule) --
+
+          The tensor or DLPack capsule to convert.
+
+          If `ext_tensor` is a tensor (or ndarray) object, it must support
+          the `__dlpack__` protocol (i.e., have a `ext_tensor.__dlpack__`
+          method). Otherwise `ext_tensor` may be a DLPack capsule, which is
+          an opaque `PyCapsule` instance, typically produced by a
+          `to_dlpack` function or method.
+        - device (|torch.device| or str or None) -- An optional PyTorch
+          device specifying where to place the new tensor. If None
+          (default), the new tensor will be on the same device as
+          `ext_tensor`.
+        - copy (bool or None) -- An optional boolean indicating whether or
+          not to copy `self`. If None, PyTorch will copy only if necessary.
+
+    Return type: ~
+        |torch.Tensor|
+
+    Examples: ~
+
+    >python
+        >>> import torch.utils.dlpack
+        >>> t = torch.arange(4)
+
+        # Convert a tensor directly (supported in PyTorch >= 1.10)
+        >>> t2 = torch.from_dlpack(t)
+        >>> t2[:2] = -1  # show that memory is shared
+        >>> t2
+        tensor([-1, -1,  2,  3])
+        >>> t
+        tensor([-1, -1,  2,  3])
+
+        # The old-style DLPack usage, with an intermediate capsule object
+        >>> capsule = torch.utils.dlpack.to_dlpack(t)
+        >>> capsule
+        <capsule object "dltensor" at ...>
+        >>> t3 = torch.from_dlpack(capsule)
+        >>> t3
+        tensor([-1, -1,  2,  3])
+        >>> t3[0] = -9  # now we're sharing memory between 3 tensors
+        >>> t3
+        tensor([-9, -1,  2,  3])
+        >>> t2
+        tensor([-9, -1,  2,  3])
+        >>> t
+        tensor([-9, -1,  2,  3])
+<
+
+----------------------------------------------------------------------------
+                                                             *torch.from_file*
+
+torch.from_file(filename, shared=None, size=0, *, dtype=None, layout=None,
+    device=None, pin_memory=False)
+
+    Creates a CPU tensor with a storage backed by a memory-mapped file.
+
+    If `shared` is True, then memory is shared between processes. All
+    changes are written to the file. If `shared` is False, then changes to
+    the tensor do not affect the file.
+
+    `size` is the number of elements in the Tensor. If `shared` is `False`,
+    then the file must contain at least `size * sizeof(dtype)` bytes. If
+    `shared` is `True` the file will be created if needed.
+
+      Note: ~
+
+      Only CPU tensors can be mapped to files.
+
+      Note: ~
+
+      For now, tensors with storages backed by a memory-mapped file cannot
+      be created in pinned memory.
+
+    Parameters: ~
+        - filename (str) -- file name to map
+        - shared (bool) -- whether to share memory (whether `MAP_SHARED` or
+          `MAP_PRIVATE` is passed to the underlying mmap(2) call
+          https://man7.org/linux/man-pages/man2/mmap.2.html)
+        - size (int) -- number of elements in the tensor
+
+    Keyword Arguments: ~
+        - dtype (|torch.dtype|, optional) -- the desired data type of
+          returned tensor. Default: if `None`, uses a global default (see
+          |torch.set_default_dtype|).
+        - layout (|torch.layout|, optional) -- the desired layout of
+          returned Tensor. Default: `torch.strided`.
+        - device (|torch.device|, optional) -- the desired device of
+          returned tensor. Default: if `None`, uses the current device for
+          the default tensor type (see |torch.set_default_device|).
+          |torch.device| will be the CPU for CPU tensor types and the
+          current CUDA device for CUDA tensor types.
+        - pin_memory (bool, optional) -- If set, returned tensor would be
+          allocated in the pinned memory. Works only for CPU tensors.
+          Default: `False`.
+
+    Example: ~
+
+    >python
+        >>> t = torch.randn(2, 5, dtype=torch.float64)
+        >>> t.numpy().tofile('storage.pt')
+        >>> t_mapped = torch.from_file('storage.pt', shared=False, size=10, dtype=torch.float64)
+<
+
+----------------------------------------------------------------------------
+                                                            *torch.from_numpy*
+
+torch.from_numpy(ndarray) → |torch.Tensor|
+
+    Creates a |torch.Tensor| from a `numpy.ndarray`
+    https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray.
+
+    The returned tensor and `ndarray` share the same memory. Modifications
+    to the tensor will be reflected in the `ndarray` and vice versa. The
+    returned tensor is not resizable.
+
+    It currently accepts `ndarray` with dtypes of `numpy.float64`,
+    `numpy.float32`, `numpy.float16`, `numpy.complex64`, `numpy.complex128`,
+    `numpy.int64`, `numpy.int32`, `numpy.int16`, `numpy.int8`,
+    `numpy.uint8`, and `bool`.
+
+      Warning: ~
+
+      Writing to a tensor created from a read-only NumPy array is not
+      supported and will result in undefined behavior.
+
+    Example: ~
+
+    >python
+        >>> a = numpy.array([1, 2, 3])
+        >>> t = torch.from_numpy(a)
+        >>> t
+        tensor([ 1,  2,  3])
+        >>> t[0] = -1
+        >>> a
+        array([-1,  2,  3])
+<
+
+----------------------------------------------------------------------------
                                                             *torch.frombuffer*
 
 torch.frombuffer(buffer, *, dtype, count=-1, offset=0, requires_grad=False)
@@ -347,11 +501,11 @@ torch.func.functionalize(func, *, remove='mutations')
         - func (Callable[..., Any]) -- A Python function that takes one or
           more arguments.
         - remove (str) -- An optional string argument, that takes on either
-          the value ‘mutations' or ‘mutations_and_views'. If ‘mutations' is
+          the value ‘mutations’ or ‘mutations_and_views’. If ‘mutations’ is
           passed in then all mutating operators will be replaced with their
-          non-mutating equivalents. If ‘mutations_and_views' is passed in,
+          non-mutating equivalents. If ‘mutations_and_views’ is passed in,
           then additionally, all aliasing operators will be replaced with
-          their non-aliasing equivalents. Default: ‘mutations'.
+          their non-aliasing equivalents. Default: `mutations`.
 
     Returns: ~
         Returns a new “functionalized” function. It takes the same inputs as
@@ -702,7 +856,7 @@ torch.func.jacfwd(func, argnums=0, has_aux=False, *, randomness='error')
           objects that will not be differentiated. Default: False.
         - randomness (str) -- Flag indicating what type of randomness to
           use. See |torch.func.vmap| for more detail. Allowed: “different”,
-          “same”, “error”. Default: “error”
+          “same”, “error”. Default: `error`
 
     Returns: ~
         Returns a function that takes in the same inputs as `func` and
@@ -1380,10 +1534,10 @@ torch.func.vmap(func, in_dims=0, out_dims=0, randomness='error', *,
           dimension should appear in the outputs. If `out_dims` is a Tuple,
           then it should have one element per output. Default: 0.
         - randomness (str) -- Specifies whether the randomness in this vmap
-          should be the same or different across batches. If ‘different',
-          the randomness for each batch will be different. If ‘same', the
-          randomness will be the same across batches. If ‘error', any calls
-          to random functions will error. Default: ‘error'. WARNING: this
+          should be the same or different across batches. If ‘different’,
+          the randomness for each batch will be different. If ‘same’, the
+          randomness will be the same across batches. If ‘error’, any calls
+          to random functions will error. Default: `error`. WARNING: this
           flag only applies to random PyTorch operations and does not apply
           to Python's random module or numpy randomness.
         - chunk_size (None or int) -- If None (default), apply a single vmap
@@ -1730,8 +1884,8 @@ torch.functional.broadcast_shapes(*shapes) → |torch.Size|
 
 torch.functional.broadcast_tensors(*tensors) → List of Tensors
 
-    Broadcasts the given tensors according to
-    |notes-broadcasting-broadcasting-semantics|.
+    Broadcasts the given tensors according to Broadcasting semantics
+    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics.
 
     Parameters: ~
         *tensors -- any number of tensors of the same type
@@ -1815,11 +1969,11 @@ torch.functional.cdist(x1, x2, p=2.0,
           match the feature dimension of x1.
         - p (float) -- p value for the p-norm distance to calculate between
           each vector pair `∈ [0, ∞]`.
-        - compute_mode (str) -- ‘use_mm_for_euclid_dist_if_necessary' - will
+        - compute_mode (str) -- ‘use_mm_for_euclid_dist_if_necessary’ - will
           use matrix multiplication approach to calculate euclidean distance
-          (p = 2) if P > 25 or R > 25 ‘use_mm_for_euclid_dist' - will always
+          (p = 2) if P > 25 or R > 25 ‘use_mm_for_euclid_dist’ - will always
           use matrix multiplication approach to calculate euclidean distance
-          (p = 2) ‘donot_use_mm_for_euclid_dist' - will never use matrix
+          (p = 2) ‘donot_use_mm_for_euclid_dist’ - will never use matrix
           multiplication approach to calculate euclidean distance (p = 2)
           Default: use_mm_for_euclid_dist_if_necessary.
 
@@ -1832,7 +1986,7 @@ torch.functional.cdist(x1, x2, p=2.0,
     This function is equivalent to
     scipy.spatial.distance.cdist(input,'minkowski', p=p) if `p ∈ (0, ∞)`.
     When `p = 0` it is equivalent to scipy.spatial.distance.cdist(input,
-    ‘hamming') * M. When `p = ∞`, the closest scipy function is
+    ‘hamming’) * M. When `p = ∞`, the closest scipy function is
     scipy.spatial.distance.cdist(xn, lambda x, y: np.abs(x - y).max()).
 
     Example: ~
@@ -1927,8 +2081,8 @@ torch.functional.einsum(equation, *operands) → |torch.Tensor|
 
       The `equation` string specifies the subscripts (letters in [a-zA-Z])
       for each dimension of the input `operands` in the same order as the
-      dimensions, separating subscripts for each operand by a comma (‘,'),
-      e.g. ‘ij,jk' specify subscripts for two 2D operands. The dimensions
+      dimensions, separating subscripts for each operand by a comma (‘,’),
+      e.g. ‘ij,jk’ specify subscripts for two 2D operands. The dimensions
       labeled with the same subscript must be broadcastable, that is, their
       size must either match or be 1. The exception is if a subscript is
       repeated for the same input operand, in which case the dimensions
@@ -1941,9 +2095,9 @@ torch.functional.einsum(equation, *operands) → |torch.Tensor|
       dimensions whose subscripts are not part of the output.
 
       Optionally, the output subscripts can be explicitly defined by adding
-      an arrow (‘->') at the end of the equation followed by the subscripts
+      an arrow (‘->’) at the end of the equation followed by the subscripts
       for the output. For instance, the following equation computes the
-      transpose of a matrix multiplication: ‘ij,jk->ki'. The output
+      transpose of a matrix multiplication: ‘ij,jk->ki’. The output
       subscripts must appear at least once for some input operand and at
       most once for the output.
 
@@ -1951,19 +2105,19 @@ torch.functional.einsum(equation, *operands) → |torch.Tensor|
       dimensions covered by the ellipsis. Each input operand may contain at
       most one ellipsis which will cover the dimensions not covered by
       subscripts, e.g. for an input operand with 5 dimensions, the ellipsis
-      in the equation ‘ab...c' cover the third and fourth dimensions. The
+      in the equation ‘ab...c’ cover the third and fourth dimensions. The
       ellipsis does not need to cover the same number of dimensions across
-      the `operands` but the ‘shape' of the ellipsis (the size of the
+      the `operands` but the ‘shape’ of the ellipsis (the size of the
       dimensions covered by them) must broadcast together. If the output is
-      not explicitly defined with the arrow (‘->') notation, the ellipsis
+      not explicitly defined with the arrow (‘->’) notation, the ellipsis
       will come first in the output (left-most dimensions), before the
       subscript labels that appear exactly once for the input operands. e.g.
       the following equation implements batch matrix multiplication
-      ‘...ij,...jk'.
+      ‘...ij,...jk’.
 
       A few final notes: the equation may contain whitespaces between the
       different elements (subscripts, ellipsis, arrow and comma) but
-      something like ‘...' is not valid. An empty string ‘' is valid for
+      something like ‘...’ is not valid. An empty string ‘’ is valid for
       scalar operands.
 
       Note: ~
@@ -1997,8 +2151,8 @@ torch.functional.einsum(equation, *operands) → |torch.Tensor|
       To specify which strategy you'd like for opt_einsum to compute the
       contraction path, add the following line:
       `torch.backends.opt_einsum.strategy = 'auto'`. The default strategy is
-      ‘auto', and we also support ‘greedy' and ‘optimal'. Disclaimer that
-      the runtime of ‘optimal' is factorial in the number of inputs! See
+      ‘auto’, and we also support ‘greedy’ and ‘optimal’. Disclaimer that
+      the runtime of ‘optimal’ is factorial in the number of inputs! See
       more details in the opt_einsum documentation
       (https://optimized-einsum.readthedocs.io/en/stable/path_finding.html).
 
@@ -2282,6 +2436,8 @@ torch.functional.meshgrid(*tensors, indexing=None)
         >>> plt.show()
 <
 
+    Figure source: https://docs.pytorch.org/docs/2.15/_images/meshgrid.png
+
 ----------------------------------------------------------------------------
                                                        *torch.functional.norm*
 
@@ -2317,7 +2473,7 @@ torch.functional.norm(input, p='fro', dim=None, keepdim=False, out=None,
           ord     matrix norm            vector norm
           ------  ---------------------  ---------------------------------------
           'fro'   Frobenius norm         --
-          ‘nuc'   nuclear norm           --
+          ‘nuc’   nuclear norm           --
           Number  --                      sum(abs(x)**ord)**(1./ord)
 
           The vector norm can be calculated across any number of dimensions.
@@ -4126,7 +4282,7 @@ torch.fx.experimental.migrate_gradual_types.constraint_transformation.apply_padd
 torch.fx.experimental.migrate_gradual_types.constraint_transformation.broadcast_dim(tensor_input1,
     tensor_input2, res1, res2, index, padding=False)
 
-    Apply broadcasting to the ‘index' dimension of tensor_input1. :param
+    Apply broadcasting to the ‘index’ dimension of tensor_input1. :param
     tensor_input1: should represent [d1, ..., d_index, ...] where d_index =
     1 :param tensor_input2: represents the second input :param res1:
     broadcasted result 1 :param res2: broadcasted result 2 :param index: the
@@ -4521,7 +4677,7 @@ torch.fx.experimental.migrate_gradual_types.constraint_transformation.transform_
     - None
 
     None appends 1 to the input tensor dimensions so each occurrence of
-    ‘None' increases the rank by 1
+    ‘None’ increases the rank by 1
 
     slice with default arguments does not change the rank
 
@@ -6340,7 +6496,7 @@ StrictMinMaxConstraint
 class
 torch.fx.experimental.symbolic_shapes.StrictMinMaxConstraint(warn_only, vr)
 
-    For clients: the size at this dimension must be within ‘vr' (which
+    For clients: the size at this dimension must be within ‘vr’ (which
     specifies a lower and upper bound, inclusive-inclusive) AND it must be
     non-negative and should not be 0 or 1 (but see NB below).
 
@@ -6529,8 +6685,8 @@ torch.fx.experimental.symbolic_shapes.constrain_range(a, *, min, max=None)
     example, we know that nonzero(x).size(0) must be >= 0. We use
     constrain_range to narrow the possible range, declaring that negative
     symbols are impossible. This permits to definitely answer True to
-    queries like ‘nnz >= 0', even if we don't know what the actual (hinted)
-    value of ‘nnz' is. In fact, we actually use constrain_range to unsoundly
+    queries like ‘nnz >= 0’, even if we don't know what the actual (hinted)
+    value of ‘nnz’ is. In fact, we actually use constrain_range to unsoundly
     discharge common guards: for an unbacked SymInt produced by nonzero, we
     will also assume that it is not equal to 0/1 (even though these are
     perfectly possible values at runtime), because we generally expect
@@ -7104,7 +7260,7 @@ class torch.fx.graph.CodeGen
 additional_globals()
 
     If your codegen uses extra global values, add tuples of
-    (identifier,reference to the value) here. For example, return [‘List',
+    (identifier,reference to the value) here. For example, return [‘List’,
     typing.List] if you need `List` in the global context.
 
     Return type: ~
@@ -7115,8 +7271,8 @@ additional_globals()
 gen_fn_def(free_vars, maybe_return_annotation, *, expanded_def=False)
 
     Given the free variables and a return annotation, generates the
-    beginning of the FX function. By default, gen_fn_def([‘a', ‘b'], ‘') ==
-    ‘def {self._func_name}(a, b):'
+    beginning of the FX function. By default, gen_fn_def([‘a’, ‘b’], ‘’) ==
+    ‘def {self._func_name}(a, b):’
 
     Return type: ~
         str
@@ -7468,7 +7624,7 @@ create_proxy(kind, target, args, kwargs, name=None, type_expr=None,
     Create a Node from the given arguments, then return the Node wrapped in
     a Proxy object.
 
-    If kind = ‘placeholder', then we're creating a Node that represents the
+    If kind = ‘placeholder’, then we're creating a Node that represents the
     parameter of a function. If we need to encode a default parameter, we
     use the `args` tuple. `args` is otherwise empty for `placeholder` Nodes.
 
@@ -7915,7 +8071,9 @@ torch.ge(input, other, *, out=None) → |torch.Tensor|
     Computes `input ≥ other` element-wise.
 
     The second argument can be a number or a tensor whose shape is
-    |notes-broadcasting-broadcasting-semantics| with the first argument.
+    broadcastable
+    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics
+    with the first argument.
 
     Parameters: ~
         - input (|torch.Tensor|) -- the tensor to compare
@@ -8059,7 +8217,7 @@ torch.get_device()
 torch.get_device_module(device=None)
 
     Returns the module associated with a given device(e.g.,
-    torch.device(‘cuda'), “mtia:0”, “xpu”, ...). If no device is given,
+    torch.device(‘cuda’), “mtia:0”, “xpu”, ...). If no device is given,
     return the module for the current accelerator or CPU if none is present.
 
     Return type: ~
@@ -8301,7 +8459,9 @@ torch.gt(input, other, *, out=None) → |torch.Tensor|
     Computes `input > other` element-wise.
 
     The second argument can be a number or a tensor whose shape is
-    |notes-broadcasting-broadcasting-semantics| with the first argument.
+    broadcastable
+    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics
+    with the first argument.
 
     Parameters: ~
         - input (|torch.Tensor|) -- the tensor to compare
@@ -8979,8 +9139,8 @@ torch.hypot(input, other, *, out=None) → |torch.Tensor|
         outᵢ = √(inputᵢ² + otherᵢ²)
 <
 
-    The shapes of `input` and `other` must be
-    |notes-broadcasting-broadcasting-semantics|.
+    The shapes of `input` and `other` must be broadcastable
+    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics.
 
     Parameters: ~
         - input (|torch.Tensor|) -- the first input tensor
@@ -10092,7 +10252,9 @@ torch.le(input, other, *, out=None) → |torch.Tensor|
     Computes `input ≤ other` element-wise.
 
     The second argument can be a number or a tensor whose shape is
-    |notes-broadcasting-broadcasting-semantics| with the first argument.
+    broadcastable
+    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics
+    with the first argument.
 
     Parameters: ~
         - input (|torch.Tensor|) -- the tensor to compare
@@ -10125,10 +10287,11 @@ torch.lerp(input, end, weight, *, out=None)
         outᵢ = startᵢ + weightᵢ × (endᵢ − startᵢ)
 <
 
-    The shapes of `start` and `end` must be
-    |notes-broadcasting-broadcasting-semantics|. If `weight` is a tensor,
-    then the shapes of `weight`, `start`, and `end` must be
-    |notes-broadcasting-broadcasting-semantics|.
+    The shapes of `start` and `end` must be broadcastable
+    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics.
+    If `weight` is a tensor, then the shapes of `weight`, `start`, and `end`
+    must be broadcastable
+    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics.
 
     Parameters: ~
         - input (|torch.Tensor|) -- the tensor with the starting points
@@ -10377,8 +10540,8 @@ torch.linalg.cond(A, p=None, *, out=None) → |torch.Tensor|
     p      matrix norm
     -----  -------------------------------------------------------------------
     None   2-norm (largest singular value)
-    ‘fro'  Frobenius norm
-    ‘nuc'  nuclear norm
+    ‘fro’  Frobenius norm
+    ‘nuc’  nuclear norm
     inf    max(sum(abs(x), dim=1))
     -inf   min(sum(abs(x), dim=1))
     1      max(sum(abs(x), dim=0))
@@ -10386,10 +10549,10 @@ torch.linalg.cond(A, p=None, *, out=None) → |torch.Tensor|
     2      largest singular value
     -2     smallest singular value
 
-    where inf refers to float(‘inf'), NumPy's inf object, or any equivalent
+    where inf refers to float(‘inf’), NumPy's inf object, or any equivalent
     object.
 
-    For `p` is one of (‘fro', ‘nuc', inf, -inf, 1, -1), this function uses
+    For `p` is one of (‘fro’, ‘nuc’, inf, -inf, 1, -1), this function uses
     |torch.linalg.norm| and |torch.linalg.inv|. As such, in this case, the
     matrix (or every matrix in the batch) `A` has to be square and
     invertible.
@@ -10409,7 +10572,7 @@ torch.linalg.cond(A, p=None, *, out=None) → |torch.Tensor|
       Note: ~
 
       When inputs are on a CUDA device, this function synchronizes that
-      device with the CPU if `p` is one of (‘fro', ‘nuc', inf, -inf, 1, -1).
+      device with the CPU if `p` is one of (‘fro’, ‘nuc’, inf, -inf, 1, -1).
 
       See also: ~
 
@@ -10422,7 +10585,7 @@ torch.linalg.cond(A, p=None, *, out=None) → |torch.Tensor|
     Parameters: ~
         - A (|torch.Tensor|) -- tensor of shape (*, m, n) where * is zero or
           more batch dimensions for `p` in (2, -2), and of shape (*, n, n)
-          where every matrix is invertible for `p` in (‘fro', ‘nuc', inf,
+          where every matrix is invertible for `p` in (‘fro’, ‘nuc’, inf,
           -inf, 1, -1).
         - p (int, inf, -inf, 'fro', 'nuc', optional) -- the type of the
           matrix norm to use in the computations (see above). Default: None
@@ -10437,7 +10600,7 @@ torch.linalg.cond(A, p=None, *, out=None) → |torch.Tensor|
     Raises: ~
         RuntimeError
         https://docs.python.org/3/builtins/exceptions.html#RuntimeError --
-        if `p` is one of (‘fro', ‘nuc', inf, -inf, 1, -1) and the `A` matrix
+        if `p` is one of (‘fro’, ‘nuc’, inf, -inf, 1, -1) and the `A` matrix
         or any matrix in the batch `A` is not square or invertible.
 
     Examples: ~
@@ -10713,9 +10876,9 @@ torch.linalg.eigh(A, UPLO='L', *, out=None)
     `A` is assumed to be Hermitian (resp. symmetric), but this is not
     checked internally, instead:
 
-    - If `UPLO`= ‘L' (default), only the lower triangular part of the matrix
+    - If `UPLO`= ‘L’ (default), only the lower triangular part of the matrix
       is used in the computation.
-    - If `UPLO`= ‘U', only the upper triangular part of the matrix is used.
+    - If `UPLO`= ‘U’, only the upper triangular part of the matrix is used.
 
     The eigenvalues are returned in ascending order.
 
@@ -10788,7 +10951,7 @@ torch.linalg.eigh(A, UPLO='L', *, out=None)
           more batch dimensions consisting of symmetric or Hermitian
           matrices.
         - UPLO ('L', 'U', optional) -- controls whether to use the upper or
-          lower triangular part of `A` in the computations. Default: ‘L'.
+          lower triangular part of `A` in the computations. Default: `L`.
 
     Keyword Arguments: ~
         out (tuple, optional) -- output tuple of two tensors. Ignored if
@@ -10922,9 +11085,9 @@ torch.linalg.eigvalsh(A, UPLO='L', *, out=None) → |torch.Tensor|
     `A` is assumed to be Hermitian (resp. symmetric), but this is not
     checked internally, instead:
 
-    - If `UPLO`= ‘L' (default), only the lower triangular part of the matrix
+    - If `UPLO`= ‘L’ (default), only the lower triangular part of the matrix
       is used in the computation.
-    - If `UPLO`= ‘U', only the upper triangular part of the matrix is used.
+    - If `UPLO`= ‘U’, only the upper triangular part of the matrix is used.
 
       Note: ~
 
@@ -10940,7 +11103,7 @@ torch.linalg.eigvalsh(A, UPLO='L', *, out=None) → |torch.Tensor|
           more batch dimensions consisting of symmetric or Hermitian
           matrices.
         - UPLO ('L', 'U', optional) -- controls whether to use the upper or
-          lower triangular part of `A` in the computations. Default: ‘L'.
+          lower triangular part of `A` in the computations. Default: `L`.
 
     Keyword Arguments: ~
         out (|torch.Tensor|, optional) -- output tensor. Ignored if None.
@@ -11394,29 +11557,29 @@ torch.linalg.lstsq(A, B, rcond=None, *, driver=None)
     then the output has the same batch dimensions.
 
     `driver` chooses the backend function that will be used. For CPU inputs
-    the valid values are ‘gels', ‘gelsy', ‘gelsd, ‘gelss'. To choose the
+    the valid values are ‘gels’, ‘gelsy’, ‘gelsd, ‘gelss’. To choose the
     best driver on CPU consider:
 
     - If `A` is well-conditioned (its condition number
       https://pytorch.org/docs/main/linalg.html#torch.linalg.cond is not too
       large), or you do not mind some precision loss.
 
-      - For a general matrix: ‘gelsy' (QR with pivoting) (default)
-      - If `A` is full-rank: ‘gels' (QR)
+      - For a general matrix: ‘gelsy’ (QR with pivoting) (default)
+      - If `A` is full-rank: ‘gels’ (QR)
 
     - If `A` is not well-conditioned.
 
-      - ‘gelsd' (tridiagonal reduction and SVD)
-      - But if you run into memory issues: ‘gelss' (full SVD).
+      - ‘gelsd’ (tridiagonal reduction and SVD)
+      - But if you run into memory issues: ‘gelss’ (full SVD).
 
-    For CUDA input, the only valid driver is ‘gels', which assumes that `A`
+    For CUDA input, the only valid driver is ‘gels’, which assumes that `A`
     is full-rank.
 
     See also the full description of these drivers
     https://www.netlib.org/lapack/lug/node27.html
 
     `rcond` is used to determine the effective rank of the matrices in `A`
-    when `driver` is one of (‘gelsy', ‘gelsd', ‘gelss'). In this case, if
+    when `driver` is one of (‘gelsy’, ‘gelsd’, ‘gelss’). In this case, if
     `σᵢ` are the singular values of A in decreasing order, `σᵢ` will be
     rounded down to zero if `σᵢ ≤ rcond ⋅ σ₁`. If `rcond`= None (default),
     `rcond` is set to the machine precision of the dtype of `A` times max(m,
@@ -11436,10 +11599,10 @@ torch.linalg.lstsq(A, B, rcond=None, *, driver=None)
       future PyTorch release.
     - rank: tensor of ranks of the matrices in `A`. It has shape equal to
       the batch dimensions of `A`. It is computed when `driver` is one of
-      (‘gelsy', ‘gelsd', ‘gelss'), otherwise it is an empty tensor.
+      (‘gelsy’, ‘gelsd’, ‘gelss’), otherwise it is an empty tensor.
     - singular_values: tensor of singular values of the matrices in `A`. It
       has shape (*, min(m, n)). It is computed when `driver` is one of
-      (‘gelsd', ‘gelss'), otherwise it is an empty tensor.
+      (‘gelsd’, ‘gelss’), otherwise it is an empty tensor.
 
       Note: ~
 
@@ -11463,7 +11626,7 @@ torch.linalg.lstsq(A, B, rcond=None, *, driver=None)
 
     Keyword Arguments: ~
         driver (str, optional) -- name of the LAPACK/MAGMA method to be
-        used. If None, ‘gelsy' is used for CPU inputs and ‘gels' for CUDA
+        used. If None, ‘gelsy’ is used for CPU inputs and ‘gels’ for CUDA
         inputs. Default: None.
 
     Returns: ~
@@ -11892,8 +12055,8 @@ torch.linalg.matrix_norm(A, ord='fro', dim=(-2, -1), keepdim=False, *,
 
     ord                           matrix norm
     ----------------------------  --------------------------------------------
-    ‘fro' (default)               Frobenius norm
-    ‘nuc'                         nuclear norm
+    ‘fro’ (default)               Frobenius norm
+    ‘nuc’                         nuclear norm
     inf                           max(sum(abs(x), dim=1))
     -inf                          min(sum(abs(x), dim=1))
     1                             max(sum(abs(x), dim=0))
@@ -11901,7 +12064,7 @@ torch.linalg.matrix_norm(A, ord='fro', dim=(-2, -1), keepdim=False, *,
     2                             largest singular value
     -2                            smallest singular value
 
-    where inf refers to float(‘inf'), NumPy's inf object, or any equivalent
+    where inf refers to float(‘inf’), NumPy's inf object, or any equivalent
     object.
 
     Parameters: ~
@@ -11910,7 +12073,7 @@ torch.linalg.matrix_norm(A, ord='fro', dim=(-2, -1), keepdim=False, *,
           more batch dimensions, but this behavior can be controlled using
           `dim`.
         - ord (int, inf, -inf, 'fro', 'nuc', optional) -- order of norm.
-          Default: ‘fro'
+          Default: `fro`
         - dim (Tuple[int, int], optional) -- dimensions over which to
           compute the norm. Default: (-2, -1)
         - keepdim (bool, optional) -- If set to True, the reduced dimensions
@@ -12274,8 +12437,8 @@ torch.linalg.norm(input, ord=None, dim=None, keepdim=False, *, out=None,
     ord                 norm for matrices        norm for vectors
     ------------------  -----------------------  -----------------------------
     None (default)      Frobenius norm           2-norm (see below)
-    ‘fro'               Frobenius norm           -- not supported --
-    ‘nuc'               nuclear norm             -- not supported --
+    ‘fro’               Frobenius norm           -- not supported --
+    ‘nuc’               nuclear norm             -- not supported --
     inf                 max(sum(abs(x), dim=1))  max(abs(x))
     -inf                min(sum(abs(x), dim=1))  min(abs(x))
     0                   -- not supported --        sum(x != 0)
@@ -12285,7 +12448,7 @@ torch.linalg.norm(input, ord=None, dim=None, keepdim=False, *, out=None,
     -2                  smallest singular value  as below
     other int or float  -- not supported --        sum(abs(x)^{ord})^{(1 / ord)}
 
-    where inf refers to float(‘inf'), NumPy's inf object, or any equivalent
+    where inf refers to float(‘inf’), NumPy's inf object, or any equivalent
     object.
 
       See also: ~
@@ -12624,17 +12787,17 @@ torch.linalg.qr(A, mode='reduced', *, out=None)
     The parameter `mode` chooses between the full and reduced QR
     decomposition. If `A` has shape (*, m, n), denoting k = min(m, n)
 
-    - `mode`= ‘reduced' (default): Returns (Q, R) of shapes (*, m, k), (*,
+    - `mode`= ‘reduced’ (default): Returns (Q, R) of shapes (*, m, k), (*,
       k, n) respectively. It is always differentiable.
-    - `mode`= ‘complete': Returns (Q, R) of shapes (*, m, m), (*, m, n)
+    - `mode`= ‘complete’: Returns (Q, R) of shapes (*, m, m), (*, m, n)
       respectively. It is differentiable for m <= n.
-    - `mode`= ‘r': Computes only the reduced R. Returns (Q, R) with Q empty
+    - `mode`= ‘r’: Computes only the reduced R. Returns (Q, R) with Q empty
       and R of shape (*, k, n). It is never differentiable.
 
     Differences with numpy.linalg.qr:
-    - `mode`= ‘raw' is not implemented.
+    - `mode`= ‘raw’ is not implemented.
     - Unlike numpy.linalg.qr, this function always returns a tuple of two
-      tensors. When `mode`= ‘r', the Q tensor is an empty tensor.
+      tensors. When `mode`= ‘r’, the Q tensor is an empty tensor.
 
       Warning: ~
 
@@ -12654,8 +12817,8 @@ torch.linalg.qr(A, mode='reduced', *, out=None)
     Parameters: ~
         - A (|torch.Tensor|) -- tensor of shape (*, m, n) where * is zero or
           more batch dimensions.
-        - mode (str, optional) -- one of ‘reduced', ‘complete', ‘r'.
-          Controls the shape of the returned tensors. Default: ‘reduced'.
+        - mode (str, optional) -- one of ‘reduced’, ‘complete’, ‘r’.
+          Controls the shape of the returned tensors. Default: `reduced`.
 
     Keyword Arguments: ~
         out (tuple, optional) -- output tuple of two tensors. Ignored if
@@ -13053,15 +13216,15 @@ torch.linalg.svd(A, full_matrices=True, *, driver=None, out=None)
       https://pytorch.org/docs/main/linalg.html#torch.linalg.cond is not too
       large), or you do not mind some precision loss.
 
-      - For a general matrix: ‘gesvdj' (Jacobi method)
-      - If `A` is tall or wide (m >> n or m << n): ‘gesvda' (Approximate
+      - For a general matrix: ‘gesvdj’ (Jacobi method)
+      - If `A` is tall or wide (m >> n or m << n): ‘gesvda’ (Approximate
         method)
 
-    - If `A` is not well-conditioned or precision is relevant: ‘gesvd' (QR
+    - If `A` is not well-conditioned or precision is relevant: ‘gesvd’ (QR
       based)
 
-    By default (`driver`= None), we call ‘gesvdj' and, if it fails, we
-    fallback to ‘gesvd'.
+    By default (`driver`= None), we call ‘gesvdj’ and, if it fails, we
+    fallback to ‘gesvd’.
 
     Differences with numpy.linalg.svd:
     - Unlike numpy.linalg.svd, this function always returns a tuple of three
@@ -13492,7 +13655,7 @@ torch.linalg.vector_norm(x, ord=2, dim=None, keepdim=False, *, dtype=None,
     0                            sum(x != 0)
     other int or float           sum(abs(x)^{ord})^{(1 / ord)}
 
-    where inf refers to float(‘inf'), NumPy's inf object, or any equivalent
+    where inf refers to float(‘inf’), NumPy's inf object, or any equivalent
     object.
 
     `dtype` may be used to perform the computation in a more precise dtype.
@@ -13820,7 +13983,7 @@ torch.lobpcg(A, k=None, B=None, X=None, n=None, iK=None, niter=None,
           the largest eigenvalues. Otherwise, solve the eigenproblem for
           smallest eigenvalues. Default is True.
         - method (str, optional) -- select LOBPCG method. See the
-          description of the function above. Default is “ortho”.
+          description of the function above. Default is `ortho`.
         - tracker (callable, optional) --
 
           a function for tracing the iteration process. When specified, it
@@ -14425,7 +14588,9 @@ torch.lt(input, other, *, out=None) → |torch.Tensor|
     Computes `input < other` element-wise.
 
     The second argument can be a number or a tensor whose shape is
-    |notes-broadcasting-broadcasting-semantics| with the first argument.
+    broadcastable
+    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics
+    with the first argument.
 
     Parameters: ~
         - input (|torch.Tensor|) -- the tensor to compare
@@ -14711,7 +14876,8 @@ torch.masked_select(input, mask, *, out=None) → |torch.Tensor|
     the boolean mask `mask` which is a BoolTensor.
 
     The shapes of the `mask` tensor and the `input` tensor don't need to
-    match, but they must be |notes-broadcasting-broadcasting-semantics|.
+    match, but they must be broadcastable
+    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics.
 
       Note: ~
 
@@ -14771,9 +14937,10 @@ torch.matmul(input, other, *, out=None) → |torch.Tensor|
       multiply and removed after.
 
       The first N-2 dimensions of each argument, the batch dimensions, are
-      |notes-broadcasting-broadcasting-semantics| (and thus must be
-      broadcastable). The last 2, the matrix dimensions, are handled as in
-      the matrix-matrix product.
+      broadcast
+      https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics
+      (and thus must be broadcastable). The last 2, the matrix dimensions,
+      are handled as in the matrix-matrix product.
 
       For example, if `input` is a `(j × 1 × n × m)` tensor and `other` is a
       `(k × m × p)` tensor, the batch dimensions are `(j × 1)` and `(k)`,
@@ -15256,6 +15423,8 @@ torch.meshgrid(*tensors, indexing=None)
         >>> plt.show()
 <
 
+    Figure source: https://docs.pytorch.org/docs/2.15/_images/meshgrid.png
+
 ----------------------------------------------------------------------------
                                                                    *torch.min*
 
@@ -15453,7 +15622,8 @@ torch.mm(input, mat2, *, out=None) → |torch.Tensor|
 
       Note: ~
 
-      This function does not |notes-broadcasting-broadcasting-semantics|.
+      This function does not broadcast
+      https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics.
       For broadcasting matrix products, see |torch.matmul|.
 
     Supports strided and sparse 2-D tensors as inputs, autograd with respect
@@ -16005,9 +16175,11 @@ torch.mul(input, other, *, out=None) → |torch.Tensor|
         outᵢ = inputᵢ × otherᵢ
 <
 
-    Supports |notes-broadcasting-broadcasting-semantics|,
-    |tensor_attributes-type-promotion-doc|, and integer, float, and complex
-    inputs.
+    Supports broadcasting to a common shape
+    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics,
+    type promotion
+    https://docs.pytorch.org/docs/2.15/tensor_attributes.html#type-promotion-doc,
+    and integer, float, and complex inputs.
 
     Parameters: ~
         - input (|torch.Tensor|) -- the input tensor.
@@ -16123,7 +16295,8 @@ torch.mv(input, vec, *, out=None) → |torch.Tensor|
 
       Note: ~
 
-      This function does not |notes-broadcasting-broadcasting-semantics|.
+      This function does not broadcast
+      https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics.
 
     Parameters: ~
         - input (|torch.Tensor|) -- matrix to be multiplied
@@ -16583,7 +16756,9 @@ torch.ne(input, other, *, out=None) → |torch.Tensor|
     Computes `input ≠ other` element-wise.
 
     The second argument can be a number or a tensor whose shape is
-    |notes-broadcasting-broadcasting-semantics| with the first argument.
+    broadcastable
+    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics
+    with the first argument.
 
     Parameters: ~
         - input (|torch.Tensor|) -- the tensor to compare
@@ -16659,8 +16834,8 @@ torch.nextafter(input, other, *, out=None) → |torch.Tensor|
     Return the next floating-point value after `input` towards `other`,
     elementwise.
 
-    The shapes of `input` and `other` must be
-    |notes-broadcasting-broadcasting-semantics|.
+    The shapes of `input` and `other` must be broadcastable
+    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics.
 
     Parameters: ~
         - input (|torch.Tensor|) -- the first input tensor
@@ -16849,7 +17024,7 @@ class torch.nn.AdaptiveLogSoftmaxWithLoss(in_features, n_classes, cutoffs,
       increasing order. It controls number of clusters and the partitioning
       of targets into clusters. For example setting
       `cutoffs = [10, 100, 1000]` means that first 10 targets will be
-      assigned to the ‘head' of the adaptive softmax, targets 11, 12, ...,
+      assigned to the ‘head’ of the adaptive softmax, targets 11, 12, ...,
       100 will be assigned to the first cluster, and targets 101, 102, ...,
       1000 will be assigned to the second cluster, while targets 1001, 1002,
       ..., n_classes - 1 will be assigned to the last, third cluster.
@@ -16857,7 +17032,7 @@ class torch.nn.AdaptiveLogSoftmaxWithLoss(in_features, n_classes, cutoffs,
       which is given as `⌊(in_features / div_valueⁱᵈˣ)⌋`, where `idx` is the
       cluster index (with clusters for less frequent words having larger
       indices, and indices starting from `1`).
-    - `head_bias` if set to True, adds a bias term to the ‘head' of the
+    - `head_bias` if set to True, adds a bias term to the ‘head’ of the
       adaptive softmax. See paper for details. Set to False in the official
       implementation.
 
@@ -16886,7 +17061,7 @@ class torch.nn.AdaptiveLogSoftmaxWithLoss(in_features, n_classes, cutoffs,
         - div_value (float, optional) -- value used as an exponent to
           compute sizes of the clusters. Default: 4.0
         - head_bias (bool, optional) -- If `True`, adds a bias term to the
-          ‘head' of the adaptive softmax. Default: `False`
+          ‘head’ of the adaptive softmax. Default: `False`
 
     Returns: ~
         - output is a Tensor of size `N` containing computed target log
@@ -17609,8 +17784,9 @@ class torch.nn.BCEWithLogitsLoss(weight=None, size_average=None,
     Parameters: ~
         - weight (|torch.Tensor|, optional) -- a manual rescaling weight
           given to the loss of each batch element. The dimension of weight
-          supports |notes-broadcasting-broadcasting-semantics| with respect
-          to the output (and target) shape.
+          supports broadcasting to a common shape
+          https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics
+          with respect to the output (and target) shape.
         - size_average (bool, optional) -- Deprecated (see `reduction`). By
           default, the losses are averaged over each loss element in the
           batch. Note that for some losses, there are multiple elements per
@@ -17936,8 +18112,8 @@ class torch.nn.Bilinear(in1_features, in2_features, out_features, bias=True,
 
     Parameters: ~
         - in1_features (int) -- size of each first input sample, must be > 0
-        - in2_features (int) -- size of each second input sample, must be > 
-          0
+        - in2_features (int) -- size of each second input sample, must be
+          > 0
         - out_features (int) -- size of each output sample, must be > 0
         - bias (bool) -- If set to `False`, the layer will not learn an
           additive bias. Default: `True`
@@ -18020,6 +18196,7 @@ class torch.nn.CELU(alpha=1.0, inplace=False)
     - Input: `(∗)`, where `∗` means any number of dimensions.
     - Output: `(∗)`, same shape as the input.
 
+Figure source: https://docs.pytorch.org/docs/2.15/_images/CELU.png
 Examples: ~
 
 >python
@@ -18577,7 +18754,7 @@ class torch.nn.Conv1d(in_channels, out_channels, kernel_size, stride=1,
     - `stride` controls the stride for the cross-correlation, a single
       number or a one-element tuple.
     - `padding` controls the amount of padding applied to the input. It can
-      be either a string {‘valid', ‘same'} or a tuple of ints giving the
+      be either a string {`valid`, `same`} or a tuple of ints giving the
       amount of implicit padding applied on both sides.
     - `dilation` controls the spacing between the kernel points; also known
       as the à trous algorithm. It is harder to describe, but this link
@@ -18708,7 +18885,7 @@ class torch.nn.Conv2d(in_channels, out_channels, kernel_size, stride=1,
     - `stride` controls the stride for the cross-correlation, a single
       number or a tuple.
     - `padding` controls the amount of padding applied to the input. It can
-      be either a string {‘valid', ‘same'} or an int / a tuple of ints
+      be either a string {`valid`, `same`} or an int / a tuple of ints
       giving the amount of implicit padding applied on both sides.
     - `dilation` controls the spacing between the kernel points; also known
       as the à trous algorithm. It is harder to describe, but this link
@@ -18856,7 +19033,7 @@ class torch.nn.Conv3d(in_channels, out_channels, kernel_size, stride=1,
 
     - `stride` controls the stride for the cross-correlation.
     - `padding` controls the amount of padding applied to the input. It can
-      be either a string {‘valid', ‘same'} or a tuple of ints giving the
+      be either a string {`valid`, `same`} or a tuple of ints giving the
       amount of implicit padding applied on both sides.
     - `dilation` controls the spacing between the kernel points; also known
       as the à trous algorithm. It is harder to describe, but this link
@@ -19132,8 +19309,8 @@ class torch.nn.ConvTranspose2d(in_channels, out_channels, kernel_size,
     On certain ROCm devices, when using float16 inputs this module will use
     |notes-numerical_accuracy-fp16-on-mi200| for backward.
 
-    - `stride` controls the stride for the cross-correlation. When stride > 
-      1, ConvTranspose2d inserts zeros between input elements along the
+    - `stride` controls the stride for the cross-correlation. When stride
+      > 1, ConvTranspose2d inserts zeros between input elements along the
       spatial dimensions before applying the convolution kernel. This
       zero-insertion operation is the standard behavior of transposed
       convolutions, which can increase the spatial resolution and is
@@ -19653,7 +19830,7 @@ class torch.nn.CrossEntropyLoss(weight=None, size_average=None,
       probabilities and that it is the user's responsibility to ensure
       `target` contains valid probability distributions (see below examples
       section for more details).
-    - Output: If reduction is ‘none', shape `()`, `(N)` or
+    - Output: If reduction is ‘none’, shape `()`, `(N)` or
       `(N, d₁, d₂,..., d_K)` with `K ≥ 1` in the case of K-dimensional loss,
       depending on the shape of the input. Otherwise, scalar.
 
@@ -20075,6 +20252,7 @@ class torch.nn.ELU(alpha=1.0, inplace=False)
     - Input: `(∗)`, where `∗` means any number of dimensions.
     - Output: `(∗)`, same shape as the input.
 
+Figure source: https://docs.pytorch.org/docs/2.15/_images/ELU.png
 Examples: ~
 
 >python
@@ -20266,7 +20444,7 @@ class torch.nn.EmbeddingBag(num_embeddings, embedding_dim, max_norm=None,
     _weight=None, include_last_offset=False, padding_idx=None, device=None,
     dtype=None)
 
-    Compute sums or means of ‘bags' of embeddings, without instantiating the
+    Compute sums or means of ‘bags’ of embeddings, without instantiating the
     intermediate embeddings.
 
     For bags of constant length, no `per_sample_weights`, no indices equal
@@ -20407,7 +20585,7 @@ class torch.nn.EmbeddingBag(num_embeddings, embedding_dim, max_norm=None,
         Parameters: ~
             - embeddings (|torch.Tensor|) -- FloatTensor containing weights
               for the EmbeddingBag. First dimension is being passed to
-              EmbeddingBag as ‘num_embeddings', second as ‘embedding_dim'.
+              EmbeddingBag as ‘num_embeddings’, second as ‘embedding_dim’.
             - freeze (bool, optional) -- If `True`, the tensor does not get
               updated in the learning process. Equivalent to
               `embeddingbag.weight.requires_grad = False`. Default: `True`
@@ -20758,7 +20936,7 @@ class torch.nn.GELU(approximate='none')
     where `Φ(x)` is the Cumulative Distribution Function for Gaussian
     Distribution.
 
-    When the approximate argument is ‘tanh', Gelu is estimated with:
+    When the approximate argument is ‘tanh’, Gelu is estimated with:
 
     >math
         GELU(x) = 0.5 ∗ x ∗ (1 + Tanh(√(2/π) ∗ (x + 0.044715 ∗ x³)))
@@ -20773,6 +20951,7 @@ class torch.nn.GELU(approximate='none')
     - Input: `(∗)`, where `∗` means any number of dimensions.
     - Output: `(∗)`, same shape as the input.
 
+Figure source: https://docs.pytorch.org/docs/2.15/_images/GELU.png
 Examples: ~
 
 >python
@@ -21226,6 +21405,7 @@ class torch.nn.Hardshrink(lambd=0.5)
     - Input: `(∗)`, where `∗` means any number of dimensions.
     - Output: `(∗)`, same shape as the input.
 
+Figure source: https://docs.pytorch.org/docs/2.15/_images/Hardshrink.png
 Examples: ~
 
 >python
@@ -21276,6 +21456,7 @@ class torch.nn.Hardsigmoid(inplace=False)
     - Input: `(∗)`, where `∗` means any number of dimensions.
     - Output: `(∗)`, same shape as the input.
 
+Figure source: https://docs.pytorch.org/docs/2.15/_images/Hardsigmoid.png
 Examples: ~
 
 >python
@@ -21320,6 +21501,7 @@ class torch.nn.Hardswish(inplace=False)
     - Input: `(∗)`, where `∗` means any number of dimensions.
     - Output: `(∗)`, same shape as the input.
 
+Figure source: https://docs.pytorch.org/docs/2.15/_images/Hardswish.png
 Examples: ~
 
 >python
@@ -21369,6 +21551,7 @@ class torch.nn.Hardtanh(min_val=-1.0, max_val=1.0, inplace=False,
     - Input: `(∗)`, where `∗` means any number of dimensions.
     - Output: `(∗)`, same shape as the input.
 
+Figure source: https://docs.pytorch.org/docs/2.15/_images/Hardtanh.png
 Examples: ~
 
 >python
@@ -21919,7 +22102,7 @@ class torch.nn.KLDivLoss(size_average=None, reduce=None, reduction='mean',
           False, returns a loss per batch element instead and ignores
           `size_average`. Default: True
         - reduction (str, optional) -- Specifies the reduction to apply to
-          the output. Default: “mean”
+          the output. Default: `mean`
         - log_target (bool, optional) -- Specifies whether target is the log
           space. Default: False
 
@@ -21927,7 +22110,7 @@ class torch.nn.KLDivLoss(size_average=None, reduce=None, reduction='mean',
 
     - Input: `(∗)`, where `∗` means any number of dimensions.
     - Target: `(∗)`, same shape as the input.
-    - Output: scalar by default. If `reduction` is ‘none', then `(∗)`, same
+    - Output: scalar by default. If `reduction` is ‘none’, then `(∗)`, same
       shape as the input.
 
 Examples: ~
@@ -22635,6 +22818,8 @@ Examples: ~
     >>> output = layer_norm(input)
 <
 
+Figure source: https://docs.pytorch.org/docs/2.15/_images/layer_norm.jpg
+
 ----------------------------------------------------------------------------
 LazyBatchNorm1d                                     *torch.nn.LazyBatchNorm1d*
 
@@ -23225,6 +23410,7 @@ class torch.nn.LeakyReLU(negative_slope=0.01, inplace=False)
     - Input: `(∗)` where * means, any number of additional dimensions
     - Output: `(∗)`, same shape as the input
 
+Figure source: https://docs.pytorch.org/docs/2.15/_images/LeakyReLU.png
 Examples: ~
 
 >python
@@ -23406,7 +23592,7 @@ class torch.nn.LinearCrossEntropyLoss(in_features, num_classes, *,
       probability constraints on the class probabilities and that it is the
       user's responsibility to ensure `target` contains valid probability
       distributions (see below examples section for more details).
-    - Output: If reduction is ‘none', shape `()`, `(N)` or
+    - Output: If reduction is ‘none’, shape `()`, `(N)` or
       `(N, ∗ out_features)` depending on the shape of the input. Otherwise,
       scalar.
 
@@ -23632,6 +23818,7 @@ class torch.nn.LogSigmoid(*args, **kwargs)
     - Input: `(∗)`, where `∗` means any number of dimensions.
     - Output: `(∗)`, same shape as the input.
 
+Figure source: https://docs.pytorch.org/docs/2.15/_images/LogSigmoid.png
 Examples: ~
 
 >python
@@ -24404,6 +24591,7 @@ class torch.nn.Mish(inplace=False)
     - Input: `(∗)`, where `∗` means any number of dimensions.
     - Output: `(∗)`, same shape as the input.
 
+Figure source: https://docs.pytorch.org/docs/2.15/_images/Mish.png
 Examples: ~
 
 >python
@@ -26623,6 +26811,7 @@ Variables: ~
     weight (|torch.Tensor|) -- the learnable weights of shape
     (`num_parameters`).
 
+Figure source: https://docs.pytorch.org/docs/2.15/_images/PReLU.png
 Examples: ~
 
 >python
@@ -27455,7 +27644,7 @@ class torch.nn.RNNCell(input_size, hidden_size, bias=True,
         h′ = tanh(Wᵢₕx + bᵢₕ + Wₕₕh + bₕₕ)
 <
 
-    If `nonlinearity` is ‘relu', then ReLU is used in place of tanh.
+    If `nonlinearity` is ‘relu’, then ReLU is used in place of tanh.
 
     Parameters: ~
         - input_size (int) -- The number of expected features in the input x
@@ -27536,6 +27725,7 @@ class torch.nn.RReLU(lower=0.125, upper=0.3333333333333333, inplace=False)
     - Input: `(∗)`, where `∗` means any number of dimensions.
     - Output: `(∗)`, same shape as the input.
 
+Figure source: https://docs.pytorch.org/docs/2.15/_images/RReLU.png
 Examples: ~
 
 >python
@@ -27580,6 +27770,7 @@ class torch.nn.ReLU(inplace=False)
     - Input: `(∗)`, where `∗` means any number of dimensions.
     - Output: `(∗)`, same shape as the input.
 
+Figure source: https://docs.pytorch.org/docs/2.15/_images/ReLU.png
 Examples: ~
 
 >python
@@ -27633,6 +27824,7 @@ class torch.nn.ReLU6(inplace=False)
     - Input: `(∗)`, where `∗` means any number of dimensions.
     - Output: `(∗)`, same shape as the input.
 
+Figure source: https://docs.pytorch.org/docs/2.15/_images/ReLU6.png
 Examples: ~
 
 >python
@@ -27956,6 +28148,7 @@ class torch.nn.SELU(inplace=False)
     - Input: `(∗)`, where `∗` means any number of dimensions.
     - Output: `(∗)`, same shape as the input.
 
+Figure source: https://docs.pytorch.org/docs/2.15/_images/SELU.png
 Examples: ~
 
 >python
@@ -28157,6 +28350,7 @@ class torch.nn.SiLU(inplace=False)
     - Input: `(∗)`, where `∗` means any number of dimensions.
     - Output: `(∗)`, same shape as the input.
 
+Figure source: https://docs.pytorch.org/docs/2.15/_images/SiLU.png
 Examples: ~
 
 >python
@@ -28201,6 +28395,7 @@ class torch.nn.Sigmoid(*args, **kwargs)
     - Input: `(∗)`, where `∗` means any number of dimensions.
     - Output: `(∗)`, same shape as the input.
 
+Figure source: https://docs.pytorch.org/docs/2.15/_images/Sigmoid.png
 Examples: ~
 
 >python
@@ -28585,6 +28780,7 @@ class torch.nn.Softplus(beta=1.0, threshold=20.0)
     - Input: `(∗)`, where `∗` means any number of dimensions.
     - Output: `(∗)`, same shape as the input.
 
+Figure source: https://docs.pytorch.org/docs/2.15/_images/Softplus.png
 Examples: ~
 
 >python
@@ -28633,6 +28829,7 @@ class torch.nn.Softshrink(lambd=0.5)
     - Input: `(∗)`, where `∗` means any number of dimensions.
     - Output: `(∗)`, same shape as the input.
 
+Figure source: https://docs.pytorch.org/docs/2.15/_images/Softshrink.png
 Examples: ~
 
 >python
@@ -28677,6 +28874,7 @@ class torch.nn.Softsign(*args, **kwargs)
     - Input: `(∗)`, where `∗` means any number of dimensions.
     - Output: `(∗)`, same shape as the input.
 
+Figure source: https://docs.pytorch.org/docs/2.15/_images/Softsign.png
 Examples: ~
 
 >python
@@ -28876,6 +29074,7 @@ class torch.nn.Tanh(*args, **kwargs)
     - Input: `(∗)`, where `∗` means any number of dimensions.
     - Output: `(∗)`, same shape as the input.
 
+Figure source: https://docs.pytorch.org/docs/2.15/_images/Tanh.png
 Examples: ~
 
 >python
@@ -28910,6 +29109,7 @@ class torch.nn.Tanhshrink(*args, **kwargs)
     - Input: `(∗)`, where `∗` means any number of dimensions.
     - Output: `(∗)`, same shape as the input.
 
+Figure source: https://docs.pytorch.org/docs/2.15/_images/Tanhshrink.png
 Examples: ~
 
 >python
@@ -28952,6 +29152,7 @@ class torch.nn.Threshold(threshold, value, inplace=False)
     - Input: `(∗)`, where `∗` means any number of dimensions.
     - Output: `(∗)`, same shape as the input.
 
+Figure source: https://docs.pytorch.org/docs/2.15/_images/Threshold.png
 Examples: ~
 
 >python
@@ -29146,7 +29347,7 @@ static generate_square_subsequent_mask(sz, device=None, dtype=None)
 
     Generate a square causal mask for the sequence.
 
-    The masked positions are filled with float(‘-inf'). Unmasked positions
+    The masked positions are filled with float(‘-inf’). Unmasked positions
     are filled with float(0.0).
 
     Return type: ~
@@ -31118,8 +31319,9 @@ torch.nn.functional.binary_cross_entropy_with_logits(input, target,
           values between 0 and 1
         - weight (|torch.Tensor|, optional) -- a manual rescaling weight. If
           provided, the dimension of weight supports
-          |notes-broadcasting-broadcasting-semantics| with respect to the
-          input (and target) shape.
+          broadcasting to a common shape
+          https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics
+          with respect to the input (and target) shape.
         - size_average (bool, optional) -- Deprecated (see `reduction`).
         - reduce (bool, optional) -- Deprecated (see `reduction`).
         - reduction (str, optional) -- Specifies the reduction to apply to
@@ -31202,7 +31404,7 @@ torch.nn.functional.conv1d(input, weight, bias=None, stride=1, padding=0,
         - padding --
 
           implicit paddings on both sides of the input. Can be a string
-          {‘valid', ‘same'}, single number or a one-element tuple (padW,).
+          {`valid`, `same`}, single number or a one-element tuple (padW,).
           Default: 0 `padding='valid'` is the same as no padding.
           `padding='same'` pads the input so the output has the same shape
           as the input. However, this mode doesn't support any stride values
@@ -31266,7 +31468,7 @@ torch.nn.functional.conv2d(input, weight, bias=None, stride=1, padding=0,
         - padding --
 
           implicit paddings on both sides of the input. Can be a string
-          {‘valid', ‘same'}, single number or a tuple (padH, padW). Default:
+          {`valid`, `same`}, single number or a tuple (padH, padW). Default:
           0 `padding='valid'` is the same as no padding. `padding='same'`
           pads the input so the output has the same shape as the input.
           However, this mode doesn't support any stride values other than 1.
@@ -31332,7 +31534,7 @@ torch.nn.functional.conv3d(input, weight, bias=None, stride=1, padding=0,
         - padding --
 
           implicit paddings on both sides of the input. Can be a string
-          {‘valid', ‘same'}, single number or a tuple (padT, padH, padW).
+          {`valid`, `same`}, single number or a tuple (padT, padH, padW).
           Default: 0 `padding='valid'` is the same as no padding.
           `padding='same'` pads the input so the output has the same shape
           as the input. However, this mode doesn't support any stride values
@@ -31523,9 +31725,9 @@ torch.nn.functional.cosine_embedding_loss(input1, input2, target, margin=0,
         - size_average (bool, optional) -- Deprecated (see `reduction`).
         - reduce (bool, optional) -- Deprecated (see `reduction`).
         - reduction (str, optional) -- Specifies the reduction to apply to
-          the output: ‘none' | ‘mean' | ‘sum'. ‘mean': the mean of the
-          output is taken. ‘sum': the output will be summed. ‘none': no
-          reduction will be applied. Default: ‘mean'.
+          the output: ‘none’ | ‘mean’ | ‘sum’. ‘mean’: the mean of the
+          output is taken. ‘sum’: the output will be summed. ‘none’: no
+          reduction will be applied. Default: `mean`.
 
     Returns: ~
         Cosine embedding loss.
@@ -31551,7 +31753,8 @@ torch.nn.functional.cosine_similarity(x1, x2, dim=1, eps=1e-8) →
                       max(∥x₁∥₂, ϵ) ⋅ max(∥x₂∥₂, ϵ)
 <
 
-    Supports |tensor_attributes-type-promotion-doc|.
+    Supports type promotion
+    https://docs.pytorch.org/docs/2.15/tensor_attributes.html#type-promotion-doc.
 
     Parameters: ~
         - x1 (|torch.Tensor|) -- First input.
@@ -31839,9 +32042,9 @@ torch.nn.functional.embedding(input, weight, padding_idx=None,
 
       Note: ~
 
-      Note that :class:`torch.nn.Embedding differs from this function in
-      that it initializes the row of `weight` specified by `padding_idx` to
-      all zeros on construction.
+      Note that |torch.nn.Embedding| differs from this function in that it
+      initializes the row of `weight` specified by `padding_idx` to all
+      zeros on construction.
 
     Parameters: ~
         - input (LongTensor) -- Tensor containing indices into the embedding
@@ -32181,13 +32384,13 @@ torch.nn.functional.gaussian_nll_loss(input, target, var, full=False,
 
 torch.nn.functional.gelu(input, approximate='none') → |torch.Tensor|
 
-    When the approximate argument is ‘none', it applies element-wise the
+    When the approximate argument is ‘none’, it applies element-wise the
     function `GELU(x) = x ∗ Φ(x)`
 
     where `Φ(x)` is the Cumulative Distribution Function for Gaussian
     Distribution.
 
-    When the approximate argument is ‘tanh', Gelu is estimated with
+    When the approximate argument is ‘tanh’, Gelu is estimated with
 
     >math
         GELU(x) = 0.5 ∗ x ∗ (1 + Tanh(√(2/π) ∗ (x + 0.044715 ∗ x³)))
@@ -32543,9 +32746,9 @@ torch.nn.functional.hinge_embedding_loss(input, target, margin=1.0,
         - size_average (bool, optional) -- Deprecated (see `reduction`).
         - reduce (bool, optional) -- Deprecated (see `reduction`).
         - reduction (str, optional) -- Specifies the reduction to apply to
-          the output: ‘none' | ‘mean' | ‘sum'. ‘mean': the mean of the
-          output is taken. ‘sum': the output will be summed. ‘none': no
-          reduction will be applied. Default: ‘mean'.
+          the output: ‘none’ | ‘mean’ | ‘sum’. ‘mean’: the mean of the
+          output is taken. ‘sum’: the output will be summed. ‘none’: no
+          reduction will be applied. Default: `mean`.
 
     Returns: ~
         Hinge embedding loss.
@@ -32574,9 +32777,9 @@ torch.nn.functional.huber_loss(input, target, reduction='mean', delta=1.0,
         - input (|torch.Tensor|) -- Predicted values.
         - target (|torch.Tensor|) -- Ground truth values.
         - reduction (str, optional) -- Specifies the reduction to apply to
-          the output: ‘none' | ‘mean' | ‘sum'. ‘mean': the mean of the
-          output is taken. ‘sum': the output will be summed. ‘none': no
-          reduction will be applied. Default: ‘mean'.
+          the output: ‘none’ | ‘mean’ | ‘sum’. ‘mean’: the mean of the
+          output is taken. ‘sum’: the output will be summed. ‘none’: no
+          reduction will be applied. Default: `mean`.
         - delta (float, optional) -- The threshold at which to change
           between delta-scaled L1 and L2 loss. Default: 1.0.
         - weight (|torch.Tensor|, optional) -- Weights for each sample.
@@ -32772,9 +32975,9 @@ torch.nn.functional.l1_loss(input, target, size_average=None, reduce=None,
         - size_average (bool, optional) -- Deprecated (see `reduction`).
         - reduce (bool, optional) -- Deprecated (see `reduction`).
         - reduction (str, optional) -- Specifies the reduction to apply to
-          the output: ‘none' | ‘mean' | ‘sum'. ‘mean': the mean of the
-          output is taken. ‘sum': the output will be summed. ‘none': no
-          reduction will be applied. Default: ‘mean'.
+          the output: ‘none’ | ‘mean’ | ‘sum’. ‘mean’: the mean of the
+          output is taken. ‘sum’: the output will be summed. ‘none’: no
+          reduction will be applied. Default: `mean`.
         - weight (|torch.Tensor|, optional) -- Weights for each sample.
           Default: None.
 
@@ -32972,7 +33175,7 @@ torch.nn.functional.linear_cross_entropy(input, linear_weight, target, *,
       responsibility to ensure `target` contains valid probability
       distributions.
     - Weight: `(C)`.
-    - Output: If reduction is ‘none', shape `()`, `(N)` or
+    - Output: If reduction is ‘none’, shape `()`, `(N)` or
       `(N, d₁, d₂,..., d_K)` with `K ≥ 1` in the case of K-dimensional loss,
       depending on the shape of the input. Otherwise, scalar.
 
@@ -33108,9 +33311,9 @@ torch.nn.functional.margin_ranking_loss(input1, input2, target, margin=0,
         - size_average (bool, optional) -- Deprecated (see `reduction`).
         - reduce (bool, optional) -- Deprecated (see `reduction`).
         - reduction (str, optional) -- Specifies the reduction to apply to
-          the output: ‘none' | ‘mean' | ‘sum'. ‘mean': the mean of the
-          output is taken. ‘sum': the output will be summed. ‘none': no
-          reduction will be applied. Default: ‘mean'.
+          the output: ‘none’ | ‘mean’ | ‘sum’. ‘mean’: the mean of the
+          output is taken. ‘sum’: the output will be summed. ‘none’: no
+          reduction will be applied. Default: `mean`.
 
     Returns: ~
         Margin ranking loss.
@@ -33295,9 +33498,9 @@ torch.nn.functional.mse_loss(input, target, size_average=None, reduce=None,
         - size_average (bool, optional) -- Deprecated (see `reduction`).
         - reduce (bool, optional) -- Deprecated (see `reduction`).
         - reduction (str, optional) -- Specifies the reduction to apply to
-          the output: ‘none' | ‘mean' | ‘sum'. ‘mean': the mean of the
-          output is taken. ‘sum': the output will be summed. ‘none': no
-          reduction will be applied. Default: ‘mean'.
+          the output: ‘none’ | ‘mean’ | ‘sum’. ‘mean’: the mean of the
+          output is taken. ‘sum’: the output will be summed. ‘none’: no
+          reduction will be applied. Default: `mean`.
         - weight (|torch.Tensor|, optional) -- Weights for each sample.
           Default: None.
 
@@ -33329,9 +33532,9 @@ torch.nn.functional.multi_margin_loss(input, target, p=1, margin=1.0,
         - size_average (bool, optional) -- Deprecated (see `reduction`).
         - reduce (bool, optional) -- Deprecated (see `reduction`).
         - reduction (str, optional) -- Specifies the reduction to apply to
-          the output: ‘none' | ‘mean' | ‘sum'. ‘mean': the mean of the
-          output is taken. ‘sum': the output will be summed. ‘none': no
-          reduction will be applied. Default: ‘mean'.
+          the output: ‘none’ | ‘mean’ | ‘sum’. ‘mean’: the mean of the
+          output is taken. ‘sum’: the output will be summed. ‘none’: no
+          reduction will be applied. Default: `mean`.
 
     Returns: ~
         Multi margin loss (optionally weighted).
@@ -33355,9 +33558,9 @@ torch.nn.functional.multilabel_margin_loss(input, target, size_average=None,
         - size_average (bool, optional) -- Deprecated (see `reduction`).
         - reduce (bool, optional) -- Deprecated (see `reduction`).
         - reduction (str, optional) -- Specifies the reduction to apply to
-          the output: ‘none' | ‘mean' | ‘sum'. ‘mean': the mean of the
-          output is taken. ‘sum': the output will be summed. ‘none': no
-          reduction will be applied. Default: ‘mean'.
+          the output: ‘none’ | ‘mean’ | ‘sum’. ‘mean’: the mean of the
+          output is taken. ‘sum’: the output will be summed. ‘none’: no
+          reduction will be applied. Default: `mean`.
 
     Returns: ~
         Mutilabel margin loss.
@@ -33381,9 +33584,9 @@ torch.nn.functional.multilabel_soft_margin_loss(input, target, weight=None,
         - size_average (bool, optional) -- Deprecated (see `reduction`).
         - reduce (bool, optional) -- Deprecated (see `reduction`).
         - reduction (str, optional) -- Specifies the reduction to apply to
-          the output: ‘none' | ‘mean' | ‘sum'. ‘mean': the mean of the
-          output is taken. ‘sum': the output will be summed. ‘none': no
-          reduction will be applied. Default: ‘mean'.
+          the output: ‘none’ | ‘mean’ | ‘sum’. ‘mean’: the mean of the
+          output is taken. ‘sum’: the output will be summed. ‘none’: no
+          reduction will be applied. Default: `mean`.
 
     Returns: ~
         Mutilabel soft margin loss.
@@ -33717,7 +33920,8 @@ torch.nn.functional.prelu(input, weight) → |torch.Tensor|
       input.size(1) when input.dim() >= 2, otherwise 1. In the 1-D case,
       note that when input has dim > 2, weight can be expanded to the shape
       of input in a way that is not possible using normal
-      |notes-broadcasting-broadcasting-semantics|.
+      broadcasting semantics
+      https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics.
 
     See |torch.nn.PReLU| for more details.
 
@@ -34218,9 +34422,9 @@ torch.nn.functional.smooth_l1_loss(input, target, size_average=None,
         - size_average (bool, optional) -- Deprecated (see `reduction`).
         - reduce (bool, optional) -- Deprecated (see `reduction`).
         - reduction (str, optional) -- Specifies the reduction to apply to
-          the output: ‘none' | ‘mean' | ‘sum'. ‘mean': the mean of the
-          output is taken. ‘sum': the output will be summed. ‘none': no
-          reduction will be applied. Default: ‘mean'.
+          the output: ‘none’ | ‘mean’ | ‘sum’. ‘mean’: the mean of the
+          output is taken. ‘sum’: the output will be summed. ‘none’: no
+          reduction will be applied. Default: `mean`.
         - beta (float, optional) -- Specifies the threshold at which to
           change from the squared term to the L1 term in the loss
           calculation. This value must be positive. Default: 1.0.
@@ -34247,9 +34451,9 @@ torch.nn.functional.soft_margin_loss(input, target, size_average=None,
         - size_average (bool, optional) -- Deprecated (see `reduction`).
         - reduce (bool, optional) -- Deprecated (see `reduction`).
         - reduction (str, optional) -- Specifies the reduction to apply to
-          the output: ‘none' | ‘mean' | ‘sum'. ‘mean': the mean of the
-          output is taken. ‘sum': the output will be summed. ‘none': no
-          reduction will be applied. Default: ‘mean'.
+          the output: ‘none’ | ‘mean’ | ‘sum’. ‘mean’: the mean of the
+          output is taken. ‘sum’: the output will be summed. ‘none’: no
+          reduction will be applied. Default: `mean`.
 
     Returns: ~
         Soft margin loss.
@@ -35221,10 +35425,11 @@ class torch.nn.parallel.DistributedDataParallel(module, device_ids=None,
       Note: ~
 
       If you are using DistributedDataParallel in conjunction with the
-      |rpc-distributed-rpc-framework|, you should always use
-      |torch.distributed.autograd.backward| to compute gradients and
-      |torch.distributed.optim.DistributedOptimizer| for optimizing
-      parameters.
+      Distributed RPC Framework
+      https://docs.pytorch.org/docs/2.15/rpc.html#distributed-rpc-framework,
+      you should always use |torch.distributed.autograd.backward| to compute
+      gradients and |torch.distributed.optim.DistributedOptimizer| for
+      optimizing parameters.
 
       Example: ~
 
@@ -35263,8 +35468,9 @@ class torch.nn.parallel.DistributedDataParallel(module, device_ids=None,
       Note: ~
 
       DistributedDataParallel currently offers limited support for gradient
-      checkpointing with |docs-2.15-utils-module-torch.utils.checkpoint|. If
-      the checkpoint is done with use_reentrant=False (recommended), DDP
+      checkpointing with `torch.utils.checkpoint()`
+      https://docs.pytorch.org/docs/2.15/utils.html#module-torch.utils.checkpoint.
+      If the checkpoint is done with use_reentrant=False (recommended), DDP
       will work as expected without any limitations. If, however, the
       checkpoint is done with use_reentrant=True (the default), DDP will
       work as expected when there are no unused parameters in the model and
@@ -35340,7 +35546,9 @@ class torch.nn.parallel.DistributedDataParallel(module, device_ids=None,
       Warning: ~
 
       Using `DistributedDataParallel` in conjunction with the
-      |rpc-distributed-rpc-framework| is experimental and subject to change.
+      Distributed RPC Framework
+      https://docs.pytorch.org/docs/2.15/rpc.html#distributed-rpc-framework
+      is experimental and subject to change.
 
     Parameters: ~
         - module (|torch.nn.Module|) -- module to be parallelized
@@ -36516,8 +36724,8 @@ torch.nn.utils.init.skip_init(module_cls, *args, **kwargs)
     1. The module must accept a device arg in its constructor that is passed
     to any parameters or buffers created during construction.
     2. The module must not perform any computation on parameters in its
-    constructor except initialization (i.e. functions from
-    |nn-module-torch.nn.init|).
+    constructor except initialization (i.e. functions from `torch.nn.init`
+    https://docs.pytorch.org/docs/2.15/nn.html#module-torch.nn.init).
 
     If these conditions are satisfied, the module can be instantiated with
     parameter / buffer values uninitialized, as if having been created using
@@ -37793,11 +38001,11 @@ compute_mask(t, default_mask)
     `t` the new mask will be calculated from depends on the `PRUNING_TYPE`
     (handled by the type handler):
 
-    - for ‘unstructured', the mask will be computed from the raveled list of
+    - for ‘unstructured’, the mask will be computed from the raveled list of
       nonmasked entries;
-    - for ‘structured', the mask will be computed from the nonmasked
+    - for ‘structured’, the mask will be computed from the nonmasked
       channels in the tensor;
-    - for ‘global', the mask will be computed across all entries.
+    - for ‘global’, the mask will be computed across all entries.
 
     Parameters: ~
         - t (|torch.Tensor|) -- tensor representing the parameter to prune
@@ -38896,321 +39104,5 @@ torch.nn.utils.rnn.unpack_sequence(packed_sequences)
 
     Return type: ~
         list[|torch.Tensor|]
-
-----------------------------------------------------------------------------
-                                           *torch.nn.utils.rnn.unpad_sequence*
-
-torch.nn.utils.rnn.unpad_sequence(padded_sequences, lengths,
-    batch_first=False)
-
-    Unpad padded Tensor into a list of variable length Tensors.
-
-    `unpad_sequence` unstacks padded Tensor into a list of variable length
-    Tensors.
-
-    Example: ~
-
-    >python
-        >>> from torch.nn.utils.rnn import pad_sequence, unpad_sequence
-        >>> a = torch.ones(25, 300)
-        >>> b = torch.ones(22, 300)
-        >>> c = torch.ones(15, 300)
-        >>> sequences = [a, b, c]
-        >>> padded_sequences = pad_sequence(sequences)
-        >>> lengths = torch.as_tensor([v.size(0) for v in sequences])
-        >>> unpadded_sequences = unpad_sequence(padded_sequences, lengths)
-        >>> torch.allclose(sequences[0], unpadded_sequences[0])
-        True
-        >>> torch.allclose(sequences[1], unpadded_sequences[1])
-        True
-        >>> torch.allclose(sequences[2], unpadded_sequences[2])
-        True
-<
-
-    Parameters: ~
-        - padded_sequences (|torch.Tensor|) -- padded sequences.
-        - lengths (|torch.Tensor|) -- length of original (unpadded)
-          sequences.
-        - batch_first (bool, optional) -- whether batch dimension first or
-          not. Default: `False`.
-
-    Returns: ~
-        a list of `Tensor` objects
-
-    Return type: ~
-        list[|torch.Tensor|]
-
-----------------------------------------------------------------------------
-                                                    *torch.nn.utils.skip_init*
-
-torch.nn.utils.skip_init(module_cls, *args, **kwargs)
-
-    Given a module class object and args / kwargs, instantiate the module
-    without initializing parameters / buffers.
-
-    This can be useful if initialization is slow or if custom initialization
-    will be performed, making the default initialization unnecessary. There
-    are some caveats to this, due to the way this function is implemented:
-
-    1. The module must accept a device arg in its constructor that is passed
-    to any parameters or buffers created during construction.
-    2. The module must not perform any computation on parameters in its
-    constructor except initialization (i.e. functions from
-    |nn-module-torch.nn.init|).
-
-    If these conditions are satisfied, the module can be instantiated with
-    parameter / buffer values uninitialized, as if having been created using
-    |torch.empty|.
-
-    Parameters: ~
-        - module_cls -- Class object; should be a subclass of
-          |torch.nn.Module|
-        - args -- args to pass to the module's constructor
-        - kwargs -- kwargs to pass to the module's constructor
-
-    Returns: ~
-        Instantiated module with uninitialized parameters / buffers
-
-    Example: ~
-
-    >python
-        >>> import torch
-        >>> m = torch.nn.utils.skip_init(torch.nn.Linear, 5, 1)
-        >>> m.weight
-        Parameter containing:
-        tensor([[0.0000e+00, 1.5846e+29, 7.8307e+00, 2.5250e-29, 1.1210e-44]],
-               requires_grad=True)
-        >>> m2 = torch.nn.utils.skip_init(torch.nn.Linear, in_features=6, out_features=1)
-        >>> m2.weight
-        Parameter containing:
-        tensor([[-1.4677e+24,  4.5915e-41,  1.4013e-45,  0.0000e+00, -1.4677e+24,
-                  4.5915e-41]], requires_grad=True)
-<
-
-----------------------------------------------------------------------------
-                                                *torch.nn.utils.spectral_norm*
-
-torch.nn.utils.spectral_norm(module, name='weight', n_power_iterations=1,
-    eps=1e-12, dim=None)
-
-    Apply spectral normalization to a parameter in the given module.
-
-    >math
-                   𝑾                     ∥𝑾𝒉∥₂
-        𝑾_(SN) = ──────, σ(𝑾) =   max   ───────
-                  σ(𝑾)          𝒉:𝒉 ≠ 0  ∥𝒉∥₂
-<
-
-    Spectral normalization stabilizes the training of discriminators
-    (critics) in Generative Adversarial Networks (GANs) by rescaling the
-    weight tensor with spectral norm `σ` of the weight matrix calculated
-    using power iteration method. If the dimension of the weight tensor is
-    greater than 2, it is reshaped to 2D in power iteration method to get
-    spectral norm. This is implemented via a hook that calculates spectral
-    norm and rescales weight before every `forward()` call.
-
-    See Spectral Normalization for Generative Adversarial Networks
-    https://arxiv.org/abs/1802.05957 .
-
-    Parameters: ~
-        - module (|torch.nn.Module|) -- containing module
-        - name (str, optional) -- name of weight parameter
-        - n_power_iterations (int, optional) -- number of power iterations
-          to calculate spectral norm
-        - eps (float, optional) -- epsilon for numerical stability in
-          calculating norms
-        - dim (int, optional) -- dimension corresponding to number of
-          outputs, the default is `0`, except for modules that are instances
-          of ConvTranspose{1,2,3}d, when it is `1`
-
-    Returns: ~
-        The original module with the spectral norm hook
-
-    Return type: ~
-        T_module
-
-      Note: ~
-
-      This function has been reimplemented as
-      |torch.nn.utils.parametrizations.spectral_norm| using the new
-      parametrization functionality in
-      |torch.nn.utils.parametrize.register_parametrization|. Please use the
-      newer version. This function will be deprecated in a future version of
-      PyTorch.
-
-    Example: ~
-
-    >python
-        >>> m = spectral_norm(nn.Linear(20, 40))
-        >>> m
-        Linear(in_features=20, out_features=40, bias=True)
-        >>> m.weight_u.size()
-        torch.Size([40])
-<
-
-----------------------------------------------------------------------------
-                           *torch.nn.utils.spectral_norm.remove_spectral_norm*
-
-torch.nn.utils.spectral_norm.remove_spectral_norm(module, name='weight')
-
-    Remove the spectral normalization reparameterization from a module.
-
-    Parameters: ~
-        - module (|torch.nn.Module|) -- containing module
-        - name (str, optional) -- name of weight parameter
-
-    Return type: ~
-        T_module
-
-    Example: ~
-
-    >python
-        >>> m = spectral_norm(nn.Linear(40, 10))
-        >>> remove_spectral_norm(m)
-<
-
-----------------------------------------------------------------------------
-                                  *torch.nn.utils.spectral_norm.spectral_norm*
-
-torch.nn.utils.spectral_norm.spectral_norm(module, name='weight',
-    n_power_iterations=1, eps=1e-12, dim=None)
-
-    Apply spectral normalization to a parameter in the given module.
-
-    >math
-                   𝑾                     ∥𝑾𝒉∥₂
-        𝑾_(SN) = ──────, σ(𝑾) =   max   ───────
-                  σ(𝑾)          𝒉:𝒉 ≠ 0  ∥𝒉∥₂
-<
-
-    Spectral normalization stabilizes the training of discriminators
-    (critics) in Generative Adversarial Networks (GANs) by rescaling the
-    weight tensor with spectral norm `σ` of the weight matrix calculated
-    using power iteration method. If the dimension of the weight tensor is
-    greater than 2, it is reshaped to 2D in power iteration method to get
-    spectral norm. This is implemented via a hook that calculates spectral
-    norm and rescales weight before every `forward()` call.
-
-    See Spectral Normalization for Generative Adversarial Networks
-    https://arxiv.org/abs/1802.05957 .
-
-    Parameters: ~
-        - module (|torch.nn.Module|) -- containing module
-        - name (str, optional) -- name of weight parameter
-        - n_power_iterations (int, optional) -- number of power iterations
-          to calculate spectral norm
-        - eps (float, optional) -- epsilon for numerical stability in
-          calculating norms
-        - dim (int, optional) -- dimension corresponding to number of
-          outputs, the default is `0`, except for modules that are instances
-          of ConvTranspose{1,2,3}d, when it is `1`
-
-    Returns: ~
-        The original module with the spectral norm hook
-
-    Return type: ~
-        T_module
-
-      Note: ~
-
-      This function has been reimplemented as
-      |torch.nn.utils.parametrizations.spectral_norm| using the new
-      parametrization functionality in
-      |torch.nn.utils.parametrize.register_parametrization|. Please use the
-      newer version. This function will be deprecated in a future version of
-      PyTorch.
-
-    Example: ~
-
-    >python
-        >>> m = spectral_norm(nn.Linear(20, 40))
-        >>> m
-        Linear(in_features=20, out_features=40, bias=True)
-        >>> m.weight_u.size()
-        torch.Size([40])
-<
-
-----------------------------------------------------------------------------
-                                    *torch.nn.utils.stateless.functional_call*
-
-torch.nn.utils.stateless.functional_call(module, parameters_and_buffers,
-    args=None, kwargs=None, *, tie_weights=True, strict=False)
-
-    Perform a functional call on the module by replacing the module
-    parameters and buffers with the provided ones.
-
-      Warning: ~
-
-      This API is deprecated as of PyTorch 2.0 and will be removed in a
-      future version of PyTorch. Please use |torch.func.functional_call|
-      instead, which is a drop-in replacement for this API.
-
-      Note: ~
-
-      If the module has active parametrizations, passing a value in the
-      `parameters_and_buffers` argument with the name set to the regular
-      parameter name will completely disable the parametrization. If you
-      want to apply the parametrization function to the value passed please
-      set the key as
-      `{submodule_name}.parametrizations.{parameter_name}.original`.
-
-      Note: ~
-
-      If the module performs in-place operations on parameters/buffers,
-      these will be reflected in the parameters_and_buffers input.
-
-      Example: ~
-
-      >python
-          >>> a = {'foo': torch.zeros(())}
-          >>> mod = Foo()  # does self.foo = self.foo + 1
-          >>> print(mod.foo)  # tensor(0.)
-          >>> functional_call(mod, a, torch.ones(()))
-          >>> print(mod.foo)  # tensor(0.)
-          >>> print(a['foo'])  # tensor(1.)
-<
-
-      Note: ~
-
-      If the module has tied weights, whether or not functional_call
-      respects the tying is determined by the tie_weights flag.
-
-      Example: ~
-
-      >python
-          >>> a = {'foo': torch.zeros(())}
-          >>> mod = Foo()  # has both self.foo and self.foo_tied which are tied. Returns x + self.foo + self.foo_tied
-          >>> print(mod.foo)  # tensor(1.)
-          >>> mod(torch.zeros(()))  # tensor(2.)
-          >>> functional_call(mod, a, torch.zeros(()))  # tensor(0.) since it will change self.foo_tied too
-          >>> functional_call(mod, a, torch.zeros(()), tie_weights=False)  # tensor(1.)--self.foo_tied is not updated
-          >>> new_a = {'foo': torch.zeros(()), 'foo_tied': torch.zeros(())}
-          >>> functional_call(mod, new_a, torch.zeros()) # tensor(0.)
-<
-
-    Parameters: ~
-        - module (|torch.nn.Module|) -- the module to call
-        - parameters_and_buffers (dict of str and Tensor) -- the parameters
-          that will be used in the module call.
-        - args (Any or tuple) -- arguments to be passed to the module call.
-          If not a tuple, considered a single argument.
-        - kwargs (dict) -- keyword arguments to be passed to the module call
-        - tie_weights (bool, optional) -- If True, then parameters and
-          buffers tied in the original model will be treated as tied in the
-          reparameterized version. Therefore, if True and different values
-          are passed for the tied parameters and buffers, it will error. If
-          False, it will not respect the originally tied parameters and
-          buffers unless the values passed for both weights are the same.
-          Default: True.
-        - strict (bool, optional) -- If True, then the parameters and
-          buffers passed in must match the parameters and buffers in the
-          original module. Therefore, if True and there are any missing or
-          unexpected keys, it will error. Default: False.
-
-    Returns: ~
-        the result of calling `module`.
-
-    Return type: ~
-        Any
 
  vim:tw=78:ts=8:ft=help:norl:

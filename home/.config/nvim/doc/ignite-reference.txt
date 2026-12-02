@@ -52,7 +52,7 @@ ignite.distributed.auto.auto_dataloader(dataset, **kwargs)
       is provided by user, it is used without wrapping it.
     - if another sampler is provided, it is wrapped by
       |ignite.distributed.auto.DistributedProxySampler|.
-    - if the default device is ‘cuda', pin_memory is automatically set to
+    - if the default device is ‘cuda’, pin_memory is automatically set to
       True.
 
       Warning: ~
@@ -300,13 +300,15 @@ class ignite.distributed.launcher.Parallel(backend=None,
 
     >bash
         ## node 0
-        torchrun --nnodes=2 --node_rank=0 --master_addr=master --master_port=3344             --nproc_per_node=8 main.py
+        torchrun --nnodes=2 --node_rank=0 --master_addr=master --master_port=3344 \
+            --nproc_per_node=8 main.py
 
         # or if installed horovod
         horovodrun -np 16 -H hostname1:8,hostname2:8 python main.py
 
         ## node 1
-        torchrun --nnodes=2 --node_rank=1 --master_addr=master --master_port=3344             --nproc_per_node=8 main.py
+        torchrun --nnodes=2 --node_rank=1 --master_addr=master --master_port=3344 \
+            --nproc_per_node=8 main.py
 <
 
     User code is the same for both options:
@@ -488,7 +490,7 @@ ignite.engine.create_supervised_evaluator(model, metrics=None, device=None,
           the output from the model and convert it into the predictions:
           `y_pred = model_transform(model(x))`.
         - output_transform (Callable[[Any, Any, Any], Any]) -- function that
-          receives ‘x', ‘y', ‘y_pred' and returns value to be assigned to
+          receives ‘x’, ‘y’, ‘y_pred’ and returns value to be assigned to
           engine's state.output after each iteration. Default is returning
           (y_pred, y,) which fits output expected by metrics. If you change
           it you should use output_transform in metrics.
@@ -579,7 +581,7 @@ ignite.engine.create_supervised_trainer(model, optimizer, loss_fn,
           by the loss function
         - output_transform (Callable[[Any, Any, Any, torch.Tensor
           https://docs.pytorch.org/docs/stable/tensors.html#torch.Tensor],
-          Any]) -- function that receives ‘x', ‘y', ‘y_pred', ‘loss' and
+          Any]) -- function that receives ‘x’, ‘y’, ‘y_pred’, ‘loss’ and
           returns value to be assigned to engine's state.output after each
           iteration. Default is returning loss.item().
         - deterministic (bool) -- if True, returns deterministic engine of
@@ -2119,7 +2121,7 @@ ignite.engine.supervised_evaluation_step(model, device=None,
           the output from the model and convert it into the predictions:
           `y_pred = model_transform(model(x))`.
         - output_transform (Callable[[Any, Any, Any], Any]) -- function that
-          receives ‘x', ‘y', ‘y_pred' and returns value to be assigned to
+          receives ‘x’, ‘y’, ‘y_pred’ and returns value to be assigned to
           engine's state.output after each iteration. Default is returning
           (y_pred, y,) which fits output expected by metrics. If you change
           it you should use output_transform in metrics.
@@ -2182,7 +2184,7 @@ ignite.engine.supervised_evaluation_step_amp(model, device=None,
           the output from the model and convert it into the predictions:
           `y_pred = model_transform(model(x))`.
         - output_transform (Callable[[Any, Any, Any], Any]) -- function that
-          receives ‘x', ‘y', ‘y_pred' and returns value to be assigned to
+          receives ‘x’, ‘y’, ‘y_pred’ and returns value to be assigned to
           engine's state.output after each iteration. Default is returning
           (y_pred, y,) which fits output expected by metrics. If you change
           it you should use output_transform in metrics.
@@ -2256,7 +2258,7 @@ ignite.engine.supervised_training_step(model, optimizer, loss_fn,
           by the loss function
         - output_transform (Callable[[Any, Any, Any, Tensor
           https://docs.pytorch.org/docs/stable/tensors.html#torch.Tensor],
-          Any]) -- function that receives ‘x', ‘y', ‘y_pred', ‘loss' and
+          Any]) -- function that receives ‘x’, ‘y’, ‘y_pred’, ‘loss’ and
           returns value to be assigned to engine's state.output after each
           iteration. Default is returning loss.item().
         - gradient_accumulation_steps (int) -- Number of steps the gradients
@@ -2340,7 +2342,7 @@ ignite.engine.supervised_training_step_amp(model, optimizer, loss_fn,
           by the loss function
         - output_transform (Callable[[Any, Any, Any, torch.Tensor
           https://docs.pytorch.org/docs/stable/tensors.html#torch.Tensor],
-          Any]) -- function that receives ‘x', ‘y', ‘y_pred', ‘loss' and
+          Any]) -- function that receives ‘x’, ‘y’, ‘y_pred’, ‘loss’ and
           returns value to be assigned to engine's state.output after each
           iteration. Default is returning loss.item().
         - scaler (GradScaler | None) -- GradScaler instance for gradient
@@ -2423,7 +2425,7 @@ ignite.engine.supervised_training_step_apex(model, optimizer, loss_fn,
           by the loss function
         - output_transform (Callable[[Any, Any, Any, Tensor
           https://docs.pytorch.org/docs/stable/tensors.html#torch.Tensor],
-          Any]) -- function that receives ‘x', ‘y', ‘y_pred', ‘loss' and
+          Any]) -- function that receives ‘x’, ‘y’, ‘y_pred’, ‘loss’ and
           returns value to be assigned to engine's state.output after each
           iteration. Default is returning loss.item().
         - gradient_accumulation_steps (int) -- Number of steps the gradients
@@ -2503,7 +2505,7 @@ ignite.engine.supervised_training_step_tpu(model, optimizer, loss_fn,
           by the loss function
         - output_transform (Callable[[Any, Any, Any, Tensor
           https://docs.pytorch.org/docs/stable/tensors.html#torch.Tensor],
-          Any]) -- function that receives ‘x', ‘y', ‘y_pred', ‘loss' and
+          Any]) -- function that receives ‘x’, ‘y’, ‘y_pred’, ‘loss’ and
           returns value to be assigned to engine's state.output after each
           iteration. Default is returning loss.item().
         - gradient_accumulation_steps (int) -- Number of steps the gradients
@@ -4246,7 +4248,7 @@ class ignite.handlers.TerminateOnNan(output_transform=<function
     torch.tensor. The output can be of type: number, tensor or collection of
     them. The training is stopped if there is at least a single
     number/tensor have NaN or Infinite value. For example, if the output is
-    [1.23, torch.tensor(...), torch.tensor(float(‘nan'))] the handler will
+    [1.23, torch.tensor(...), torch.tensor(float(‘nan’))] the handler will
     stop the training.
 
     Parameters: ~
@@ -4969,7 +4971,7 @@ class ignite.handlers.clearml_logger.GradsHistHandler(model, tag=None,
           https://docs.pytorch.org/docs/stable/generated/torch.nn.Module.html#torch.nn.Module)
           -- model to log weights
         - tag (str | None) -- common title for all produced plots. For
-          example, ‘generator'
+          example, ‘generator’
         - whitelist (list[str] | Callable[[str, Parameter
           https://docs.pytorch.org/docs/stable/generated/torch.nn.parameter.Parameter.html#torch.nn.parameter.Parameter],
           bool] | None) -- specific gradients to log. Should be list of
@@ -5189,7 +5191,7 @@ class ignite.handlers.clearml_logger.OutputHandler(tag, metric_names=None,
         - tag (str) -- common title for all produced plots. For example,
           “training”
         - metric_names (list[str] | str | None) -- list of metric names to
-          plot or a string “all” to plot all available metrics.
+          plot or a string `all` to plot all available metrics.
         - output_transform (Callable | None) -- output transform function to
           prepare engine.state.output as a number. For example,
           output_transform = lambda output: output This function can also
@@ -5311,7 +5313,7 @@ class ignite.handlers.clearml_logger.WeightsHistHandler(model, tag=None,
           https://docs.pytorch.org/docs/stable/generated/torch.nn.Module.html#torch.nn.Module)
           -- model to log weights
         - tag (str | None) -- common title for all produced plots. For
-          example, ‘generator'
+          example, ‘generator’
         - whitelist (list[str] | Callable[[str, Parameter
           https://docs.pytorch.org/docs/stable/generated/torch.nn.parameter.Parameter.html#torch.nn.parameter.Parameter],
           bool] | None) --
@@ -5612,7 +5614,7 @@ class ignite.handlers.fbresearch_logger.FBResearchLogger(logger, delimiter='
             - name (str) -- The name of the engine (e.g., “Train”,
               “Validate”) to include in log messages.
             - every (int) -- Frequency of iterations to log information.
-              Logs are generated every ‘every' iterations.
+              Logs are generated every ‘every’ iterations.
             - output_transform (Callable | None) -- A function to select the
               value to log.
             - state_attributes (list[str] | None) -- A list of attributes to
@@ -5741,9 +5743,9 @@ ignite.handlers.logger_utils.setup_clearml_logging(trainer, optimizers=None,
           iteration events. To log every iteration, value can be set to 1 or
           None.
         - trainer_metric_names (str | list[str]) -- list of trainer metric
-          names to plot or a string “all” to plot all available metrics.
+          names to plot or a string `all` to plot all available metrics.
         - evaluator_metric_names (str | list[str]) -- list of evaluator
-          metric names to plot or a string “all” to plot all available
+          metric names to plot or a string `all` to plot all available
           metrics.
         - kwargs (Any) -- optional keyword args to be passed to construct
           the logger.
@@ -5821,9 +5823,9 @@ ignite.handlers.logger_utils.setup_mlflow_logging(trainer, optimizers=None,
           iteration events. To log every iteration, value can be set to 1 or
           None.
         - trainer_metric_names (str | list[str]) -- list of trainer metric
-          names to plot or a string “all” to plot all available metrics.
+          names to plot or a string `all` to plot all available metrics.
         - evaluator_metric_names (str | list[str]) -- list of evaluator
-          metric names to plot or a string “all” to plot all available
+          metric names to plot or a string `all` to plot all available
           metrics.
         - kwargs (Any) -- optional keyword args to be passed to construct
           the logger.
@@ -5901,9 +5903,9 @@ ignite.handlers.logger_utils.setup_neptune_logging(trainer, optimizers=None,
           iteration events. To log every iteration, value can be set to 1 or
           None.
         - trainer_metric_names (str | list[str]) -- list of trainer metric
-          names to plot or a string “all” to plot all available metrics.
+          names to plot or a string `all` to plot all available metrics.
         - evaluator_metric_names (str | list[str]) -- list of evaluator
-          metric names to plot or a string “all” to plot all available
+          metric names to plot or a string `all` to plot all available
           metrics.
         - kwargs (Any) -- optional keyword args to be passed to construct
           the logger.
@@ -5981,9 +5983,9 @@ ignite.handlers.logger_utils.setup_plx_logging(trainer, optimizers=None,
           iteration events. To log every iteration, value can be set to 1 or
           None.
         - trainer_metric_names (str | list[str]) -- list of trainer metric
-          names to plot or a string “all” to plot all available metrics.
+          names to plot or a string `all` to plot all available metrics.
         - evaluator_metric_names (str | list[str]) -- list of evaluator
-          metric names to plot or a string “all” to plot all available
+          metric names to plot or a string `all` to plot all available
           metrics.
         - kwargs (Any) -- optional keyword args to be passed to construct
           the logger.
@@ -6062,9 +6064,9 @@ ignite.handlers.logger_utils.setup_tb_logging(output_path, trainer,
           iteration events. To log every iteration, value can be set to 1 or
           None.
         - trainer_metric_names (str | list[str]) -- list of trainer metric
-          names to plot or a string “all” to plot all available metrics.
+          names to plot or a string `all` to plot all available metrics.
         - evaluator_metric_names (str | list[str]) -- list of evaluator
-          metric names to plot or a string “all” to plot all available
+          metric names to plot or a string `all` to plot all available
           metrics.
         - kwargs (Any) -- optional keyword args to be passed to construct
           the logger.
@@ -6181,9 +6183,9 @@ ignite.handlers.logger_utils.setup_visdom_logging(trainer, optimizers=None,
           iteration events. To log every iteration, value can be set to 1 or
           None.
         - trainer_metric_names (str | list[str]) -- list of trainer metric
-          names to plot or a string “all” to plot all available metrics.
+          names to plot or a string `all` to plot all available metrics.
         - evaluator_metric_names (str | list[str]) -- list of evaluator
-          metric names to plot or a string “all” to plot all available
+          metric names to plot or a string `all` to plot all available
           metrics.
         - kwargs (Any) -- optional keyword args to be passed to construct
           the logger.
@@ -6261,9 +6263,9 @@ ignite.handlers.logger_utils.setup_wandb_logging(trainer, optimizers=None,
           iteration events. To log every iteration, value can be set to 1 or
           None.
         - trainer_metric_names (str | list[str]) -- list of trainer metric
-          names to plot or a string “all” to plot all available metrics.
+          names to plot or a string `all` to plot all available metrics.
         - evaluator_metric_names (str | list[str]) -- list of evaluator
-          metric names to plot or a string “all” to plot all available
+          metric names to plot or a string `all` to plot all available
           metrics.
         - kwargs (Any) -- optional keyword args to be passed to construct
           the logger.
@@ -6472,7 +6474,7 @@ class ignite.handlers.mlflow_logger.OptimizerParamsHandler(optimizer,
           a sequence.
         - param_name (str) -- parameter name
         - tag (str | None) -- common title for all produced plots. For
-          example, ‘generator'
+          example, ‘generator’
 
     Examples: ~
 
@@ -6507,13 +6509,13 @@ class ignite.handlers.mlflow_logger.OutputHandler(tag, metric_names=None,
 
     Parameters: ~
         - tag (str) -- common title for all produced plots. For example,
-          ‘training'
+          ‘training’
         - metric_names (str | list[str] | None) -- list of metric names to
-          plot or a string “all” to plot all available metrics.
+          plot or a string `all` to plot all available metrics.
         - output_transform (Callable | None) -- output transform function to
           prepare engine.state.output as a number. For example,
           output_transform = lambda output: output This function can also
-          return a dictionary, e.g {‘loss': loss1, ‘another_loss': loss2} to
+          return a dictionary, e.g {‘loss’: loss1, ‘another_loss’: loss2} to
           label the plot with corresponding keys.
         - global_step_transform (Callable[[|ignite.engine.engine.Engine|,
           str | |ignite.engine.events.Events|], int] | None) -- global step
@@ -7034,7 +7036,7 @@ class ignite.handlers.neptune_logger.OutputHandler(tag, metric_names=None,
         - tag (str) -- common title for all produced plots. For example,
           “training”
         - metric_names (str | list[str] | None) -- list of metric names to
-          plot or a string “all” to plot all available metrics.
+          plot or a string `all` to plot all available metrics.
         - output_transform (Callable | None) -- output transform function to
           prepare engine.state.output as a number. For example,
           output_transform = lambda output: output This function can also
@@ -7711,11 +7713,11 @@ class ignite.handlers.param_scheduler.CosineAnnealingScheduler(optimizer,
     start_value_mult=1.0, end_value_mult=1.0, warmup_duration=0,
     save_history=False, param_group_index=None)
 
-    Anneals ‘start_value' to ‘end_value' over each cycle.
+    Anneals ‘start_value’ to ‘end_value’ over each cycle.
 
     The annealing takes the form of the first half of a cosine wave (as
-    suggested in
-    |reference-ignite.handlers.param_scheduler.CosineAnnealingScheduler-smith17|).
+    suggested in [Smith17]
+    https://pytorch.org/ignite/generated/ignite.handlers.param_scheduler.CosineAnnealingScheduler.html#smith17).
 
     Parameters: ~
         - optimizer (Optimizer
@@ -7743,7 +7745,7 @@ class ignite.handlers.param_scheduler.CosineAnnealingScheduler(optimizer,
 
       Note: ~
 
-      If the scheduler is bound to an ‘ITERATION_*' event, ‘cycle_size'
+      If the scheduler is bound to an ‘ITERATION_*’ event, ‘cycle_size’
       should usually be the number of batches in an epoch.
 
     Examples: ~
@@ -7857,7 +7859,8 @@ class ignite.handlers.param_scheduler.CosineAnnealingScheduler(optimizer,
         ...
 <
 
-    [|reference-ignite.handlers.param_scheduler.CosineAnnealingScheduler-id1|]
+    [Smith17
+    https://pytorch.org/ignite/generated/ignite.handlers.param_scheduler.CosineAnnealingScheduler.html#id1]
     Smith, Leslie N. “Cyclical learning rates for training neural networks.”
     Applications of Computer Vision (WACV), 2017 IEEE Winter Conference on.
     IEEE, 2017
@@ -7918,7 +7921,7 @@ class ignite.handlers.param_scheduler.CyclicalScheduler(optimizer,
 
       Note: ~
 
-      If the scheduler is bound to an ‘ITERATION_*' event, ‘cycle_size'
+      If the scheduler is bound to an ‘ITERATION_*’ event, ‘cycle_size’
       should usually be the number of batches in an epoch.
 
       New in version 0.4.5.: ~
@@ -8072,8 +8075,8 @@ LinearCyclicalScheduler
 class ignite.handlers.param_scheduler.LinearCyclicalScheduler(*args,
     monotonic=False, **kwagrs)
 
-    Linearly adjusts param value to ‘end_value' for a half-cycle, then
-    linearly adjusts it back to ‘start_value' for a half-cycle.
+    Linearly adjusts param value to ‘end_value’ for a half-cycle, then
+    linearly adjusts it back to ‘start_value’ for a half-cycle.
 
     Parameters: ~
         - optimizer -- torch optimizer or any object with attribute
@@ -8103,7 +8106,7 @@ class ignite.handlers.param_scheduler.LinearCyclicalScheduler(*args,
 
       Note: ~
 
-      If the scheduler is bound to an ‘ITERATION_*' event, ‘cycle_size'
+      If the scheduler is bound to an ‘ITERATION_*’ event, ‘cycle_size’
       should usually be the number of batches in an epoch.
 
     Examples: ~
@@ -9050,7 +9053,7 @@ class ignite.handlers.polyaxon_logger.OutputHandler(tag, metric_names=None,
         - tag (str) -- common title for all produced plots. For example,
           “training”
         - metric_names (str | list[str] | None) -- list of metric names to
-          plot or a string “all” to plot all available metrics.
+          plot or a string `all` to plot all available metrics.
         - output_transform (Callable | None) -- output transform function to
           prepare engine.state.output as a number. For example,
           output_transform = lambda output: output This function can also
@@ -10245,7 +10248,7 @@ class ignite.handlers.tensorboard_logger.OutputHandler(tag,
         - tag (str) -- common title for all produced plots. For example,
           “training”
         - metric_names (list[str] | str | None) -- list of metric names to
-          plot or a string “all” to plot all available metrics.
+          plot or a string `all` to plot all available metrics.
         - output_transform (Callable | None) -- output transform function to
           prepare engine.state.output as a number. For example,
           output_transform = lambda output: output This function can also
@@ -10740,7 +10743,7 @@ class ignite.handlers.tqdm_logger.ProgressBar(persist=False,
           May impact performance. [default: ‘{desc}[{n_fmt}/{total_fmt}]
           {percentage:3.0f}%|{bar}{postfix} [{elapsed}<{remaining}]']. Set
           to `None` to use the default `tqdm` bar format:
-          ‘{l_bar}{bar}{r_bar}', where l_bar = ‘{desc}: {percentage:3.0f}%|'
+          ‘{l_bar}{bar}{r_bar}’, where l_bar = ‘{desc}: {percentage:3.0f}%|’
           and r_bar = ‘| {n_fmt}/{total_fmt} [{elapsed}<{remaining},
           {rate_fmt}{postfix}]'. For more details on the formatting, see
           tqdm docs https://tqdm.github.io/docs/tqdm/.
@@ -10846,7 +10849,7 @@ class ignite.handlers.tqdm_logger.ProgressBar(persist=False,
         Parameters: ~
             - engine (|ignite.engine.engine.Engine|) -- engine object.
             - metric_names (str | list[str] | None) -- list of metric names
-              to plot or a string “all” to plot all available metrics.
+              to plot or a string `all` to plot all available metrics.
             - output_transform (Callable | None) -- a function to select
               what you want to print from the engine's output. This function
               may return either a dictionary with entries in the format of
@@ -10996,7 +10999,7 @@ class ignite.handlers.visdom_logger.OutputHandler(tag, metric_names=None,
         - tag (str) -- common title for all produced plots. For example,
           “training”
         - metric_names (list[str] | str | None) -- list of metric names to
-          plot or a string “all” to plot all available metrics.
+          plot or a string `all` to plot all available metrics.
         - output_transform (Callable | None) -- output transform function to
           prepare engine.state.output as a number. For example,
           output_transform = lambda output: output This function can also
@@ -11385,7 +11388,7 @@ class ignite.handlers.wandb_logger.OutputHandler(tag, metric_names=None,
         - tag (str) -- common title for all produced plots. For example,
           “training”
         - metric_names (str | list[str] | None) -- list of metric names to
-          plot or a string “all” to plot all available metrics.
+          plot or a string `all` to plot all available metrics.
         - output_transform (Callable | None) -- output transform function to
           prepare engine.state.output as a number. For example,
           output_transform = lambda output: output This function can also
@@ -12250,7 +12253,7 @@ class ignite.metrics.Bleu(ngram=4, smooth='no_smooth',
         - average (str) -- specifies which type of averaging to use (macro
           or micro) for more details refer
           https://www.nltk.org/_modules/nltk/translate/bleu_score.html
-          Default: “macro”
+          Default: `macro`
 
     Examples: ~
 
@@ -17011,8 +17014,8 @@ class ignite.metrics.Metric(output_transform=<function Metric.<lambda>>,
             - engine (|ignite.engine.engine.Engine|) -- the engine from
               which the metric must be detached
             - usage (str | |ignite.metrics.metric.MetricUsage|) -- the usage
-              of the metric. Valid string values should be ‘epoch_wise'
-              (default) or ‘batch_wise'.
+              of the metric. Valid string values should be ‘epoch_wise’
+              (default) or ‘batch_wise’.
 
         Return type: ~
             None
@@ -17052,8 +17055,8 @@ class ignite.metrics.Metric(output_transform=<function Metric.<lambda>>,
             - engine (|ignite.engine.engine.Engine|) -- the engine checked
               from which the metric should be attached
             - usage (str | |ignite.metrics.metric.MetricUsage|) -- the usage
-              of the metric. Valid string values should be ‘epoch_wise'
-              (default) or ‘batch_wise'.
+              of the metric. Valid string values should be ‘epoch_wise’
+              (default) or ‘batch_wise’.
 
         Return type: ~
             bool
@@ -17480,8 +17483,8 @@ class ignite.metrics.MetricsLambda(f, *args, skip_unrolling=False,
             - engine (|ignite.engine.engine.Engine|) -- the engine from
               which the metric must be detached
             - usage (str | |ignite.metrics.metric.MetricUsage|) -- the usage
-              of the metric. Valid string values should be ‘epoch_wise'
-              (default) or ‘batch_wise'.
+              of the metric. Valid string values should be ‘epoch_wise’
+              (default) or ‘batch_wise’.
 
         Return type: ~
             None
@@ -17521,8 +17524,8 @@ class ignite.metrics.MetricsLambda(f, *args, skip_unrolling=False,
             - engine (|ignite.engine.engine.Engine|) -- the engine checked
               from which the metric should be attached
             - usage (str | |ignite.metrics.metric.MetricUsage|) -- the usage
-              of the metric. Valid string values should be ‘epoch_wise'
-              (default) or ‘batch_wise'.
+              of the metric. Valid string values should be ‘epoch_wise’
+              (default) or ‘batch_wise’.
 
         Return type: ~
             bool
@@ -17570,7 +17573,7 @@ class ignite.metrics.MultiLabelConfusionMatrix(num_classes,
     - both y and y_pred must be torch Tensors having any of the following
       types: {torch.uint8, torch.int8, torch.int16, torch.int32,
       torch.int64}. They must have the same dimensions.
-    - The confusion matrix ‘M' is of dimension (num_classes, 2, 2).
+    - The confusion matrix ‘M’ is of dimension (num_classes, 2, 2).
 
       - M[i, 0, 0] corresponds to count/rate of true negatives of class i
       - M[i, 0, 1] corresponds to count/rate of false positives of class i
@@ -17960,7 +17963,7 @@ class ignite.metrics.ObjectDetectionAvgPrecisionRecall(iou_thresholds=None,
         - area_range (Literal
           https://docs.python.org/3/library/typing.html#typing.Literal['small',
           'medium', 'large', 'all']) -- area range which only objects
-          therein are considered in evaluation. By default, ‘all'.
+          therein are considered in evaluation. By default, ‘all’.
         - max_detections_per_image_per_class (int) -- maximum number of
           detections per class in each image to consider for evaluation. The
           most confident ones are selected.
@@ -19642,7 +19645,7 @@ class ignite.metrics.Rouge(variants=None, multiref='average', alpha=0,
         - variants (Sequence[str | int] | None) -- set of metrics computed.
           Valid inputs are “L” and integer 1 <= n <= 9.
         - multiref (str) -- reduces scores for multi references. Valid
-          values are “best” and “average” (default: “average”).
+          values are “best” and “average” (default: `average`).
         - alpha (float) -- controls the importance between recall and
           precision (alpha -> 0: recall is more important, alpha -> 1:
           precision is more important)
@@ -19764,7 +19767,7 @@ class ignite.metrics.RougeL(multiref='average', alpha=0,
 
     Parameters: ~
         - multiref (str) -- reduces scores for multi references. Valid
-          values are “best” and “average” (default: “average”).
+          values are “best” and “average” (default: `average`).
         - alpha (float) -- controls the importance between recall and
           precision (alpha -> 0: recall is more important, alpha -> 1:
           precision is more important)
@@ -19827,7 +19830,7 @@ class ignite.metrics.RougeN(ngram=4, multiref='average', alpha=0,
     Parameters: ~
         - ngram (int) -- ngram order (default: 4).
         - multiref (str) -- reduces scores for multi references. Valid
-          values are “best” and “average” (default: “average”).
+          values are “best” and “average” (default: `average`).
         - alpha (float) -- controls the importance between recall and
           precision (alpha -> 0: recall is more important, alpha -> 1:
           precision is more important)
@@ -20114,8 +20117,8 @@ class ignite.metrics.RunningAverage(src=None, alpha=0.98,
             - engine (|ignite.engine.engine.Engine|) -- the engine from
               which the metric must be detached
             - usage (str | |ignite.metrics.metric.MetricUsage|) -- the usage
-              of the metric. Valid string values should be ‘epoch_wise'
-              (default) or ‘batch_wise'.
+              of the metric. Valid string values should be ‘epoch_wise’
+              (default) or ‘batch_wise’.
 
         Return type: ~
             None
@@ -21078,7 +21081,7 @@ ignite.metrics.coco_tensor_list_to_dict_list(output)
     Input format is a (N, 6) or (N, 5) tensor which N is the number of
     predicted/target bounding boxes for the image and the second dimension
     contains (x1, y1, x2, y2, confidence, class)/(x1, y1, x2, y2, class[,
-    iscrowd]). Output format is a str-to-tensor dictionary containing ‘bbox'
+    iscrowd]). Output format is a str-to-tensor dictionary containing ‘bbox’
     and class keys, plus confidence key for y_pred and possibly iscrowd
     (dtype: torch.bool) for y.
 

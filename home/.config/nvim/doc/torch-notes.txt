@@ -1136,10 +1136,13 @@ gradient convention is centered around optimization for real valued loss
 functions, so let's assume `f` is a part of larger real valued loss function
 `g`. Using chain rule, we can write:
 
+*notes-autograd-equation-eq1*
+
 >math
       ∂L      ∂L      ∂u      ∂L      ∂v
     ────── = ──── ∗ ────── + ──── ∗ ──────
      ∂z^∗     ∂u     ∂z^∗     ∂v     ∂z^∗
+    (1)
 <
 
 Now using Wirtinger derivative definition, we can write:
@@ -1157,15 +1160,20 @@ It should be noted here that since `u` and `v` are real functions, and `L`
 is real by our assumption that `f` is a part of a real valued function, we
 have:
 
+*notes-autograd-equation-eq2*
+
 >math
     ⎛ ∂L ⎞       ∂L
     ⎜────⎟^∗ = ──────
     ⎝ ∂s ⎠      ∂s^∗
+    (2)
 <
 
 i.e., `((∂L) / (∂s))` equals to `grad_output^∗`.
 
 Solving the above equations for `((∂L) / (∂u))` and `((∂L) / (∂v))`, we get:
+
+*notes-autograd-equation-eq3*
 
 >math
             ∂L     ∂L      ∂L
@@ -1174,10 +1182,11 @@ Solving the above equations for `((∂L) / (∂u))` and `((∂L) / (∂v))`, we 
      ∂L         ⎛ ∂L      ∂L  ⎞
     ──── = 1j ∗ ⎜──── − ──────⎟
      ∂v         ⎝ ∂s     ∂s^∗ ⎠
+    (3)
 <
 
-Substituting |2.15-notes-autograd-equation-eq3| in
-|2.15-notes-autograd-equation-eq1|, we get:
+Substituting (3) |notes-autograd-equation-eq3| in (1)
+|notes-autograd-equation-eq1|, we get:
 
 >math
     ∂L/∂z^(∗) = (∂L/∂s + ∂L/∂s^(∗)) ∗ ∂u/∂z^(∗)
@@ -1190,7 +1199,9 @@ Substituting |2.15-notes-autograd-equation-eq3| in
                 + ∂L/∂s^(∗) ∗ ∂s^(∗)/∂z^(∗)
 <
 
-Using |2.15-notes-autograd-equation-eq2|, we get:
+Using (2) |notes-autograd-equation-eq2|, we get:
+
+*notes-autograd-equation-eq4*
 
 >math
     ∂L/∂z^(∗) = (∂L/∂s^(∗))^(∗) ∗ ∂s/∂z^(∗)
@@ -1199,6 +1210,7 @@ Using |2.15-notes-autograd-equation-eq2|, we get:
               = │ (grad_output)^(∗) ∗ ∂s/∂z^(∗) │
                 │ + grad_output ∗ (∂s/∂z)^(∗)   │
                 └───────────────────────────────┘
+    (4)
 <
 
 This last equation is the important one for writing your own gradients, as
@@ -1240,7 +1252,7 @@ Using the first way to compute the Wirtinger derivatives, we have.
            = 0
 <
 
-Using |2.15-notes-autograd-equation-eq4|, and `grad\_output = 1.0` (which is
+Using (4) |notes-autograd-equation-eq4|, and `grad\_output = 1.0` (which is
 the default grad output value used when `backward()` is called on a scalar
 output in PyTorch), we get:
 
@@ -1263,7 +1275,7 @@ Using the second way to compute Wirtinger derivatives, we directly get:
            = 0
 <
 
-And using |2.15-notes-autograd-equation-eq4| again, we get
+And using (4) |notes-autograd-equation-eq4| again, we get
 `((∂L) / (∂z^∗)) = c`. As you can see, the second way involves lesser
 calculations, and comes in more handy for faster calculations.
 
@@ -1271,8 +1283,8 @@ calculations, and comes in more handy for faster calculations.
 What about cross-domain functions?
 
 Some functions map from complex inputs to real outputs, or vice versa. These
-functions form a special case of |2.15-notes-autograd-equation-eq4|, which
-we can derive using the chain rule:
+functions form a special case of (4) |notes-autograd-equation-eq4|, which we
+can derive using the chain rule:
 
 - For `f:ℂ → ℝ`, we get:
 
@@ -1715,10 +1727,11 @@ CUDA semantics                                              *torch-notes-cuda*
 
 *notes-cuda-id1*
 
-|cuda-module-torch.cuda| is used to set up and run CUDA operations. It keeps
-track of the currently selected GPU, and all CUDA tensors you allocate will
-by default be created on that device. The selected device can be changed
-with a |torch.cuda.device| context manager.
+`torch.cuda` https://docs.pytorch.org/docs/2.15/cuda.html#module-torch.cuda
+is used to set up and run CUDA operations. It keeps track of the currently
+selected GPU, and all CUDA tensors you allocate will by default be created
+on that device. The selected device can be changed with a
+|torch.cuda.device| context manager.
 
 However, once a tensor is allocated, you can do operations on it
 irrespective of the selected device, and the results will be always placed
@@ -2313,11 +2326,11 @@ options:
 - `max_split_size_mb` prevents the native allocator from splitting blocks
   larger than this size (in MB). This can reduce fragmentation and may allow
   some borderline workloads to complete without running out of memory.
-  Performance cost can range from ‘zero' to ‘substantial' depending on
+  Performance cost can range from ‘zero’ to ‘substantial’ depending on
   allocation patterns. Default value is unlimited, i.e. all blocks can be
   split. The `memory_stats()` and `memory_summary()` methods are useful for
   tuning. This option should be used as a last resort for a workload that is
-  aborting due to ‘out of memory' and showing a large amount of inactive
+  aborting due to ‘out of memory’ and showing a large amount of inactive
   split blocks. `max_split_size_mb` is only meaningful with
   `backend:native`. With `backend:cudaMallocAsync`, `max_split_size_mb` is
   ignored.
@@ -2465,15 +2478,11 @@ would crash the server process. With this option, the serving framework can
 catch the `OutOfMemoryError` and reject the individual request while
 continuing to serve subsequent requests.
 
-  Note: ~: ~
+  Note: ~
 
-  >text
-      Some stats reported by the
-      {ref}`CUDA memory management API<cuda-memory-management-api>`
-      are specific to `backend:native`, and are not meaningful with
-      `backend:cudaMallocAsync`.
-      See each function's docstring for details.
-<
+  Some stats reported by the |cuda-memory-management-api| are specific to
+  `backend:native`, and are not meaningful with `backend:cudaMallocAsync`.
+  See each function's docstring for details.
 
                           *notes-cuda-using-custom-memory-allocators-for-cuda*
 USING CUSTOM MEMORY ALLOCATORS FOR CUDA
@@ -2566,7 +2575,7 @@ utilize custom allocators that enable several features, such as:
   `cudaMallocManaged` with preferred CPU location and get your model working
   first.
 
-  Note: ~: ~
+  Note: ~
 
   >text
       While `cudaMallocManaged` offers convenient automatic memory management using CUDA Unified Virtual Memory (UVM),
@@ -2974,7 +2983,7 @@ with |torch.cuda.is_available|. In the following, `args.device` results in a
         args.device = torch.device('cpu')
 <
 
-  Note: ~: ~
+  Note: ~
 
   >text
       When assessing the availability of CUDA in a given environment ({meth}`~torch.cuda.is_available`), PyTorch's default
@@ -3079,7 +3088,7 @@ Use pinned memory buffers               *notes-cuda-use-pinned-memory-buffers*
 
 *notes-cuda-cuda-memory-pinning*
 
-  Warning: ~: ~
+  Warning: ~
 
   >text
       This is an advanced tip. If you overuse pinned memory, it can cause serious
@@ -3110,10 +3119,10 @@ Most use cases involving batched inputs and multiple GPUs should default to
 using |torch.nn.parallel.DistributedDataParallel| to utilize more than one
 GPU.
 
-There are significant caveats to using CUDA models with
-|multiprocessing-module-torch.multiprocessing|; unless care is taken to meet
-the data handling requirements exactly, it is likely that your program will
-have incorrect or undefined behavior.
+There are significant caveats to using CUDA models with `multiprocessing`
+https://docs.pytorch.org/docs/2.15/multiprocessing.html#module-torch.multiprocessing;
+unless care is taken to meet the data handling requirements exactly, it is
+likely that your program will have incorrect or undefined behavior.
 
 It is recommended to use |torch.nn.parallel.DistributedDataParallel|,
 instead of |torch.nn.DataParallel| to do multi-GPU training, even if there
@@ -3172,7 +3181,7 @@ somewhat CPU-limited.
 
 PyTorch API                                           *notes-cuda-pytorch-api*
 
-  Warning: ~: ~
+  Warning: ~
 
   >text
       This API is in beta and may change in future releases.
@@ -3481,7 +3490,7 @@ the initial stream before capture ends:
         torch.cuda.current_stream().wait_stream(s)
 <
 
-  Note: ~: ~
+  Note: ~
 
   >text
       To avoid confusion for power users looking at replays in nsight systems or nvprof:
@@ -3802,6 +3811,8 @@ step in one iteration.
   all start from the same state and they have the same averaged gradients in
   every iteration.
 
+ddp_grad_sync.png
+https://user-images.githubusercontent.com/16999635/72401724-d296d880-371a-11ea-90ab-737f86543df9.png
   Note: ~
 
   DDP requires `Reducer` instances on all processes to invoke `allreduce` in
@@ -3860,6 +3871,9 @@ DistributedDataParallel                    *notes-ddp-distributeddataparallel*
     parameters when `find_unused_parameters` is set to `True` in DDP
     constructor.
 
+ddp_code.png
+https://github.com/user-attachments/assets/b6fe5258-f1f1-4c73-8e1d-6fd96406faa2
+
 TorchDynamo DDPOptimizer                  *notes-ddp-torchdynamo-ddpoptimizer*
 
 *notes-ddp-id1*
@@ -3884,7 +3898,7 @@ and code at torch/_dynamo/optimizations/distributed.py
 https://github.com/pytorch/pytorch/blob/bbc39b7bb48d28d67e3253a89cc82df3687ddd1b/torch/_dynamo/backends/distributed.py#L124
 
 To Debug DDPOptimizer, set `TORCH_LOGS='ddp_graphs'` for full graph dumps.
-For logs without graphs, add any of ‘dynamo', ‘distributed', or ‘dist_ddp'
+For logs without graphs, add any of ‘dynamo’, ‘distributed’, or ‘dist_ddp’
 to `TORCH_LOGS` (for basic info about bucket boundaries). To disable
 DDPOptimizer, set `torch._dynamo.config.optimize_ddp=False`. DDP and
 TorchDynamo should still work correctly without DDPOptimizer, but with
@@ -3895,9 +3909,9 @@ Extending torch.func with autograd.Function       *torch-notes-extending.func*
 
 *notes-extending.func-func-autograd-function*
 
-So you'd like to use |torch.autograd.Function| with the
-|func.api-module-torch.func| transforms like |torch.vmap|,
-|torch.func.grad|, etc.
+So you'd like to use |torch.autograd.Function| with the `torch.func`
+https://docs.pytorch.org/docs/2.15/func.api.html#module-torch.func
+transforms like |torch.vmap|, |torch.func.grad|, etc.
 
 There are two main use cases:
 
@@ -4238,7 +4252,9 @@ need to add a |torch.autograd.Function.vmap| staticmethod to all of your
 We do recommend ensuring all of your |torch.autograd.Function| have support
 for |torch.vmap| though, especially if you are writing a third-party library
 and you want your |torch.autograd.Function| to work with all combinations of
-|func.api-module-torch.func| transforms.
+`torch.func()`
+https://docs.pytorch.org/docs/2.15/func.api.html#module-torch.func
+transforms.
 
 Conceptually, the vmap staticmethod is responsible for defining how the
 |torch.autograd.Function.forward| should behave under |torch.vmap|. That is,
@@ -5372,12 +5388,14 @@ HIP INTERFACES REUSE THE CUDA INTERFACES
 
 *notes-hip-hip-as-cuda*
 
-PyTorch for HIP intentionally reuses the existing |cuda-module-torch.cuda|
-interfaces. This helps to accelerate the porting of existing PyTorch code
-and models because very few code changes are necessary, if any.
+PyTorch for HIP intentionally reuses the existing `torch.cuda`
+https://docs.pytorch.org/docs/2.15/cuda.html#module-torch.cuda interfaces.
+This helps to accelerate the porting of existing PyTorch code and models
+because very few code changes are necessary, if any.
 
-The example from |notes-cuda-cuda-semantics| will work exactly the same for
-HIP:
+The example from CUDA semantics
+https://docs.pytorch.org/docs/2.15/notes/cuda.html#cuda-semantics will work
+exactly the same for HIP:
 
 >python
     cuda = torch.device('cuda')     # Default HIP device
@@ -5646,7 +5664,8 @@ versions:
 REFER TO CUDA SEMANTICS DOC            *notes-hip-refer-to-cuda-semantics-doc*
 
 For any sections not listed here, please refer to the CUDA semantics doc:
-|notes-cuda-cuda-semantics|
+CUDA semantics
+https://docs.pytorch.org/docs/2.15/notes/cuda.html#cuda-semantics
 
 ENABLING KERNEL ASSERTS                    *notes-hip-enabling-kernel-asserts*
 
@@ -5665,7 +5684,7 @@ ENABLING/DISABLING ROCM COMPOSABLE KERNEL
 
 Enabling composable_kernel (CK) for both SDPA and GEMMs is a two-part
 process. First the user must have built pytorch while setting the
-corresponding environment variable to ‘1'
+corresponding environment variable to ‘1’
 
 SDPA: `USE_ROCM_CK_SDPA=1`
 
@@ -5678,7 +5697,7 @@ SDPA: `setROCmFAPreferredBackend('<choice>')`
 
 GEMMs: `setBlasPreferredBackend('<choice>')`
 
-To enable CK in either scenario, simply pass ‘ck' to those functions.
+To enable CK in either scenario, simply pass ‘ck’ to those functions.
 
 In order to set the backend to CK, the user MUST have built with the correct
 environment variable. If not, PyTorch will print a warning and use the
@@ -5733,7 +5752,8 @@ initialization code.
                  *notes-large_scale_deployments-fleet-wide-operator-profiling*
 FLEET-WIDE OPERATOR PROFILING
 
-PyTorch comes with |docs-2.15-autograd-module-torch.autograd.profiler|
+PyTorch comes with `torch.autograd.profiler`
+https://docs.pytorch.org/docs/2.15/autograd.html#module-torch.autograd.profiler
 capable of measuring time taken by individual operators on demand. One can
 use the same mechanism to do “always ON” measurements for any process
 running PyTorch. It might be useful for gathering information about PyTorch
@@ -5822,9 +5842,10 @@ component with specialized version. Common extension points include:
 - Custom operators implemented in C++ - see tutorial for more details
   https://pytorch.org/tutorials/advanced/cpp_extension.html.
 - Custom data reading can be often integrated directly by invoking
-  corresponding python library. Existing functionality of
-  |data-module-torch.utils.data| can be utilized by extending
-  |torch.utils.data.Dataset| or |torch.utils.data.IterableDataset|.
+  corresponding python library. Existing functionality of `torch.utils.data`
+  https://docs.pytorch.org/docs/2.15/data.html#module-torch.utils.data can
+  be utilized by extending |torch.utils.data.Dataset| or
+  |torch.utils.data.IterableDataset|.
 
 ----------------------------------------------------------------------------
 MKLDNN backend                                            *torch-notes-mkldnn*
@@ -6234,9 +6255,10 @@ submodules:
 These examples show how elaborate neural networks can be formed through
 module composition and conveniently manipulated. To allow for quick and easy
 construction of neural networks with minimal boilerplate, PyTorch provides a
-large library of performant modules within the |nn-module-torch.nn|
-namespace that perform common neural network operations like pooling,
-convolutions, loss functions, etc.
+large library of performant modules within the `torch.nn`
+https://docs.pytorch.org/docs/2.15/nn.html#module-torch.nn namespace that
+perform common neural network operations like pooling, convolutions, loss
+functions, etc.
 
 In the next section, we give a full example of training a neural network.
 
@@ -6253,8 +6275,8 @@ NEURAL NETWORK TRAINING WITH MODULES
 *notes-modules-id2*
 
 Once a network is built, it has to be trained, and its parameters can be
-easily optimized with one of PyTorch's Optimizers from
-|optim-module-torch.optim|:
+easily optimized with one of PyTorch's Optimizers from `torch.optim`
+https://docs.pytorch.org/docs/2.15/optim.html#module-torch.optim:
 
 >python
     # Create the network (from previous section) and optimizer
@@ -6526,11 +6548,12 @@ For more information, check out:
 MODULE INITIALIZATION                    *notes-modules-module-initialization*
 
 By default, parameters and floating-point buffers for modules provided by
-|nn-module-torch.nn| are initialized during module instantiation as 32-bit
-floating point values on the CPU using an initialization scheme determined
-to perform well historically for the module type. For certain use cases, it
-may be desired to initialize with a different dtype, device (e.g. GPU), or
-initialization technique.
+`torch.nn` https://docs.pytorch.org/docs/2.15/nn.html#module-torch.nn are
+initialized during module instantiation as 32-bit floating point values on
+the CPU using an initialization scheme determined to perform well
+historically for the module type. For certain use cases, it may be desired
+to initialize with a different dtype, device (e.g. GPU), or initialization
+technique.
 
 Examples: ~
 
@@ -6559,16 +6582,17 @@ While module writers can use any device or dtype to initialize parameters in
 their custom modules, good practice is to use `dtype=torch.float` and
 `device='cpu'` by default as well. Optionally, you can provide full
 flexibility in these areas for your custom module by conforming to the
-convention demonstrated above that all |nn-module-torch.nn| modules follow:
+convention demonstrated above that all `torch.nn`
+https://docs.pytorch.org/docs/2.15/nn.html#module-torch.nn modules follow:
 
 - Provide a `device` constructor kwarg that applies to any parameters /
   buffers registered by the module.
 - Provide a `dtype` constructor kwarg that applies to any parameters /
   floating-point buffers registered by the module.
-- Only use initialization functions (i.e. functions from
-  |nn-module-torch.nn.init|) on parameters and buffers within the module's
-  constructor. Note that this is only required to use
-  |torch.nn.utils.skip_init|; see this page
+- Only use initialization functions (i.e. functions from `torch.nn.init`
+  https://docs.pytorch.org/docs/2.15/nn.html#module-torch.nn.init) on
+  parameters and buffers within the module's constructor. Note that this is
+  only required to use |torch.nn.utils.skip_init|; see this page
   https://docs.pytorch.org/docs/stable/generated/torch.nn.utils.skip_init.html
   for an explanation.
 
@@ -6819,8 +6843,9 @@ Multiprocessing best practices                   *torch-notes-multiprocessing*
 
 *notes-multiprocessing-id1*
 
-|multiprocessing-module-torch.multiprocessing| is a drop in replacement for
-Python's `multiprocessing`
+`torch.multiprocessing`
+https://docs.pytorch.org/docs/2.15/multiprocessing.html#module-torch.multiprocessing
+is a drop in replacement for Python's `multiprocessing`
 https://docs.python.org/3/library/multiprocessing.html#module-multiprocessing
 module. It supports the exact same operations, but extends it, so that all
 tensors sent through a `multiprocessing.Queue`
@@ -6922,11 +6947,12 @@ you avoid a copy when sending next batch.
         *notes-multiprocessing-asynchronous-multiprocess-training-e-g-hogwild*
 Asynchronous multiprocess training (e.g. Hogwild)
 
-Using |multiprocessing-module-torch.multiprocessing|, it is possible to
-train a model asynchronously, with parameters either shared all the time, or
-being periodically synchronized. In the first case, we recommend sending
-over the whole model object, while in the latter, we advise to only send the
-|torch.nn.Module.state_dict|.
+Using `torch.multiprocessing`
+https://docs.pytorch.org/docs/2.15/multiprocessing.html#module-torch.multiprocessing,
+it is possible to train a model asynchronously, with parameters either
+shared all the time, or being periodically synchronized. In the first case,
+we recommend sending over the whole model object, while in the latter, we
+advise to only send the |torch.nn.Module.state_dict|.
 
 We recommend using `multiprocessing.Queue`
 https://docs.python.org/3/library/multiprocessing.html#multiprocessing.Queue
@@ -7710,7 +7736,7 @@ SAVING AND LOADING TENSORS    *notes-serialization-saving-and-loading-tensors*
     tensor([1., 2.])
 <
 
-By convention, PyTorch files are typically written with a ‘.pt' or ‘.pth'
+By convention, PyTorch files are typically written with a ‘.pt’ or ‘.pth’
 extension.
 
 |torch.save| and |torch.load| use Python's pickle by default, so you can
@@ -7751,7 +7777,7 @@ When PyTorch saves tensors it saves their storage objects and tensor
 metadata separately. This is an implementation detail that may change in the
 future, but it typically saves space and lets PyTorch easily reconstruct the
 view relationships between the loaded tensors. In the above snippet, for
-example, only a single storage is written to ‘tensors.pt'.
+example, only a single storage is written to ‘tensors.pt’.
 
 In some cases, however, saving the current storage objects may be
 unnecessary and create prohibitively large files. In the following snippet a
@@ -7766,7 +7792,7 @@ storage much larger than the saved tensor is written to a file:
     999
 <
 
-Instead of saving only the five values in the `small` tensor to ‘small.pt,'
+Instead of saving only the five values in the `small` tensor to ‘small.pt,’
 the 999 values in the storage it shares with `large` were saved and loaded.
 
 When saving tensors with fewer elements than their storage objects, the size
@@ -7798,7 +7824,7 @@ SAVING AND LOADING TORCH.NN.MODULES
 See also: Tutorial: Saving and loading modules
 https://pytorch.org/tutorials/beginner/saving_loading_models.html
 
-In PyTorch, a module's state is frequently serialized using a ‘state dict.'
+In PyTorch, a module's state is frequently serialized using a ‘state dict.’
 A module's state dict contains all of its parameters and persistent buffers:
 
 >python

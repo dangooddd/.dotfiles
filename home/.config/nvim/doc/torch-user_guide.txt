@@ -146,6 +146,9 @@ Optimization (PGO), follow these steps using `tlparse`:
 
 1. In the `tlparse` output, identify the line number of the frame of
    interest. Example:
+
+   Figure source:
+   https://docs.pytorch.org/docs/2.15/_images/tlparse4_pgo.png
 2. Open `local_code` using `put_local_code_state_` or
    `put_remote_code_state_` for the latest frame (for example, 6/1).
 
@@ -240,6 +243,8 @@ and 20/2 are similar except for different sizes (for example, graph 20/0 vs.
 graph 20/2). In the Dynamo graph of 20/2, sizes `s0`, `s1`, and `s5` are
 used for `rotary_pos_emb_` and `x`.
 
+Figure source:
+https://docs.pytorch.org/docs/2.15/_images/tlparse5_dynamic_shapes.png
   Tip: ~
 
   Two graphs are considered similar if they have the same sequence of calls
@@ -274,9 +279,13 @@ recompilations. Check the following:
    the reason is size-related and not due to other factors. For example,
    while in these screenshot the recomplile reason is size-related:
 
+Figure source:
+https://docs.pytorch.org/docs/2.15/_images/tlparse6_size_related_recompilations.png
 In the one below it is not, which indicates that dynamic shapes won't
 resolve it:
 
+Figure source:
+https://docs.pytorch.org/docs/2.15/_images/tlparse7_not_size_related_recompilations.png
 2. Compare Guards Files: Ensure there are no guards on non-size-related
    elementsthat exist in one graph but not the others.
 3. Early Check for Custom Triton Kernels: Check if your model calls custom
@@ -342,6 +351,9 @@ IDENTIFYING AND FIXING RECOMPILATION CAUSES
    - Using tlparse: Check the `compilation_metrics` for a specialization
      section, which will indicate what got specialized and the user and
      framework stack when it happened. Example:
+
+   Figure source:
+   https://docs.pytorch.org/docs/2.15/_images/tlparse8_compilation_metrics.png
 
    The log above indicates that `s0` is specialized to `33` due to the
    following code:
@@ -415,8 +427,10 @@ tells the compiler to treat an input as unbacked.
 
   See also: ~
 
-  - |user_guide-torch_compiler-torch.compiler_dynamic_shapes-dynamic-shapes|
-  - |user_guide-torch_compiler-export-torch-export|
+  - Dynamic Shapes
+    https://docs.pytorch.org/docs/2.15/user_guide/torch_compiler/torch.compiler_dynamic_shapes.html#dynamic-shapes
+  - torch.export
+    https://docs.pytorch.org/docs/2.15/user_guide/torch_compiler/export.html#torch-export
   - |user_guide-torch_compiler-torch.compiler_dynamic_shapes-what-is-a-specialization|
 
 ----------------------------------------------------------------------------
@@ -617,7 +631,8 @@ Important files:
 
   See also: ~
 
-  - |user_guide-torch_compiler-torch.compiler_dynamic_shapes-dynamic-shapes|
+  - Dynamic Shapes
+    https://docs.pytorch.org/docs/2.15/user_guide/torch_compiler/torch.compiler_dynamic_shapes.html#dynamic-shapes
   - |torch_compiler-compile-dynamic_shapes_troubleshooting-dynamic-shapes-troubleshooting|
 
 tlparse and `TORCH_LOGS=dynamic`">
@@ -699,6 +714,8 @@ shapes:
 To identify where dynamic shape guards originate, use `tlparse`. Here is an
 example tlparse output:
 
+Figure source:
+https://docs.pytorch.org/docs/2.15/_images/tlparse9_debugging_guards.png
 By clicking on the `dynamo_cpp_guards` link, you can view all guards from
 the compilation, including the symbolic shape guard `L['x'].size()[0] <= 9`.
 
@@ -726,10 +743,14 @@ guard is removed:
 
 Now, this compiled region can be used for inputs of size 0 and 1:
 
+Figure source:
+https://docs.pytorch.org/docs/2.15/_images/tlparse10_debugging_guards_unbacked.png
   See also: ~
 
-  - |user_guide-torch_compiler-torch.compiler_dynamic_shapes-dynamic-shapes|
-  - |torch_compiler-compile-dynamic_shapes_troubleshooting_guardon_errors-troubleshooting-guardondatadependentsymnode-errors|
+  - Dynamic Shapes
+    https://docs.pytorch.org/docs/2.15/user_guide/torch_compiler/torch.compiler_dynamic_shapes.html#dynamic-shapes
+  - Troubleshooting GuardOnDataDependentSymNode Errors
+    https://docs.pytorch.org/docs/2.15/user_guide/torch_compiler/compile/dynamic_shapes_troubleshooting_guardon_errors.html#troubleshooting-guardondatadependentsymnode-errors
 
 ----------------------------------------------------------------------------
                  *torch-torch_compiler-compile-dynamic_shapes_troubleshooting*
@@ -1268,7 +1289,8 @@ lengths or offsets, you should prefer using lengths.
 
   See also: ~
 
-  - |user_guide-torch_compiler-torch.compiler_dynamic_shapes-dynamic-shapes|
+  - Dynamic Shapes
+    https://docs.pytorch.org/docs/2.15/user_guide/torch_compiler/torch.compiler_dynamic_shapes.html#dynamic-shapes
   - |torch_compiler-compile-dynamic_shapes_debugging_tlparse_torch_logs-debugging-tlparse-torch-logs|
 
 ----------------------------------------------------------------------------
@@ -1280,8 +1302,10 @@ The Zero-One Specialization Problem
 Before you read this section, you should understand the basics of dynamic
 shapes. Make sure you have read the following sections:
 
-- |user_guide-torch_compiler-torch.compiler_dynamic_shapes-dynamic-shapes|
-- |user_guide-torch_compiler-export-torch-export|
+- Dynamic Shapes
+  https://docs.pytorch.org/docs/2.15/user_guide/torch_compiler/torch.compiler_dynamic_shapes.html#dynamic-shapes
+- torch.export
+  https://docs.pytorch.org/docs/2.15/user_guide/torch_compiler/export.html#torch-export
 - |user_guide-torch_compiler-torch.compiler_dynamic_shapes-what-is-a-specialization|
 
 In `torch.compile`, we specialize automatically on inputs with sizes 0 or 1
@@ -1301,10 +1325,13 @@ model generalizes can expose soundness issues.
 
   See also: ~
 
-  - |user_guide-torch_compiler-torch.compiler_dynamic_shapes-dynamic-shapes|
-  - |user_guide-torch_compiler-export-torch-export|
+  - Dynamic Shapes
+    https://docs.pytorch.org/docs/2.15/user_guide/torch_compiler/torch.compiler_dynamic_shapes.html#dynamic-shapes
+  - torch.export
+    https://docs.pytorch.org/docs/2.15/user_guide/torch_compiler/export.html#torch-export
   - |user_guide-torch_compiler-torch.compiler_dynamic_shapes-what-is-a-specialization|
-  - |torch_compiler-compile-dynamic_shapes_backed_unbacked-backed-vs-unbacked-symints|
+  - Backed vs Unbacked Symints
+    https://docs.pytorch.org/docs/2.15/user_guide/torch_compiler/compile/dynamic_shapes_backed_unbacked.html#backed-vs-unbacked-symints
 
 ----------------------------------------------------------------------------
           *torch-torch_compiler-compile-programming_model.common_graph_breaks*
@@ -1460,8 +1487,8 @@ format strings.
 If you do not need to run the printing or logging function, then consider
 using `torch.compiler.is_compiling()` or
 `torch._dyanmo.config.ignore_logging_functions` to skip the function
-entirely. See
-|torch_compiler-compile-programming_model.fullgraph_true-programming-model-fullgraph-true-skipping-functions|.
+entirely. See this page for more details
+https://docs.pytorch.org/docs/2.15/user_guide/torch_compiler/compile/programming_model.fullgraph_true.html#programming-model-fullgraph-true-skipping-functions.
 
 fullgraph=False">
 
@@ -1583,6 +1610,9 @@ designed to allow graph compilation in PyTorch programs while retaining the
 full flexibility of Python. Given a function to be compiled, Dynamo
 interprets Python bytecode to extract sequences of PyTorch operations into 1
 or more FX graphs that may be further optimized by a backend.
+
+Summary diagram of Dynamo
+https://docs.pytorch.org/docs/2.15/_images/dynamo_summary_diagram.png
 
 For example, for the function `f` in the above diagram, Dynamo produces:
 
@@ -3500,7 +3530,8 @@ dynamic from the first compile, annotate it explicitly with `mark_dynamic`:
 `mark_dynamic` must be called on the input tensors before they are passed
 into the compiled function (not inside the compiled region). For the full
 model of what “dynamic” means, automatic dynamic, and other annotations, see
-|user_guide-torch_compiler-torch.compiler_dynamic_shapes-dynamic-shapes|.
+Dynamic Shapes
+https://docs.pytorch.org/docs/2.15/user_guide/torch_compiler/torch.compiler_dynamic_shapes.html#dynamic-shapes.
 
 *torch_compiler-compile-programming_model.reducing_compile_time-regional-compilation*
 REGIONAL COMPILATION
@@ -5729,9 +5760,11 @@ torch.export.unflatten.unflatten(module, flat_args_adapter=None)
 
     Unflatten an ExportedProgram, producing a module with the same module
     hierarchy as the original eager module. This can be useful if you are
-    trying to use |torch_compiler-export-api_reference-module-torch.export|
+    trying to use `torch.export`
+    https://docs.pytorch.org/docs/2.15/user_guide/torch_compiler/export/api_reference.html#module-torch.export
     with another system that expects a module hierarchy instead of the flat
-    graph that |torch_compiler-export-api_reference-module-torch.export|
+    graph that `torch.export`
+    https://docs.pytorch.org/docs/2.15/user_guide/torch_compiler/export/api_reference.html#module-torch.export
     usually produces.
 
       Note: ~
@@ -6559,12 +6592,17 @@ Running the `tlparse` command in the terminal will generate a tlparse
 https://github.com/pytorch/tlparse HTML report. Here is an example of the
 `tlparse` report:
 
+Figure source:
+https://docs.pytorch.org/docs/2.15/_images/draft_export_report.png
 Clicking into the Data Dependent Error, we will see the following page which
 contains information to help debug this error. Specifically, it contains:
 
 - The stacktrace at which this error occurs
 - A list of local variables and their shapes
 - Information for how this guard was created
+
+Figure source:
+https://docs.pytorch.org/docs/2.15/_images/draft_export_report_dde.png
 
             *torch_compiler-export-draft_export-the-returned-exported-program*
 THE RETURNED EXPORTED PROGRAM
@@ -7173,7 +7211,7 @@ torch._functorch.aot_autograd.aot_export_joint_with_descriptors(stack, mod,
     positional schema; for example, you cannot rely on the second argument
     of the traced joint graph to correspond to the second argument of the
     module you traced. However, the inputs and outputs of the traced graph
-    are schematized with descriptors, annotated on meta[‘desc'] on the
+    are schematized with descriptors, annotated on meta[‘desc’] on the
     placeholder and return FX nodes, which you can use to determine the
     meaning of arguments.
 
@@ -7445,7 +7483,7 @@ torch._functorch._aot_autograd.descriptors.SubclassGetAttrAOTInput(base,
 
     Subclass inputs get unpacked into their constituent pieces before going
     into an FX graph. This tells you which particular attribute of the
-    subclass this particular input corresponds to (of the ‘base' originally
+    subclass this particular input corresponds to (of the ‘base’ originally
     subclass argument.)
 
 class
@@ -7520,7 +7558,7 @@ recommend reading :mod:torch._functorch._aot_autograd.descriptors`.
 
 torch._functorch._aot_autograd.fx_utils.get_all_input_and_grad_nodes(g)
 
-    Given a joint graph with descriptors (meta[‘desc'] on placeholders and
+    Given a joint graph with descriptors (meta[‘desc’] on placeholders and
     output), returns the node for every input and its corresponding grad
     output node if it exists. These tuples are in a dict that is indexed by
     the AOTInput descriptor that describes the input.
@@ -8303,8 +8341,9 @@ PT2 Archive Spec                     *torch-torch_compiler-export-pt2_archive*
 The following specification defines the archive format which can be produced
 through the following methods:
 
-- |user_guide-torch_compiler-export-torch-export| through calling
-  |torch.export.save|
+- torch.export
+  https://docs.pytorch.org/docs/2.15/user_guide/torch_compiler/export.html#torch-export
+  through calling |torch.export.save|
 - |user_guide-torch_compiler-torch.compiler_aot_inductor-torch-compiler-aot-inductor|
   through calling |torch._inductor.aoti_compile_and_package|
 
@@ -8769,7 +8808,8 @@ This is useful when you want to:
 HOW IT DIFFERS FROM AOTINDUCTOR
 
 |user_guide-torch_compiler-torch.compiler_aot_inductor-torch-compiler-aot-inductor|
-operates on |torch_compiler-export-api_reference-module-torch.export|-ed
+operates on `torch.export()`
+https://docs.pytorch.org/docs/2.15/user_guide/torch_compiler/export/api_reference.html#module-torch.export-ed
 models and produces shared libraries for deployment in non-Python
 environments. `aot_compile()` operates directly on `torch.compile` and stays
 within the Python runtime -- the saved artifact is loaded back as a Python
@@ -9205,9 +9245,10 @@ MODEL COMPILATION
 
 To compile a model using AOTInductor, we first need to use
 |torch.export.export| to capture a given PyTorch model into a computational
-graph. |user_guide-torch_compiler-export-torch-export| provides soundness
-guarantees and a strict specification on the IR captured, which AOTInductor
-relies on.
+graph. torch.export
+https://docs.pytorch.org/docs/2.15/user_guide/torch_compiler/export.html#torch-export
+provides soundness guarantees and a strict specification on the IR captured,
+which AOTInductor relies on.
 
 We will then use |torch._inductor.aoti_compile_and_package| to compile the
 exported program using TorchInductor, and save the compiled artifacts into
@@ -9557,8 +9598,10 @@ These flags take effect at runtime:
 - `PYTORCH_NO_CUDA_MEMORY_CACHING=1` disables PyTorch's Caching Allocator,
   which allocates a bigger buffer than needed immediately to reduce the
   number of buffer allocations. This is usually the reason why CUDA illegal
-  memory access errors are non-deterministic. Figure: How PyTorch's caching
-  allocator can mask CUDA illegal memory access errors
+  memory access errors are non-deterministic.
+  How PyTorch's caching allocator can mask CUDA illegal memory access errors
+  https://docs.pytorch.org/docs/2.15/_images/cuda_ima_cca.png Figure: How
+  PyTorch's caching allocator can mask CUDA illegal memory access errors
 - `CUDA_LAUNCH_BLOCKING=1` forces the kernels to launch one at a time.
   Without this, we would get the famous “CUDA kernel errors might be
   asynchronously reported at some other API call” warning since kernels are
@@ -9783,7 +9826,7 @@ get the following output:
 
 If you get an `AOTIMinifierError` when running `minifier_launcher.py`,
 please report a bug here
-https://github.com/pytorch/pytorch/issues/new?assignees=&amp;labels=&amp;projects=&amp;template=bug-report.yml.
+https://github.com/pytorch/pytorch/issues/new?assignees=&amp;labels=&amp;projects=&template=bug-report.yml.
 
 *user_guide-torch_compiler-torch.compiler_aot_inductor_minifier-minified-result*
 MINIFIED RESULT
@@ -10973,6 +11016,9 @@ https://docs.pytorch.org/docs/2.15/_static/img/dynamic_shapes/tlparse3_specializ
 
 This is how graphs created for the above function:
 
+Figure source:
+https://docs.pytorch.org/docs/2.15/_images/dynamic_shapes_example_specialization.png
+
 *user_guide-torch_compiler-torch.compiler_dynamic_shapes-enabling-dynamic-behavior*
 ENABLING DYNAMIC BEHAVIOR
 
@@ -11273,9 +11319,9 @@ will simply think of an FX graph as a container that stores a list of
 function calls.
 
 The first thing we should notice is that the graph is a linear sequence of
-PyTorch operations.
-|user_guide-torch_compiler-torch.compiler_dynamo_deepdive-id8| Dynamo
-records all the PyTorch operations and stores them sequentially. For
+PyTorch operations. [1]
+https://docs.pytorch.org/docs/2.15/user_guide/torch_compiler/torch.compiler_dynamo_deepdive.html#id8
+Dynamo records all the PyTorch operations and stores them sequentially. For
 example, it split `z = (x - y) ** 2` into its two constituting operations,
 `sub = l_x_ - l_y_` and `z = sub ** 2`.
 
@@ -11422,11 +11468,12 @@ names - The builtin functions like `abs` or `print`
 
 You can see all the fields here
 https://github.com/pytorch/pytorch/blob/e891a3bba9f05697d72776f6e89347231a141f03/torch/csrc/dynamo/eval_frame.c#L50-L59.
-|user_guide-torch_compiler-torch.compiler_dynamo_deepdive-id9|
+[2]
+https://docs.pytorch.org/docs/2.15/user_guide/torch_compiler/torch.compiler_dynamo_deepdive.html#id9
 
 In summary, CPython provides the user's interpreter with all the information
-necessary to execute the function.
-|user_guide-torch_compiler-torch.compiler_dynamo_deepdive-id10|
+necessary to execute the function. [3]
+https://docs.pytorch.org/docs/2.15/user_guide/torch_compiler/torch.compiler_dynamo_deepdive.html#id10
 
 With this API, we can implement a tracer by implementing an interpreter that
 runs the code and records in a graph all the PyTorch operations that occur
@@ -11706,10 +11753,10 @@ trace integers. In order to implement this, we use a symbolic class
 torch.SymInt
 https://github.com/pytorch/pytorch/blob/fb80f05ee2e1cba17892980701bfd5dbce58349f/torch/__init__.py#L244-L249
 that acts like an `int` but it records all the operations performed on it in
-the output FX graph.
-|user_guide-torch_compiler-torch.compiler_dynamo_deepdive-id11| We already
-saw this class in the introduction when introducing symbolic integer
-tracing.
+the output FX graph. [4]
+https://docs.pytorch.org/docs/2.15/user_guide/torch_compiler/torch.compiler_dynamo_deepdive.html#id11
+We already saw this class in the introduction when introducing symbolic
+integer tracing.
 
 Let us now discuss the three properties that define symbolic shape tracing
 in Dynamo, and how to implement them.
@@ -11884,8 +11931,8 @@ There is just one small issue with this. The statement “executing arbitrary
 Python code” is perhaps a bit too general. Dynamo implements a good part of
 Python, but does it implement the more complex parts, like coroutines or
 async? Does it implement the whole Python standard library? NumPy also has a
-Python API. Does `torch.compile` also understand NumPy? and Django?
-|user_guide-torch_compiler-torch.compiler_dynamo_deepdive-id12|
+Python API. Does `torch.compile` also understand NumPy? and Django? [5]
+https://docs.pytorch.org/docs/2.15/user_guide/torch_compiler/torch.compiler_dynamo_deepdive.html#id12
 
 Python's ecosystem is massive, and a good part of it is written in other
 more performant languages like C++ or Rust, and it just exposes Python
@@ -11904,11 +11951,11 @@ https://github.com/mindee/doctr/blob/f2114758d529ed8d3d0030581638f0520b6b98d8/do
 Here is another place where having access to CPython is interesting. Rather
 than erroring out, Dynamo can let CPython run that problematic code! To do
 this, Dynamo generates at trace time one graph with all the operations
-before the problematic code, and one with all the operations after.
-|user_guide-torch_compiler-torch.compiler_dynamo_deepdive-id13| Then, at
-runtime, it will delegate to CPython to execute the first graph, then the
-problematic code, and then the second graph. This process of stopping the
-tracing and generating multiple graphs is called a graph break.
+before the problematic code, and one with all the operations after. [6]
+https://docs.pytorch.org/docs/2.15/user_guide/torch_compiler/torch.compiler_dynamo_deepdive.html#id13
+Then, at runtime, it will delegate to CPython to execute the first graph,
+then the problematic code, and then the second graph. This process of
+stopping the tracing and generating multiple graphs is called a graph break.
 
 A small confession: I lied all throughout the introduction and the first
 sections. Dynamo does not generate one graph, but multiple graphs! For all
@@ -12116,6 +12163,7 @@ which is wrapped for convenience by `torch.compile()`
 The following diagram demonstrates how PyTorch works with `torch.compile`
 and without it:
 
+Figure source: https://docs.pytorch.org/docs/2.15/_images/TorchDynamo.png
 `TorchInductor` is one of the backends supported by Dynamo Graph
 https://pytorch.org/docs/stable/fx.html into Triton
 https://github.com/triton-lang/triton for GPUs or C++/OpenMP
@@ -12455,6 +12503,7 @@ user-written function, and compiles these graphs into optimized functions,
 then assembles them into a new function, which is functionally equivalent to
 the user-written code but optimized to have a good computation speed.
 
+Figure source: https://docs.pytorch.org/docs/2.15/_images/flowchart.jpg
 To learn more about how all this is implemented internally, see
 |user_guide-torch_compiler-torch.compiler_dynamo_deepdive-torch-compiler-dynamo-deepdive|.
 
@@ -12479,7 +12528,7 @@ conditional on an intermediate tensor). Without fake tensor, we would not
 have accurate information for these queries.
 
 Similarly, suppose you want to store metadata for a tensor, e.g., on an FX
-IR node (meta[‘val']). You can instead store a fake tensor directly on the
+IR node (meta[‘val’]). You can instead store a fake tensor directly on the
 node, which will give you all the metadata you need for the tensor,
 including subtle stuff that you probably wouldn't have handled (e.g.,
 aliasing relationships).
@@ -12673,7 +12722,7 @@ is not actually any way to represent this change over time. Most of the
 time, our serious FX analyses are done on functionalized graphs, which don't
 have this, but occasionally you need to do an analysis on a
 non-functionalized graph. Maybe it was a mistake to put fake tensor in
-meta[‘val']
+meta[‘val’]
 
 *user_guide-torch_compiler-torch.compiler_fake_tensor-about-the-tensor-subclass*
 ABOUT THE TENSOR SUBCLASS
@@ -13439,6 +13488,8 @@ you might need even finer control. Suppose you want to disable the tracing
 on just the `a_fn` function, but want to continue the tracing back in
 `aa_fn` and `ab_fn`. The image below demonstrates this use case:
 
+diagram of torch.compile + disable(a_fn, recursive=False)
+https://docs.pytorch.org/docs/2.15/_images/call_stack_diagram.png
 In this case, you can use `torch._dynamo.disable(recursive=False)`. In
 previous versions, this functionality was provided by `torch._dynamo.skip`.
 This is now supported by the `recursive` flag inside
@@ -13539,6 +13590,8 @@ When you use the PyTorch eager mode rather than `torch.compile`, these
 function frames run as is. With `torch.compile`, TorchDynamo intercepts each
 of these function frames (indicated by the green color):
 
+Callstack diagram of different apis.
+https://docs.pytorch.org/docs/2.15/_images/api_diagram.png
 Let's imagine, that function `a_fn` is causing troubles with
 `torch.compile`. And this is a non-critical portion of the model. You can
 use `compiler.disable` on function `a_fn`. As shown above, TorchDynamo will
@@ -13857,6 +13910,8 @@ In the output, you can notice the following:
   Loading the trace into Chrome (visit chrome://tracing in the chrome
   browser and load the file as the UI suggested) will show UI as follows:
 
+  Figure source: https://docs.pytorch.org/docs/2.15/_images/trace.png
+
   You can zoom in and out to check the profile.
 - We report the percent of GPU time regarding to the wall time by log line
   like:
@@ -13892,6 +13947,9 @@ In the output, you can notice the following:
 - We also call zoom into a certain category of kernels. For example, let's
   check reduction kernels:
 
+  Figure source:
+  https://docs.pytorch.org/docs/2.15/_images/kernel_breakdown.png
+
   We can see an ordered table of execution time for each individual
   reduction kernel. We also see how many times a kernel is executed. This is
   helpful for a few reasons:
@@ -13915,6 +13973,7 @@ We can lookup the kernel name in the `fwd.py`, and find comment like:
 # kernel path:
 /tmp/torchinductor_shunting/jk/cjk2vm3446xrk7rth7hr6pun7xxo3dnzubwcn6ydrpifal4eykrz.py
 
+Figure source: https://docs.pytorch.org/docs/2.15/_images/inductor_code.png
 I'll rename it k.py for convenience. Here is a paste for this file
 https://gist.github.com/shunting314/96a0afef9dce53d6357bf1633094f358.
 
@@ -13923,6 +13982,8 @@ benchmark.
 
 Run `k.py` directly will report its execution time and bandwidth:
 
+Figure source:
+https://docs.pytorch.org/docs/2.15/_images/terminal_printout.png
 We can check if max-autotune helps this kernel, by running:
 
 >bash
@@ -13955,7 +14016,12 @@ nodes/kernels.
 
 Example screenshot of the provenance tracking tool for TorchInductor:
 
+Figure source:
+https://docs.pytorch.org/docs/2.15/_images/provenance_jit_inductor.png
 Example screenshot of the provenance tracking tool for AOTInductor:
+
+Figure source:
+https://docs.pytorch.org/docs/2.15/_images/provenance_aot_inductor.png
 
 *user_guide-torch_compiler-torch.compiler_inductor_provenance-using-the-provenance-tracking-highlighter*
 USING THE PROVENANCE TRACKING HIGHLIGHTER
@@ -14002,6 +14068,8 @@ additional “Provenance Tracking” section in the tlparse output. Clicking
 into the link(s) to access the provenance tracking tool. For a demo, see:
 https://github.com/pytorch/tlparse/pull/93
 
+Figure source: https://docs.pytorch.org/docs/2.15/_images/index.png
+
 *user_guide-torch_compiler-torch.compiler_inductor_provenance-source-code-corresponding-to-each-inductor-kernel*
 SOURCE CODE CORRESPONDING TO EACH INDUCTOR KERNEL
 
@@ -14011,12 +14079,20 @@ corresponding to each Inductor kernel in tlparse. To access it, click the
 “inductor_provenance_tracking_kernel_stack_traces.json” in the tlparse
 output.
 
+Figure source: https://docs.pytorch.org/docs/2.15/_images/index_2.png
 Below are some example screenshots. The `:1` and `:467` suffixes at the end
 of the kernel names are used to distinguish different calls to the same
 kernel. We refer to these suffixes as debug handles.
 
+Figure source:
+https://docs.pytorch.org/docs/2.15/_images/kernel_source_1.png
+Figure source:
+https://docs.pytorch.org/docs/2.15/_images/kernel_source_2.png
 You can also find the debug handle in the comments within the kernel source
 code.
+
+Figure source:
+https://docs.pytorch.org/docs/2.15/_images/kernel_source_3.png
 
        *user_guide-torch_compiler-torch.compiler_inductor_provenance-see-also*
 SEE ALSO
@@ -14692,7 +14768,7 @@ with `torch.compile`.
 
 Hooks that are orchestrated via nn.Module.call implementation include
 `_forward_pre_hooks`, `forward_hooks`, `_backward_pre_hooks`, and
-`_backward_hooks`, and will be referred to as ‘call hooks'. These hooks are
+`_backward_hooks`, and will be referred to as ‘call hooks’. These hooks are
 partially supported by `torch.compile` with limitations described below.
 
 Another category of hooks includes `_state_dict_hooks` and its `pre` and
@@ -14716,7 +14792,7 @@ the presence of backward-hooks, we would still expect the backward hooks for
 a series of modules to all fire together after the whole compiled graph's
 backward ran.
 
-hooks on ‘allowed modules' `torch.compile` treats common modules such as
+hooks on ‘allowed modules’ `torch.compile` treats common modules such as
 torch.conv, as well as modules that are difficult to trace, specially by
 allowing them to be called opaquely in the dynamo graph instead of traced
 into by dynamo. For such modules, hooks currently trigger a graph-break so
@@ -14882,6 +14958,8 @@ the json file. Use the “w” and “s” keys to zoom in and out, and use “a
 “d” to scroll left and right. “?” will show a “help” screen with a list of
 shortcuts.
 
+Example of a basic chrome trace, visualized in the chrome://tracing viewer
+https://docs.pytorch.org/docs/2.15/_images/basic_chrome_trace.png
 Here, we observe:
 
 - CompiledFunction and CompiledFunctionBackward events, which correspond to
@@ -14898,6 +14976,8 @@ accelerator kernels are launched asynchronously.
 
 To view a flow connection, click on a GPU kernel and click “ac2g”:
 
+Visualization in the chrome://trace viewer, showing an async flow between a kernel and its launching location.
+https://docs.pytorch.org/docs/2.15/_images/ac2g.png
 Alternatively, turn on all flows with the “Flow events” dropdown at the top.
 
 *user_guide-torch_compiler-torch.compiler_profiling_torch_compile-working-around-cuda-graph-profiling-issues*
@@ -14970,6 +15050,8 @@ See an example below:
         prof.export_chrome_trace("trace_compile.json")
 <
 
+A visualization in the chrome://trace viewer, showing dynamo and inductor compilation steps
+https://docs.pytorch.org/docs/2.15/_images/compilation_profiling.png
 Note a few things:
 
 - The first invocation should occur during profiling in order to capture
@@ -14983,8 +15065,9 @@ Finding graph breaks: “Torch-Compiled Region” and “CompiledFunction”
 
 Although there are logging tools for identifying graph breaks, the profiler
 provides a quick visual method of identifying
-:ref:`graph breaks <torch.compiler_graph_breaks>`. There are two profiler
-events to look for: Torch-Compiled Region and CompiledFunction.
+|torch-torch_compiler-compile-programming_model.graph_breaks_index|. There
+are two profiler events to look for: Torch-Compiled Region and
+CompiledFunction.
 
 Torch-Compiled Region - which was introduced in PyTorch 2.2 - is a profiler
 event that covers the entire compiled region. Graph breaks almost always
@@ -15068,6 +15151,9 @@ See the synthetic example below for a demonstration:
         prof.export_chrome_trace("trace_break.json")
 <
 
+Visualization in the chrome://trace viewer, showing nested Torch-Compiled Region events and multiple CompiledFunction events - indicating graph breaks.
+https://docs.pytorch.org/docs/2.15/_images/graph_breaks_with_torch_compiled_region.png
+
 *user_guide-torch_compiler-torch.compiler_profiling_torch_compile-operator-kernels*
 OPERATOR KERNELS
 
@@ -15077,6 +15163,8 @@ When an operator is launched, we expect to see a few events:
 2. Kernel launch (if dealing with a GPU kernel)
 3. GPU-side event
 
+Visualization in the chrome://trace viewer, showing the three types of events - CPU-side event, kernel launch, and GPU-side event
+https://docs.pytorch.org/docs/2.15/_images/kernel_launch_labeled.png
 Inductor-generated Triton kernels:
 
 1. The CPU-side event should appear as an event prefixed with “triton_”. The
@@ -15088,6 +15176,8 @@ Inductor-generated Triton kernels:
 3. The GPU-side event should appear, and how descriptive the name will be
    depends on the inductor config for unique_kernel_names
 
+Figure source:
+https://docs.pytorch.org/docs/2.15/_images/triton_kernel_launch.png
 Non-Inductor generated Triton kernels:
 
 1. The CPU-side event may not appear in traces; the machinery for
@@ -15099,6 +15189,8 @@ Non-Inductor generated Triton kernels:
 3. The GPU-side event should appear, named similarly to the triton kernel
    that was authored.
 
+Figure source:
+https://docs.pytorch.org/docs/2.15/_images/noninductor_triton_kernel.png
 Inductor-generated CPU kernels:
 
 1. The CPU-side event will not appear in traces; we haven't added profiling
@@ -15116,6 +15208,8 @@ LAUNCH OVERHEAD
 One common issue is bad GPU utilization. A quick way to identify this is if
 there are large gaps between kernels on the GPU:
 
+Visualization in the chrome://trace viewer, showing large gaps between GPU kernels. This indicates that the model is CPU bound, likely due to overhead during kernel launches.
+https://docs.pytorch.org/docs/2.15/_images/cpu_bound.png
 This is often the result of CPU overhead, e.g. if the amount of time spent
 on the CPU between kernel launches is larger than the amount of time spent
 by the GPU to process the kernels. The issue is more common for small batch
@@ -16425,7 +16519,7 @@ Here's a list of useful reproducers, ranked from most to least preferred:
    specific system library versions requiring a Docker image. The more
    complex the setup, the harder it is for us to recreate the environment.
 
-     Note: ~: ~
+     Note: ~
 
      >text
          Docker simplifies setup but complicates changes to the environment, so it's not a perfect solution, though we'll use it if necessary.
@@ -16489,6 +16583,8 @@ above and are used by PyTorch developers regularly to debug real
 `torch.compile` issues.
 
 Below is a high-level overview of the stack:
+
+Torch Dynamo Stack https://docs.pytorch.org/docs/2.15/_images/td_stack.png
 
 The stack comprises three main components: TorchDynamo, AOTAutograd, and
 Inductor. Our debugging strategy involves first identifying the component in
@@ -16693,7 +16789,7 @@ submitting an issue instead of trying to fix those yourself. If you are
 interested in seeing the bytecode that Dynamo generates, you can use
 `TORCH_LOGS=bytecode`. You can see a high-level overview on what bytecode
 Dynamo generates here
-https://docs.google.com/presentation/d/1tMZOoAoNKF32CAm1C-WfzdVVgoEvJ3lp/edit?usp=sharing&amp;ouid=114922067987692817315&amp;rtpof=true&amp;sd=true.
+https://docs.google.com/presentation/d/1tMZOoAoNKF32CAm1C-WfzdVVgoEvJ3lp/edit?usp=sharing&amp;ouid=114922067987692817315&amp;rtpof=true&sd=true.
 
         *user_guide-torch_compiler-torch.compiler_troubleshooting-aotautograd*
 AOTAutograd

@@ -242,14 +242,20 @@ W4G128 Average Accuracy of 13 tasks (mmlu-pro, if_eval, gsm8k, etc) and
 Time Cost Results (Testing was conducted on the Nvidia A100 80G using
 the version of PyTorch 2.6.0 with enable_torch_compile):
 
-Model    Qwen2.5-0.  Falcon3-3B   Qwen2.5-7B-  Meta-Llama-  Falcon3-10B  Qwen2.5-72B-
-         5B-                      Instruct     3.1-8B-                   Instruct
-         Instruct                              Instruct
--------  ----------  -----------  -----------  -----------  -----------  ------------
-16bits   0.4192      0.5203       0.6470       0.6212       0.6151       0.7229
-Best     0.4137(7m)  0.5142(23m)  0.6426(58m)  0.6116(65m)  0.6092(81m)  0.7242(575m)
-Default  0.4129(2m)  0.5133(6m)   0.6441(13m)  0.6106(13m)  0.6080(18m)  0.7252(118m)
-Light    0.4052(2m)  0.5108(3m)   0.6453(5m)   0.6104(6m)   0.6063(6m)   0.7243(37m)
+Model    Qwen2.5-0.5B-  Falcon3-3B   Qwen2.5-7B-    Meta-Llama-3.  Falcon3-10B
+         Instruct                    Instruct       1-8B-Instruct
+-------  -------------  -----------  -------------  -------------  -----------
+16bits   0.4192         0.5203       0.6470         0.6212         0.6151
+Best     0.4137(7m)     0.5142(23m)  0.6426(58m)    0.6116(65m)    0.6092(81m)
+Default  0.4129(2m)     0.5133(6m)   0.6441(13m)    0.6106(13m)    0.6080(18m)
+Light    0.4052(2m)     0.5108(3m)   0.6453(5m)     0.6104(6m)     0.6063(6m)
+
+Model    Qwen2.5-72B-Instruct
+-------  ---------------------------------------------------------------------
+16bits   0.7229
+Best     0.7242(575m)
+Default  0.7252(118m)
+Light    0.7243(37m)
 
 INFERENCE                     *transformers-quantization-auto_round-inference*
 
@@ -309,8 +315,8 @@ inference.
 Specify Inference Backend
 
 AutoRound automatically selects the backend for each layer based on
-compatibility. In general, the priority order is Marlin > ExLLaMAV2 > 
-Triton, but the final choice depends on factors such as group size, bit
+compatibility. In general, the priority order is Marlin > ExLLaMAV2
+> Triton, but the final choice depends on factors such as group size, bit
 width, packing format, hardware device, and other implementation
 details. For more details, please refer to backends
 https://github.com/intel/auto-round?tab=readme-ov-file#specify-backend,
@@ -2809,7 +2815,7 @@ quantization type table
 https://hf.co/docs/hub/en/gguf#quantization-types), which saves a
 significant amount of memory.
 
-[image]
+Figure source:
 https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/hub/gguf-spec.png
 
 LOAD GGUF MODELS             *transformers-quantization-gguf-load-gguf-models*
@@ -4100,68 +4106,100 @@ Compress below 4 bits         HQQ or SINQ         Quantize to 2 or 3 bits
 
   Show the full comparison table: ~
 
-  Method              quant_method        Workflow       Bits        Hardware     Save      Fine-tune         Auto-compile
-  ------------------  ------------------  -------------  ----------  -----------  --------  ----------------  ------------
-  AQLM                aqlm                Pre-quantized  1--2         CUDA, CPU    ✅        ✅ with           ❌
-                                          only                                              aqlm>=1.0.2
-  AutoRound           auto-round          Pre-quantized  2--8         CUDA, XPU,   ✅        ❌                ❌
-                                          only                       CPU
-  AWQ                 awq                 Pre-quantized  4           CUDA, ROCm,  ✅        ✅ with           ❌
-                                          only                       XPU, CPU     except    gptqmodel>=5.0.0
-                                                                                  ExLlama
-                                                                                  backends
-  BitNet              bitnet              Pre-quantized  1.58        CUDA         ✅        Only              ❌
-                                          only                                              autobitlinear in
-                                                                                            online mode
-  bitsandbytes        bitsandbytes        While loading  4, 8        CUDA, XPU,   ✅        ✅                ❌
-                                                                     HPU, CPU
-  compressed-tensors  compressed-tensors  Pre-quantized  Set by      CUDA, XPU,   ✅        ✅ except with    ✅
-                                          only           checkpoint  MPS, CPU               FP8 kernels
-  EETQ                eetq                While loading  8           CUDA         ✅        ✅                ❌
-  FBGEMM FP8          fbgemm_fp8          While loading  8           CUDA         ✅        ❌                ❌
-                                                                     (compute
-                                                                     capability
-                                                                     9.0+), XPU
-  Fine-grained FP8    fp8, mxfp8          While loading  8           CUDA         ✅        ❌                ✅
-                                                                     (compute
-                                                                     capability
-                                                                     8.9+), XPU
-  Four Over Six       fouroversix         While loading  4           CUDA         ✅        Only with         ❌
-                                                                     (fastest on            keep_master_
-                                                                     Blackwell),            weights=True
-                                                                     CPU
-  FP-Quant            fp_quant            While loading  4           CUDA, XPU    ✅        Only with         ❌
-                                                                                            store_master_
-                                                                                            weights=True
-  GGUF                gguf                Pre-quantized  1--8         CUDA, MPS,   ❌        ❌                ✅
-                                          only                       XPU, CPU
-  GPTQ                gptq                While          2, 3, 4, 8  CUDA, ROCm,  ✅        ✅                ❌
-                                          loading, with              XPU, CPU
-                                          calibration
-  HIGGS               higgs               While loading  2, 3, 4     CUDA         ✅        ❌                ❌
-  HQQ                 hqq                 While loading  1, 2, 3,    CUDA, XPU    ✅        ✅                ❌
-                                                         4, 8
-  Metal               metal               While loading  2, 4, 8     MPS          ✅        ❌                ❌
-  MXFP4               mxfp4               While loading  4           CUDA         ✅        ❌                ❌
-                                                                     (compute
-                                                                     capability
-                                                                     7.5+), XPU,
-                                                                     CPU
-  NVFP4               nvfp4               While loading  4           One          ❌        ❌                ✅
-                                                                     Blackwell
-                                                                     GPU
-  Quanto              quanto              While loading  2, 4, 8     CUDA, MPS,   ❌        ✅                ❌
-                                                                     XPU, CPU
-  Quark               quark               Pre-quantized  Set by      CUDA, ROCm,  ❌        ❌                ❌
-                                          only           checkpoint  CPU
-  SINQ                sinq                While loading  2, 3, 4,    One CUDA     ✅        ✅                ❌
-                                                         6, 8        GPU, CPU
-  SpQR                spqr                Pre-quantized  3           CUDA         ✅        ❌                ❌
+  Method              quant_method        Workflow           Bits
+  ------------------  ------------------  -----------------  -----------------
+  AQLM                aqlm                Pre-quantized      1--2
                                           only
-  torchao             torchao             While loading  4, 8        CUDA, XPU,   ✅        Only 8-bit        ✅
-                                                                     CPU                    schemes
-  VPTQ                vptq                Pre-quantized  1--8         CUDA         ✅        ❌                ❌
+  AutoRound           auto-round          Pre-quantized      2--8
                                           only
+  AWQ                 awq                 Pre-quantized      4
+                                          only
+  BitNet              bitnet              Pre-quantized      1.58
+                                          only
+  bitsandbytes        bitsandbytes        While loading      4, 8
+  compressed-tensors  compressed-tensors  Pre-quantized      Set by checkpoint
+                                          only
+  EETQ                eetq                While loading      8
+  FBGEMM FP8          fbgemm_fp8          While loading      8
+  Fine-grained FP8    fp8, mxfp8          While loading      8
+  Four Over Six       fouroversix         While loading      4
+  FP-Quant            fp_quant            While loading      4
+  GGUF                gguf                Pre-quantized      1--8
+                                          only
+  GPTQ                gptq                While loading,     2, 3, 4, 8
+                                          with calibration
+  HIGGS               higgs               While loading      2, 3, 4
+  HQQ                 hqq                 While loading      1, 2, 3, 4, 8
+  Metal               metal               While loading      2, 4, 8
+  MXFP4               mxfp4               While loading      4
+  NVFP4               nvfp4               While loading      4
+  Quanto              quanto              While loading      2, 4, 8
+  Quark               quark               Pre-quantized      Set by checkpoint
+                                          only
+  SINQ                sinq                While loading      2, 3, 4, 6, 8
+  SpQR                spqr                Pre-quantized      3
+                                          only
+  torchao             torchao             While loading      4, 8
+  VPTQ                vptq                Pre-quantized      1--8
+                                          only
+
+  Method              Hardware     Save         Fine-tune         Auto-compile
+  ------------------  -----------  -----------  ----------------  ------------
+  AQLM                CUDA, CPU    ✅           ✅ with           ❌
+                                                aqlm>=1.0.2
+  AutoRound           CUDA, XPU,   ✅           ❌                ❌
+                      CPU
+  AWQ                 CUDA, ROCm,  ✅ except    ✅ with           ❌
+                      XPU, CPU     ExLlama      gptqmodel>=5.0.0
+                                   backends
+  BitNet              CUDA         ✅           Only              ❌
+                                                autobitlinear in
+                                                online mode
+  bitsandbytes        CUDA, XPU,   ✅           ✅                ❌
+                      HPU, CPU
+  compressed-tensors  CUDA, XPU,   ✅           ✅ except with    ✅
+                      MPS, CPU                  FP8 kernels
+  EETQ                CUDA         ✅           ✅                ❌
+  FBGEMM FP8          CUDA         ✅           ❌                ❌
+                      (compute
+                      capability
+                      9.0+), XPU
+  Fine-grained FP8    CUDA         ✅           ❌                ✅
+                      (compute
+                      capability
+                      8.9+), XPU
+  Four Over Six       CUDA         ✅           Only with         ❌
+                      (fastest on               keep_master_
+                      Blackwell),               weights=True
+                      CPU
+  FP-Quant            CUDA, XPU    ✅           Only with         ❌
+                                                store_master_
+                                                weights=True
+  GGUF                CUDA, MPS,   ❌           ❌                ✅
+                      XPU, CPU
+  GPTQ                CUDA, ROCm,  ✅           ✅                ❌
+                      XPU, CPU
+  HIGGS               CUDA         ✅           ❌                ❌
+  HQQ                 CUDA, XPU    ✅           ✅                ❌
+  Metal               MPS          ✅           ❌                ❌
+  MXFP4               CUDA         ✅           ❌                ❌
+                      (compute
+                      capability
+                      7.5+), XPU,
+                      CPU
+  NVFP4               One          ❌           ❌                ✅
+                      Blackwell
+                      GPU
+  Quanto              CUDA, MPS,   ❌           ✅                ❌
+                      XPU, CPU
+  Quark               CUDA, ROCm,  ❌           ❌                ❌
+                      CPU
+  SINQ                One CUDA     ✅           ✅                ❌
+                      GPU, CPU
+  SpQR                CUDA         ✅           ❌                ❌
+  torchao             CUDA, XPU,   ✅           Only 8-bit        ✅
+                      CPU                       schemes
+  VPTQ                CUDA         ✅           ❌                ❌
 
 *transformers-quantization-selecting-check-memory-with-the-quantization-picker*
 CHECK MEMORY WITH THE QUANTIZATION PICKER
@@ -4415,7 +4453,7 @@ The SpQR https://hf.co/papers/2306.03078 quantization algorithm involves
 a 16x16 tiled bi-level group 3-bit quantization structure with sparse
 outliers.
 
-[image]
+Figure source:
 https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/transformers/spqr-diagram.png
   Tip: ~
 
