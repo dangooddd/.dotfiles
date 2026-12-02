@@ -223,9 +223,10 @@ vim.api.nvim_create_user_command("Update", function()
 end, {})
 
 vim.api.nvim_create_user_command("Ruff", function()
-    vim.cmd.write()
-    vim.cmd("!ruff check --select I --fix-only -- %:p:S && ruff format -- %:p:S")
+    vim.cmd("silent write")
+    vim.cmd("silent !ruff check --select I --fix-only -- %:S && ruff format -- %:S")
     vim.cmd.checktime()
+    vim.cmd.redraw()
 end, {})
 
 vim.keymap.set({ "n", "x" }, "<leader>y", '"+y')
