@@ -12,6 +12,7 @@ Links to resources:
 - [HF Nanotron playbook about efficiency](https://nanotron-ultrascale-playbook.static.hf.space/index.html)
 - [Deep dive into collectives on GPU/TPU](https://www.aleksagordic.com/blog/collective-operations)
 - [Ultra deep dive into GPU architectures](https://modal.com/gpu-glossary)
+- [Demystifying NCCL](https://arxiv.org/pdf/2507.04786)
 
 ## Optimization methods
 
