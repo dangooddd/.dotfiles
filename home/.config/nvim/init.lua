@@ -137,9 +137,9 @@ treesitter.setup()
 render.setup({
     preset = "obsidian",
     sign = { enabled = false },
-    latex = { block = false },
+    latex = { block = true, position = "replace" },
     code = { border = "thick" },
-    pipe_table = { border_virtual = true },
+    pipe_table = { border_virtual = true, grid = true },
     custom_handlers = {
         markdown = {
             extends = true,
