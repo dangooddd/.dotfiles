@@ -10,6 +10,7 @@ vim.o.scrolloff = 3
 vim.o.synmaxcol = 500
 vim.o.maxmempattern = 20000
 vim.o.hlsearch = false
+vim.o.follow = true
 vim.o.mouse = "a"
 vim.o.fillchars = "eob: ,diff: "
 vim.o.diffopt = vim.o.diffopt .. ",algorithm:histogram"
