@@ -13,6 +13,7 @@ Links to resources:
 - [Deep dive into collectives on GPU/TPU](https://www.aleksagordic.com/blog/collective-operations)
 - [Ultra deep dive into GPU architectures](https://modal.com/gpu-glossary)
 - [Demystifying NCCL](https://arxiv.org/pdf/2507.04786)
+- [NCCL Deep Dive: From P2P/CUMEM to torchrun Init](https://supercharleszhu.github.io/posts/2026-04-10-00/)
 
 ## Optimization methods
 
