@@ -121,8 +121,7 @@ local dap = require("dap")
 local dapview = require("dap-view")
 
 local pandoc = require("dangooddd.pandoc")
-local placeholders = require("dangooddd.placeholders")
-local preview = require("dangooddd.preview")
+local images = require("dangooddd.images")
 local utils = require("dangooddd.utils")
 local floaterm = require("dangooddd.terminal.floaterm")
 local lazygit = require("dangooddd.terminal.lazygit")
@@ -130,21 +129,27 @@ local ipython = require("dangooddd.terminal.ipython")
 local opencode = require("dangooddd.terminal.opencode")
 
 pandoc.setup()
-placeholders.setup()
-preview.setup()
+images.setup()
 icons.setup()
 treesitter.setup()
 
 render.setup({
     preset = "obsidian",
+    change_events = { "BufWinEnter", "BufFilePost" },
     sign = { enabled = false },
-    latex = { block = true, position = "replace" },
     code = { border = "thick" },
     pipe_table = { border_virtual = true, grid = true },
     custom_handlers = {
         markdown = {
             extends = true,
             parse = pandoc.parse
+        },
+        markdown_inline = {
+            extends = true,
+            parse = images.markdown
+        },
+        latex = {
+            parse = images.latex
         },
     },
 })

@@ -6,14 +6,17 @@
 
 ## GPU, HPC, Computation and Efficiency
 
-Links to resources:
-
 - [About all-reduce, reduce-scatter and all-gather](https://andrew.gibiansky.com/blog/machine-learning/baidu-allreduce/)
 - [HF Nanotron playbook about efficiency](https://nanotron-ultrascale-playbook.static.hf.space/index.html)
 - [Deep dive into collectives on GPU/TPU](https://www.aleksagordic.com/blog/collective-operations)
 - [Ultra deep dive into GPU architectures](https://modal.com/gpu-glossary)
 - [Demystifying NCCL](https://arxiv.org/pdf/2507.04786)
 - [NCCL Deep Dive: From P2P/CUMEM to torchrun Init](https://supercharleszhu.github.io/posts/2026-04-10-00/)
+
+## Inference
+
+- [Continious batching HF blogpost](https://huggingface.co/blog/continuous_batching)
+- [Asynchronous batching HF blogpost](https://huggingface.co/blog/continuous_async)
 
 ## Optimization methods
 
