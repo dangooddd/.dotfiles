@@ -286,7 +286,7 @@ vim.keymap.set("n", "<leader>dc", dap.continue)
 vim.keymap.set("n", "<leader>db", dap.toggle_breakpoint)
 vim.keymap.set("n", "<leader>do", dapview.toggle)
 
-vim.keymap.set({ "n", "t" }, "<C-e>", floaterm.toggle)
+vim.keymap.set({ "n", "t" }, "<C-/>", floaterm.toggle)
 vim.keymap.set({ "n", "t" }, "<C-g>", lazygit.toggle)
 vim.keymap.set("n", "<leader>gc", lazygit.close)
 
@@ -315,6 +315,11 @@ vim.api.nvim_create_autocmd("UIEnter", {
     callback = function()
         require("vim._core.ui2").enable()
     end,
+})
+
+vim.api.nvim_create_autocmd({ "BufReadPost", "BufNewFile" }, {
+    pattern = "*/git-difftool.*/*",
+    command = "setlocal bufhidden=wipe",
 })
 
 vim.api.nvim_create_autocmd("FileType", {
