@@ -19,8 +19,8 @@ local function resolve(node, buf)
     end
 
     local name = vim.api.nvim_buf_get_name(buf)
-    local dir = name ~= "" and vim.fs.dirname(name) or vim.fn.getcwd()
-    source = vim.fs.normalize(vim.fs.abspath(vim.uri_decode(source), { cwd = dir }))
+    local cwd = name ~= "" and vim.fs.dirname(name) or vim.fn.getcwd()
+    source = vim.fs.normalize(vim.fs.abspath(vim.uri.decode(source), { cwd = cwd }))
 
     local stat = vim.uv.fs_stat(source)
     if not stat or stat.type ~= "file" then

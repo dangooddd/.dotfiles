@@ -114,7 +114,6 @@ function M.render(id, width, height)
 
     local body = string.format("a=p,U=1,i=%d,p=1,c=%d,r=%d,q=2", id, width, height)
     send(wrap_apc(body))
-
     return lines
 end
 
@@ -128,7 +127,6 @@ end
 ---@param refresh fun()
 function M.setup(refresh)
     vim.o.termguicolors = true
-
     local group = vim.api.nvim_create_augroup("Placeholders", { clear = true })
 
     local function update_cell_size()
@@ -140,6 +138,7 @@ function M.setup(refresh)
         vim.tty.request(request, {}, function(response)
             local h, w = response:match("^" .. esc .. "%[6;(%d+);(%d+)t$")
             local width, height = tonumber(w), tonumber(h)
+
             if not width or not height or width == 0 or height == 0 then
                 return
             end

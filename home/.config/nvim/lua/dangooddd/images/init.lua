@@ -5,13 +5,14 @@
 ---@field render fun(dir: string)
 
 local M = {}
+local Context = require("render-markdown.request.context")
+local Marks = require("render-markdown.lib.marks")
+local Node = require("render-markdown.lib.node")
+
 local latex = require("dangooddd.images.latex")
 local markdown = require("dangooddd.images.markdown")
 local placeholders = require("dangooddd.images.placeholders")
 local render = require("render-markdown")
-local Context = require("render-markdown.request.context")
-local Marks = require("render-markdown.lib.marks")
-local Node = require("render-markdown.lib.node")
 
 local limit = vim.async.semaphore(8)
 local cache_size = 256
@@ -216,6 +217,7 @@ local function draw(view, request, marks)
     local line = vim.api.nvim_buf_get_lines(buf, node.start_row, node.start_row + 1, false)[1]
     local indent = vim.fn.strdisplaywidth(line:sub(1, node.start_col):match("^%s*"))
     local width, height = size(view, image, kind, indent)
+
     if not width or not height then
         return
     end

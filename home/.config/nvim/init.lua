@@ -286,7 +286,7 @@ vim.keymap.set("n", "<leader>dc", dap.continue)
 vim.keymap.set("n", "<leader>db", dap.toggle_breakpoint)
 vim.keymap.set("n", "<leader>do", dapview.toggle)
 
-vim.keymap.set({ "n", "t" }, "<C-/>", floaterm.toggle)
+vim.keymap.set({ "n", "t" }, [[<C-/>]], floaterm.toggle)
 vim.keymap.set({ "n", "t" }, "<C-g>", lazygit.toggle)
 vim.keymap.set("n", "<leader>gc", lazygit.close)
 
@@ -319,7 +319,9 @@ vim.api.nvim_create_autocmd("UIEnter", {
 
 vim.api.nvim_create_autocmd({ "BufReadPost", "BufNewFile" }, {
     pattern = "*/git-difftool.*/*",
-    command = "setlocal bufhidden=wipe",
+    callback = function(event)
+        vim.bo[event.buf].bufhidden = "wipe"
+    end,
 })
 
 vim.api.nvim_create_autocmd("FileType", {
@@ -350,7 +352,7 @@ vim.api.nvim_create_autocmd("FileType", {
         local start = function()
             if pcall(vim.treesitter.start, buf, lang) then
                 if vim.treesitter.query.get(lang, "indents") then
-                    vim.bo[buf].indentexpr = "v:lua.require'nvim-treesitter.indent'.get_indent(v:lnum)"
+                    vim.bo[buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
                 end
                 return true
             end
