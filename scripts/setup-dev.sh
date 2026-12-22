@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 
-scripts="$(dirname "$(realpath "$0")")"
-cd "$scripts"
+cd "$(dirname "$0")/.."
+home/.local/bin/apply
+export PATH="$HOME/.local/bin:$PATH"
 
-./sync-dotfiles.sh
-./create-aliases.sh dev
-./install-brew.sh
-eval "$(./get-brew-shellenv.sh)"
-./install-dev-packages.sh
+if ! command -v mise &> /dev/null; then
+    curl -fsSL https://mise.run | sh
+fi
+
+mise use -g \
+    uv ty ruff fzf tmux neovim lazygit \
+    btop opencode tree-sitter

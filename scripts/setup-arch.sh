@@ -1,10 +1,24 @@
 #!/usr/bin/env bash
 
-scripts="$(dirname "$(realpath "$0")")"
-cd "$scripts"
+cd "$(dirname "$0")/.."
+home/.local/bin/apply
 
-./sync-dotfiles.sh
-./create-aliases.sh arch
-./install-yay.sh
-./install-arch-packages.sh
-./install-flatpak-packages.sh
+if ! command -v yay &> /dev/null; then
+    sudo pacman -S --noconfirm --needed git base-devel
+    build="$(mktemp -d)"
+    git clone https://aur.archlinux.org/yay.git "$build"
+    (cd "$build" && makepkg -si --noconfirm)
+    rm -rf "$build"
+fi
+
+yay -S --needed --noconfirm \
+    uv ty ruff fzf tmux neovim lazygit btop opencode \
+    ghostty bash-completion pandoc-cli tree-sitter-cli \
+    flatpak ttc-iosevka wl-clipboard helium-browser-bin
+
+flatpak mask org.freedesktop.Platform.openh264
+flatpak install -y \
+    com.obsproject.Studio \
+    com.github.flxzt.rnote \
+    net.davidotek.pupgui2 \
+    com.valvesoftware.Steam

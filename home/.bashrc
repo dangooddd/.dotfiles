@@ -9,24 +9,16 @@ HISTSIZE=10000
 HISTFILESIZE=100000
 HISTCONTROL=ignoreboth:erasedups
 PROMPT_COMMAND="history -a; history -n; ${PROMPT_COMMAND}"
+PATH="${PATH}:${HOME}/.local/bin"
 
-for brew_path in \
-    /opt/homebrew/bin/brew \
-    /home/linuxbrew/.linuxbrew/bin/brew \
-    "$HOME/.linuxbrew/bin/brew"
-do
-    if [[ -x $brew_path ]]; then
-        eval "$("$brew_path" shellenv)"
-        break
-    fi
-done
-
-if [[ -n $HOMEBREW_PREFIX ]]; then
+if [[ -x /opt/homebrew/bin/brew ]]; then
+    eval "$(/opt/homebrew/bin/brew shellenv bash)"
     PATH="${HOMEBREW_PREFIX}/opt/coreutils/libexec/gnubin:${PATH}"
 fi
 
-PATH="${PATH}:${HOME}/.local/bin"
-export PATH
+if command -v mise &> /dev/null; then
+    eval "$(mise activate bash)"
+fi
 
 export LESS="--tilde -RFXS"
 export PAGER="less"
@@ -40,7 +32,7 @@ export XDG_DATA_HOME="${HOME}/.local/share"
 export XDG_STATE_HOME="${HOME}/.local/state"
 
 ################################################################################
-# Sourcing
+# Initialization
 ################################################################################
 if [[ -r ${HOME}/.bashrc.local ]]; then
     source "${HOME}/.bashrc.local"
@@ -72,8 +64,22 @@ do
     fi
 done
 
+if command -v dircolors &> /dev/null; then
+    eval "$(dircolors -b)"
+fi
+
+if command -v fzf &> /dev/null; then
+    eval "$(fzf --bash)"
+fi
+
+if command -v ssh-agent &> /dev/null; then
+    if [[ -z $SSH_AUTH_SOCK ]]; then
+        eval "$(ssh-agent -s)" &> /dev/null
+    fi
+fi
+
 ################################################################################
-# Aliases and functions
+# Functions
 ################################################################################
 function ls {
     command ls --group-directories-first \
@@ -123,23 +129,6 @@ function _docker_container_completion {
 }
 
 complete -F _docker_container_completion d
-
-################################################################################
-# Init
-################################################################################
-if command -v dircolors &> /dev/null; then
-    eval "$(dircolors -b)"
-fi
-
-if command -v fzf &> /dev/null; then
-    eval "$(fzf --bash)"
-fi
-
-if command -v ssh-agent &> /dev/null; then
-    if [[ -z $SSH_AUTH_SOCK ]]; then
-        eval "$(ssh-agent -s)" &> /dev/null
-    fi
-fi
 
 ################################################################################
 # Prompt

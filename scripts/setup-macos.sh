@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
 
-scripts="$(dirname "$(realpath "$0")")"
-cd "$scripts"
+cd "$(dirname "$0")/.."
+home/.local/bin/apply
+export PATH="/opt/homebrew/bin:$PATH"
 
-./sync-dotfiles.sh
-./create-aliases.sh macos
-./install-brew.sh
-eval "$(./get-brew-shellenv.sh)"
-./install-macos-packages.sh
+if ! command -v brew &> /dev/null; then
+    installer="$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+    NONINTERACTIVE=1 bash -c "$installer"
+fi
+
+brew install \
+    git python uv ty ruff btop fzf nvim opencode lazygit \
+    pandoc tree-sitter-cli bash bash-completion@2 ghostty \
+    helium-browser telegram font-iosevka
