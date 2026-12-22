@@ -2,12 +2,12 @@
 
 cd "$(dirname "$0")/.."
 home/.local/bin/apply
-export PATH="$HOME/.local/bin:$PATH"
+export PATH="${HOME}/.pixi/bin:${HOME}/.local/bin:${PATH}"
 
-if ! command -v mise &> /dev/null; then
-    curl -fsSL https://mise.run | sh
+if ! command -v pixi &> /dev/null; then
+    curl -fsSL https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash
 fi
 
-mise use -g \
-    uv ty ruff fzf tmux neovim lazygit \
-    btop opencode tree-sitter
+pixi global install \
+    uv ty ruff fzf tmux nvim lazygit \
+    btop opencode tree-sitter-cli

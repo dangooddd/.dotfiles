@@ -9,15 +9,11 @@ HISTSIZE=10000
 HISTFILESIZE=100000
 HISTCONTROL=ignoreboth:erasedups
 PROMPT_COMMAND="history -a; history -n; ${PROMPT_COMMAND}"
-PATH="${PATH}:${HOME}/.local/bin"
+export PATH="${HOME}/.pixi/bin:${HOME}/.local/bin:${PATH}"
 
 if [[ -x /opt/homebrew/bin/brew ]]; then
     eval "$(/opt/homebrew/bin/brew shellenv bash)"
     PATH="${HOMEBREW_PREFIX}/opt/coreutils/libexec/gnubin:${PATH}"
-fi
-
-if command -v mise &> /dev/null; then
-    eval "$(mise activate bash)"
 fi
 
 export LESS="--tilde -RFXS"
@@ -133,32 +129,37 @@ complete -F _docker_container_completion d
 ################################################################################
 # Prompt
 ################################################################################
-c_reset='\[\e[0m\]'
-c_pwd='\[\e[32m\]'
-c_ok='\[\e[36m\]'
-c_fail='\[\e[31m\]'
-c_info='\[\e[35m\]'
+color_reset='\[\e[0m\]'
+color_pwd='\[\e[32m\]'
+color_ok='\[\e[36m\]'
+color_fail='\[\e[31m\]'
+color_info='\[\e[35m\]'
 
 function __ps1_hook {
     local exit_code=$?
     local venv_info
     local git_info
-    printf '\e]0;%s@%s: %s\a' "${USER:-root}" "${HOSTNAME%%.*}" "${PWD/#${HOME}/\~}"
-    PS1="${c_pwd}\w${c_reset}"
+    local color_sign="$color_ok"
 
-    if [[ -n $VIRTUAL_ENV ]]; then
+    if (( exit_code != 0 )); then
+        color_sign="$color_fail"
+    fi
+
+    if [[ -n $PIXI_ENVIRONMENT_NAME ]]; then
+        venv_info="$PIXI_ENVIRONMENT_NAME"
+    elif [[ -n $VIRTUAL_ENV ]]; then
         venv_info="$(basename "$VIRTUAL_ENV")"
-        [[ -n $venv_info ]] && PS1+=" ${c_info}(${venv_info})${c_reset}"
     fi
 
     if declare -F __git_ps1 &> /dev/null; then
         git_info="$(__git_ps1 "%s")"
-        [[ -n $git_info ]] && PS1+=" ${c_info}(${git_info})${c_reset}"
     fi
 
-    local c_sign="$c_ok"
-    (( exit_code != 0 )) && c_sign="$c_fail"
-    PS1+=" ${c_sign}\$${c_reset} "
+    printf '\e]0;%s@%s: %s\a' "${USER:-root}" "${HOSTNAME%%.*}" "${PWD/#${HOME}/\~}"
+    PS1="${color_pwd}\w${color_reset}"
+    [[ -n $venv_info ]] && PS1+=" ${color_info}(${venv_info})${color_reset}"
+    [[ -n $git_info ]] && PS1+=" ${color_info}(${git_info})${color_reset}"
+    PS1+=" ${color_sign}\$${color_reset} "
 }
 
 PROMPT_COMMAND="__ps1_hook; ${PROMPT_COMMAND}"
