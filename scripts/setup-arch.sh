@@ -12,9 +12,10 @@ if ! command -v yay &> /dev/null; then
 fi
 
 yay -S --needed --noconfirm \
+    ttc-iosevka ttc-iosevka-aile ttc-iosevka-etoile \
     uv ty ruff fzf tmux neovim lazygit btop opencode \
     ghostty bash-completion pandoc-cli tree-sitter-cli \
-    flatpak ttc-iosevka wl-clipboard helium-browser-bin
+    flatpak wl-clipboard helium-browser-bin
 
 flatpak mask org.freedesktop.Platform.openh264
 flatpak install -y \
