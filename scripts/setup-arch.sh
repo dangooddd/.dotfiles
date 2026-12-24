@@ -13,11 +13,10 @@ fi
 
 yay -S --needed --noconfirm \
     ttc-iosevka ttc-iosevka-aile ttc-iosevka-etoile \
-    uv ty ruff fzf tmux neovim lazygit btop opencode \
+    pixi uv ty ruff fzf tmux neovim lazygit btop opencode \
     ghostty bash-completion pandoc-cli tree-sitter-cli \
-    flatpak wl-clipboard helium-browser-bin
+    flatpak wl-clipboard
 
-flatpak mask org.freedesktop.Platform.openh264
 flatpak install -y \
     com.obsproject.Studio \
     com.github.flxzt.rnote \
