@@ -129,37 +129,38 @@ complete -F _docker_container_completion d
 ################################################################################
 # Prompt
 ################################################################################
-color_reset='\[\e[0m\]'
-color_pwd='\[\e[32m\]'
-color_ok='\[\e[36m\]'
-color_fail='\[\e[31m\]'
-color_info='\[\e[35m\]'
+color_reset=$'\e[0m'
+color_pwd=$'\e[32m'
+color_ok=$'\e[36m'
+color_fail=$'\e[31m'
+color_info=$'\e[35m'
 
 function __ps1_hook {
-    local exit_code=$?
-    local venv_info
-    local git_info
-    local color_sign="$color_ok"
-
-    if (( exit_code != 0 )); then
+    if (( $? != 0 )); then
         color_sign="$color_fail"
+    else
+        color_sign="$color_ok"
     fi
 
     if [[ -n $PIXI_ENVIRONMENT_NAME ]]; then
-        venv_info="$PIXI_ENVIRONMENT_NAME"
+        venv_info=" ($PIXI_ENVIRONMENT_NAME)"
     elif [[ -n $VIRTUAL_ENV ]]; then
-        venv_info="$(basename "$VIRTUAL_ENV")"
+        venv_info=" (${VIRTUAL_ENV##*/})"
+    else
+        venv_info=""
     fi
 
     if declare -F __git_ps1 &> /dev/null; then
-        git_info="$(__git_ps1 "%s")"
+        git_info="$(__git_ps1 ' (%s)')"
+    else
+        git_info=""
     fi
 
     printf '\e]0;%s@%s: %s\a' "${USER:-root}" "${HOSTNAME%%.*}" "${PWD/#${HOME}/\~}"
-    PS1="${color_pwd}\w${color_reset}"
-    [[ -n $venv_info ]] && PS1+=" ${color_info}(${venv_info})${color_reset}"
-    [[ -n $git_info ]] && PS1+=" ${color_info}(${git_info})${color_reset}"
-    PS1+=" ${color_sign}\$${color_reset} "
 }
+
+PS1='\[${color_pwd}\]\w\[${color_reset}\]'
+PS1+='\[${color_info}\]${venv_info}${git_info}\[${color_reset}\]'
+PS1+=' \[${color_sign}\]$\[${color_reset}\] '
 
 PROMPT_COMMAND="__ps1_hook; ${PROMPT_COMMAND}"
