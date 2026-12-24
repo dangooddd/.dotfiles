@@ -12,4 +12,4 @@ fi
 brew install \
     font-iosevka font-iosevka-aile font-iosevka-etoile \
     git python pixi uv ty ruff btop fzf nvim opencode lazygit \
-    pandoc tree-sitter-cli bash bash-completion@2 ghostty
+    ripgrep pandoc tree-sitter-cli bash bash-completion@2 ghostty

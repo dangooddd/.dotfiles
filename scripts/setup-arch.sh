@@ -14,8 +14,8 @@ fi
 yay -S --needed --noconfirm \
     ttc-iosevka ttc-iosevka-aile ttc-iosevka-etoile \
     pixi uv ty ruff fzf tmux neovim lazygit btop opencode \
-    ghostty bash-completion pandoc-cli tree-sitter-cli \
-    flatpak wl-clipboard
+    ripgrep bash-completion pandoc-cli tree-sitter-cli \
+    ghostty flatpak wl-clipboard
 
 flatpak install -y \
     com.obsproject.Studio \

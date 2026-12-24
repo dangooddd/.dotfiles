@@ -10,4 +10,4 @@ fi
 
 pixi global install \
     uv ty ruff fzf tmux nvim lazygit \
-    btop opencode tree-sitter-cli
+    ripgrep btop opencode tree-sitter-cli
