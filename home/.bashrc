@@ -96,7 +96,7 @@ function v {
     local dir="$PWD"
 
     while true; do
-        local target="$dir/$venv"
+        local target="${dir%/}/${venv#/}"
         local activate="$target/bin/activate"
         [[ -n $VIRTUAL_ENV && "$VIRTUAL_ENV" == "$target" ]] && return
 
