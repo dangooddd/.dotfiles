@@ -2,6 +2,7 @@ local M = {}
 
 local timeout_ms = 200
 local tmux_detected = nil
+local saved_path = vim.env.PATH
 local esc = "\x1b"
 
 vim.api.nvim_create_autocmd("UIEnter", {
@@ -72,9 +73,16 @@ end
 
 ---@param path string
 function M.venv(path)
-    path = vim.fn.fnamemodify(path, ":p")
+    path = vim.fs.abspath(path)
     vim.env.VIRTUAL_ENV = path
-    vim.env.PATH = path .. "/bin:" .. vim.env.PATH
+    vim.env.PATH = path .. "/bin:" .. saved_path
+    vim.env.PYTHONHOME = nil
+
+    for _, name in ipairs({ "ty", "ruff" }) do
+        if #vim.lsp.get_clients({ name = name }) > 0 then
+            vim.cmd("lsp restart " .. name)
+        end
+    end
 end
 
 ---@param buf integer
