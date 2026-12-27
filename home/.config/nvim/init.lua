@@ -56,7 +56,6 @@ vim.pack.add({
     "https://github.com/ibhagwan/fzf-lua",
     "https://github.com/nvim-treesitter/nvim-treesitter",
     "https://github.com/MeanderingProgrammer/render-markdown.nvim",
-    "https://github.com/jmbuhr/otter.nvim",
     "https://github.com/mfussenegger/nvim-dap",
     "https://github.com/igorlfs/nvim-dap-view",
 }, {
@@ -70,12 +69,10 @@ vim.cmd("packadd nvim.undotree")
 local icons = require("mini.icons")
 local treesitter = require("nvim-treesitter")
 local render = require("render-markdown")
-local otter = require("otter")
 local fzf = require("fzf-lua")
 local dap = require("dap")
 local dapview = require("dap-view")
 
-local pandoc = require("dangooddd.pandoc")
 local images = require("dangooddd.images")
 local utils = require("dangooddd.utils")
 local floaterm = require("dangooddd.terminal.floaterm")
@@ -83,7 +80,6 @@ local lazygit = require("dangooddd.terminal.lazygit")
 local ipython = require("dangooddd.terminal.ipython")
 local opencode = require("dangooddd.terminal.opencode")
 
-pandoc.setup()
 images.setup()
 icons.setup()
 treesitter.setup()
@@ -95,25 +91,12 @@ render.setup({
     code = { border = "thick" },
     pipe_table = { border_virtual = true, grid = true },
     custom_handlers = {
-        markdown = {
-            extends = true,
-            parse = pandoc.parse
-        },
         markdown_inline = {
             extends = true,
             parse = images.markdown
         },
         latex = {
             parse = images.latex
-        },
-    },
-})
-
-otter.setup({
-    lsp = {
-        diagnostic_update_events = {
-            "BufWritePost",
-            "InsertLeave",
         },
     },
 })
@@ -242,16 +225,6 @@ vim.keymap.set("n", "<leader>th", function()
     vim.lsp.inlay_hint.enable(not vim.lsp.inlay_hint.is_enabled())
 end)
 
-vim.keymap.set("n", "<leader>jm", function()
-    utils.insert({ "::: {.cell .markdown}", ":::" }, 1)
-end)
-
-vim.keymap.set("n", "<leader>jy", function()
-    utils.insert({ "::: {.cell .code}", "```python", "```", ":::" }, 2)
-end)
-
-vim.keymap.set("n", "<leader>je", pandoc.export)
-
 vim.keymap.set("n", "<leader>ff", fzf.files)
 vim.keymap.set("n", "<leader>fh", fzf.helptags)
 vim.keymap.set("n", "<leader>fb", fzf.buffers)
@@ -274,8 +247,6 @@ vim.keymap.set("n", "<leader>jc", ipython.close)
 vim.keymap.set("v", "<leader>jv", ipython.send)
 vim.keymap.set("n", "<leader>js", ipython.install)
 vim.keymap.set({ "n", "t" }, "<C-j>", ipython.focus)
-vim.keymap.set("n", "<C-x>", "vij<leader>jv", { remap = true })
-vim.keymap.set("n", "<C-s>", "<C-x>]j", { remap = true })
 
 vim.keymap.set("n", "<leader>ko", opencode.toggle)
 vim.keymap.set("n", "<leader>kc", opencode.close)
@@ -332,21 +303,6 @@ vim.api.nvim_create_autocmd("User", {
             })
         end
     end,
-})
-
-vim.api.nvim_create_autocmd("FileType", {
-    pattern = "markdown",
-    callback = vim.schedule_wrap(function(event)
-        if
-            vim.api.nvim_buf_is_valid(event.buf)
-            and vim.bo[event.buf].buftype == ""
-            and vim.api.nvim_buf_get_name(event.buf) ~= ""
-        then
-            vim.api.nvim_buf_call(event.buf, function()
-                otter.activate()
-            end)
-        end
-    end),
 })
 
 vim.api.nvim_create_autocmd("FileType", {
