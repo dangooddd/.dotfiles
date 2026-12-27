@@ -2,7 +2,7 @@
 -- Options
 --------------------------------------------------------------------------------
 vim.o.winborder = "single"
-vim.o.undofile = true -- save state of file on write
+vim.o.undofile = true
 vim.o.wrap = false
 vim.o.splitright = true
 vim.o.splitbelow = true
@@ -15,6 +15,7 @@ vim.o.mouse = "a"
 vim.o.fillchars = "eob: ,diff: "
 vim.o.diffopt = vim.o.diffopt .. ",algorithm:histogram"
 vim.o.guicursor = "n-v-c-ci:block,i-ve:ver25,r-cr-o:hor20,t:block-TermCursor"
+vim.o.cedit = "<C-x>"
 
 vim.o.number = true
 vim.o.relativenumber = true
@@ -26,12 +27,12 @@ vim.o.pumheight = 10
 vim.o.pumborder = vim.o.winborder
 vim.o.completeopt = "menuone,noselect,fuzzy"
 vim.o.wildmode = "longest:full"
-vim.o.shortmess = vim.o.shortmess .. "c" -- remove completion messages
+vim.o.shortmess = vim.o.shortmess .. "c"
 
-vim.o.tabstop = 4 -- 1 tab represented as 4 spaces
-vim.o.expandtab = true -- <tab> key will create " " insead of "\t"
-vim.o.shiftwidth = 4 -- indent change after backspace and >> <<
-vim.o.softtabstop = 4 -- number of spaces instead of tab
+vim.o.tabstop = 4
+vim.o.expandtab = true
+vim.o.shiftwidth = 4
+vim.o.softtabstop = 4
 
 vim.o.langmap = [[йq,цw,уe,кr,еt,нy,гu,шi,щo,зp,х[,ъ],]]
     .. [[фa,ыs,вd,аf,пg,рh,оj,лk,дl,ж\;,э',]]
@@ -228,13 +229,6 @@ vim.api.nvim_create_user_command("Update", function()
     vim.pack.update()
 end, {})
 
-vim.api.nvim_create_user_command("Ruff", function()
-    vim.cmd("silent write")
-    vim.cmd("silent !ruff check --select I --fix-only -- %:S && ruff format -- %:S")
-    vim.cmd.checktime()
-    vim.cmd.redraw()
-end, {})
-
 vim.keymap.set({ "n", "x" }, "<leader>y", '"+y')
 vim.keymap.set({ "n", "x" }, "<leader>p", '"+p')
 vim.keymap.set({ "n", "x" }, "<leader>P", '"+P')
@@ -250,7 +244,7 @@ for i = 1, 5 do
     vim.keymap.set("n", "<C-w>" .. i, "<Cmd>tabnext " .. i .. "<CR>")
 end
 
-vim.keymap.set("n", "<leader>d", function()
+vim.keymap.set("n", "<leader>e", function()
     vim.diagnostic.setqflist({ open = true })
 end)
 
