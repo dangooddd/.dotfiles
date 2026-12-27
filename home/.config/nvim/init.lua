@@ -228,9 +228,10 @@ end, {})
 vim.keymap.set({ "n", "x" }, "<leader>y", '"+y')
 vim.keymap.set({ "n", "x" }, "<leader>p", '"+p')
 vim.keymap.set({ "n", "x" }, "<leader>P", '"+P')
-
 vim.keymap.set({ "i", "c" }, "<C-b>", "<Left>")
 vim.keymap.set({ "i", "c" }, "<C-f>", "<Right>")
+
+vim.keymap.set("n", "-", "<Plug>(nvim-dir-up)")
 vim.keymap.set("n", "<C-w>x", "<Cmd>tabclose<CR>")
 vim.keymap.set("n", "<leader>q", "<Cmd>copen<CR>")
 vim.keymap.set("n", "<leader>c", "<Cmd>cclose<CR>")
