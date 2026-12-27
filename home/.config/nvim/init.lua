@@ -48,57 +48,12 @@ vim.g.maplocalleader = " "
 vim.diagnostic.config({ virtual_text = true })
 
 --------------------------------------------------------------------------------
--- Theme
---------------------------------------------------------------------------------
-function _G.Tabline()
-    local s = ""
-
-    for i = 1, vim.fn.tabpagenr("$") do
-        local is_current = (i == vim.fn.tabpagenr())
-        local win = vim.fn.tabpagewinnr(i)
-        local buf = vim.fn.tabpagebuflist(i)[win]
-        local name = vim.api.nvim_buf_get_name(buf):gsub("/+$", "")
-        local close = vim.bo[buf].modified and " + " or " X "
-        name = name == "" and "[No Name]" or vim.fn.fnamemodify(name, ":t")
-
-        s = s .. " " .. (is_current and "%#TabLineSel#" or "%#TabLine#")
-        s = s .. "%" .. i .. "T"
-        s = s .. name .. "%" .. i .. "X" .. close
-        s = s .. "%" .. i .. "T"
-    end
-
-    return s .. "%#TabLineFill#%T"
-end
-
-function _G.Statusline()
-    local s = " %<%f %m%r%="
-    local progress = vim.ui.progress_status()
-    local diagnostic = vim.diagnostic.status()
-
-    if #progress > 0 then
-        s = s .. " " .. progress
-    end
-
-    if #diagnostic > 0 then
-        s = s .. " " .. diagnostic
-    end
-
-    return s .. " %l:%c %p%% "
-end
-
-vim.cmd("colorscheme jungle")
-vim.o.ruler = false
-vim.o.tabline = "%!v:lua.Tabline()"
-vim.o.statusline = "%!v:lua.Statusline()"
-
---------------------------------------------------------------------------------
 -- Plugins
 --------------------------------------------------------------------------------
 vim.pack.add({
     "https://github.com/nvim-mini/mini.icons",
     "https://github.com/neovim/nvim-lspconfig",
     "https://github.com/ibhagwan/fzf-lua",
-    "https://github.com/stevearc/oil.nvim",
     "https://github.com/nvim-treesitter/nvim-treesitter",
     "https://github.com/MeanderingProgrammer/render-markdown.nvim",
     "https://github.com/jmbuhr/otter.nvim",
@@ -117,7 +72,6 @@ local treesitter = require("nvim-treesitter")
 local render = require("render-markdown")
 local otter = require("otter")
 local fzf = require("fzf-lua")
-local oil = require("oil")
 local dap = require("dap")
 local dapview = require("dap-view")
 
@@ -177,19 +131,6 @@ fzf.setup({
     },
 })
 
-oil.setup({
-    default_file_explorer = true,
-    watch_for_changes = true,
-    columns = { { "icon", add_padding = false } },
-    view_options = { show_hidden = true },
-    keymaps = { ["<C-l>"] = false },
-    float = {
-        max_width = 0.8,
-        preview_split = "right",
-        win_options = { winhighlight = "NormalNC:NormalFloat" },
-    },
-})
-
 dapview.setup({
     auto_toggle = true,
     follow_tab = true,
@@ -216,6 +157,61 @@ dap.configurations = {
         },
     },
 }
+
+--------------------------------------------------------------------------------
+-- Theme
+--------------------------------------------------------------------------------
+function _G.Tabline()
+    local s = ""
+
+    for i = 1, vim.fn.tabpagenr("$") do
+        local is_current = (i == vim.fn.tabpagenr())
+        local win = vim.fn.tabpagewinnr(i)
+        local buf = vim.fn.tabpagebuflist(i)[win]
+        local name = vim.api.nvim_buf_get_name(buf):gsub("/+$", "")
+        local close = vim.bo[buf].modified and " + " or " X "
+        name = name == "" and "[No Name]" or vim.fn.fnamemodify(name, ":t")
+
+        s = s .. " " .. (is_current and "%#TabLineSel#" or "%#TabLine#")
+        s = s .. "%" .. i .. "T"
+        s = s .. name .. "%" .. i .. "X" .. close
+        s = s .. "%" .. i .. "T"
+    end
+
+    return s .. "%#TabLineFill#%T"
+end
+
+function _G.Statusline()
+    local s = " %<%f %m%r%="
+    local progress = vim.ui.progress_status()
+    local diagnostic = vim.diagnostic.status()
+
+    if #progress > 0 then
+        s = s .. " " .. progress
+    end
+
+    if #diagnostic > 0 then
+        s = s .. " " .. diagnostic
+    end
+
+    return s .. " %l:%c %p%% "
+end
+
+function _G.DirStatuscolumn()
+    local name = vim.fn.getline(vim.v.lnum)
+    if vim.v.virtnum ~= 0 or name == "" then
+        return "%l    "
+    end
+
+    local kind = vim.endswith(name, "/") and "directory" or "file"
+    local icon, hl = icons.get(kind, name)
+    return "%l %#" .. hl .. "#" .. icon .. "  "
+end
+
+vim.cmd("colorscheme jungle")
+vim.o.ruler = false
+vim.o.tabline = "%!v:lua.Tabline()"
+vim.o.statusline = "%!v:lua.Statusline()"
 
 --------------------------------------------------------------------------------
 -- Keybinds / Commands
@@ -264,7 +260,6 @@ vim.keymap.set("n", "<leader>jy", function()
     utils.insert({ "::: {.cell .code}", "```python", "```", ":::" }, 2)
 end)
 
-vim.keymap.set("n", [[<leader>\]], oil.toggle_float)
 vim.keymap.set("n", "<leader>je", pandoc.export)
 
 vim.keymap.set("n", "<leader>ff", fzf.files)
@@ -315,6 +310,13 @@ vim.api.nvim_create_autocmd({ "BufReadPost", "BufNewFile" }, {
     pattern = "*/git-difftool.*/*",
     callback = function(event)
         vim.bo[event.buf].bufhidden = "wipe"
+    end,
+})
+
+vim.api.nvim_create_autocmd("FileType", {
+    pattern = "directory",
+    callback = function()
+        vim.wo[0][0].statuscolumn = "%{%v:lua.DirStatuscolumn()%}"
     end,
 })
 
