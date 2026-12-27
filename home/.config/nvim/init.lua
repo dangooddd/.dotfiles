@@ -197,17 +197,6 @@ function _G.Statusline()
     return s .. " %l:%c %p%% "
 end
 
-function _G.DirStatuscolumn()
-    local name = vim.fn.getline(vim.v.lnum)
-    if vim.v.virtnum ~= 0 or name == "" then
-        return "%l    "
-    end
-
-    local kind = vim.endswith(name, "/") and "directory" or "file"
-    local icon, hl = icons.get(kind, name)
-    return "%l %#" .. hl .. "#" .. icon .. "  "
-end
-
 vim.cmd("colorscheme jungle")
 vim.o.ruler = false
 vim.o.tabline = "%!v:lua.Tabline()"
@@ -317,7 +306,31 @@ vim.api.nvim_create_autocmd({ "BufReadPost", "BufNewFile" }, {
 vim.api.nvim_create_autocmd("FileType", {
     pattern = "directory",
     callback = function()
-        vim.wo[0][0].statuscolumn = "%{%v:lua.DirStatuscolumn()%}"
+        vim.wo[0][0].signcolumn = "no"
+    end,
+})
+
+vim.api.nvim_create_autocmd("User", {
+    pattern = "DirReadPost",
+    callback = function(event)
+        local buf = event.buf
+        local ns = vim.api.nvim_create_namespace("DirIcons")
+        local names = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+        vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
+
+        if names[1] == "" then
+            return
+        end
+
+        for i, name in ipairs(names) do
+            local kind = vim.endswith(name, "/") and "directory" or "file"
+            local icon, hl = icons.get(kind, name)
+
+            vim.api.nvim_buf_set_extmark(buf, ns, i - 1, 0, {
+                virt_text = { { icon .. " ", hl } },
+                virt_text_pos = "inline",
+            })
+        end
     end,
 })
 
