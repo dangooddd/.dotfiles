@@ -124,38 +124,9 @@ function M.del(id)
     vim.api.nvim_set_hl(0, hl .. id, {})
 end
 
----@param refresh fun()
-function M.setup(refresh)
+function M.setup()
     vim.o.termguicolors = true
     local group = vim.api.nvim_create_augroup("Placeholders", { clear = true })
-
-    local function update_cell_size()
-        local request = esc .. "[16t"
-        if utils.detect_tmux() then
-            request = utils.wrap_tmux(request)
-        end
-
-        vim.tty.request(request, {}, function(response)
-            local h, w = response:match("^" .. esc .. "%[6;(%d+);(%d+)t$")
-            local width, height = tonumber(w), tonumber(h)
-
-            if not width or not height or width == 0 or height == 0 then
-                return
-            end
-
-            if width ~= M.cell.width or height ~= M.cell.height then
-                M.cell.width, M.cell.height = width, height
-                refresh()
-            end
-
-            return true
-        end)
-    end
-
-    vim.api.nvim_create_autocmd({ "UIEnter", "VimResized", "VimResume" }, {
-        group = group,
-        callback = update_cell_size,
-    })
 
     vim.api.nvim_create_autocmd("VimLeavePre", {
         group = group,

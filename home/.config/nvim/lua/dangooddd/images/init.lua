@@ -281,7 +281,7 @@ function M.latex(ctx)
 end
 
 function M.setup()
-    placeholders.setup(refresh)
+    placeholders.setup()
     local group = vim.api.nvim_create_augroup("Images", { clear = true })
 
     vim.api.nvim_create_autocmd("BufHidden", {
