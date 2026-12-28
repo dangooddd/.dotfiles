@@ -173,7 +173,9 @@ diffview.setup({
 })
 
 neogit.setup({
-    highlight = { italic = false },
+    commit_editor = { spell_check = false },
+    disable_context_highlighting = true,
+    highlight = vim.g.neogit_highlight,
     integrations = { diffview = true, fzf_lua = true },
     signs = {
         hunk = { collapsed, expanded },

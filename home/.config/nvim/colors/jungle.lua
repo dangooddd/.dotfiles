@@ -243,3 +243,28 @@ vim.g.terminal_color_12 = "#97BACC"
 vim.g.terminal_color_13 = "#B89CC1"
 vim.g.terminal_color_14 = "#63AFA0"
 vim.g.terminal_color_15 = "#F5F9EA"
+
+-- plugins
+hl("DiffviewFilePanelTitle", { fg = "#84B87E", bold = true })
+hl("DiffviewDiffUnifiedAddInline", { fg = "#E7EED3", bg = "#40593E" })
+hl("DiffviewDiffUnifiedDeleteInline", { fg = "#E7EED3", bg = "#65453D" })
+hl("NeogitHunkHeader", { link = "StatusLine" })
+hl("NeogitDiffAddInline", { link = "DiffviewDiffUnifiedAddInline" })
+hl("NeogitDiffDeleteInline", { link = "DiffviewDiffUnifiedDeleteInline" })
+
+vim.g.neogit_highlight = {
+    italic = false,
+    underline = false,
+    bg1 = "#1D261F",
+    bg2 = "#2D382E",
+    bg3 = "#556753",
+    grey = "#87967F",
+    white = "#D4DCC2",
+    red = "#DF867A",
+    orange = "#EDA665",
+    yellow = "#DAC05B",
+    green = "#84B87E",
+    cyan = "#63AFA0",
+    blue = "#97BACC",
+    purple = "#B89CC1",
+}
