@@ -48,12 +48,61 @@ vim.g.maplocalleader = " "
 vim.diagnostic.config({ virtual_text = true })
 
 --------------------------------------------------------------------------------
+-- Theme
+--------------------------------------------------------------------------------
+function _G.Tabline()
+    local s = ""
+
+    for i = 1, vim.fn.tabpagenr("$") do
+        local is_current = (i == vim.fn.tabpagenr())
+        local win = vim.fn.tabpagewinnr(i)
+        local buf = vim.fn.tabpagebuflist(i)[win]
+        local name = vim.api.nvim_buf_get_name(buf):gsub("/+$", "")
+        local close = vim.bo[buf].modified and " + " or " × "
+        name = name == "" and "[No Name]" or vim.fn.fnamemodify(name, ":t")
+
+        s = s .. " " .. (is_current and "%#TabLineSel#" or "%#TabLine#")
+        s = s .. "%" .. i .. "T"
+        s = s .. name .. "%" .. i .. "X" .. close
+        s = s .. "%" .. i .. "T"
+    end
+
+    return s .. "%#TabLineFill#%T"
+end
+
+function _G.Statusline()
+    local s = " %<%f %m%r%="
+    local progress = vim.ui.progress_status()
+    local diagnostic = vim.diagnostic.status()
+
+    if #progress > 0 then
+        s = s .. " " .. progress
+    end
+
+    if #diagnostic > 0 then
+        s = s .. " " .. diagnostic
+    end
+
+    return s .. " %l:%c %p%% "
+end
+
+vim.cmd("colorscheme jungle")
+vim.o.ruler = false
+vim.o.tabline = "%!v:lua.Tabline()"
+vim.o.statusline = "%!v:lua.Statusline()"
+
+local collapsed = "+"
+local expanded = "-"
+
+--------------------------------------------------------------------------------
 -- Plugins
 --------------------------------------------------------------------------------
 vim.pack.add({
     "https://github.com/nvim-mini/mini.icons",
     "https://github.com/neovim/nvim-lspconfig",
     "https://github.com/ibhagwan/fzf-lua",
+    "https://github.com/dlyongemallo/diffview-plus.nvim",
+    "https://github.com/NeogitOrg/neogit",
     "https://github.com/nvim-treesitter/nvim-treesitter",
     "https://github.com/MeanderingProgrammer/render-markdown.nvim",
     "https://github.com/mfussenegger/nvim-dap",
@@ -70,13 +119,14 @@ local icons = require("mini.icons")
 local treesitter = require("nvim-treesitter")
 local render = require("render-markdown")
 local fzf = require("fzf-lua")
+local diffview = require("diffview")
+local neogit = require("neogit")
 local dap = require("dap")
 local dapview = require("dap-view")
 
 local images = require("dangooddd.images")
 local utils = require("dangooddd.utils")
 local floaterm = require("dangooddd.terminal.floaterm")
-local lazygit = require("dangooddd.terminal.lazygit")
 local ipython = require("dangooddd.terminal.ipython")
 local opencode = require("dangooddd.terminal.opencode")
 
@@ -114,12 +164,30 @@ fzf.setup({
     },
 })
 
+diffview.setup({
+    signs = { fold_closed = collapsed, fold_open = expanded },
+    view = {
+        default = { layout = "diff1_inline" },
+        file_history = { layout = "diff1_inline" },
+    },
+})
+
+neogit.setup({
+    highlight = { italic = false },
+    integrations = { diffview = true, fzf_lua = true },
+    signs = {
+        hunk = { collapsed, expanded },
+        item = { collapsed, expanded },
+        section = { collapsed, expanded },
+    },
+})
+
 dapview.setup({
     auto_toggle = true,
     follow_tab = true,
     winbar = { controls = { enabled = true } },
     windows = { position = "below", size = 0.3 },
-    icons = { collapsed = "◇ ", expanded = "◆ " },
+    icons = { collapsed = collapsed .. " ", expanded = expanded .. " " },
 })
 
 dap.adapters = {
@@ -140,50 +208,6 @@ dap.configurations = {
         },
     },
 }
-
---------------------------------------------------------------------------------
--- Theme
---------------------------------------------------------------------------------
-function _G.Tabline()
-    local s = ""
-
-    for i = 1, vim.fn.tabpagenr("$") do
-        local is_current = (i == vim.fn.tabpagenr())
-        local win = vim.fn.tabpagewinnr(i)
-        local buf = vim.fn.tabpagebuflist(i)[win]
-        local name = vim.api.nvim_buf_get_name(buf):gsub("/+$", "")
-        local close = vim.bo[buf].modified and " + " or " X "
-        name = name == "" and "[No Name]" or vim.fn.fnamemodify(name, ":t")
-
-        s = s .. " " .. (is_current and "%#TabLineSel#" or "%#TabLine#")
-        s = s .. "%" .. i .. "T"
-        s = s .. name .. "%" .. i .. "X" .. close
-        s = s .. "%" .. i .. "T"
-    end
-
-    return s .. "%#TabLineFill#%T"
-end
-
-function _G.Statusline()
-    local s = " %<%f %m%r%="
-    local progress = vim.ui.progress_status()
-    local diagnostic = vim.diagnostic.status()
-
-    if #progress > 0 then
-        s = s .. " " .. progress
-    end
-
-    if #diagnostic > 0 then
-        s = s .. " " .. diagnostic
-    end
-
-    return s .. " %l:%c %p%% "
-end
-
-vim.cmd("colorscheme jungle")
-vim.o.ruler = false
-vim.o.tabline = "%!v:lua.Tabline()"
-vim.o.statusline = "%!v:lua.Statusline()"
 
 --------------------------------------------------------------------------------
 -- Keybinds / Commands
@@ -234,13 +258,14 @@ vim.keymap.set("n", "<leader>fl", fzf.live_grep)
 vim.keymap.set("n", "<leader>fz", fzf.builtin)
 vim.keymap.set("n", "<leader>fr", fzf.resume)
 
+vim.keymap.set("n", "<leader>gg", neogit.open)
+vim.keymap.set("n", "<leader>gd", diffview.toggle)
+
 vim.keymap.set("n", "<leader>dc", dap.continue)
 vim.keymap.set("n", "<leader>db", dap.toggle_breakpoint)
 vim.keymap.set("n", "<leader>do", dapview.toggle)
 
 vim.keymap.set({ "n", "t" }, [[<C-/>]], floaterm.toggle)
-vim.keymap.set({ "n", "t" }, "<C-g>", lazygit.toggle)
-vim.keymap.set("n", "<leader>gc", lazygit.close)
 
 vim.keymap.set("n", "<leader>jo", ipython.toggle)
 vim.keymap.set("n", "<leader>jc", ipython.close)
@@ -264,13 +289,6 @@ vim.api.nvim_create_autocmd("UIEnter", {
     once = true,
     callback = function()
         require("vim._core.ui2").enable()
-    end,
-})
-
-vim.api.nvim_create_autocmd({ "BufReadPost", "BufNewFile" }, {
-    pattern = "*/git-difftool.*/*",
-    callback = function(event)
-        vim.bo[event.buf].bufhidden = "wipe"
     end,
 })
 

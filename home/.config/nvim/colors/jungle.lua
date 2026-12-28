@@ -39,7 +39,7 @@ hl("MatchParen", { bg = "#2D382E" })
 hl("DiffAdd", { bg = "#2C3C2B" })
 hl("DiffChange", { bg = "#242625" })
 hl("DiffDelete", { bg = "#40312A" })
-hl("DiffText", { bg = "#37363A" })
+hl("DiffText", { bg = "#413E44" })
 
 -- spell
 hl("SpellBad", { undercurl = true, sp = "#DF867A" })

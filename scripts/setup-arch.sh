@@ -13,8 +13,8 @@ fi
 
 yay -S --needed --noconfirm \
     ttc-iosevka ttc-iosevka-aile ttc-iosevka-etoile \
-    pixi uv ty ruff fzf tmux neovim lazygit btop opencode \
-    ripgrep bash-completion pandoc-cli tree-sitter-cli \
+    pixi uv ty ruff fzf tmux neovim btop opencode \
+    ripgrep bash-completion tree-sitter-cli \
     ghostty flatpak wl-clipboard
 
 flatpak install -y \

@@ -9,5 +9,5 @@ if ! command -v pixi &> /dev/null; then
 fi
 
 pixi global install \
-    uv ty ruff fzf tmux nvim lazygit btop nodejs \
+    uv ty ruff fzf tmux nvim btop nodejs \
     imagemagick ripgrep opencode tree-sitter-cli
