@@ -276,8 +276,30 @@ vim.api.nvim_create_autocmd({ "BufReadPost", "BufNewFile" }, {
 
 vim.api.nvim_create_autocmd("FileType", {
     pattern = "directory",
-    callback = function()
+    callback = function(event)
         vim.wo[0][0].signcolumn = "no"
+
+        local function action(fcmd, dcmd)
+            local name = vim.fn.getline(".")
+            local path = vim.fn.shellescape(name, true)
+            local cmd  = vim.endswith(name, "/") and dcmd or fcmd
+            return ":!" .. cmd .. " " .. path
+        end
+
+        vim.keymap.set("n", "t", ":!touch ", { buf = event.buf })
+        vim.keymap.set("n", "m", ":!mkdir -p ", { buf = event.buf })
+
+        vim.keymap.set("n", "r", function()
+            return action("mv") .. " "
+        end, { buf = event.buf, expr = true })
+
+        vim.keymap.set("n", "c", function()
+            return action("cp", "cp -r") .. " "
+        end, { buf = event.buf, expr = true })
+
+        vim.keymap.set("n", "d", function()
+            return action("rm", "rm -rf")
+        end, { buf = event.buf, expr = true })
     end,
 })
 
