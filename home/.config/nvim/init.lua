@@ -169,6 +169,7 @@ diffview.setup({
     view = {
         default = { layout = "diff1_inline" },
         file_history = { layout = "diff1_inline" },
+        inline = { deletion_highlight = "full_width" },
     },
 })
 
