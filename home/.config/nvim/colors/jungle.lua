@@ -246,8 +246,8 @@ vim.g.terminal_color_15 = "#F5F9EA"
 
 -- plugins
 hl("DiffviewFilePanelTitle", { fg = "#84B87E", bold = true })
-hl("DiffviewDiffUnifiedAddInline", { fg = "#E7EED3", bg = "#40593E" })
-hl("DiffviewDiffUnifiedDeleteInline", { fg = "#E7EED3", bg = "#65453D" })
+hl("DiffviewDiffUnifiedAddInline", { bg = "#3E553C" })
+hl("DiffviewDiffUnifiedDeleteInline", { bg = "#61423B" })
 hl("NeogitHunkHeader", { link = "StatusLine" })
 hl("NeogitDiffAddInline", { link = "DiffviewDiffUnifiedAddInline" })
 hl("NeogitDiffDeleteInline", { link = "DiffviewDiffUnifiedDeleteInline" })
