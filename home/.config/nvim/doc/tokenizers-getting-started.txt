@@ -1,0 +1,394 @@
+*tokenizers-getting-started.txt*	Tokenizers documentation: getting started
+Version v1.0.1 — https://huggingface.co/docs/tokenizers/v1.0.1/en/
+
+==============================================================================
+GETTING STARTED                           *tokenizers-section-getting-started*
+
+
+----------------------------------------------------------------------------
+                                       *tokenizers-getting-started-javascript*
+Getting started with Tokenizers in JavaScript
+
+🤗 Tokenizers ships two JavaScript/TypeScript packages backed by the
+same Rust engine:
+
+Package          Runtime                        How it runs
+---------------  -----------------------------  ------------------------------
+tokenizers       Node.js, Bun, Deno             Native compiled Rust addon
+                                                (NAPI-RS) with multi-threading
+                                                and zero-copy typed arrays
+tokenizers-wasm  Browser (and WebAssembly       WebAssembly with SIMD128
+                 runtimes)                      acceleration
+
+`tokenizers-wasm` needs a browser with WebAssembly SIMD support. See
+|tokenizers-guides-wasm| for the minimum browser versions.
+
+INSTALLATION                         *getting-started-javascript-installation*
+
+>bash
+    npm install tokenizers
+<
+
+>bash
+    npm install tokenizers-wasm
+<
+
+LOAD A TOKENIZER                 *getting-started-javascript-load-a-tokenizer*
+
+Both packages load a `tokenizer.json` directly from the Hugging Face Hub
+with `Tokenizer.fromPretrained` or from an in-memory JSON string with
+`Tokenizer.fromJson`, automatically upgrading legacy `1.0` files on
+load:
+
+>typescript
+    import { Tokenizer } from "tokenizers";
+
+    // Download from the Hugging Face Hub (uses HF_TOKEN if set)
+    const tokenizer = await Tokenizer.fromPretrained("Qwen/Qwen3-0.6B");
+
+    // Or load from disk or a JSON string already in memory
+    // const tokenizer = Tokenizer.fromFile("tokenizer.json");
+    // const tokenizer = Tokenizer.fromJson(jsonString);
+<
+
+>typescript
+    import { Tokenizer } from "tokenizers-wasm";
+
+    // Download from the Hugging Face Hub (frees WASM memory at end of scope)
+    using tokenizer = await Tokenizer.fromPretrained("Qwen/Qwen3-0.6B");
+
+    // Or load from a JSON string you already fetched
+    // using tokenizer = Tokenizer.fromJson(jsonString);
+<
+
+The WebAssembly module initializes automatically on import. Garbage
+collection frees unreachable objects eventually, or you can release
+WebAssembly memory immediately with `using` or `tokenizer.free()`.
+
+To load a private or gated repo, pin a revision, or pass a custom
+`fetch`, see |tokenizers-guides-hub|.
+
+ENCODE TEXT TO TOKENS       *getting-started-javascript-encode-text-to-tokens*
+
+Both packages expose the same core encoding API. `encode` accepts a
+single string or a pair `[first, second]` and returns an `Encoding`
+whose fields (`ids`, `typeIds`, `attentionMask`) are `Uint32Array`s:
+
+>typescript
+    const encoding = tokenizer.encode("Hello, world!");
+    console.log(encoding.ids);           // Uint32Array [9707, 11, 1879, 0]
+    console.log(encoding.typeIds);       // 0 for first text, 1 for second in a pair
+    console.log(encoding.attentionMask); // 1 for real tokens, 0 for padding
+
+    // Encode a pair of texts
+    const pair = tokenizer.encode(["What is a tokenizer?", "It turns text into numbers."]);
+
+    // Encode a batch (can mix single texts and pairs) with padding enabled
+    const batch = tokenizer.encodeBatch(
+      ["Hello, world!", ["First sentence.", "Second sentence."]],
+      { padding: {} },
+    );
+
+    // Get the token strings directly
+    const tokens = tokenizer.tokenize("Hello, world!");
+<
+
+In `tokenizers-wasm`, you can also bind
+`using encoding = tokenizer.encode(...)` or call `encoding.free()` to
+release linear WebAssembly memory right away.
+
+DECODE TOKENS TO TEXT       *getting-started-javascript-decode-tokens-to-text*
+
+Use `decode` to turn token IDs back into readable text (skipping special
+tokens by default), or `decodeTokens` to inspect the raw vocabulary
+string for each ID (keeping special tokens by default):
+
+>typescript
+    const text = tokenizer.decode(encoding.ids);
+    console.log(text); // "Hello, world!"
+
+    // Keep special tokens in the output
+    const withSpecials = tokenizer.decode(encoding.ids, false);
+
+    // Raw vocabulary tokens without running the decoder
+    const rawTokens = tokenizer.decodeTokens(encoding.ids);
+    console.log(rawTokens); // ["Hello", ",", "Ġworld", "!"]
+<
+
+NEXT STEPS                             *getting-started-javascript-next-steps*
+
+- Explore padding, truncation, and token counting in
+  |tokenizers-guides-encoding|.
+- Manage WebAssembly memory and caching in |tokenizers-guides-wasm|.
+- Read the full |tokenizers-api-node| or |tokenizers-api-wasm|.
+
+----------------------------------------------------------------------------
+Getting started with Tokenizers in Python  *tokenizers-getting-started-python*
+
+This guide walks you through installing `tokenizers`, loading a
+tokenizer from the Hugging Face Hub, turning text into token IDs, and
+turning token IDs back into text.
+
+INSTALLATION                             *getting-started-python-installation*
+
+`tokenizers` supports Python 3.11+. Install it with `pip` or `uv`:
+
+>bash
+    pip install tokenizers
+<
+
+>bash
+    uv add tokenizers
+<
+
+  Building from source: ~
+
+  To build from source, you need the Rust toolchain
+  https://www.rust-lang.org/learn/get-started and `maturin`:
+
+  >bash
+      git clone https://github.com/huggingface/tokenizers
+      cd tokenizers/bindings/python
+      pip install maturin
+      maturin develop --release
+<
+
+LOAD A TOKENIZER                     *getting-started-python-load-a-tokenizer*
+
+Working with a tokenizer has two steps. A `Tokenizer` holds the editable
+configuration from `tokenizer.json`, and `Tokenizer.compile()` builds a
+read-only `CompiledTokenizer` that encodes and decodes.
+|tokenizers-guides-compiled-tokenizer| explains why.
+
+Load any tokenizer that has a `tokenizer.json` on the Hugging Face Hub
+with |tokenizers.Tokenizer.from_pretrained|:
+
+>python
+    from tokenizers import Tokenizer
+
+    # Download and cache tokenizer.json from the Hugging Face Hub
+    tokenizer = Tokenizer.from_pretrained("Qwen/Qwen3-0.6B")
+
+    # Compile the configuration into a fast, read-only tokenizer
+    compiled = tokenizer.compile()
+<
+
+You can also load a `tokenizer.json` from a local file or a JSON string:
+
+>python
+    tokenizer = Tokenizer.from_file("tokenizer.json")
+    compiled = tokenizer.compile()
+<
+
+To load a private or gated repo, pin a revision, or work offline, see
+|tokenizers-guides-hub|.
+
+ENCODE TEXT TO TOKENS           *getting-started-python-encode-text-to-tokens*
+
+Call |tokenizers.CompiledTokenizer.encode| to turn a string into an
+|tokenizers.Encoding|:
+
+>python
+    encoding = compiled.encode("Hello, world!")
+
+    print(encoding.ids)             # [9707, 11, 1879, 0]
+    print(encoding.type_ids)        # [0, 0, 0, 0]
+    print(encoding.attention_mask)  # [1, 1, 1, 1]
+<
+
+Here is what each field means:
+
+- `ids`: The token ID numbers your AI model takes as input.
+- `type_ids`: Identifies which sentence each token belongs to when
+  encoding a pair of texts (`0` for the first text, `1` for the second).
+- `attention_mask`: `1` for real tokens and `0` for padding tokens added
+  to equalize sequence lengths in a batch.
+
+                      *getting-started-python-pairs-batches-and-token-strings*
+Pairs, batches, and token strings
+
+Pass a tuple `(first, second)` to encode a pair of texts, or pass a list
+to |tokenizers.CompiledTokenizer.encode_batch| to encode many texts in
+parallel across CPU cores:
+
+>python
+    # Encode a pair of texts
+    pair = compiled.encode(("What is a tokenizer?", "It turns text into numbers."))
+
+    # Encode a batch in parallel
+    batch = compiled.encode_batch([
+        "First sentence.",
+        "Second sentence, slightly longer.",
+    ])
+
+    # If you only want the human-readable token strings
+    tokens = compiled.tokenize("Hello, world!")
+    print(tokens)  # ['Hello', ',', 'Ġworld', '!']
+<
+
+See |tokenizers-guides-encoding| for padding, truncation, and passing
+token IDs to PyTorch, NumPy, or JAX without a Python list.
+
+DECODE TOKENS TO TEXT           *getting-started-python-decode-tokens-to-text*
+
+Call |tokenizers.CompiledTokenizer.decode| to turn token IDs back into
+readable text:
+
+>python
+    text = compiled.decode(encoding.ids)
+    print(text)  # "Hello, world!"
+<
+
+By default, `decode` skips special tokens (such as `[CLS]`, `[SEP]`, or
+`<|endoftext|>`). Pass `skip_special_tokens=False` to keep them in the
+output:
+
+>python
+    text_with_specials = compiled.decode(encoding.ids, skip_special_tokens=False)
+<
+
+If you want the raw vocabulary string for each token ID without running
+the decoder, use |tokenizers.CompiledTokenizer.decode_tokens|:
+
+>python
+    print(compiled.decode_tokens(encoding.ids))  # ['Hello', ',', 'Ġworld', '!']
+<
+
+See |tokenizers-guides-decoding| for token-by-token streaming output
+with |tokenizers.CompiledTokenizer.decode_stream|.
+
+NEXT STEPS                                 *getting-started-python-next-steps*
+
+- Learn how text flows through a tokenizer in
+  |tokenizers-guides-pipeline|.
+- Edit components, add tokens, and save in |tokenizers-guides-build|.
+- Browse the full |tokenizers-api-python-tokenizer|.
+
+----------------------------------------------------------------------------
+Getting started with Tokenizers in Rust      *tokenizers-getting-started-rust*
+
+`tokenizers` is written in Rust, so the Rust crate is the reference
+implementation with full control over features, memory, and binary size.
+
+INSTALLATION                               *getting-started-rust-installation*
+
+Add `tokenizers` to your project. Enable the `http` feature if you want
+to download `tokenizer.json` files directly from the Hugging Face Hub:
+
+>bash
+    cargo add tokenizers@1.0.1 --features http
+<
+
+Or in your `Cargo.toml`:
+
+>toml
+    [dependencies]
+    tokenizers = { version = "1.0.1", features = ["http"] }
+<
+
+  Tip: ~
+
+  By default, `tokenizers` includes every model (`bpe`, `unigram`,
+  `wordpiece`, `wordlevel`), Unicode normalizers, multi-threaded
+  batching (`parallelism`), automatic legacy `1.0 → 2.0` conversion
+  (`convert`), and JSON serialization (`serialize`). If you need a much
+  smaller binary (e.g., BPE-only for edge deployment), see
+  |tokenizers-guides-rust-binary|.
+
+LOAD A TOKENIZER                       *getting-started-rust-load-a-tokenizer*
+
+With the `http` feature enabled, `from_pretrained` downloads, caches,
+and loads a model's `tokenizer.json` from the Hugging Face Hub:
+
+>rust
+    fn main() -> tokenizers::Result<()> {
+        // Download (or reuse cached) tokenizer.json from the Hugging Face Hub
+        let tokenizer = tokenizers::from_pretrained("Qwen/Qwen3-0.6B", None)?;
+
+        println!("Vocab size: {}", tokenizer.get_vocab_size(true));
+        Ok(())
+    }
+<
+
+To load from a local file, string, or bytes, use `from_file`,
+`from_str`, or `from_bytes`:
+
+>rust
+    let tokenizer = tokenizers::from_file("tokenizer.json")?;
+<
+
+Older `1.0` `tokenizer.json` files are upgraded automatically on load.
+If you disable the `convert` feature for a smaller build, only `2.0`
+files are accepted.
+
+To load a private or gated repo or pin a revision, see
+|tokenizers-guides-hub|.
+
+ENCODE TEXT TO TOKENS             *getting-started-rust-encode-text-to-tokens*
+
+Call `tokenizer.encode(inputs, &EncodeOptions::default()).wait()?` to
+encode a single string, a pair of strings, or a batch:
+
+>rust
+    use tokenizers::EncodeOptions;
+
+    fn main() -> tokenizers::Result<()> {
+        let tokenizer = tokenizers::from_pretrained("Qwen/Qwen3-0.6B", None)?;
+
+        // Encode a single text
+        let encodings = tokenizer
+            .encode("Hello, world!", &EncodeOptions::default())
+            .wait()?;
+        let ids = encodings[0].ids();
+        println!("IDs: {ids:?}");
+
+        // Encode a pair of texts
+        let pair = tokenizer
+            .encode(("What is a tokenizer?", "It turns text into numbers."), &EncodeOptions::default())
+            .wait()?;
+        println!("Type IDs: {:?}", pair[0].type_ids());
+
+        // Encode a batch in parallel across CPU cores
+        let batch = tokenizer
+            .encode(vec!["First sentence.", "Second sentence."], &EncodeOptions::default())
+            .wait()?;
+        println!("Encoded {} items", batch.len());
+
+        Ok(())
+    }
+<
+
+`encode` returns an `EncodeHandle`. Calling `.wait()?` collects all
+encodings in input order; you can also iterate over the handle directly
+to stream encodings as worker threads finish them. Each item is an
+`(input_index, Result<Encoding>)`, in completion order.
+
+DECODE TOKENS TO TEXT             *getting-started-rust-decode-tokens-to-text*
+
+Turn token IDs back into readable text with `decode`, `decode_batch`, or
+inspect raw vocabulary strings with `decode_tokens`, passing a
+`DecodeOptions`:
+
+>rust
+    use tokenizers::DecodeOptions;
+
+    let text = tokenizer.decode(ids, &DecodeOptions::default())?; // skips special tokens
+    println!("Decoded: {text}");
+
+    let tokens = tokenizer.decode_tokens(ids, &DecodeOptions::keep_specials()); // keeps special tokens
+    println!("Tokens: {tokens:?}");
+<
+
+For token-by-token streaming output (for example, printing tokens as an
+LLM generates them), use `tokenizer.decode_stream(...)` (which returns a
+`tokenizers::DecodeStream`). See |tokenizers-guides-decoding|.
+
+NEXT STEPS                                   *getting-started-rust-next-steps*
+
+- Configure padding and truncation in |tokenizers-guides-encoding|.
+- Shrink your binary with Cargo feature flags in
+  |tokenizers-guides-rust-binary|.
+- Browse the |tokenizers-api-rust| or full rustdoc on docs.rs/tokenizers
+  https://docs.rs/tokenizers/latest/tokenizers/.
+
+ vim:tw=78:ts=8:ft=help:norl:

@@ -1,0 +1,1256 @@
+*torchtitan-components.txt*	TorchTitan documentation: components
+Version 23b730648d70 — https://github.com/pytorch/torchtitan
+
+==============================================================================
+COMPONENTS                                     *torchtitan-section-components*
+
+
+----------------------------------------------------------------------------
+                                   *torchtitan-components-checkpointer-readme*
+How to use checkpointing in `torchtitan`
+
+You may want to enable checkpointing in `torchtitan` for better fault
+tolerance during training, or to enable easier importing and exporting of
+weights between `torchtitan` and other libraries. `torchtitan` offers
+varying degrees of support for other checkpoint formats which are listed
+further below.
+
+*torchtitan-a-general-guide-to-use-checkpoints-during-training*
+A GENERAL GUIDE TO USE CHECKPOINTS DURING TRAINING
+
+1. ENABLE CHECKPOINTING In your recipe function, configure the checkpoint
+   settings:
+
+>python
+    checkpointer=CheckpointManager.Config(
+        interval=500,
+    ),
+<
+
+Checkpointing is configured in the recipe rather than on the CLI.
+
+2. SAVE MODEL ONLY By setting `last_save_model_only` to `True`, the
+   checkpoint will only contain the model and exclude the optimizer state
+   and extra train states, resulting in a smaller checkpoint size.
+
+>python
+    checkpointer=CheckpointManager.Config(
+        interval=500,
+        last_save_model_only=True,
+    ),
+<
+
+This final save cannot restore training, so it is written as an export under
+`exports/` rather than next to the resumable checkpoints. Automatic resume
+only considers `step-N` directories, so rerunning with a larger
+`training.steps` continues from the newest full checkpoint:
+
+>text
+    checkpoint/
+    |-- step-500/          # full checkpoint, resumable
+    |-- step-1000/         # full checkpoint, resumable
+    `-- exports/
+        `-- step-1200/     # final model-only save (training.steps=1200)
+<
+
+To load an export, set `initial_load_path` to it (e.g.
+`.../checkpoint/exports/step-1200`); `initial_load_model_only` defaults to
+`True`. Run it from a job whose `checkpointer.folder` holds no `step-N`;
+otherwise the newest `step-N` is loaded and `initial_load_path` is ignored.
+A seed checkpoint stays at `step-0`.
+
+3. CHOOSE DESIRED EXPORT PRECISION The default model states are in
+   `float32`. You can choose to export the checkpoint in a lower precision
+   format such as `bfloat16`.
+
+>python
+    checkpointer=CheckpointManager.Config(
+        interval=500,
+        last_save_model_only=True,
+        export_dtype="bfloat16",
+    ),
+<
+
+4. EXCLUDING SPECIFIC KEYS FROM CHECKPOINT LOADING In some cases, you may
+   want to partially load from a previous-trained checkpoint and modify
+   certain settings, such as the number of GPUs or the current step. To
+   achieve this, you can use the `exclude_from_loading` parameter to specify
+   which keys should be excluded from loading.
+
+>python
+    checkpointer=CheckpointManager.Config(
+        exclude_from_loading=["dataloader", "lr_scheduler"],
+    ),
+<
+
+The weight EMA (`optim.ema`) keeps one copy per entry of `decays` (fixed
+decay) and `half_life_fractions` (half-life schedule). Each copy is saved
+under the `"ema"` key as `ema.state.<fqn>.ema_params.<ema_key>`, where the
+key is derived from the value, e.g. `decay_0p999` or `half_life_0p05`.
+
+>python
+    optim=Optim.Config(
+        ema=EMA.Config(decays=[0.999, 0.9999], half_life_fractions=[0.05]),
+    ),
+<
+
+Turning on the weight EMA part-way through a run, or adding an entry to
+`decays`/`half_life_fractions`, needs the same escape hatch: the existing
+checkpoint has no matching EMA keys, so loading it fails until you exclude
+`"ema"` once, after which every EMA copy cold-starts from the loaded
+weights.
+
+>python
+    checkpointer=CheckpointManager.Config(
+        exclude_from_loading=["ema"],   # only for the first resume after enabling EMA
+    ),
+<
+
+Remove it again afterwards. Left in place it cold-starts the EMA on every
+later resume, discarding all EMA history each time (this is logged as a
+warning).
+
+5. EXAMPLE CHECKPOINT CONFIGURATION
+
+>python
+    checkpointer=CheckpointManager.Config(
+        interval=10,
+        load_step=5,
+        last_save_model_only=True,
+        export_dtype="bfloat16",
+    ),
+<
+
+A more exhaustive and up-to-date list of checkpoint config options can be
+found in `torchtitan/components/checkpointer/base.py`
+(`BaseCheckpointManager.Config`). That includes `async_mode`: the DCP
+manager supports all three modes, and `TorchCheckpointingManager` supports
+`disabled` and `async_with_pinned_mem`.
+
+*torchtitan-remote-storage-with-torchcheckpointingmanager*
+REMOTE STORAGE WITH `TorchCheckpointingManager`
+
+`TorchCheckpointingManager` can keep checkpoints on a remote store through
+fsspec. Point `folder` at a URI and install its driver, e.g. `gcsfs` for
+`gs://`:
+
+>python
+    checkpointer=TorchCheckpointingManager.Config(
+        folder="gs://my-bucket/run-1/checkpoint",
+        interval=500,
+    ),
+<
+
+Only `gs://` is verified. A URI that carries a host or port, such as
+`hdfs://host:8020/path`, is not supported: the host would be read as part of
+the path.
+
+Interval saves, the final save, resume, `keep_latest_k` retention, Hugging
+Face export (`last_save_in_hf`), and Hugging Face load
+(`initial_load_in_hf`) all go through the remote store. `initial_load_path`
+may be on other storage than `folder`, and a local `hf_assets_path` works
+with a remote `folder`, e.g. HF weights on local disk with checkpoints on
+`gs://`.
+
+Keep `hf_assets_path` on local disk, and include the safetensors index even
+when the weights are remote:
+
+>bash
+    python scripts/download_hf_assets.py --repo_id <repo_id> --assets \
+      tokenizer index
+<
+
+State dict adapters read `model.safetensors.index.json` from
+`hf_assets_path`, not from `initial_load_path`. Pass
+`--revision <commit_hash>` to get the tokenizer and index that match your
+weights. The script prints the commit it uses for a branch or tag. Use a
+separate `--local_dir` for each revision to avoid mixing files.
+
+On GCS, use a bucket with hierarchical namespace (HNS). On a flat bucket a
+checkpoint is committed by copying each object, so a job preempted
+mid-commit can leave a `step-N` that resume selects and fails to load.
+
+*torchtitan-fake-process-groups-with-torchcheckpointingmanager*
+FAKE PROCESS GROUPS WITH `TorchCheckpointingManager`
+
+Under a fake process group (`--comm.backend fake` or `real_pp_fake_spmd`),
+each process saves its own shards as a one-rank checkpoint in
+`<folder>/rank_<r>/step-N`, where `r` is its logical rank, and runs
+`keep_latest_k` retention on that folder. A native `initial_load_path`
+raises `ValueError`. Hugging Face loads work.
+
+*torchtitan-checkpointer-leaving-base-weights-out-of-checkpoints*
+LEAVING BASE WEIGHTS OUT OF CHECKPOINTS
+
+`checkpointer.model_param_checkpoint_type_map` is a
+`CallableFunction.Config` whose function maps a parameter's canonical FQN to
+a `ParamCheckpointType`: where the parameter is loaded from and saved to. It
+requires a base: `initial_load_path`, or `hf_assets_path` with
+`initial_load_in_hf=True`.
+
+ParamCheckpointType  Saved in      Fresh start    Resume loads   Example
+                     step          loads it from  it from
+                     checkpoints
+-------------------  ------------  -------------  -------------  -------------
+BASE                 no            base           base           frozen
+                                                                 pretrained
+                                                                 weights
+CHECKPOINT           yes           base           checkpoint     pretrained
+                                                                 weights that
+                                                                 are trained
+NEW                  yes           (keeps its     checkpoint     LoRA adapters
+                                   initial
+                                   value)
+
+Buffers are saved in step checkpoints and read by every base load, so a
+fresh start takes them from the base and a resume from the checkpoint. Step
+checkpoints also hold the optimizer and other training state. For a LoRA
+model this keeps the frozen base weights out of every checkpoint:
+
+>python
+    lora = LoRATransform(rank=8, trainable_modules=["vision_encoder"])
+    config.checkpointer.model_param_checkpoint_type_map = CallableFunction.Config(
+        fn=lora.param_checkpoint_type
+    )
+    config = apply_transforms(config, [lora])
+<
+
+`LoRATransform.param_checkpoint_type` puts the adapters in `NEW`, the
+`trainable_modules` in `CHECKPOINT`, and the rest in `BASE`.
+
+>text
+    fresh start:  base (all but NEW)                   -> train -> step-500/
+    resume:       base (BASE), then step-500/ (the rest)
+                                                       -> train -> step-1000/
+<
+
+- Loads from a native base and from step checkpoints are strict: a missing
+  key raises. For an HF base, the load covers the keys that the state dict
+  adapter's `to_hf` maps.
+- A base without the `NEW` keys (e.g. without LoRA keys) can start and
+  resume the run.
+- The base must stay present and unchanged. Nothing checks it.
+- Model-only exports (`last_save_model_only`), including the default seed
+  checkpoint, keep every parameter.
+- A step-0 seed checkpoint in the folder cannot be loaded and raises: it
+  holds the initial weights, which would override the base. The base
+  supplies the initial weights.
+- Do not change `model_param_checkpoint_type_map` within one checkpoint
+  folder: a parameter moved from `CHECKPOINT` to `BASE` takes the base
+  value, and its trained value is ignored.
+- Building the checkpointer raises if a trainable parameter is in `BASE`,
+  since its training would be lost on resume, or if there is no base.
+- State that changes without gradients must be a buffer, or a `CHECKPOINT`
+  or `NEW` parameter.
+
+        *torchtitan-components-checkpointer-readme-creating-a-seed-checkpoint*
+CREATING A SEED CHECKPOINT
+
+Sometimes one needs to create a seed checkpoint to initialize a model from
+step 0. E.g. it is hard, if not impossible, for meta initialization on
+multiple devices to reproduce the initialization on a single device. A seed
+checkpoint does initialization of the model on a single CPU, and can be
+loaded from another job on an arbitrary number of GPUs via DCP resharding.
+
+To create a seed checkpoint, define a recipe with
+`create_seed_checkpoint=True`, a non-`None` `checkpointer`, and every
+parallelism degree set to 1. Then run that configuration on one device.
+
+                *torchtitan-components-checkpointer-readme-conversion-support*
+CONVERSION SUPPORT
+
+HuggingFace            *torchtitan-components-checkpointer-readme-huggingface*
+
+`torchtitan` offers two ways to work with Hugging Face models: either by
+directly saving and loading a Hugging Face checkpoint during training, or by
+using an example conversion script to directly reformat the model weights on
+cpu.
+
+1. You can directly save Hugging Face model weights during training by
+   setting `checkpointer.last_save_in_hf` and
+   `checkpointer.last_save_model_only` in the recipe. The final save is
+   written to `<checkpointer.folder>/exports/step-<N>`. To directly load a
+   `torchtitan` training session from a Hugging Face safetensors file, set
+   `checkpointer.initial_load_in_hf`, and set either `hf_assets_path` or
+   `checkpointer.initial_load_path` to the directory containing the Hugging
+   Face checkpoint. `checkpointer.initial_load_path` overrides
+   `hf_assets_path` if both are set. If `checkpointer.folder` already
+   contains a valid checkpoint, training resumes from that folder and
+   ignores `initial_load_in_hf` / `initial_load_path` (fault-tolerance
+   restart), except for the `BASE` parameters of
+   `checkpointer.model_param_checkpoint_type_map`. The first run (empty
+   folder) uses the initial load.
+2. To directly reformat the weights without the need to run a training loop,
+   run the corresponding conversion script. The naming scheme is
+   `torchtitan`-centric, e.g. convert_from_hf means convert hf->tt.
+   `convert_ema_to_hf` exports the EMA weights instead of the trained ones,
+   from the same checkpoint; it takes the same arguments plus `--ema_key` to
+   pick one EMA copy (e.g. `--ema_key half_life_0p05`; optional when the
+   checkpoint holds a single copy), and errors out if the checkpoint holds
+   no EMA state. Note that `last_save_model_only` (the default) writes only
+   model weights at the last step, so export the EMA from an interval
+   checkpoint, or set it to `False`.
+
+>bash
+    python ./scripts/checkpoint_conversion/convert_from_hf.py <input_dir> \
+      <output_dir> --model_name <model_name> --model_flavor <model_flavor>
+    python ./scripts/checkpoint_conversion/convert_to_hf.py <input_dir> \
+      <output_dir> --hf_assets_path ./assets/hf/Llama-3.1-8B --model_name \
+      <model_name> --model_flavor <model_flavor>
+    python ./scripts/checkpoint_conversion/convert_ema_to_hf.py <input_dir> \
+      <output_dir> --hf_assets_path ./assets/hf/Llama-3.1-8B --model_name \
+      <model_name> --model_flavor <model_flavor> --ema_key <ema_key>
+    # e.g.
+    python ./scripts/checkpoint_conversion/convert_from_hf.py \
+      ~/.cache/huggingface/hub/models--meta-llama--Meta-Llama-3-8B/snapshots/8cde5ca8380496c9a6cc7ef3a8b46a0372a1d920/ \
+      ./initial_load_path/ --model_name llama3 --model_flavor 8B
+<
+
+Torch                        *torchtitan-components-checkpointer-readme-torch*
+
+This guide will walk you through the steps required to convert a checkpoint
+from `torchtitan` so that it can be loaded into pt format.
+
+1. CHECKPOINT CONFIGURATION
+
+>python
+    checkpointer=CheckpointManager.Config(
+        interval=10,
+        last_save_model_only=True,
+        export_dtype="bfloat16",
+    ),
+<
+
+2. SAVE THE FINAL CHECKPOINT
+   Once the above have been set, the final checkpoint at the end of the
+   training step will consist of model only with the desired export dtype.
+   However, if the final step has not been reached yet, full checkpoints
+   will still be saved so that training can be resumed.
+3. CONVERT SHARDED CHECKPOINTS TO A SINGLE FILE
+   Finally, once you have obtained the last checkpoint, you can use the
+   following command to convert the sharded checkpoints to a single .pt
+   file.
+
+>bash
+    python -m torch.distributed.checkpoint.format_utils dcp_to_torch \
+      torchtitan/outputs/checkpoint/exports/step-1000 checkpoint.pt
+<
+
+That's it. You have now successfully converted a sharded `torchtitan`
+checkpoint for use with pytorch formats.
+
+----------------------------------------------------------------------------
+Datasets                                   *torchtitan-components-data-readme*
+
+TorchTitan uses one Grain-based data pipeline for text pretraining, SFT, and
+image training. Mental model:
+
+>text
+    1. Define a source (e.g. jsonl):
+        class: SourceConfig
+        output: RandomAccessDataSource | IterDataset
+
+    2. Define a dataset (filter/process applied to the source):
+        class: SingleDatasetConfig
+        does:   pre-filter -> process -> post-filter
+        output: MapDataset | IterDataset
+
+    3. Compose datasets (optional):
+        class: e.g. FirstFitPackingConfig(dataset=DatasetMixConfig(...))
+        input:  one or more child DatasetConfig values
+        does:   mix, concatenate, and/or pack
+        output: MapDataset | IterDataset
+
+    4. Dataloader:
+        runtime: GrainDataLoader
+        config:  GrainDataLoader.Config
+        input:  MapDataset | IterDataset
+        does:   convert to iterable if needed -> batch -> collate -> prefetch
+        output: TrainingMicrobatch
+
+    5. Trainer:
+        input: TrainingMicrobatch
+        does:  model forward and backward
+<
+
+----------------------------------------------------------------------------
+Text Pretraining          *torchtitan-components-data-readme-text-pretraining*
+
+LOCAL JSONL                    *torchtitan-components-data-readme-local-jsonl*
+
+Each non-empty line must contain one JSON object:
+
+>json
+    {"title": "First", "body": "The first document."}
+    {"title": "Second", "body": "The second document."}
+<
+
+>python
+    from torchtitan.components.data import (
+        ConcatThenSplitPackingConfig,
+        GrainDataLoader,
+        IndexedJsonlSource,
+        SingleDatasetConfig,
+    )
+    from torchtitan.components.data.text_datasets import TextProcessor
+
+
+    def article_text(row):
+        return row["title"] + "\n\n" + row["body"]
+
+
+    books_ds = SingleDatasetConfig(
+        source=IndexedJsonlSource.Config(
+            patterns=(
+                "/datasets/books/*.jsonl",
+            ),
+        ),
+        processor=TextProcessor.Config(text_fn=article_text),
+        post_filters=(lambda sample: sample is not None,),
+    )
+
+    books_packed_ds = ConcatThenSplitPackingConfig(dataset=books_ds)
+
+    config.dataloader = GrainDataLoader.Config(
+        dataset=books_packed_ds,
+    )
+<
+
+HUGGING FACE SOURCES  *torchtitan-components-data-readme-hugging-face-sources*
+
+Use random access for a materialized dataset:
+
+>python
+    from torchtitan.components.data import HuggingFaceRandomAccessSource
+
+    source = HuggingFaceRandomAccessSource.Config(
+        path="openai/gsm8k",
+        name="main",
+        split="train",
+    )
+<
+
+Use streaming when the corpus should not be materialized:
+
+>python
+    from torchtitan.components.data import HuggingFaceStreamingSource
+
+    source = HuggingFaceStreamingSource.Config(
+        path="allenai/c4",
+        name="en",
+        split="train",
+    )
+<
+
+        *torchtitan-components-data-readme-hub-rate-limits-on-multi-node-jobs*
+Hub rate limits on multi-node jobs
+
+Streaming `allenai/c4` from the Hub happens at trainer init: every rank
+calls `datasets.load_dataset`. A large job (for example 48 nodes) can hit
+Hugging Face HTTP 429.
+
+Download the dataset once onto shared storage, then point `path` at that
+directory. `HuggingFaceStreamingSource.Config.path` and
+`HuggingFaceRandomAccessSource.Config.path` accept a Hub id or a local
+directory that `datasets.load_dataset` accepts.
+
+Recipes use the `en` config. Download that subset (plus `README.md`, which
+declares the config) rather than the full multilingual dump.
+
+>bash
+    huggingface-cli download allenai/c4 --repo-type dataset --include "en/*" --include "README.md" --local-dir /datasets/c4
+<
+
+>python
+    from huggingface_hub import snapshot_download
+
+    snapshot_download(
+        repo_id="allenai/c4",
+        repo_type="dataset",
+        allow_patterns=["en/*", "README.md"],
+        local_dir="/datasets/c4",
+    )
+<
+
+Recipes such as `llama3_8b` use
+`ConcatThenSplitPackingConfig(dataset=DATASETS["c4"])`. Replace the source
+path, or construct the source directly:
+
+>python
+    from dataclasses import replace
+
+    from torchtitan.components.data import HuggingFaceStreamingSource
+    from torchtitan.components.data.text_datasets import DATASETS
+
+    c4 = DATASETS["c4"]
+    c4 = replace(c4, source=replace(c4.source, path="/datasets/c4"))
+
+    source = HuggingFaceStreamingSource.Config(
+        path="/datasets/c4",
+        name="en",
+        split="train",
+    )
+<
+
+If the corpus is fully materialized, use `HuggingFaceRandomAccessSource`
+with the same `path`, `name`, and `split`.
+
+Optionally export `HF_TOKEN` or `HUGGING_FACE_HUB_TOKEN` for authenticated
+Hub quota. A token does not remove the need to pre-download on large
+clusters.
+
+Debug recipes already use `DATASETS["c4_test"]` (local JSON under
+`tests/assets/c4_test/`) and do not hit the Hub.
+
+*torchtitan-data-adding-your-own-source-example-pretokenized-data*
+ADDING YOUR OWN SOURCE -- EXAMPLE: PRETOKENIZED DATA
+
+This example uses token offsets to expose one pretokenized document per
+index, then reuses the normal processing and packing configs.
+
+>python
+    from dataclasses import dataclass
+
+    import numpy as np
+
+    from torchtitan.components.data import (
+        ConcatThenSplitPackingConfig,
+        DatasetBuildContext,
+        DatasetIterationPolicy,
+        RandomAccessDataSource,
+        SampleProcessor,
+        SingleDatasetConfig,
+        TextSequence,
+    )
+    from torchtitan.config import Configurable
+
+
+    class PretokenizedMemmapSource(Configurable, RandomAccessDataSource):
+        @dataclass(kw_only=True, slots=True)
+        class Config(Configurable.Config):
+            tokens_path: str
+            document_offsets_path: str
+
+        def __init__(self, config: Config):
+            self.tokens = np.memmap(config.tokens_path, dtype=np.uint32, mode="r")
+            self.offsets = np.load(config.document_offsets_path)
+
+        def __len__(self):
+            return len(self.offsets) - 1
+
+        def __getitem__(self, index):
+            start, end = self.offsets[index : index + 2]
+            return np.asarray(self.tokens[start:end], dtype=np.int64)
+
+
+    class TokensToTextSequence(SampleProcessor):
+        @dataclass(kw_only=True, slots=True)
+        class Config(SampleProcessor.Config):
+            pass
+
+        def __init__(self, config: Config, *, context: DatasetBuildContext):
+            del config, context
+
+        def __call__(self, token_ids, rng):
+            del rng
+            if len(token_ids) < 2:
+                return None
+            return TextSequence(
+                input_ids=token_ids[:-1],
+                labels=token_ids[1:],
+            )
+
+
+    token_documents_ds = SingleDatasetConfig(
+        source=PretokenizedMemmapSource.Config(
+            tokens_path="tokens.bin",
+            document_offsets_path="document_offsets.npy",
+        ),
+        processor=TokensToTextSequence.Config(),
+        post_filters=(lambda sample: sample is not None,),
+    )
+
+    packed_tokens_ds = ConcatThenSplitPackingConfig(
+        dataset=token_documents_ds,
+    )
+<
+
+----------------------------------------------------------------------------
+SFT                                    *torchtitan-components-data-readme-sft*
+
+SFT changes the processor and packing policy, not the loader:
+
+>python
+    from torchtitan.components.data import (
+        FirstFitPackingConfig,
+        GrainDataLoader,
+        HuggingFaceRandomAccessSource,
+        SingleDatasetConfig,
+    )
+    from torchtitan.components.data.text_datasets import ChatProcessor
+
+
+    def gsm8k_messages(row):
+        return [
+            {"role": "user", "content": row["question"]},
+            {"role": "assistant", "content": row["answer"]},
+        ]
+
+
+    gsm8k_ds = SingleDatasetConfig(
+        source=HuggingFaceRandomAccessSource.Config(
+            path="openai/gsm8k",
+            name="main",
+            split="train",
+        ),
+        processor=ChatProcessor.Config(messages_fn=gsm8k_messages),
+        post_filters=(lambda sample: sample is not None,),
+    )
+
+    gsm8k_packed_ds = FirstFitPackingConfig(dataset=gsm8k_ds)
+
+    config.dataloader = GrainDataLoader.Config(
+        dataset=gsm8k_packed_ds,
+    )
+<
+
+Without a renderer, `ChatProcessor` applies the tokenizer's chat template to
+a single-turn `[user, assistant]` pair, creates next-token input and label
+pairs, and sets prompt labels to `IGNORE_INDEX`. It locates the
+prompt/response boundary by rendering the prompt with
+`add_generation_prompt=True` and requiring that to be an exact token prefix
+of the full render, raising a `ValueError` when it is not. Templates that
+rewrite earlier turns, or turn separators that only merge in context, break
+that assumption.
+
+For multi-turn conversations, select the model's renderer explicitly:
+
+>python
+    from renderers import Qwen3RendererConfig
+
+    from torchtitan.components.renderer import from_renderers
+
+    processor = ChatProcessor.Config(
+        messages_fn=lambda row: row["messages"],
+        renderer=from_renderers(Qwen3RendererConfig()),
+    )
+<
+
+The renderer uses TorchTitan's loaded tokenizer and returns tokens with a
+loss mask in one pass. The mask supervises model-generated tokens, including
+turn terminators, and excludes prompt tokens and template scaffolding.
+Conversations must end with an assistant message. Each conversation is one
+sample; packing resets positions between conversations, not between turns.
+Samples exceeding `max_context_length` are dropped whole.
+
+Formatting and reasoning retention follow the selected renderer. For
+example, Qwen3 omits reasoning from assistant turns before the last user
+query. Those omitted tokens receive no loss. To train on each turn's
+reasoning, prepare separate conversation prefixes in the source dataset.
+`thinking_retention` controls the renderer's rollout bridging, not the full
+renders used here.
+
+----------------------------------------------------------------------------
+Mixing datasets            *torchtitan-components-data-readme-mixing-datasets*
+
+Keep each weight next to its dataset:
+
+>python
+    from torchtitan.components.data import DatasetMixConfig, WeightedDataset
+
+    # `books_ds` and `code_ds` are SingleDatasetConfig values.
+    pretraining_mix_ds = DatasetMixConfig(
+        datasets=(
+            WeightedDataset(dataset=books_ds, weight=0.75),
+            WeightedDataset(dataset=code_ds, weight=0.25),
+        ),
+    )
+<
+
+Examples use probabilities that sum to `1.0`, but any positive relative
+weights are accepted and normalized internally. `weight=0.75` next to
+`weight=0.25` means the first dataset is drawn three times as often.
+
+*torchtitan-before-packing-when-weights-should-count-documents*
+Mix documents before packing when weights should count documents
+
+>python
+    packed_pretraining_ds = ConcatThenSplitPackingConfig(
+        dataset=pretraining_mix_ds,
+    )
+<
+
+*torchtitan-mixing-when-weights-should-count-fixed-length-rows*
+Pack each child before mixing when weights should count fixed-length rows
+
+>python
+    books_packed_ds = ConcatThenSplitPackingConfig(dataset=books_ds)
+    code_packed_ds = ConcatThenSplitPackingConfig(dataset=code_ds)
+
+    token_ratio_mix_ds = DatasetMixConfig(
+        datasets=(
+            WeightedDataset(dataset=books_packed_ds, weight=0.67),
+            WeightedDataset(dataset=code_packed_ds, weight=0.33),
+        ),
+    )
+<
+
+Automatic adjustment from observed document or supervised-token counts is
+not implemented. A custom mix can maintain per-dataset moving averages and
+rebalance its weights.
+
+Concatenate datasets  *torchtitan-components-data-readme-concatenate-datasets*
+
+Use concatenation to treat finite datasets as one corpus. Every row appears
+once; dataset sizes determine their proportions. Use mixing instead for
+explicit weights or streaming datasets.
+
+>python
+    from torchtitan.components.data import DatasetConcatConfig
+
+    pretraining_corpus_ds = DatasetConcatConfig(
+        datasets=(books_ds, code_ds, math_ds),
+    )
+<
+
+To include every row from one finite dataset multiple times per epoch,
+repeat that child in the concatenation:
+
+>python
+    pretraining_corpus_ds = DatasetConcatConfig(
+        datasets=(books_ds,) * 3 + (code_ds, math_ds),
+    )
+<
+
+Every `books_ds` row now appears three times in the combined finite index
+space. With `shuffle=True`, TorchTitan shuffles that combined index space
+before DP sharding.
+
+Each child is built with seed `seed + index`, the same as mixed children, so
+repeated copies make independent draws in random processors (for example
+augmentation or random cropping). Inserting or reordering a child therefore
+changes the draws of every later child.
+
+Use mixing instead when the desired behavior is relative source-selection
+frequency rather than exact finite duplication:
+
+>python
+    pretraining_mix_ds = DatasetMixConfig(
+        datasets=(
+            WeightedDataset(dataset=books_ds, weight=0.6),
+            WeightedDataset(dataset=code_ds, weight=0.2),
+            WeightedDataset(dataset=math_ds, weight=0.2),
+        ),
+    )
+<
+
+`GrainDataLoader.Config(repeat=True)` repeats the complete concatenated or
+mixed dataset; it does not change one child's relative contribution.
+
+----------------------------------------------------------------------------
+                *torchtitan-components-data-readme-images-and-multimodal-data*
+Images and multimodal data
+
+Images use the same source, dataset, loader, sharding, and checkpoint
+contracts. Their processors preserve modality-specific sample dictionaries,
+and their collators create model-specific batches.
+
+Image and video preprocessing is fixed by the model, like the tokenizer: set
+`Trainer.Config.vision_processor` from the model's settings next to its
+special tokens, e.g.
+`VisionProcessor.Config(**QWEN3_5_VISION_PROCESSOR_KWARGS)`. Its `resize`
+rule sizes images and its `video_resize` rule sizes video frames (None: the
+model takes no video). The trainer builds it once and hands it to the
+dataloader. The dataset's sample processor decodes, resizes and normalizes
+each image with it (`resize_and_normalize`, or `resize_and_normalize_video`
+for decoded frames); the collator cuts the microbatch's images and videos
+into patches with it (`patchify`).
+
+Example for Qwen multimodal:
+
+>python
+    from torchtitan.components.data import (
+        GrainDataLoader,
+        HuggingFaceStreamingSource,
+        SingleDatasetConfig,
+    )
+    from torchtitan.components.data.multimodal.vision_processor import VisionProcessor
+    from torchtitan.components.data.multimodal.mm_collator import MultiModalCollator
+    from torchtitan.components.data.multimodal.mm_datasets import (
+        MMSamplePackingConfig,
+        VisionSampleProcessor,
+        _process_cc12_wd_sample,
+    )
+    from torchtitan.models.qwen3_5 import QWEN3_5_VISION_PROCESSOR_KWARGS
+
+    mm_processor = VisionSampleProcessor.Config(
+        sample_processor=_process_cc12_wd_sample,
+    )
+
+    mm_ds = SingleDatasetConfig(
+        source=HuggingFaceStreamingSource.Config(
+            path="pixparse/cc12m-wds",
+            split="train",
+        ),
+        processor=mm_processor,
+        post_filters=(lambda sample: sample is not None,),
+    )
+
+    packed_mm_ds = MMSamplePackingConfig(
+        dataset=mm_ds,
+        num_packing_bins=8,
+    )
+
+    config.vision_processor = VisionProcessor.Config(**QWEN3_5_VISION_PROCESSOR_KWARGS)
+    config.dataloader = GrainDataLoader.Config(
+        dataset=packed_mm_ds,
+        collator=MultiModalCollator.Config(),
+        streaming_shuffle_buffer_size=128,
+    )
+<
+
+The collator builds 3D M-RoPE positions (`mrope_positions`) when the model's
+image tokens take them, as Qwen3.5's do
+(`MultimodalModel.Config.uses_mrope_positions`); the trainer passes that to
+the dataloader.
+
+`num_packing_bins` is the number of candidate packed rows kept open, not an
+input sample buffer.
+
+Custom image augmentation belongs in a `SampleProcessor`.
+
+----------------------------------------------------------------------------
+Loader policy                *torchtitan-components-data-readme-loader-policy*
+
+Configure run-wide behavior once:
+
+>python
+    import grain.python as grain
+
+    config.dataloader = GrainDataLoader.Config(
+        dataset=packed_pretraining_ds,
+        seed=42,
+        shuffle=True,
+        repeat=True,
+        streaming_shuffle_buffer_size=1_000,
+        read_options=grain.ReadOptions(
+            num_threads=16,
+            prefetch_buffer_size=500,
+        ),
+        num_prefetch_microbatches=2,
+    )
+<
+
+                  *torchtitan-components-data-readme-reading-indexed-datasets*
+Reading indexed datasets
+
+A random-access source becomes a `MapDataset`, which supports
+`dataset[index]`. It becomes an `IterDataset` when a later stage needs to
+consume samples sequentially:
+
+>text
+    all children are MapDataset: DatasetMixConfig remains a MapDataset
+    any child is IterDataset:    DatasetMixConfig converts each MapDataset child
+    packing:                     converts its child if needed and returns IterDataset
+    GrainDataLoader:             converts a MapDataset if no earlier stage did
+<
+
+`read_options` controls each `MapDataset`-to-`IterDataset` conversion:
+
+>python
+    grain.ReadOptions(
+        num_threads=16,            # indexed samples read concurrently
+        prefetch_buffer_size=500,  # samples waiting for the consumer
+    )
+<
+
+Each conversion has its own threads and buffer. An all-map mix converts
+once; a mix containing a stream converts each map child separately.
+
+       *torchtitan-components-data-streaming-shuffle-and-ready-batches*
+Streaming shuffle and ready batches
+
+`streaming_shuffle_buffer_size` is the number of raw rows retained for
+approximate shuffling. A larger buffer improves mixing but uses more memory.
+
+`num_prefetch_microbatches` is the number of complete, collated microbatches
+allowed to wait for the trainer:
+
+>text
+    trainer computes batch 10
+    background thread prepares batches 11 and 12
+<
+
+*torchtitan-balancing-microbatches-across-data-parallel-ranks*
+Balancing microbatches across data-parallel ranks
+
+Data-parallel ranks synchronize every microbatch, so a step runs at the
+speed of its slowest rank. With document masking, attention cost grows with
+the sum of squared document lengths, and packers emit rows in arbitrary
+order, so one rank's full-length document often shares a step with other
+ranks' short documents. `balancer` buffers each window of `window_size`
+collated microbatches and decides which microbatch each rank trains at each
+step. `LocalBalancer` yields each rank's own window heaviest first. All
+ranks open a window at the same step, so each step pairs microbatches of
+similar cost, without communication:
+
+>python
+    from torchtitan.components.data import LocalBalancer
+
+    config.dataloader = GrainDataLoader.Config(
+        dataset=packed_pretraining_ds,
+        balancer=LocalBalancer.Config(window_size=8),
+    )
+<
+
+The default cost, `document_attention_cost`, is the sum of squared attention
+segment lengths, read from `positions` as the varlen attention metadata
+does: documents plus the padding tail, which attention computes as segments
+of `max_context_length`. RL's training batch builder uses the same model
+(`packed_attention_cost`).
+
+Only the order within a window changes: every microbatch is still trained
+once, and each moves by at most `window_size - 1` steps. Local balancing
+works the same for `dp_replicate`, `dp_shard`, CP, and gradient accumulation
+when FSDP synchronizes every microbatch (the default). It does not help when
+ranks synchronize once per several microbatches (pipeline parallelism,
+`defer_fsdp_gradient_reduction`): there each rank's sum over the step
+matters, and reordering within a window does not balance it.
+
+Costs: each rank holds `window_size` collated microbatches in host memory,
+and a checkpoint resumes mid-window by re-reading the window from the parent
+iterator.
+
+The gain depends on how much row costs vary. Long-context datasets that mix
+many short documents with some full-length ones (for example ProLong,
+OBELICS, or long-context code corpora) gain the most. Datasets whose rows
+already cost about the same (C4, short chat SFT) gain little, and so do
+datasets where most rows are a single full-length document, since no order
+can split a document.
+
+`LocalBalancer` cannot fix a window in which one rank holds several heavy
+microbatches. `GlobalBalancer` plans the window across all data-parallel
+ranks and moves microbatches between them:
+
+1. each rank buffers its window and computes the costs;
+2. the ranks all-gather the costs over gloo;
+3. every rank computes the same plan: sort all microbatches by cost, step
+   `k` gets the `k`-th group of one per rank, and within a step each stays
+   on its own rank when possible;
+4. moved microbatches are pickled and sent point to point over gloo.
+
+>python
+    from torchtitan.components.data import GlobalBalancer
+
+    config.dataloader = GrainDataLoader.Config(
+        dataset=packed_pretraining_ds,
+        balancer=GlobalBalancer.Config(window_size=8),
+    )
+<
+
+It runs on the loader's prefetch thread, so the exchange overlaps training.
+Any picklable microbatch moves, including `model_kwargs` with image tensors;
+received tensors are pinned like the collators' output. Ranks that share a
+data-parallel rank (CP, TP, PP stages) read the same microbatches and
+compute the same plan; each exchanges over a gloo group of its data-parallel
+group's global ranks, which the trainer passes to the loader (`dp_ranks`).
+
+If a peer stops producing microbatches (it crashed or hung), the exchange
+waits up to 30 minutes and then the loader raises. It does not fall back to
+training the rank's own microbatches: CP and TP peers must train the same
+microbatch at every step, and each balances in its own gloo group, so a rank
+that fell back while its peers did not would silently train different data
+than them.
+
+Limitations:
+
+- Pipeline parallelism is not balanced per step. Ranks synchronize once per
+  step of several microbatches, so what matters is each rank's sum over the
+  step; `GlobalBalancer` balances each microbatch slot instead, which can
+  add pipeline bubbles.
+- A row that is one full-length document stays as heavy as it is: no plan
+  can split a document.
+
+Measured with a prototype of this design that sent int32 tensors instead of
+pickled microbatches (4 GB300 nodes, Qwen3.5-9B, 1M-token rows of up to 4
+documents, DP 8 x CP 2, Ulysses, window 8): 82.0 s per step against 87.1 s
+for `LocalBalancer` (1.06x); planning took 0.1 ms and the exchange about 50
+ms per window, overlapped with training. Pickling keeps the original dtypes,
+so this implementation sends about twice the bytes.
+
+----------------------------------------------------------------------------
+       *torchtitan-components-data-distributed-and-checkpoint-behavior*
+Distributed and checkpoint behavior
+
+Only the effective data-parallel coordinate selects data:
+
+>text
+    effective DP = data_parallel_replicate_degree * data_parallel_shard_degree
+
+    different effective-DP ranks -> disjoint source rows
+    TP/PP/CP peers               -> same rows for their effective-DP coordinate
+<
+
+Data ownership is decided before batching:
+
+>text
+    random-access source -> global shuffle -> contiguous balanced DP shard
+    Hugging Face stream -> source-level DP shard
+    DatasetMixConfig    -> combines children already owned by this DP rank
+    DatasetConcatConfig -> concatenates, globally shuffles, then DP-shards
+    packing             -> packs samples locally on each DP rank
+    GrainDataLoader     -> batches and collates that rank's samples
+<
+
+For random-access training, each rank receives a contiguous slice of the
+globally shuffled index space, not a contiguous region of the original
+corpus.
+
+With effective DP greater than one, `repeat=False` is rejected because ranks
+can exhaust at different steps and hang training collectives. Use
+`repeat=True` and let the trainer's step count stop training.
+
+`GrainDataLoader.state_dict()` records:
+
+- source cursors and shuffle/repeat progress
+- mix-child and packing-buffer state
+- batching and prefetch state
+- effective DP degree
+
+Resume requires unchanged code, config, source contents, tokenizer, and
+effective DP degree.
+
+----------------------------------------------------------------------------
+BF16 Optimizer States      *torchtitan-components-optim-bf16_optimizer_states*
+
+In the default fp32 training configuration (`precision.dtype="float32"`),
+Adam/AdamW keep momentum (`exp_avg`) and variance (`exp_avg_sq`) in float32,
+which roughly doubles optimizer-state memory versus storing those buffers in
+bfloat16.
+
+Set an Adam/AdamW optimizer config's `moment_dtype` to `"bfloat16"` to use
+the fused CUDA kernel with bf16 optimizer moments and fp32 parameters. This
+lowers optimizer-state memory while keeping parameter updates in fp32. FSDP
+may still reduce gradients in bf16. It casts the reduced gradient shards to
+fp32 before the optimizer step.
+
+If you use `precision.dtype="bfloat16"` (params and grads in bf16), leave
+`moment_dtype="parameter"` (the default). PyTorch then aligns optimizer
+state dtypes with training.
+
+This is useful for memory-constrained training where slightly lower
+precision in moment estimates is acceptable.
+
+Background      *torchtitan-components-optim-bf16_optimizer_states-background*
+
+This technique was notably used by DeepSeek-V3
+https://arxiv.org/abs/2412.19437 to train their 671B-parameter MoE model on
+14.8 trillion tokens with reduced memory overhead. Their approach
+demonstrated that both momentum and variance buffers can be stored in
+bfloat16 without convergence issues, particularly for MoE architectures
+where expert gradients are smaller in magnitude. The effort to add native
+bf16 AdamW support to PyTorch is tracked in pytorch/pytorch#146542
+https://github.com/pytorch/pytorch/issues/146542.
+
+Usage                *torchtitan-components-optim-bf16_optimizer_states-usage*
+
+To use BF16 optimizer states with FP32 persistent parameters, use:
+
+>python
+    config.precision.dtype = "float32"
+    config.precision.param_dtype = "bfloat16"
+    config.precision.reduce_dtype = "float32"
+    # config.precision.reduce_dtype = "bfloat16"  # Optional BF16 reduction.
+    config.optim.optimizer.optimizers[0].moment_dtype = "bfloat16"
+<
+
+The reduction dtype is independent of the optimizer-state dtype. Keep
+`reduce_dtype="float32"` for FP32 gradient reduction. Set it to `"bfloat16"`
+to reduce FSDP communication bandwidth. With BF16 reduction, FSDP casts each
+reduced gradient shard back to the FP32 parameter dtype before the optimizer
+step.
+
+Requirements  *torchtitan-components-optim-bf16_optimizer_states-requirements*
+
+- Optimizer: Must be `Adam` or `AdamW`.
+- Implementation: The optimizer config must set `fused=True`. The fused CUDA
+  kernel (`FusedAdamMathFunctorMP`) handles mixed-precision updates (fp32
+  parameters + bf16 moments). Configuration rejects bf16 moments with the
+  for-loop or foreach implementation.
+
+These constraints are validated at config time.
+
+How it works  *torchtitan-components-optim-bf16_optimizer_states-how-it-works*
+
+A step pre-hook is registered on each optimizer instance. Before Adam's lazy
+state initialization runs on the first step, the hook pre-populates
+`exp_avg` and `exp_avg_sq` as bfloat16 tensors. When `_init_group` finds
+non-empty state, it skips its own fp32 allocation. The fused kernel detects
+the dtype mismatch between fp32 parameters and bf16 states and dispatches to
+the mixed-precision code path.
+
+*torchtitan-bf16_optimizer_states-interaction-with-other-features*
+Interaction with other features
+
+- `precision.dtype`: The primary use case is `float32` training with
+  `moment_dtype="bfloat16"` for optimizer-state memory savings. With
+  `bfloat16` training, the default `moment_dtype="parameter"` is usually
+  enough; see the introduction above.
+- Checkpointing: Optimizer moments are saved in bfloat16 when this option is
+  enabled. On resume, use the same `moment_dtype`. Checkpoint load creates
+  the bf16 moments first, and DCP loads into them.
+  `load_flat_optim_state_dict` runs `Optimizer.load_state_dict` under
+  `torch.optim.preserve_state_dtype_on_load()`, so the moments stay bf16 and
+  no fp32 copy is made. The `step` counter retains PyTorch's dtype and
+  device policy. Mixing moment dtypes across save/load remains unsupported.
+- FSDP: Compatible with FSDP2. The optimizer sees DTensor parameters; the
+  bf16 state hook operates on the local shards.
+
+Limitations    *torchtitan-components-optim-bf16_optimizer_states-limitations*
+
+- Only the TorchTitan `Adam` and `AdamW` wrappers support
+  `moment_dtype="bfloat16"`.
+- The optimizer must use `fused=True`; for-loop and foreach Adam kernels do
+  not support FP32 parameters with BF16 moments.
+- Lower precision in moment estimates may affect convergence for some models
+  or hyperparameter settings. Users should verify loss convergence for their
+  specific use case.
+
+----------------------------------------------------------------------------
+CPU-Offloaded Adam Moments *torchtitan-components-optim-cpu_offloaded_moments*
+
+Set an Adam/AdamW config's `moment_cpu_offload_fraction` to keep that share
+of the local `exp_avg` and `exp_avg_sq` bytes in pinned CPU memory instead
+of accelerator memory. `0.0` (the default) keeps all moments on the device.
+`1.0` offloads all of them. The unchanged fused Adam kernel reads and writes
+the offloaded moments in place over the CPU-GPU link. There are no copies,
+side streams, or extra kernels, and the step stays CUDA-graph capturable.
+
+>python
+    from dataclasses import replace
+
+    optimizers = config.optim.optimizer.optimizers
+    optimizers[0] = replace(optimizers[0], moment_cpu_offload_fraction=0.5)
+<
+
+`replace` runs the config checks below. Assigning the field directly skips
+them.
+
+The unit is a whole parameter. The optimizer walks its parameters in order
+and offloads each one's moments until the offloaded bytes reach the fraction
+of all local moment bytes. The rest stay on the device. FSDP shards evenly
+and experts have equal sizes, so all ranks usually pick the same parameters.
+Offloaded and device moments share one param group and one fused AdamW call.
+
+         *torchtitan-components-optim-cpu_offloaded_moments-allocator-setting*
+Allocator setting
+
+By default, the PyTorch pinned allocator rounds each allocation up to a
+power of two, which can double the host memory of the moments. Turn the
+rounding off for large allocations when you offload moments:
+
+>bash
+    PYTORCH_ALLOC_CONF="expandable_segments:True,pinned_max_round_threshold_mb:1" ./run_train.sh
+<
+
+If you already set `PYTORCH_ALLOC_CONF`, append
+`pinned_max_round_threshold_mb:1` to your value. `run_train.sh` keeps your
+value and uses `expandable_segments:True` only when it is unset. With this
+setting, allocations above 1 MB are pinned at their exact size instead of
+rounded up to a power of two. Smaller allocations are still rounded.
+Allocations above `pinned_max_cached_size_mb`, if it is set, are never
+rounded. After allocating the moments, the optimizer compares the pinned
+bytes that `torch.cuda.host_memory_stats()` reports with the requested
+bytes. If rounding wasted more than 1 GiB, it raises `ValueError`.
+
+NUMA binding  *torchtitan-components-optim-cpu_offloaded_moments-numa-binding*
+
+`TrainingEngine` (`torchtitan/training_engine.py`) calls
+`maybe_apply_numa_binding` to bind each rank to its GPU's NUMA node before
+anything allocates pinned memory, so the moments land on the GPU's node.
+Without binding, on GB300 with four GPUs busy, copies in both directions at
+once dropped about 2-2.5x (86-111 GB/s to 44 GB/s). Host-to-device copies
+alone dropped 1.0-1.8x.
+
+     *torchtitan-optim-cpu_offloaded_moments-choosing-the-fraction*
+Choosing the fraction
+
+Use the smallest fraction that fits, because every offloaded byte costs step
+time. For example, raise it until a run that goes out of memory at the first
+optimizer step fits. The feature is designed for hosts with a fast CPU-GPU
+link, such as GB300. It has not been measured on PCIe hosts, where the step
+will be much slower.
+
+Activation offloading (torchtitan#6020) is complementary: it moves
+activations, not optimizer state. Both use the same pinned allocator and
+NUMA binding.
+
+Cost                  *torchtitan-components-optim-cpu_offloaded_moments-cost*
+
+Each optimizer step reads and writes every offloaded moment once over the
+host link:
+
+>text
+    bytes per step = 2 (read + write) x 2 moments x moment bytes x offloaded parameters
+                   = 16 bytes per offloaded parameter for fp32 moments
+<
+
+The AdamW time grows by about these bytes divided by the host link
+bandwidth. Accelerator memory drops, and pinned host memory grows, by
+`2 x moment bytes` per offloaded parameter. On GB300, expect about 13.5 ms
+per step per GiB of offloaded moments.
+
+On one GB300 GPU bound to its NUMA node, a 64-GPU fake-process-group Muse
+Spark run (DP8/CP8/EP64, 32K sequence length, all moments offloaded) moves 2
+x 104 GB per AdamW step. AdamW alone takes about 0.63 s (about 330 GB/s),
+5.8% of the step, in one synchronized measurement. The two GPUs of a Grace
+socket share its host bandwidth, so when both run the step at the same time,
+AdamW takes about 2x longer.
+
+How it works  *torchtitan-components-optim-cpu_offloaded_moments-how-it-works*
+
+The optimizer creates the state of the offloaded parameters at construction.
+Each moment is a CPU tensor from `torch.zeros(..., pin_memory=True)`,
+exposed to CUDA as a tensor that aliases that memory
+(`__cuda_array_interface__`). A DTensor parameter gets DTensor moments with
+the same mesh and placements. The other parameters get device moments
+lazily, at the first step.
+
+>text
+    GPU: param, grad --fused Adam--> param
+                         ^    |
+                         |    v  host link, in place
+    CPU (pinned):  exp_avg, exp_avg_sq
+<
+
+DCP saves and loads offloaded moments like device moments, so checkpoints
+are interchangeable between any two fractions. Loading writes into the same
+pinned buffers, without a temporary copy in accelerator memory.
+
+`optimizer.state_dict()` returns each offloaded moment as the CPU tensor
+over its pinned memory, so checkpointers copy it on the CPU. A CUDA copy
+between two host buffers is synchronous and much slower.
+`optimizer.load_state_dict()` copies loaded values into that memory if they
+are other tensors, and keeps the CUDA moments in the optimizer state.
+
+Requirements  *torchtitan-components-optim-cpu_offloaded_moments-requirements*
+
+Rejected with `ValueError` when the fraction is above 0:
+
+- `fused=False` (config time). Other Adam implementations pass over the
+  moments several times.
+- An accelerator other than CUDA or ROCm (config time).
+- Offloaded parameters not on CUDA or ROCm (optimizer construction). This
+  includes `parallelism.storage_sharding.enable_cpu_offloading` and
+  `create_seed_checkpoint` runs, which need `moment_cpu_offload_fraction=0`.
+  A seed checkpoint is model-only, so the training run can still offload.
+- Non-contiguous local shards of offloaded parameters (optimizer
+  construction).
+- Pinned memory rounded up by more than 1 GiB (optimizer construction). See
+  |torchtitan-components-optim-cpu_offloaded_moments-allocator-setting|.
+- TorchFT (config time). Replica recovery would replace the pinned moments
+  with device tensors.
+
+A fraction outside [0, 1] is also rejected at config time.
+
+ vim:tw=78:ts=8:ft=help:norl:

@@ -1,5 +1,5 @@
 *transformers-model_doc.txt*	model_doc
-Version v5.24.1 — https://huggingface.co/docs/transformers/v5.24.1/en/
+Version v5.27.1 — https://huggingface.co/docs/transformers/v5.27.1/en/
 
 ==============================================================================
 MODEL_DOC                                     *transformers-section-model_doc*
@@ -491,9 +491,8 @@ class transformers.AfmoeForCausalLM(config: AfmoeConfig)
     transformers.cache_utils.Cache | None = None, inputs_embeds:
     typing.Optional[torch.Tensor] = None, labels:
     typing.Optional[torch.LongTensor] = None, use_cache: bool | None =
-    None, output_router_logits: bool | None = None, logits_to_keep:
-    typing.Union[int, torch.Tensor] = 0, **kwargs: *<class
-    'transformers.utils.generic.TransformersKwargs'>) →
+    None, logits_to_keep: typing.Union[int, torch.Tensor] = 0, **kwargs:
+    *<class 'transformers.utils.generic.TransformersKwargs'>) →
     MoeCausalLMOutputWithPast or tuple(torch.Tensor)
     *transformers.AfmoeForCausalLM.forward*
 
@@ -665,11 +664,6 @@ class transformers.AfmoeForCausalLM(config: AfmoeConfig)
             use_cache (bool, optional)
                 If set to `True`, `cache` key value states are returned
                 and can be used to speed up decoding (see `cache`).
-
-            output_router_logits (bool, optional)
-                Whether or not to return the logits of all the routers.
-                They are useful for computing the router loss, and
-                should not be returned during inference.
 
             logits_to_keep (Union[int, torch.Tensor], optional, defaults
             to 0)
@@ -3627,10 +3621,10 @@ class transformers.AlignProcessor(image_processor, tokenizer)
 
     |transformers.AlignProcessor| offers all the functionalities of
     |transformers.EfficientNetImageProcessor| and
-    |transformers-model_doc-lxmert-lxmerttokenizer|. See the
-    |transformers.EfficientNetImageProcessor| and
-    |transformers-model_doc-lxmert-lxmerttokenizer| for more
-    information.
+    |transformers-model_doc-squeezebert-squeezeberttokenizerfast|. See
+    the |transformers.EfficientNetImageProcessor| and
+    |transformers-model_doc-squeezebert-squeezeberttokenizerfast| for
+    more information.
 
     Parameters: ~
         image_processor (EfficientNetImageProcessor)
@@ -4381,12 +4375,13 @@ quantize the weights to int4.
     import requests
     from PIL import Image
 
+    from torchao.quantization import Int4WeightOnlyConfig
     from transformers import AltCLIPModel, AltCLIPProcessor, TorchAoConfig
 
 
     model = AltCLIPModel.from_pretrained(
         "BAAI/AltCLIP",
-        quantization_config=TorchAoConfig("int4_weight_only", group_size=128),
+        quantization_config=TorchAoConfig(Int4WeightOnlyConfig(group_size=128)),
         device_map="auto",
     )
 
@@ -8677,10 +8672,11 @@ easier quantization.
     # pip install torchao
     import torch
 
+    from torchao.quantization import Int4WeightOnlyConfig
     from transformers import AutoModelForCausalLM, AutoProcessor, TorchAoConfig
 
 
-    quantization_config = TorchAoConfig("int4_weight_only", group_size=128)
+    quantization_config = TorchAoConfig(Int4WeightOnlyConfig(group_size=128))
     model = AutoModelForCausalLM.from_pretrained(
         "rhymes-ai/Aria-sequential_mlp",
         device_map="auto",

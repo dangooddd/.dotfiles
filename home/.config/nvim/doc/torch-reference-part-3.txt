@@ -1,9 +1,2279 @@
 *torch-reference-part-3.txt*	PyTorch documentation: reference
-Version 2.15 — https://docs.pytorch.org/docs/2.15/
+Version 2.16 — https://docs.pytorch.org/docs/2.16/
 
 ==============================================================================
 REFERENCE (PART 3)                            *torch-section-reference-part-3*
 
+
+----------------------------------------------------------------------------
+            *torch.nn.utils.memory_format.convert_conv3d_weight_memory_format*
+
+torch.nn.utils.memory_format.convert_conv3d_weight_memory_format(module,
+    memory_format)
+
+    Convert `memory_format` of `nn.Conv3d.weight` to `memory_format` The
+    conversion recursively applies to nested `nn.Module`, including
+    `module`. Note that it only changes the memory_format, but not the
+    semantics of each dimension. This function is used to facilitate the
+    computation to adopt NHWC kernels, which provides considerable speed up
+    for fp16 data on CUDA devices with compute capability >= 7.0
+
+      Note: ~
+
+      Calling `model.to(memory_format=torch.channels_last_3d)` is more
+      aggressive than the utility function
+      `convert_conv3d_weight_memory_format`. Any layer with 4d weight will
+      be affected by `model.to`, which does not necessarily benefit from
+      conversion to specified `memory_format`. One place we are confident in
+      is that NDHWC(channels_last_3d) conversion for convolution in cuDNN,
+      as it is beneficial to run convolution in NDHWC, even in cases where
+      we have to apply permutation to input tensors.
+
+      Hence our strategy here is to convert only the weight of convolution
+      to channels_last_3d. This ensures that; 1. Fast convolution kernels
+      will be used, the benefit of which could outweigh overhead of
+      permutation (if input is not in the same format). 2. No unnecessary
+      permutations are applied on layers that do not benefit from
+      memory_format conversion.
+
+      The optimal case is that, layers between convolution layers are
+      channels last compatible. Input tensor would be permuted to channels
+      last when it encounters the first convolution layer and stay in that
+      memory format. Hence following convolutions will not need to permute
+      its input tensor.
+
+      In case where a channels last incompatible layer is between
+      convolution layers, we need to permute the input tensor back to
+      contiguous format for that layer. The input tensor will go through the
+      remaining layers in contiguous format and be permuted to channels last
+      when it encounters another convolution layer. There's no point in
+      propagating that permutation to an earlier layer, as most layers are
+      quite agnostic to `memory_format`.
+
+      This claim might change when PyTorch supports fusion of permutation,
+      as there might have been a better spot to fuse the permutation other
+      than immediately before a convolution.
+
+    Parameters: ~
+        - module (|torch.nn.Module|) -- `nn.Conv3d` & `nn.ConvTranspose3d`
+          or container `nn.Module`
+        - memory_format (|torch.memory_format|) -- user specified
+          `memory_format`, e.g. `torch.channels_last` or
+          `torch.contiguous_format`
+
+    Returns: ~
+        The original module with updated `nn.Conv3d`
+
+    Return type: ~
+        _M
+
+    Example: ~
+
+    >python
+        >>> input = torch.randint(
+        ...     1, 10, (2, 8, 4, 4, 4), dtype=torch.float16, device="cuda"
+        ... )
+        >>> model = nn.Sequential(
+        >>>     nn.Conv3d(8, 4, 3)).cuda().half()
+        >>> # This is identical to:
+        >>> # nn.utils.convert_conv3d_weight_memory_format(model, torch.channels_last_3d)
+        >>> model = nn.utils.convert_conv3d_weight_memory_format(
+        ...     model, torch.channels_last_3d
+        ... )
+        >>> out = model(input)
+<
+
+----------------------------------------------------------------------------
+                                         *torch.nn.utils.parameters_to_vector*
+
+torch.nn.utils.parameters_to_vector(parameters)
+
+    Flatten an iterable of parameters into a single vector.
+
+    Parameters: ~
+        parameters (Iterable[|torch.Tensor|]) -- an iterable of Tensors that
+        are the parameters of a model.
+
+    Returns: ~
+        The parameters represented by a single vector
+
+    Return type: ~
+        |torch.Tensor|
+
+----------------------------------------------------------------------------
+                                  *torch.nn.utils.parametrizations.orthogonal*
+
+torch.nn.utils.parametrizations.orthogonal(module, name='weight',
+    orthogonal_map=None, *, use_trivialization=True)
+
+    Apply an orthogonal or unitary parametrization to a matrix or a batch of
+    matrices.
+
+    Letting `𝕂` be `ℝ` or `ℂ`, the parametrized matrix `Q ∈ 𝕂^(m × n)` is
+    orthogonal as
+
+    >math
+        QᴴQ = Iₙ    if m ≥ n
+        QQᴴ = Iₘ    if m < n
+<
+
+    where `Qᴴ` is the conjugate transpose when `Q` is complex and the
+    transpose when `Q` is real-valued, and `Iₙ` is the n-dimensional
+    identity matrix. In plain words, `Q` will have orthonormal columns
+    whenever `m ≥ n` and orthonormal rows otherwise.
+
+    If the tensor has more than two dimensions, we consider it as a batch of
+    matrices of shape (..., m, n).
+
+    The matrix `Q` may be parametrized via three different `orthogonal_map`
+    in terms of the original tensor:
+
+    - `"matrix_exp"`/`"cayley"`: the |torch.matrix_exp| `Q = exp(A)` and the
+      Cayley map https://en.wikipedia.org/wiki/Cayley_transform#Matrix_map
+      `Q = (Iₙ + A/2)(Iₙ − A/2)⁻¹` are applied to a skew-symmetric `A` to
+      give an orthogonal matrix.
+    - `"householder"`: computes a product of Householder reflectors
+      (|torch.linalg.householder_product|).
+
+    `"matrix_exp"`/`"cayley"` often make the parametrized weight converge
+    faster than `"householder"`, but they are slower to compute for very
+    thin or very wide matrices.
+
+    If `use_trivialization=True` (default), the parametrization implements
+    the “Dynamic Trivialization Framework”, where an extra matrix
+    `B ∈ 𝕂^(n × n)` is stored under
+    `module.parametrizations.weight[0].base`. This helps the convergence of
+    the parametrized layer at the expense of some extra memory use. See
+    Trivializations for Gradient-Based Optimization on Manifolds
+    https://arxiv.org/abs/1909.09501 .
+
+    Initial value of `Q`: If the original tensor is not parametrized and
+    `use_trivialization=True` (default), the initial value of `Q` is that of
+    the original tensor if it is orthogonal (or unitary in the complex case)
+    and it is orthogonalized via the QR decomposition otherwise (see
+    |torch.linalg.qr|). Same happens when it is not parametrized and
+    `orthogonal_map="householder"` even when `use_trivialization=False`.
+    Otherwise, the initial value is the result of the composition of all the
+    registered parametrizations applied to the original tensor.
+
+      Note: ~
+
+      This function is implemented using the parametrization functionality
+      in |torch.nn.utils.parametrize.register_parametrization|.
+
+    Parameters: ~
+        - module (|torch.nn.Module|) -- module on which to register the
+          parametrization.
+        - name (str, optional) -- name of the tensor to make orthogonal.
+          Default: `"weight"`.
+        - orthogonal_map (str, optional) -- One of the following:
+          `"matrix_exp"`, `"cayley"`, `"householder"`. Default:
+          `"matrix_exp"` if the matrix is square or complex, `"householder"`
+          otherwise.
+        - use_trivialization (bool, optional) -- whether to use the dynamic
+          trivialization framework. Default: `True`.
+
+    Returns: ~
+        The original module with an orthogonal parametrization registered to
+        the specified weight
+
+    Return type: ~
+        |torch.nn.Module|
+
+    Example: ~
+
+    >python
+        >>> orth_linear = orthogonal(nn.Linear(20, 40))
+        >>> orth_linear
+        ParametrizedLinear(
+        in_features=20, out_features=40, bias=True
+        (parametrizations): ModuleDict(
+            (weight): ParametrizationList(
+            (0): _Orthogonal()
+            )
+        )
+        )
+        >>> Q = orth_linear.weight
+        >>> torch.dist(Q.T @ Q, torch.eye(20))
+        tensor(4.9332e-07)
+<
+
+----------------------------------------------------------------------------
+                               *torch.nn.utils.parametrizations.spectral_norm*
+
+torch.nn.utils.parametrizations.spectral_norm(module, name='weight',
+    n_power_iterations=1, eps=1e-12, dim=None)
+
+    Apply spectral normalization to a parameter in the given module.
+
+    >math
+                   𝑾                     ∥𝑾𝒉∥₂
+        𝑾_(SN) = ──────, σ(𝑾) =   max   ───────
+                  σ(𝑾)          𝒉:𝒉 ≠ 0  ∥𝒉∥₂
+<
+
+    When applied on a vector, it simplifies to
+
+    >math
+                   𝒙
+        𝒙_(SN) = ──────
+                  ∥𝒙∥₂
+<
+
+    Spectral normalization stabilizes the training of discriminators
+    (critics) in Generative Adversarial Networks (GANs) by reducing the
+    Lipschitz constant of the model. `σ` is approximated performing one
+    iteration of the power method
+    https://en.wikipedia.org/wiki/Power_iteration every time the weight is
+    accessed. If the dimension of the weight tensor is greater than 2, it is
+    reshaped to 2D in power iteration method to get spectral norm.
+
+    See Spectral Normalization for Generative Adversarial Networks
+    https://arxiv.org/abs/1802.05957 .
+
+      Note: ~
+
+      This function is implemented using the parametrization functionality
+      in |torch.nn.utils.parametrize.register_parametrization|. It is a
+      reimplementation of |torch.nn.utils.spectral_norm|.
+
+      Note: ~
+
+      When this constraint is registered, the singular vectors associated to
+      the largest singular value are estimated rather than sampled at
+      random. These are then updated performing `n_power_iterations` of the
+      power method https://en.wikipedia.org/wiki/Power_iteration whenever
+      the tensor is accessed with the module on training mode.
+
+      Note: ~
+
+      If the _SpectralNorm module, i.e., module.parametrization.weight[idx],
+      is in training mode on removal, it will perform another power
+      iteration. If you'd like to avoid this iteration, set the module to
+      eval mode before its removal.
+
+    Parameters: ~
+        - module (|torch.nn.Module|) -- containing module
+        - name (str, optional) -- name of weight parameter. Default:
+          `"weight"`.
+        - n_power_iterations (int, optional) -- number of power iterations
+          to calculate spectral norm. Default: `1`.
+        - eps (float, optional) -- epsilon for numerical stability in
+          calculating norms. Default: `1e-12`.
+        - dim (int, optional) -- dimension corresponding to number of
+          outputs. Default: `0`, except for modules that are instances of
+          ConvTranspose{1,2,3}d, when it is `1`
+
+    Returns: ~
+        The original module with a new parametrization registered to the
+        specified weight
+
+    Return type: ~
+        |torch.nn.Module|
+
+    Example: ~
+
+    >python
+        >>> snm = spectral_norm(nn.Linear(20, 40))
+        >>> snm
+        ParametrizedLinear(
+          in_features=20, out_features=40, bias=True
+          (parametrizations): ModuleDict(
+            (weight): ParametrizationList(
+              (0): _SpectralNorm()
+            )
+          )
+        )
+        >>> torch.linalg.matrix_norm(snm.weight, 2)
+        tensor(1.0081, grad_fn=<AmaxBackward0>)
+<
+
+----------------------------------------------------------------------------
+                                 *torch.nn.utils.parametrizations.weight_norm*
+
+torch.nn.utils.parametrizations.weight_norm(module, name='weight', dim=0)
+
+    Apply weight normalization to a parameter in the given module.
+
+    >math
+                𝒗
+        𝒘 = g ─────
+               ∥𝒗∥
+<
+
+    Weight normalization is a reparameterization that decouples the
+    magnitude of a weight tensor from its direction. This replaces the
+    parameter specified by `name` with two parameters: one specifying the
+    magnitude and one specifying the direction.
+
+    By default, with `dim=0`, the norm is computed independently per output
+    channel/plane. To compute a norm over the entire weight tensor, use
+    `dim=None`.
+
+    See https://arxiv.org/abs/1602.07868
+
+    Parameters: ~
+        - module (|torch.nn.Module|) -- containing module
+        - name (str, optional) -- name of weight parameter
+        - dim (int, optional) -- dimension over which to compute the norm
+
+    Returns: ~
+        The original module with the weight norm hook
+
+    Example: ~
+
+    >python
+        >>> m = weight_norm(nn.Linear(20, 40), name='weight')
+        >>> m
+        ParametrizedLinear(
+          in_features=20, out_features=40, bias=True
+          (parametrizations): ModuleDict(
+            (weight): ParametrizationList(
+              (0): _WeightNorm()
+            )
+          )
+        )
+        >>> m.parametrizations.weight.original0.size()
+        torch.Size([40, 1])
+        >>> m.parametrizations.weight.original1.size()
+        torch.Size([40, 20])
+<
+
+----------------------------------------------------------------------------
+ParametrizationList           *torch.nn.utils.parametrize.ParametrizationList*
+
+class torch.nn.utils.parametrize.ParametrizationList(modules, original,
+    unsafe=False)
+
+    A sequential container that holds and manages the original parameters or
+    buffers of a parametrized |torch.nn.Module|.
+
+    It is the type of `module.parametrizations[tensor_name]` when
+    `module[tensor_name]` has been parametrized with
+    |torch.nn.utils.parametrize.register_parametrization|.
+
+    If the first registered parametrization has a `right_inverse` that
+    returns one tensor or does not have a `right_inverse` (in which case we
+    assume that `right_inverse` is the identity), it will hold the tensor
+    under the name `original`. If it has a `right_inverse` that returns more
+    than one tensor, these will be registered as `original0`, `original1`,
+    ...
+
+      Warning: ~
+
+      This class is used internally by
+      |torch.nn.utils.parametrize.register_parametrization|. It is
+      documented here for completeness. It shall not be instantiated by the
+      user.
+
+    Parameters: ~
+        - modules (sequence) -- sequence of modules representing the
+          parametrizations
+        - original (|torch.nn.parameter.Parameter| or |torch.Tensor|) --
+          parameter or buffer that is parametrized
+        - unsafe (bool) -- a boolean flag that denotes whether the
+          parametrization may change the dtype and shape of the tensor.
+          Default: False Warning: the parametrization is not checked for
+          consistency upon registration. Enable this flag at your own risk.
+
+    right_inverse(value)
+    *torch.nn.utils.parametrize.ParametrizationList.right_inverse*
+
+        Call the `right_inverse` methods of the parametrizations in the
+        inverse registration order.
+
+        Then, it stores the result in `self.original` if `right_inverse`
+        outputs one tensor or in `self.original0`, `self.original1`, ... if
+        it outputs several.
+
+        Parameters: ~
+            value (|torch.Tensor|) -- Value to which initialize the module
+
+----------------------------------------------------------------------------
+                                           *torch.nn.utils.parametrize.cached*
+
+torch.nn.utils.parametrize.cached()
+
+    Context manager that enables the caching system within parametrizations
+    registered with |torch.nn.utils.parametrize.register_parametrization|.
+
+    The value of the parametrized objects is computed and cached the first
+    time they are required when this context manager is active. The cached
+    values are discarded when leaving the context manager.
+
+    This is useful when using a parametrized parameter more than once in the
+    forward pass. An example of this is when parametrizing the recurrent
+    kernel of an RNN or when sharing weights.
+
+    The simplest way to activate the cache is by wrapping the forward pass
+    of the neural network
+
+    >python
+        import torch.nn.utils.parametrize as P
+
+        ...
+        with P.cached():
+            output = model(inputs)
+<
+
+    in training and evaluation. One may also wrap the parts of the modules
+    that use several times the parametrized tensors. For example, the loop
+    of an RNN with a parametrized recurrent kernel:
+
+    >python
+        with P.cached():
+            for x in xs:
+                out_rnn = self.rnn_cell(x, out_rnn)
+<
+
+----------------------------------------------------------------------------
+                                  *torch.nn.utils.parametrize.is_parametrized*
+
+torch.nn.utils.parametrize.is_parametrized(module, tensor_name=None)
+
+    Determine if a module has a parametrization.
+
+    Parameters: ~
+        - module (|torch.nn.Module|) -- module to query
+        - tensor_name (str, optional) -- name of the parameter in the module
+          Default: `None`
+
+    Returns: ~
+        `True` if `module` has a parametrization for the parameter named
+        `tensor_name`, or if it has any parametrization when `tensor_name`
+        is `None`; otherwise `False`
+
+    Return type: ~
+        bool
+
+----------------------------------------------------------------------------
+                         *torch.nn.utils.parametrize.register_parametrization*
+
+torch.nn.utils.parametrize.register_parametrization(module, tensor_name,
+    parametrization, *, unsafe=False)
+
+    Register a parametrization to a tensor in a module.
+
+    Assume that `tensor_name="weight"` for simplicity. When accessing
+    `module.weight`, the module will return the parametrized version
+    `parametrization(module.weight)`. If the original tensor requires a
+    gradient, the backward pass will differentiate through
+    `parametrization`, and the optimizer will update the tensor accordingly.
+
+    The first time that a module registers a parametrization, this function
+    will add an attribute `parametrizations` to the module of type
+    |torch.nn.utils.parametrize.ParametrizationList|.
+
+    The list of parametrizations on the tensor `weight` will be accessible
+    under `module.parametrizations.weight`.
+
+    The original tensor will be accessible under
+    `module.parametrizations.weight.original`.
+
+    Parametrizations may be concatenated by registering several
+    parametrizations on the same attribute.
+
+    The training mode of a registered parametrization is updated on
+    registration to match the training mode of the host module
+
+    Parametrized parameters and buffers have an inbuilt caching system that
+    can be activated using the context manager
+    |torch.nn.utils.parametrize.cached|.
+
+    A `parametrization` may optionally implement a method with signature
+
+    >python
+        def right_inverse(self, X: Tensor) -> Union[Tensor, Sequence[Tensor]]
+<
+
+    This method is called on the unparametrized tensor when the first
+    parametrization is registered to compute the initial value of the
+    original tensor. If this method is not implemented, the original tensor
+    will be just the unparametrized tensor.
+
+    If all the parametrizations registered on a tensor implement
+    right_inverse it is possible to initialize a parametrized tensor by
+    assigning to it, as shown in the example below.
+
+    It is possible for the first parametrization to depend on several
+    inputs. This may be implemented returning a tuple of tensors from
+    `right_inverse` (see the example implementation of a `RankOne`
+    parametrization below).
+
+    In this case, the unconstrained tensors are also located under
+    `module.parametrizations.weight` with names `original0`, `original1`,...
+
+      Note: ~
+
+      If unsafe=False (default) both the forward and right_inverse methods
+      will be called once to perform a number of consistency checks. If
+      unsafe=True, then right_inverse will be called if the tensor is not
+      parametrized, and nothing will be called otherwise.
+
+      Note: ~
+
+      In most situations, `right_inverse` will be a function such that
+      `forward(right_inverse(X)) == X` (see right inverse
+      https://en.wikipedia.org/wiki/Inverse_function#Right_inverses).
+      Sometimes, when the parametrization is not surjective, it may be
+      reasonable to relax this.
+
+      Warning: ~
+
+      If a parametrization depends on several inputs,
+      |torch.nn.utils.parametrize.register_parametrization| will register a
+      number of new parameters. If such parametrization is registered after
+      the optimizer is created, these new parameters will need to be added
+      manually to the optimizer. See `torch.Optimizer.add_param_group()`.
+
+    Parameters: ~
+        - module (|torch.nn.Module|) -- module on which to register the
+          parametrization
+        - tensor_name (str) -- name of the parameter or buffer on which to
+          register the parametrization
+        - parametrization (|torch.nn.Module|) -- the parametrization to
+          register
+
+    Keyword Arguments: ~
+        unsafe (bool) -- a boolean flag that denotes whether the
+        parametrization may change the dtype and shape of the tensor.
+        Default: False Warning: the parametrization is not checked for
+        consistency upon registration. Enable this flag at your own risk.
+
+    Raises: ~
+        ValueError
+        https://docs.python.org/3/builtins/exceptions.html#ValueError -- if
+        the module does not have a parameter or a buffer named `tensor_name`
+
+    Return type: ~
+        |torch.nn.Module|
+
+    Examples: ~
+
+    >python
+        >>> import torch
+        >>> import torch.nn as nn
+        >>> import torch.nn.utils.parametrize as P
+        >>>
+        >>> class Symmetric(nn.Module):
+        >>>     def forward(self, X):
+        >>>         return X.triu() + X.triu(1).T  # Return a symmetric matrix
+        >>>
+        >>>     def right_inverse(self, A):
+        >>>         return A.triu()
+        >>>
+        >>> m = nn.Linear(5, 5)
+        >>> P.register_parametrization(m, "weight", Symmetric())
+        >>> print(torch.allclose(m.weight, m.weight.T))  # m.weight is now symmetric
+        True
+        >>> A = torch.rand(5, 5)
+        >>> A = A + A.T  # A is now symmetric
+        >>> m.weight = A  # Initialize the weight to be the symmetric matrix A
+        >>> print(torch.allclose(m.weight, A))
+        True
+<
+
+    >python
+        >>> class RankOne(nn.Module):
+        >>>     def forward(self, x, y):
+        >>> # Form a rank 1 matrix multiplying two vectors
+        >>>         return x.unsqueeze(-1) @ y.unsqueeze(-2)
+        >>>
+        >>>     def right_inverse(self, Z):
+        >>> # Project Z onto the rank 1 matrices
+        >>>         U, S, Vh = torch.linalg.svd(Z, full_matrices=False)
+        >>> # Return rescaled singular vectors
+        >>>         s0_sqrt = S[0].sqrt().unsqueeze(-1)
+        >>>         return U[..., :, 0] * s0_sqrt, Vh[..., 0, :] * s0_sqrt
+        >>>
+        >>> linear_rank_one = P.register_parametrization(
+        ...     nn.Linear(4, 4), "weight", RankOne()
+        ... )
+        >>> print(torch.linalg.matrix_rank(linear_rank_one.weight).item())
+        1
+<
+
+----------------------------------------------------------------------------
+                          *torch.nn.utils.parametrize.remove_parametrizations*
+
+torch.nn.utils.parametrize.remove_parametrizations(module, tensor_name,
+    leave_parametrized=True)
+
+    Remove the parametrizations on a tensor in a module.
+
+    - If `leave_parametrized=True`, `module[tensor_name]` will be set to its
+      current output. In this case, the parametrization shall not change the
+      `dtype` of the tensor.
+    - If `leave_parametrized=False`, `module[tensor_name]` will be set to
+      the unparametrised tensor in
+      `module.parametrizations[tensor_name].original`. This is only possible
+      when the parametrization depends on just one tensor.
+
+    Parameters: ~
+        - module (|torch.nn.Module|) -- module from which remove the
+          parametrization
+        - tensor_name (str) -- name of the parametrization to be removed
+        - leave_parametrized (bool, optional) -- leave the attribute
+          `tensor_name` parametrized. Default: `True`
+
+    Returns: ~
+        module
+
+    Return type: ~
+        |torch.nn.Module|
+
+    Raises: ~
+        - ValueError
+          https://docs.python.org/3/builtins/exceptions.html#ValueError --
+          if `module[tensor_name]` is not parametrized
+        - ValueError
+          https://docs.python.org/3/builtins/exceptions.html#ValueError --
+          if `leave_parametrized=False` and the parametrization depends on
+          several tensors
+
+----------------------------------------------------------------------------
+             *torch.nn.utils.parametrize.transfer_parametrizations_and_params*
+
+torch.nn.utils.parametrize.transfer_parametrizations_and_params(from_module,
+    to_module, tensor_name=None)
+
+    Transfer parametrizations and the parameters they parametrize from
+    `from_module` to `to_module`.
+
+    If `tensor_name` is specified, only transfers the specified parameter,
+    otherwise transfers all parametrized parameters. If those parameters do
+    not exist in to_module, it will create them. Does nothing if from_module
+    is not parametrized.
+
+    Parameters: ~
+        - from_module (|torch.nn.Module|) -- module to transfer from
+        - to_module (|torch.nn.Module|) -- module to transfer to
+        - tensor_name (str, optional) -- parameter to transfer
+
+    Returns: ~
+        to_module
+
+    Return type: ~
+        |torch.nn.Module|
+
+----------------------------------------------------------------------------
+                     *torch.nn.utils.parametrize.type_before_parametrizations*
+
+torch.nn.utils.parametrize.type_before_parametrizations(module)
+
+    Return the module type before parametrizations were applied and if not,
+    then it returns the module type.
+
+    Parameters: ~
+        module (|torch.nn.Module|) -- module to get type of
+
+    Return type: ~
+        type https://docs.python.org/3/builtins/functions.html#type
+
+----------------------------------------------------------------------------
+BasePruningMethod                     *torch.nn.utils.prune.BasePruningMethod*
+
+class torch.nn.utils.prune.BasePruningMethod
+
+    Abstract base class for creation of new pruning techniques.
+
+    Provides a skeleton for customization requiring the overriding of
+    methods such as |torch.nn.utils.prune.BasePruningMethod.compute_mask|
+    and |torch.nn.utils.prune.BasePruningMethod.apply|.
+
+    classmethod apply(module, name, *args, importance_scores=None, **kwargs)
+    *torch.nn.utils.prune.BasePruningMethod.apply*
+
+        Add pruning on the fly and reparameterization of a tensor.
+
+        Adds the forward pre-hook that enables pruning on the fly and the
+        reparameterization of a tensor in terms of the original tensor and
+        the pruning mask.
+
+        Parameters: ~
+            - module (|torch.nn.Module|) -- module containing the tensor to
+              prune
+            - name (str) -- parameter name within `module` on which pruning
+              will act.
+            - args -- arguments passed on to a subclass of
+              |torch.nn.utils.prune.BasePruningMethod|
+            - importance_scores (|torch.Tensor|) -- tensor of importance
+              scores (of same shape as module parameter) used to compute
+              mask for pruning. The values in this tensor indicate the
+              importance of the corresponding elements in the parameter
+              being pruned. If unspecified or None, the parameter will be
+              used in its place.
+            - kwargs -- keyword arguments passed on to a subclass of a
+              |torch.nn.utils.prune.BasePruningMethod|
+
+    apply_mask(module)
+    *torch.nn.utils.prune.BasePruningMethod.apply_mask*
+
+        Simply handles the multiplication between the parameter being pruned
+        and the generated mask.
+
+        Fetches the mask and the original tensor from the module and returns
+        the pruned version of the tensor.
+
+        Parameters: ~
+            module (|torch.nn.Module|) -- module containing the tensor to
+            prune
+
+        Returns: ~
+            pruned version of the input tensor
+
+        Return type: ~
+            pruned_tensor (|torch.Tensor|)
+
+    abstract compute_mask(t, default_mask)
+    *torch.nn.utils.prune.BasePruningMethod.compute_mask*
+
+        Compute and returns a mask for the input tensor `t`.
+
+        Starting from a base `default_mask` (which should be a mask of ones
+        if the tensor has not been pruned yet), generate a random mask to
+        apply on top of the `default_mask` according to the specific pruning
+        method recipe.
+
+        Parameters: ~
+            - t (|torch.Tensor|) -- tensor representing the importance
+              scores of the
+            - prune. (parameter to) --
+            - default_mask (|torch.Tensor|) -- Base mask from previous
+              pruning
+            - iterations --
+            - is (that need to be respected after the new mask) --
+            - t. (applied. Same dims as) --
+
+        Returns: ~
+            mask to apply to `t`, of same dims as `t`
+
+        Return type: ~
+            mask (|torch.Tensor|)
+
+    prune(t, default_mask=None, importance_scores=None)
+    *torch.nn.utils.prune.BasePruningMethod.prune*
+
+        Compute and returns a pruned version of input tensor `t`.
+
+        According to the pruning rule specified in
+        |torch.nn.utils.prune.BasePruningMethod.compute_mask|.
+
+        Parameters: ~
+            - t (|torch.Tensor|) -- tensor to prune (of same dimensions as
+              `default_mask`).
+            - importance_scores (|torch.Tensor|) -- tensor of importance
+              scores (of same shape as `t`) used to compute mask for pruning
+              `t`. The values in this tensor indicate the importance of the
+              corresponding elements in the `t` that is being pruned. If
+              unspecified or None, the tensor `t` will be used in its place.
+            - default_mask (|torch.Tensor|, optional) -- mask from previous
+              pruning iteration, if any. To be considered when determining
+              what portion of the tensor that pruning should act on. If
+              None, default to a mask of ones.
+
+        Returns: ~
+            pruned version of tensor `t`.
+
+    remove(module)
+    *torch.nn.utils.prune.BasePruningMethod.remove*
+
+        Remove the pruning reparameterization from a module.
+
+        The pruned parameter named `name` remains permanently pruned, and
+        the parameter named `name+'_orig'` is removed from the parameter
+        list. Similarly, the buffer named `name+'_mask'` is removed from the
+        buffers.
+
+          Note: ~
+
+          Pruning itself is NOT undone or reversed!
+
+----------------------------------------------------------------------------
+CustomFromMask                           *torch.nn.utils.prune.CustomFromMask*
+
+class torch.nn.utils.prune.CustomFromMask(mask)
+
+classmethod apply(module, name, mask)
+*torch.nn.utils.prune.CustomFromMask.apply*
+
+    Add pruning on the fly and reparameterization of a tensor.
+
+    Adds the forward pre-hook that enables pruning on the fly and the
+    reparameterization of a tensor in terms of the original tensor and the
+    pruning mask.
+
+    Parameters: ~
+        - module (|torch.nn.Module|) -- module containing the tensor to
+          prune
+        - name (str) -- parameter name within `module` on which pruning will
+          act.
+
+                              *torch.nn.utils.prune.CustomFromMask.apply_mask*
+
+apply_mask(module)
+
+    Simply handles the multiplication between the parameter being pruned and
+    the generated mask.
+
+    Fetches the mask and the original tensor from the module and returns the
+    pruned version of the tensor.
+
+    Parameters: ~
+        module (|torch.nn.Module|) -- module containing the tensor to prune
+
+    Returns: ~
+        pruned version of the input tensor
+
+    Return type: ~
+        pruned_tensor (|torch.Tensor|)
+
+                                   *torch.nn.utils.prune.CustomFromMask.prune*
+
+prune(t, default_mask=None, importance_scores=None)
+
+    Compute and returns a pruned version of input tensor `t`.
+
+    According to the pruning rule specified in `compute_mask()`.
+
+    Parameters: ~
+        - t (|torch.Tensor|) -- tensor to prune (of same dimensions as
+          `default_mask`).
+        - importance_scores (|torch.Tensor|) -- tensor of importance scores
+          (of same shape as `t`) used to compute mask for pruning `t`. The
+          values in this tensor indicate the importance of the corresponding
+          elements in the `t` that is being pruned. If unspecified or None,
+          the tensor `t` will be used in its place.
+        - default_mask (|torch.Tensor|, optional) -- mask from previous
+          pruning iteration, if any. To be considered when determining what
+          portion of the tensor that pruning should act on. If None, default
+          to a mask of ones.
+
+    Returns: ~
+        pruned version of tensor `t`.
+
+                                  *torch.nn.utils.prune.CustomFromMask.remove*
+
+remove(module)
+
+    Remove the pruning reparameterization from a module.
+
+    The pruned parameter named `name` remains permanently pruned, and the
+    parameter named `name+'_orig'` is removed from the parameter list.
+    Similarly, the buffer named `name+'_mask'` is removed from the buffers.
+
+      Note: ~
+
+      Pruning itself is NOT undone or reversed!
+
+----------------------------------------------------------------------------
+L1Unstructured                           *torch.nn.utils.prune.L1Unstructured*
+
+class torch.nn.utils.prune.L1Unstructured(amount)
+
+    Prune (currently unpruned) units in a tensor by zeroing out the ones
+    with the lowest L1-norm.
+
+    Parameters: ~
+        amount (int or float) -- quantity of parameters to prune. If
+        `float`, should be between 0.0 and 1.0 and represent the fraction of
+        parameters to prune. If `int`, it represents the absolute number of
+        parameters to prune.
+
+    classmethod apply(module, name, amount, importance_scores=None)
+    *torch.nn.utils.prune.L1Unstructured.apply*
+
+        Add pruning on the fly and reparameterization of a tensor.
+
+        Adds the forward pre-hook that enables pruning on the fly and the
+        reparameterization of a tensor in terms of the original tensor and
+        the pruning mask.
+
+        Parameters: ~
+            - module (|torch.nn.Module|) -- module containing the tensor to
+              prune
+            - name (str) -- parameter name within `module` on which pruning
+              will act.
+            - amount (int or float) -- quantity of parameters to prune. If
+              `float`, should be between 0.0 and 1.0 and represent the
+              fraction of parameters to prune. If `int`, it represents the
+              absolute number of parameters to prune.
+            - importance_scores (|torch.Tensor|) -- tensor of importance
+              scores (of same shape as module parameter) used to compute
+              mask for pruning. The values in this tensor indicate the
+              importance of the corresponding elements in the parameter
+              being pruned. If unspecified or None, the module parameter
+              will be used in its place.
+
+    apply_mask(module)
+    *torch.nn.utils.prune.L1Unstructured.apply_mask*
+
+        Simply handles the multiplication between the parameter being pruned
+        and the generated mask.
+
+        Fetches the mask and the original tensor from the module and returns
+        the pruned version of the tensor.
+
+        Parameters: ~
+            module (|torch.nn.Module|) -- module containing the tensor to
+            prune
+
+        Returns: ~
+            pruned version of the input tensor
+
+        Return type: ~
+            pruned_tensor (|torch.Tensor|)
+
+    prune(t, default_mask=None, importance_scores=None)
+    *torch.nn.utils.prune.L1Unstructured.prune*
+
+        Compute and returns a pruned version of input tensor `t`.
+
+        According to the pruning rule specified in `compute_mask()`.
+
+        Parameters: ~
+            - t (|torch.Tensor|) -- tensor to prune (of same dimensions as
+              `default_mask`).
+            - importance_scores (|torch.Tensor|) -- tensor of importance
+              scores (of same shape as `t`) used to compute mask for pruning
+              `t`. The values in this tensor indicate the importance of the
+              corresponding elements in the `t` that is being pruned. If
+              unspecified or None, the tensor `t` will be used in its place.
+            - default_mask (|torch.Tensor|, optional) -- mask from previous
+              pruning iteration, if any. To be considered when determining
+              what portion of the tensor that pruning should act on. If
+              None, default to a mask of ones.
+
+        Returns: ~
+            pruned version of tensor `t`.
+
+    remove(module)
+    *torch.nn.utils.prune.L1Unstructured.remove*
+
+        Remove the pruning reparameterization from a module.
+
+        The pruned parameter named `name` remains permanently pruned, and
+        the parameter named `name+'_orig'` is removed from the parameter
+        list. Similarly, the buffer named `name+'_mask'` is removed from the
+        buffers.
+
+          Note: ~
+
+          Pruning itself is NOT undone or reversed!
+
+----------------------------------------------------------------------------
+LnStructured                               *torch.nn.utils.prune.LnStructured*
+
+class torch.nn.utils.prune.LnStructured(amount, n, dim=-1)
+
+    Prune entire (currently unpruned) channels in a tensor based on their
+    L`n`-norm.
+
+    Parameters: ~
+        - amount (int or float) -- quantity of channels to prune. If
+          `float`, should be between 0.0 and 1.0 and represent the fraction
+          of parameters to prune. If `int`, it represents the absolute
+          number of parameters to prune.
+        - n (int, float, inf, -inf, 'fro', 'nuc') -- See documentation of
+          valid entries for argument `p` in |torch.norm|.
+        - dim (int, optional) -- index of the dim along which we define
+          channels to prune. Default: -1.
+
+    classmethod apply(module, name, amount, n, dim, importance_scores=None)
+    *torch.nn.utils.prune.LnStructured.apply*
+
+        Add pruning on the fly and reparameterization of a tensor.
+
+        Adds the forward pre-hook that enables pruning on the fly and the
+        reparameterization of a tensor in terms of the original tensor and
+        the pruning mask.
+
+        Parameters: ~
+            - module (|torch.nn.Module|) -- module containing the tensor to
+              prune
+            - name (str) -- parameter name within `module` on which pruning
+              will act.
+            - amount (int or float) -- quantity of parameters to prune. If
+              `float`, should be between 0.0 and 1.0 and represent the
+              fraction of parameters to prune. If `int`, it represents the
+              absolute number of parameters to prune.
+            - n (int, float, inf, -inf, 'fro', 'nuc') -- See documentation
+              of valid entries for argument `p` in |torch.norm|.
+            - dim (int) -- index of the dim along which we define channels
+              to prune.
+            - importance_scores (|torch.Tensor|) -- tensor of importance
+              scores (of same shape as module parameter) used to compute
+              mask for pruning. The values in this tensor indicate the
+              importance of the corresponding elements in the parameter
+              being pruned. If unspecified or None, the module parameter
+              will be used in its place.
+
+    apply_mask(module)
+    *torch.nn.utils.prune.LnStructured.apply_mask*
+
+        Simply handles the multiplication between the parameter being pruned
+        and the generated mask.
+
+        Fetches the mask and the original tensor from the module and returns
+        the pruned version of the tensor.
+
+        Parameters: ~
+            module (|torch.nn.Module|) -- module containing the tensor to
+            prune
+
+        Returns: ~
+            pruned version of the input tensor
+
+        Return type: ~
+            pruned_tensor (|torch.Tensor|)
+
+    compute_mask(t, default_mask)
+    *torch.nn.utils.prune.LnStructured.compute_mask*
+
+        Compute and returns a mask for the input tensor `t`.
+
+        Starting from a base `default_mask` (which should be a mask of ones
+        if the tensor has not been pruned yet), generate a mask to apply on
+        top of the `default_mask` by zeroing out the channels along the
+        specified dim with the lowest L`n`-norm.
+
+        Parameters: ~
+            - t (|torch.Tensor|) -- tensor representing the parameter to
+              prune
+            - default_mask (|torch.Tensor|) -- Base mask from previous
+              pruning iterations, that need to be respected after the new
+              mask is applied. Same dims as `t`.
+
+        Returns: ~
+            mask to apply to `t`, of same dims as `t`
+
+        Return type: ~
+            mask (|torch.Tensor|)
+
+        Raises: ~
+            IndexError
+            https://docs.python.org/3/builtins/exceptions.html#IndexError --
+            if `self.dim >= len(t.shape)`
+
+    prune(t, default_mask=None, importance_scores=None)
+    *torch.nn.utils.prune.LnStructured.prune*
+
+        Compute and returns a pruned version of input tensor `t`.
+
+        According to the pruning rule specified in
+        |torch.nn.utils.prune.LnStructured.compute_mask|.
+
+        Parameters: ~
+            - t (|torch.Tensor|) -- tensor to prune (of same dimensions as
+              `default_mask`).
+            - importance_scores (|torch.Tensor|) -- tensor of importance
+              scores (of same shape as `t`) used to compute mask for pruning
+              `t`. The values in this tensor indicate the importance of the
+              corresponding elements in the `t` that is being pruned. If
+              unspecified or None, the tensor `t` will be used in its place.
+            - default_mask (|torch.Tensor|, optional) -- mask from previous
+              pruning iteration, if any. To be considered when determining
+              what portion of the tensor that pruning should act on. If
+              None, default to a mask of ones.
+
+        Returns: ~
+            pruned version of tensor `t`.
+
+    remove(module)
+    *torch.nn.utils.prune.LnStructured.remove*
+
+        Remove the pruning reparameterization from a module.
+
+        The pruned parameter named `name` remains permanently pruned, and
+        the parameter named `name+'_orig'` is removed from the parameter
+        list. Similarly, the buffer named `name+'_mask'` is removed from the
+        buffers.
+
+          Note: ~
+
+          Pruning itself is NOT undone or reversed!
+
+----------------------------------------------------------------------------
+PruningContainer                       *torch.nn.utils.prune.PruningContainer*
+
+class torch.nn.utils.prune.PruningContainer(*args)
+
+    Container holding a sequence of pruning methods for iterative pruning.
+
+    Keeps track of the order in which pruning methods are applied and
+    handles combining successive pruning calls.
+
+    Accepts as argument an instance of a BasePruningMethod or an iterable of
+    them.
+
+                    *torch.nn.utils.prune.PruningContainer.add_pruning_method*
+
+add_pruning_method(method)
+
+    Add a child pruning `method` to the container.
+
+    Parameters: ~
+        method (subclass of |torch.nn.utils.prune.BasePruningMethod|) --
+        child pruning method to be added to the container.
+
+classmethod apply(module, name, *args, importance_scores=None, **kwargs)
+*torch.nn.utils.prune.PruningContainer.apply*
+
+    Add pruning on the fly and reparameterization of a tensor.
+
+    Adds the forward pre-hook that enables pruning on the fly and the
+    reparameterization of a tensor in terms of the original tensor and the
+    pruning mask.
+
+    Parameters: ~
+        - module (|torch.nn.Module|) -- module containing the tensor to
+          prune
+        - name (str) -- parameter name within `module` on which pruning will
+          act.
+        - args -- arguments passed on to a subclass of
+          |torch.nn.utils.prune.BasePruningMethod|
+        - importance_scores (|torch.Tensor|) -- tensor of importance scores
+          (of same shape as module parameter) used to compute mask for
+          pruning. The values in this tensor indicate the importance of the
+          corresponding elements in the parameter being pruned. If
+          unspecified or None, the parameter will be used in its place.
+        - kwargs -- keyword arguments passed on to a subclass of a
+          |torch.nn.utils.prune.BasePruningMethod|
+
+                            *torch.nn.utils.prune.PruningContainer.apply_mask*
+
+apply_mask(module)
+
+    Simply handles the multiplication between the parameter being pruned and
+    the generated mask.
+
+    Fetches the mask and the original tensor from the module and returns the
+    pruned version of the tensor.
+
+    Parameters: ~
+        module (|torch.nn.Module|) -- module containing the tensor to prune
+
+    Returns: ~
+        pruned version of the input tensor
+
+    Return type: ~
+        pruned_tensor (|torch.Tensor|)
+
+                          *torch.nn.utils.prune.PruningContainer.compute_mask*
+
+compute_mask(t, default_mask)
+
+    Apply the latest `method` by computing the new partial masks and
+    returning its combination with the `default_mask`.
+
+    The new partial mask should be computed on the entries or channels that
+    were not zeroed out by the `default_mask`. Which portions of the tensor
+    `t` the new mask will be calculated from depends on the `PRUNING_TYPE`
+    (handled by the type handler):
+
+    - for ‘unstructured’, the mask will be computed from the raveled list of
+      nonmasked entries;
+    - for ‘structured’, the mask will be computed from the nonmasked
+      channels in the tensor;
+    - for ‘global’, the mask will be computed across all entries.
+
+    Parameters: ~
+        - t (|torch.Tensor|) -- tensor representing the parameter to prune
+          (of same dimensions as `default_mask`).
+        - default_mask (|torch.Tensor|) -- mask from previous pruning
+          iteration.
+
+    Returns: ~
+        new mask that combines the effects of the `default_mask` and the new
+        mask from the current pruning `method` (of same dimensions as
+        `default_mask` and `t`).
+
+    Return type: ~
+        mask (|torch.Tensor|)
+
+                                 *torch.nn.utils.prune.PruningContainer.prune*
+
+prune(t, default_mask=None, importance_scores=None)
+
+    Compute and returns a pruned version of input tensor `t`.
+
+    According to the pruning rule specified in
+    |torch.nn.utils.prune.PruningContainer.compute_mask|.
+
+    Parameters: ~
+        - t (|torch.Tensor|) -- tensor to prune (of same dimensions as
+          `default_mask`).
+        - importance_scores (|torch.Tensor|) -- tensor of importance scores
+          (of same shape as `t`) used to compute mask for pruning `t`. The
+          values in this tensor indicate the importance of the corresponding
+          elements in the `t` that is being pruned. If unspecified or None,
+          the tensor `t` will be used in its place.
+        - default_mask (|torch.Tensor|, optional) -- mask from previous
+          pruning iteration, if any. To be considered when determining what
+          portion of the tensor that pruning should act on. If None, default
+          to a mask of ones.
+
+    Returns: ~
+        pruned version of tensor `t`.
+
+                                *torch.nn.utils.prune.PruningContainer.remove*
+
+remove(module)
+
+    Remove the pruning reparameterization from a module.
+
+    The pruned parameter named `name` remains permanently pruned, and the
+    parameter named `name+'_orig'` is removed from the parameter list.
+    Similarly, the buffer named `name+'_mask'` is removed from the buffers.
+
+      Note: ~
+
+      Pruning itself is NOT undone or reversed!
+
+----------------------------------------------------------------------------
+RandomStructured                       *torch.nn.utils.prune.RandomStructured*
+
+class torch.nn.utils.prune.RandomStructured(amount, dim=-1)
+
+    Prune entire (currently unpruned) channels in a tensor at random.
+
+    Parameters: ~
+        - amount (int or float) -- quantity of parameters to prune. If
+          `float`, should be between 0.0 and 1.0 and represent the fraction
+          of parameters to prune. If `int`, it represents the absolute
+          number of parameters to prune.
+        - dim (int, optional) -- index of the dim along which we define
+          channels to prune. Default: -1.
+
+    classmethod apply(module, name, amount, dim=-1)
+    *torch.nn.utils.prune.RandomStructured.apply*
+
+        Add pruning on the fly and reparameterization of a tensor.
+
+        Adds the forward pre-hook that enables pruning on the fly and the
+        reparameterization of a tensor in terms of the original tensor and
+        the pruning mask.
+
+        Parameters: ~
+            - module (|torch.nn.Module|) -- module containing the tensor to
+              prune
+            - name (str) -- parameter name within `module` on which pruning
+              will act.
+            - amount (int or float) -- quantity of parameters to prune. If
+              `float`, should be between 0.0 and 1.0 and represent the
+              fraction of parameters to prune. If `int`, it represents the
+              absolute number of parameters to prune.
+            - dim (int, optional) -- index of the dim along which we define
+              channels to prune. Default: -1.
+
+    apply_mask(module)
+    *torch.nn.utils.prune.RandomStructured.apply_mask*
+
+        Simply handles the multiplication between the parameter being pruned
+        and the generated mask.
+
+        Fetches the mask and the original tensor from the module and returns
+        the pruned version of the tensor.
+
+        Parameters: ~
+            module (|torch.nn.Module|) -- module containing the tensor to
+            prune
+
+        Returns: ~
+            pruned version of the input tensor
+
+        Return type: ~
+            pruned_tensor (|torch.Tensor|)
+
+    compute_mask(t, default_mask)
+    *torch.nn.utils.prune.RandomStructured.compute_mask*
+
+        Compute and returns a mask for the input tensor `t`.
+
+        Starting from a base `default_mask` (which should be a mask of ones
+        if the tensor has not been pruned yet), generate a random mask to
+        apply on top of the `default_mask` by randomly zeroing out channels
+        along the specified dim of the tensor.
+
+        Parameters: ~
+            - t (|torch.Tensor|) -- tensor representing the parameter to
+              prune
+            - default_mask (|torch.Tensor|) -- Base mask from previous
+              pruning iterations, that need to be respected after the new
+              mask is applied. Same dims as `t`.
+
+        Returns: ~
+            mask to apply to `t`, of same dims as `t`
+
+        Return type: ~
+            mask (|torch.Tensor|)
+
+        Raises: ~
+            IndexError
+            https://docs.python.org/3/builtins/exceptions.html#IndexError --
+            if `self.dim >= len(t.shape)`
+
+    prune(t, default_mask=None, importance_scores=None)
+    *torch.nn.utils.prune.RandomStructured.prune*
+
+        Compute and returns a pruned version of input tensor `t`.
+
+        According to the pruning rule specified in
+        |torch.nn.utils.prune.RandomStructured.compute_mask|.
+
+        Parameters: ~
+            - t (|torch.Tensor|) -- tensor to prune (of same dimensions as
+              `default_mask`).
+            - importance_scores (|torch.Tensor|) -- tensor of importance
+              scores (of same shape as `t`) used to compute mask for pruning
+              `t`. The values in this tensor indicate the importance of the
+              corresponding elements in the `t` that is being pruned. If
+              unspecified or None, the tensor `t` will be used in its place.
+            - default_mask (|torch.Tensor|, optional) -- mask from previous
+              pruning iteration, if any. To be considered when determining
+              what portion of the tensor that pruning should act on. If
+              None, default to a mask of ones.
+
+        Returns: ~
+            pruned version of tensor `t`.
+
+    remove(module)
+    *torch.nn.utils.prune.RandomStructured.remove*
+
+        Remove the pruning reparameterization from a module.
+
+        The pruned parameter named `name` remains permanently pruned, and
+        the parameter named `name+'_orig'` is removed from the parameter
+        list. Similarly, the buffer named `name+'_mask'` is removed from the
+        buffers.
+
+          Note: ~
+
+          Pruning itself is NOT undone or reversed!
+
+----------------------------------------------------------------------------
+RandomUnstructured                   *torch.nn.utils.prune.RandomUnstructured*
+
+class torch.nn.utils.prune.RandomUnstructured(amount)
+
+    Prune (currently unpruned) units in a tensor at random.
+
+    Parameters: ~
+        - name (str) -- parameter name within `module` on which pruning will
+          act.
+        - amount (int or float) -- quantity of parameters to prune. If
+          `float`, should be between 0.0 and 1.0 and represent the fraction
+          of parameters to prune. If `int`, it represents the absolute
+          number of parameters to prune.
+
+    classmethod apply(module, name, amount)
+    *torch.nn.utils.prune.RandomUnstructured.apply*
+
+        Add pruning on the fly and reparameterization of a tensor.
+
+        Adds the forward pre-hook that enables pruning on the fly and the
+        reparameterization of a tensor in terms of the original tensor and
+        the pruning mask.
+
+        Parameters: ~
+            - module (|torch.nn.Module|) -- module containing the tensor to
+              prune
+            - name (str) -- parameter name within `module` on which pruning
+              will act.
+            - amount (int or float) -- quantity of parameters to prune. If
+              `float`, should be between 0.0 and 1.0 and represent the
+              fraction of parameters to prune. If `int`, it represents the
+              absolute number of parameters to prune.
+
+    apply_mask(module)
+    *torch.nn.utils.prune.RandomUnstructured.apply_mask*
+
+        Simply handles the multiplication between the parameter being pruned
+        and the generated mask.
+
+        Fetches the mask and the original tensor from the module and returns
+        the pruned version of the tensor.
+
+        Parameters: ~
+            module (|torch.nn.Module|) -- module containing the tensor to
+            prune
+
+        Returns: ~
+            pruned version of the input tensor
+
+        Return type: ~
+            pruned_tensor (|torch.Tensor|)
+
+    prune(t, default_mask=None, importance_scores=None)
+    *torch.nn.utils.prune.RandomUnstructured.prune*
+
+        Compute and returns a pruned version of input tensor `t`.
+
+        According to the pruning rule specified in `compute_mask()`.
+
+        Parameters: ~
+            - t (|torch.Tensor|) -- tensor to prune (of same dimensions as
+              `default_mask`).
+            - importance_scores (|torch.Tensor|) -- tensor of importance
+              scores (of same shape as `t`) used to compute mask for pruning
+              `t`. The values in this tensor indicate the importance of the
+              corresponding elements in the `t` that is being pruned. If
+              unspecified or None, the tensor `t` will be used in its place.
+            - default_mask (|torch.Tensor|, optional) -- mask from previous
+              pruning iteration, if any. To be considered when determining
+              what portion of the tensor that pruning should act on. If
+              None, default to a mask of ones.
+
+        Returns: ~
+            pruned version of tensor `t`.
+
+    remove(module)
+    *torch.nn.utils.prune.RandomUnstructured.remove*
+
+        Remove the pruning reparameterization from a module.
+
+        The pruned parameter named `name` remains permanently pruned, and
+        the parameter named `name+'_orig'` is removed from the parameter
+        list. Similarly, the buffer named `name+'_mask'` is removed from the
+        buffers.
+
+          Note: ~
+
+          Pruning itself is NOT undone or reversed!
+
+----------------------------------------------------------------------------
+                                       *torch.nn.utils.prune.custom_from_mask*
+
+torch.nn.utils.prune.custom_from_mask(module, name, mask)
+
+    Prune tensor corresponding to parameter called `name` in `module` by
+    applying the pre-computed mask in `mask`.
+
+    Modifies module in place (and also return the modified module) by:
+
+    1. adding a named buffer called `name+'_mask'` corresponding to the
+       binary mask applied to the parameter `name` by the pruning method.
+    2. replacing the parameter `name` by its pruned version, while the
+       original (unpruned) parameter is stored in a new parameter named
+       `name+'_orig'`.
+
+    Parameters: ~
+        - module (|torch.nn.Module|) -- module containing the tensor to
+          prune
+        - name (str) -- parameter name within `module` on which pruning will
+          act.
+        - mask (|torch.Tensor|) -- binary mask to be applied to the
+          parameter.
+
+    Returns: ~
+        modified (i.e. pruned) version of the input module
+
+    Return type: ~
+        module (|torch.nn.Module|)
+
+    Examples: ~
+
+    >python
+        >>> from torch.nn.utils import prune
+        >>> m = prune.custom_from_mask(
+        ...     nn.Linear(5, 3), name="bias", mask=torch.tensor([0, 1, 0])
+        ... )
+        >>> print(m.bias_mask)
+        tensor([0., 1., 0.])
+<
+
+----------------------------------------------------------------------------
+                                    *torch.nn.utils.prune.global_unstructured*
+
+torch.nn.utils.prune.global_unstructured(parameters, pruning_method,
+    importance_scores=None, **kwargs)
+
+    Globally prunes tensors corresponding to all parameters in `parameters`
+    by applying the specified `pruning_method`.
+
+    Modifies modules in place by:
+
+    1. adding a named buffer called `name+'_mask'` corresponding to the
+       binary mask applied to the parameter `name` by the pruning method.
+    2. replacing the parameter `name` by its pruned version, while the
+       original (unpruned) parameter is stored in a new parameter named
+       `name+'_orig'`.
+
+    Parameters: ~
+        - parameters (Iterable of (module, name) tuples) -- parameters of
+          the model to prune in a global fashion, i.e. by aggregating all
+          weights prior to deciding which ones to prune. module must be of
+          type `nn.Module`, and name must be a string.
+        - pruning_method (function) -- a valid pruning function from this
+          module, or a custom one implemented by the user that satisfies the
+          implementation guidelines and has `PRUNING_TYPE='unstructured'`.
+        - importance_scores (dict) -- a dictionary mapping (module, name)
+          tuples to the corresponding parameter's importance scores tensor.
+          The tensor should be the same shape as the parameter, and is used
+          for computing mask for pruning. If unspecified or None, the
+          parameter will be used in place of its importance scores.
+        - kwargs -- other keyword arguments such as: amount (int or float):
+          quantity of parameters to prune across the specified parameters.
+          If `float`, should be between 0.0 and 1.0 and represent the
+          fraction of parameters to prune. If `int`, it represents the
+          absolute number of parameters to prune.
+
+    Raises: ~
+        TypeError
+        https://docs.python.org/3/builtins/exceptions.html#TypeError -- if
+        `PRUNING_TYPE != 'unstructured'`
+
+      Note: ~
+
+      Since global structured pruning doesn't make much sense unless the
+      norm is normalized by the size of the parameter, we now limit the
+      scope of global pruning to unstructured methods.
+
+    Examples: ~
+
+    >python
+        >>> from torch.nn.utils import prune
+        >>> from collections import OrderedDict
+        >>> net = nn.Sequential(
+        ...     OrderedDict(
+        ...         [
+        ...             ("first", nn.Linear(10, 4)),
+        ...             ("second", nn.Linear(4, 1)),
+        ...         ]
+        ...     )
+        ... )
+        >>> parameters_to_prune = (
+        ...     (net.first, "weight"),
+        ...     (net.second, "weight"),
+        ... )
+        >>> prune.global_unstructured(
+        ...     parameters_to_prune,
+        ...     pruning_method=prune.L1Unstructured,
+        ...     amount=10,
+        ... )
+        >>> print(sum(torch.nn.utils.parameters_to_vector(net.buffers()) == 0))
+        tensor(10)
+<
+
+----------------------------------------------------------------------------
+                                               *torch.nn.utils.prune.identity*
+
+torch.nn.utils.prune.identity(module, name)
+
+    Apply pruning reparameterization without pruning any units.
+
+    Applies pruning reparameterization to the tensor corresponding to the
+    parameter called `name` in `module` without actually pruning any units.
+    Modifies module in place (and also return the modified module) by:
+
+    1. adding a named buffer called `name+'_mask'` corresponding to the
+       binary mask applied to the parameter `name` by the pruning method.
+    2. replacing the parameter `name` by its pruned version, while the
+       original (unpruned) parameter is stored in a new parameter named
+       `name+'_orig'`.
+
+      Note: ~
+
+      The mask is a tensor of ones.
+
+    Parameters: ~
+        - module (|torch.nn.Module|) -- module containing the tensor to
+          prune.
+        - name (str) -- parameter name within `module` on which pruning will
+          act.
+
+    Returns: ~
+        modified (i.e. pruned) version of the input module
+
+    Return type: ~
+        module (|torch.nn.Module|)
+
+    Examples: ~
+
+    >python
+        >>> m = prune.identity(nn.Linear(2, 3), "bias")
+        >>> print(m.bias_mask)
+        tensor([1., 1., 1.])
+<
+
+----------------------------------------------------------------------------
+                                              *torch.nn.utils.prune.is_pruned*
+
+torch.nn.utils.prune.is_pruned(module)
+
+    Check if a module is pruned by looking for pruning pre-hooks.
+
+    Check whether `module` is pruned by looking for `forward_pre_hooks` in
+    its modules that inherit from the
+    |torch.nn.utils.prune.BasePruningMethod|.
+
+    Parameters: ~
+        module (|torch.nn.Module|) -- object that is either pruned or
+        unpruned
+
+    Returns: ~
+        binary answer to whether `module` is pruned.
+
+    Return type: ~
+        bool
+
+    Examples: ~
+
+    >python
+        >>> from torch.nn.utils import prune
+        >>> m = nn.Linear(5, 7)
+        >>> print(prune.is_pruned(m))
+        False
+        >>> prune.random_unstructured(m, name="weight", amount=0.2)
+        >>> print(prune.is_pruned(m))
+        True
+<
+
+----------------------------------------------------------------------------
+                                        *torch.nn.utils.prune.l1_unstructured*
+
+torch.nn.utils.prune.l1_unstructured(module, name, amount,
+    importance_scores=None)
+
+    Prune tensor by removing units with the lowest L1-norm.
+
+    Prunes tensor corresponding to parameter called `name` in `module` by
+    removing the specified amount of (currently unpruned) units with the
+    lowest L1-norm. Modifies module in place (and also return the modified
+    module) by:
+
+    1. adding a named buffer called `name+'_mask'` corresponding to the
+       binary mask applied to the parameter `name` by the pruning method.
+    2. replacing the parameter `name` by its pruned version, while the
+       original (unpruned) parameter is stored in a new parameter named
+       `name+'_orig'`.
+
+    Parameters: ~
+        - module (|torch.nn.Module|) -- module containing the tensor to
+          prune
+        - name (str) -- parameter name within `module` on which pruning will
+          act.
+        - amount (int or float) -- quantity of parameters to prune. If
+          `float`, should be between 0.0 and 1.0 and represent the fraction
+          of parameters to prune. If `int`, it represents the absolute
+          number of parameters to prune.
+        - importance_scores (|torch.Tensor|) -- tensor of importance scores
+          (of same shape as module parameter) used to compute mask for
+          pruning. The values in this tensor indicate the importance of the
+          corresponding elements in the parameter being pruned. If
+          unspecified or None, the module parameter will be used in its
+          place.
+
+    Returns: ~
+        modified (i.e. pruned) version of the input module
+
+    Return type: ~
+        module (|torch.nn.Module|)
+
+    Examples: ~
+
+    >python
+        >>> m = prune.l1_unstructured(nn.Linear(2, 3), "weight", amount=0.2)
+        >>> m.state_dict().keys()
+        odict_keys(['bias', 'weight_orig', 'weight_mask'])
+<
+
+----------------------------------------------------------------------------
+                                          *torch.nn.utils.prune.ln_structured*
+
+torch.nn.utils.prune.ln_structured(module, name, amount, n, dim,
+    importance_scores=None)
+
+    Prune tensor by removing channels with the lowest L`n`-norm along the
+    specified dimension.
+
+    Prunes tensor corresponding to parameter called `name` in `module` by
+    removing the specified `amount` of (currently unpruned) channels along
+    the specified `dim` with the lowest L`n`-norm. Modifies module in place
+    (and also return the modified module) by:
+
+    1. adding a named buffer called `name+'_mask'` corresponding to the
+       binary mask applied to the parameter `name` by the pruning method.
+    2. replacing the parameter `name` by its pruned version, while the
+       original (unpruned) parameter is stored in a new parameter named
+       `name+'_orig'`.
+
+    Parameters: ~
+        - module (|torch.nn.Module|) -- module containing the tensor to
+          prune
+        - name (str) -- parameter name within `module` on which pruning will
+          act.
+        - amount (int or float) -- quantity of parameters to prune. If
+          `float`, should be between 0.0 and 1.0 and represent the fraction
+          of parameters to prune. If `int`, it represents the absolute
+          number of parameters to prune.
+        - n (int, float, inf, -inf, 'fro', 'nuc') -- See documentation of
+          valid entries for argument `p` in |torch.norm|.
+        - dim (int) -- index of the dim along which we define channels to
+          prune.
+        - importance_scores (|torch.Tensor|) -- tensor of importance scores
+          (of same shape as module parameter) used to compute mask for
+          pruning. The values in this tensor indicate the importance of the
+          corresponding elements in the parameter being pruned. If
+          unspecified or None, the module parameter will be used in its
+          place.
+
+    Returns: ~
+        modified (i.e. pruned) version of the input module
+
+    Return type: ~
+        module (|torch.nn.Module|)
+
+    Examples: ~
+
+    >python
+        >>> from torch.nn.utils import prune
+        >>> m = prune.ln_structured(
+        ...     nn.Conv2d(5, 3, 2), "weight", amount=0.3, dim=1, n=float("-inf")
+        ... )
+<
+
+----------------------------------------------------------------------------
+                                      *torch.nn.utils.prune.random_structured*
+
+torch.nn.utils.prune.random_structured(module, name, amount, dim)
+
+    Prune tensor by removing random channels along the specified dimension.
+
+    Prunes tensor corresponding to parameter called `name` in `module` by
+    removing the specified `amount` of (currently unpruned) channels along
+    the specified `dim` selected at random. Modifies module in place (and
+    also return the modified module) by:
+
+    1. adding a named buffer called `name+'_mask'` corresponding to the
+       binary mask applied to the parameter `name` by the pruning method.
+    2. replacing the parameter `name` by its pruned version, while the
+       original (unpruned) parameter is stored in a new parameter named
+       `name+'_orig'`.
+
+    Parameters: ~
+        - module (|torch.nn.Module|) -- module containing the tensor to
+          prune
+        - name (str) -- parameter name within `module` on which pruning will
+          act.
+        - amount (int or float) -- quantity of parameters to prune. If
+          `float`, should be between 0.0 and 1.0 and represent the fraction
+          of parameters to prune. If `int`, it represents the absolute
+          number of parameters to prune.
+        - dim (int) -- index of the dim along which we define channels to
+          prune.
+
+    Returns: ~
+        modified (i.e. pruned) version of the input module
+
+    Return type: ~
+        module (|torch.nn.Module|)
+
+    Examples: ~
+
+    >python
+        >>> m = prune.random_structured(nn.Linear(5, 3), "weight", amount=3, dim=1)
+        >>> columns_pruned = int(sum(torch.sum(m.weight, dim=0) == 0))
+        >>> print(columns_pruned)
+        3
+<
+
+----------------------------------------------------------------------------
+                                    *torch.nn.utils.prune.random_unstructured*
+
+torch.nn.utils.prune.random_unstructured(module, name, amount)
+
+    Prune tensor by removing random (currently unpruned) units.
+
+    Prunes tensor corresponding to parameter called `name` in `module` by
+    removing the specified `amount` of (currently unpruned) units selected
+    at random. Modifies module in place (and also return the modified
+    module) by:
+
+    1. adding a named buffer called `name+'_mask'` corresponding to the
+       binary mask applied to the parameter `name` by the pruning method.
+    2. replacing the parameter `name` by its pruned version, while the
+       original (unpruned) parameter is stored in a new parameter named
+       `name+'_orig'`.
+
+    Parameters: ~
+        - module (|torch.nn.Module|) -- module containing the tensor to
+          prune
+        - name (str) -- parameter name within `module` on which pruning will
+          act.
+        - amount (int or float) -- quantity of parameters to prune. If
+          `float`, should be between 0.0 and 1.0 and represent the fraction
+          of parameters to prune. If `int`, it represents the absolute
+          number of parameters to prune.
+
+    Returns: ~
+        modified (i.e. pruned) version of the input module
+
+    Return type: ~
+        module (|torch.nn.Module|)
+
+    Examples: ~
+
+    >python
+        >>> m = prune.random_unstructured(nn.Linear(2, 3), "weight", amount=1)
+        >>> torch.sum(m.weight_mask == 0)
+        tensor(1)
+<
+
+----------------------------------------------------------------------------
+                                                 *torch.nn.utils.prune.remove*
+
+torch.nn.utils.prune.remove(module, name)
+
+    Remove the pruning reparameterization from a module and the pruning
+    method from the forward hook.
+
+    The pruned parameter named `name` remains permanently pruned, and the
+    parameter named `name+'_orig'` is removed from the parameter list.
+    Similarly, the buffer named `name+'_mask'` is removed from the buffers.
+
+      Note: ~
+
+      Pruning itself is NOT undone or reversed!
+
+    Parameters: ~
+        - module (|torch.nn.Module|) -- module containing the tensor to
+          prune
+        - name (str) -- parameter name within `module` on which pruning will
+          act.
+
+    Examples: ~
+
+    >python
+        >>> m = random_unstructured(nn.Linear(5, 7), name="weight", amount=0.2)
+        >>> m = remove(m, name="weight")
+<
+
+----------------------------------------------------------------------------
+                                         *torch.nn.utils.remove_spectral_norm*
+
+torch.nn.utils.remove_spectral_norm(module, name='weight')
+
+    Remove the spectral normalization reparameterization from a module.
+
+    Parameters: ~
+        - module (|torch.nn.Module|) -- containing module
+        - name (str, optional) -- name of weight parameter
+
+    Return type: ~
+        T_module
+
+    Example: ~
+
+    >python
+        >>> m = spectral_norm(nn.Linear(40, 10))
+        >>> remove_spectral_norm(m)
+<
+
+----------------------------------------------------------------------------
+                                           *torch.nn.utils.remove_weight_norm*
+
+torch.nn.utils.remove_weight_norm(module, name='weight')
+
+    Remove the weight normalization reparameterization from a module.
+
+    Parameters: ~
+        - module (|torch.nn.Module|) -- containing module
+        - name (str, optional) -- name of weight parameter
+
+    Return type: ~
+        T_module
+
+    Example: ~
+
+    >python
+        >>> warnings.filterwarnings(
+        ...     "ignore", message=".*torch.nn.utils.weight_norm"
+        ... )  # docs: hide
+        >>> m = weight_norm(nn.Linear(20, 40))
+        >>> remove_weight_norm(m)
+<
+
+----------------------------------------------------------------------------
+PackedSequence                             *torch.nn.utils.rnn.PackedSequence*
+
+class torch.nn.utils.rnn.PackedSequence(data, batch_sizes=None,
+    sorted_indices=None, unsorted_indices=None)
+
+    Holds the data and list of
+    |torch.nn.utils.rnn.PackedSequence.batch_sizes| of a packed sequence.
+
+    All RNN modules accept packed sequences as inputs.
+
+      Note: ~
+
+      Instances of this class should never be created manually. They are
+      meant to be instantiated by functions like
+      |torch.nn.utils.rnn.pack_padded_sequence|.
+
+      Batch sizes represent the number of elements at each sequence step in
+      the batch, not the varying sequence lengths passed to
+      |torch.nn.utils.rnn.pack_padded_sequence|. For instance, given data
+      `abc` and `x` the |torch.nn.utils.rnn.PackedSequence| would contain
+      data `axbc` with `batch_sizes=[2,1,1]`.
+
+    Variables: ~
+        - data (|torch.Tensor|) -- Tensor containing packed sequence
+        - batch_sizes (|torch.Tensor|) -- Tensor of integers holding
+          information about the batch size at each sequence step
+        - sorted_indices (|torch.Tensor|, optional) -- Tensor of integers
+          holding how this |torch.nn.utils.rnn.PackedSequence| is
+          constructed from sequences.
+        - unsorted_indices (|torch.Tensor|, optional) -- Tensor of integers
+          holding how this to recover the original sequences with correct
+          order.
+
+    Return type: ~
+        Self
+
+      Note: ~
+
+      |torch.nn.utils.rnn.PackedSequence.data| can be on arbitrary device
+      and of arbitrary dtype.
+      |torch.nn.utils.rnn.PackedSequence.sorted_indices| and
+      |torch.nn.utils.rnn.PackedSequence.unsorted_indices| must be
+      `torch.int64` tensors on the same device as
+      |torch.nn.utils.rnn.PackedSequence.data|.
+
+      However, |torch.nn.utils.rnn.PackedSequence.batch_sizes| should always
+      be a CPU `torch.int64` tensor.
+
+      This invariant is maintained throughout
+      |torch.nn.utils.rnn.PackedSequence| class, and all functions that
+      construct a |torch.nn.utils.rnn.PackedSequence| in PyTorch (i.e., they
+      only pass in tensors conforming to this constraint).
+
+    batch_sizes : |torch.Tensor|
+    *torch.nn.utils.rnn.PackedSequence.batch_sizes*
+
+        Alias for field number 1
+
+    count(value, /)
+    *torch.nn.utils.rnn.PackedSequence.count*
+
+        Return number of occurrences of value.
+
+    data : |torch.Tensor| *torch.nn.utils.rnn.PackedSequence.data*
+
+        Alias for field number 0
+
+    index(value, start=0, stop=9223372036854775807, /)
+    *torch.nn.utils.rnn.PackedSequence.index*
+
+        Return first index of value.
+
+        Raises ValueError if the value is not present.
+
+    property is_cuda : bool
+    *torch.nn.utils.rnn.PackedSequence.is_cuda*
+
+        Return true if self.data stored on a gpu.
+
+    is_pinned()
+    *torch.nn.utils.rnn.PackedSequence.is_pinned*
+
+        Return true if self.data stored on in pinned memory.
+
+        Return type: ~
+            bool
+
+    sorted_indices : |torch.Tensor| | None
+    *torch.nn.utils.rnn.PackedSequence.sorted_indices*
+
+        Alias for field number 2
+
+    to(*args, **kwargs)
+    *torch.nn.utils.rnn.PackedSequence.to*
+
+        Perform dtype and/or device conversion on self.data.
+
+        It has similar signature as |torch.Tensor.to|
+
+          Note: ~
+
+          If the `self.data` Tensor already has the correct |torch.dtype|
+          and |torch.device|, then `self` is returned. Otherwise, returns a
+          copy with the desired configuration.
+
+        Return type: ~
+            Self
+
+    unsorted_indices : |torch.Tensor| | None
+    *torch.nn.utils.rnn.PackedSequence.unsorted_indices*
+
+        Alias for field number 3
+
+----------------------------------------------------------------------------
+                                       *torch.nn.utils.rnn.invert_permutation*
+
+torch.nn.utils.rnn.invert_permutation(permutation)
+
+    Returns the inverse of `permutation`.
+
+    This is useful for converting between sorted and unsorted indices in a
+    `PackedSequence`.
+
+    Parameters: ~
+        permutation (|torch.Tensor|, optional) -- a 1-D tensor of indices to
+        invert
+
+    Return type: ~
+        |torch.Tensor| | None
+
+----------------------------------------------------------------------------
+                                     *torch.nn.utils.rnn.pack_padded_sequence*
+
+torch.nn.utils.rnn.pack_padded_sequence(input, lengths, batch_first=False,
+    enforce_sorted=True)
+
+    Packs a Tensor containing padded sequences of variable length.
+
+    `input` can be of size `T x B x *` (if `batch_first` is `False`) or
+    `B x T x *` (if `batch_first` is `True`) where `T` is the length of the
+    longest sequence, `B` is the batch size, and `*` is any number of
+    dimensions (including 0).
+
+    For unsorted sequences, use enforce_sorted = False. If `enforce_sorted`
+    is `True`, the sequences should be sorted by length in a decreasing
+    order, i.e. `input[:,0]` should be the longest sequence, and
+    `input[:,B-1]` the shortest one. enforce_sorted = True is only necessary
+    for ONNX export.
+
+    It is an inverse operation to |torch.nn.utils.rnn.pad_packed_sequence|,
+    and hence |torch.nn.utils.rnn.pad_packed_sequence| can be used to
+    recover the underlying tensor packed in
+    |torch.nn.utils.rnn.PackedSequence|.
+
+      Note: ~
+
+      This function accepts any input that has at least two dimensions. You
+      can apply it to pack the labels, and use the output of the RNN with
+      them to compute the loss directly. A Tensor can be retrieved from a
+      |torch.nn.utils.rnn.PackedSequence| object by accessing its `.data`
+      attribute.
+
+    Parameters: ~
+        - input (|torch.Tensor|) -- padded batch of variable length
+          sequences.
+        - lengths (|torch.Tensor| or list(int)) -- list of sequence lengths
+          of each batch element (must be on the CPU if provided as a
+          tensor).
+        - batch_first (bool, optional) -- if `True`, the input is expected
+          in `B x T x *` format, `T x B x *` otherwise. Default: `False`.
+        - enforce_sorted (bool, optional) -- if `True`, the input is
+          expected to contain sequences sorted by length in a decreasing
+          order. If `False`, the input will get sorted unconditionally.
+          Default: `True`.
+
+    Return type: ~
+        |torch.nn.utils.rnn.PackedSequence|
+
+      Warning: ~
+
+      The dim of `input` tensor will be truncated if its length larger than
+      correspond value in `length`.
+
+    Returns: ~
+        a |torch.nn.utils.rnn.PackedSequence| object
+
+    Return type: ~
+        |torch.nn.utils.rnn.PackedSequence|
+
+----------------------------------------------------------------------------
+                                            *torch.nn.utils.rnn.pack_sequence*
+
+torch.nn.utils.rnn.pack_sequence(sequences, enforce_sorted=True)
+
+    Packs a list of variable length Tensors.
+
+    Consecutive call of the next functions: `pad_sequence`,
+    `pack_padded_sequence`.
+
+    `sequences` should be a list of Tensors of size `L x *`, where L is the
+    length of a sequence and * is any number of trailing dimensions,
+    including `0`.
+
+    For unsorted sequences, use enforce_sorted = False. If `enforce_sorted`
+    is `True`, the sequences should be sorted in the order of decreasing
+    length. `enforce_sorted = True` is only necessary for ONNX export.
+
+    Example: ~
+
+    >python
+        >>> from torch.nn.utils.rnn import pack_sequence
+        >>> a = torch.tensor([1, 2, 3])
+        >>> b = torch.tensor([4, 5])
+        >>> c = torch.tensor([6])
+        >>> pack_sequence([a, b, c])
+        PackedSequence(data=tensor([1, 4, 6, 2, 5, 3]), batch_sizes=tensor([3, 2, 1]), sorted_indices=None, unsorted_indices=None)
+<
+
+    Parameters: ~
+        - sequences (list[|torch.Tensor|]) -- A list of sequences of
+          decreasing length.
+        - enforce_sorted (bool, optional) -- if `True`, checks that the
+          input contains sequences sorted by length in a decreasing order.
+          If `False`, this condition is not checked. Default: `True`.
+
+    Returns: ~
+        a |torch.nn.utils.rnn.PackedSequence| object
+
+    Return type: ~
+        |torch.nn.utils.rnn.PackedSequence|
+
+----------------------------------------------------------------------------
+                                      *torch.nn.utils.rnn.pad_packed_sequence*
+
+torch.nn.utils.rnn.pad_packed_sequence(sequence, batch_first=False,
+    padding_value=0.0, total_length=None)
+
+    Pad a packed batch of variable length sequences.
+
+    It is an inverse operation to |torch.nn.utils.rnn.pack_padded_sequence|.
+
+    The returned Tensor's data will be of size `T x B x *` (if `batch_first`
+    is `False`) or `B x T x *` (if `batch_first` is `True`) , where `T` is
+    the length of the longest sequence and `B` is the batch size.
+
+    Example: ~
+
+    >python
+        >>> from torch.nn.utils.rnn import pack_padded_sequence, pad_packed_sequence
+        >>> seq = torch.tensor([[1, 2, 0], [3, 0, 0], [4, 5, 6]])
+        >>> lens = [2, 1, 3]
+        >>> packed = pack_padded_sequence(
+        ...     seq, lens, batch_first=True, enforce_sorted=False
+        ... )
+        >>> packed
+        PackedSequence(data=tensor([4, 1, 3, 5, 2, 6]), batch_sizes=tensor([3, 2, 1]),
+                       sorted_indices=tensor([2, 0, 1]), unsorted_indices=tensor([1, 2, 0]))
+        >>> seq_unpacked, lens_unpacked = pad_packed_sequence(packed, batch_first=True)
+        >>> seq_unpacked
+        tensor([[1, 2, 0],
+                [3, 0, 0],
+                [4, 5, 6]])
+        >>> lens_unpacked
+        tensor([2, 1, 3])
+<
+
+      Note: ~
+
+      `total_length` is useful to implement the
+      `pack sequence -> recurrent network -> unpack sequence` pattern in a
+      |torch.nn.Module| wrapped in |torch.nn.DataParallel|. See
+      |notes-faq-pack-rnn-unpack-with-data-parallelism| for details.
+
+    Parameters: ~
+        - sequence (|torch.nn.utils.rnn.PackedSequence|) -- batch to pad
+        - batch_first (bool, optional) -- if `True`, the output will be in
+          `B x T x *` format, `T x B x *` otherwise.
+        - padding_value (float, optional) -- values for padded elements.
+        - total_length (int, optional) -- if not `None`, the output will be
+          padded to have length `total_length`. This method will throw
+          `ValueError`
+          https://docs.python.org/3/builtins/exceptions.html#ValueError if
+          `total_length` is less than the max sequence length in `sequence`.
+
+    Returns: ~
+        Tuple of Tensor containing the padded sequence, and a Tensor
+        containing the list of lengths of each sequence in the batch. Batch
+        elements will be re-ordered as they were ordered originally when the
+        batch was passed to `pack_padded_sequence` or `pack_sequence`.
+
+    Return type: ~
+        tuple[|torch.Tensor|, |torch.Tensor|]
+
+----------------------------------------------------------------------------
+                                             *torch.nn.utils.rnn.pad_sequence*
+
+torch.nn.utils.rnn.pad_sequence(sequences, batch_first=False,
+    padding_value=0.0, padding_side='right')
+
+    Pad a list of variable length Tensors with `padding_value`.
+
+    `pad_sequence` stacks a list of Tensors along a new dimension, and pads
+    them to equal length. `sequences` can be list of sequences with size
+    `L x *`, where L is length of the sequence and `*` is any number of
+    dimensions (including `0`). If `batch_first` is `False`, the output is
+    of size `T x B x *`, and `B x T x *` otherwise, where `B` is the batch
+    size (the number of elements in `sequences`), `T` is the length of the
+    longest sequence.
+
+    Example: ~
+
+    >python
+        >>> from torch.nn.utils.rnn import pad_sequence
+        >>> a = torch.ones(25, 300)
+        >>> b = torch.ones(22, 300)
+        >>> c = torch.ones(15, 300)
+        >>> pad_sequence([a, b, c]).size()
+        torch.Size([25, 3, 300])
+<
+
+      Note: ~
+
+      This function returns a Tensor of size `T x B x *` or `B x T x *`
+      where T is the length of the longest sequence. This function assumes
+      trailing dimensions and type of all the Tensors in sequences are same.
+
+    Parameters: ~
+        - sequences (list[|torch.Tensor|]) -- list of variable length
+          sequences.
+        - batch_first (bool, optional) -- if `True`, the output will be in
+          `B x T x *` format, `T x B x *` otherwise.
+        - padding_value (float, optional) -- value for padded elements.
+          Default: `0`.
+        - padding_side (str, optional) -- the side to pad the sequences on.
+          Default: `'right'`.
+
+    Returns: ~
+        Tensor of size `T x B x *` if `batch_first` is `False`. Tensor of
+        size `B x T x *` otherwise
+
+    Return type: ~
+        |torch.Tensor|
+
+----------------------------------------------------------------------------
+                                          *torch.nn.utils.rnn.unpack_sequence*
+
+torch.nn.utils.rnn.unpack_sequence(packed_sequences)
+
+    Unpack PackedSequence into a list of variable length Tensors.
+
+    `packed_sequences` should be a PackedSequence object.
+
+    Example: ~
+
+    >python
+        >>> from torch.nn.utils.rnn import pack_sequence, unpack_sequence
+        >>> a = torch.tensor([1, 2, 3])
+        >>> b = torch.tensor([4, 5])
+        >>> c = torch.tensor([6])
+        >>> sequences = [a, b, c]
+        >>> print(sequences)
+        [tensor([1, 2, 3]), tensor([4, 5]), tensor([6])]
+        >>> packed_sequences = pack_sequence(sequences)
+        >>> print(packed_sequences)
+        PackedSequence(data=tensor([1, 4, 6, 2, 5, 3]), batch_sizes=tensor([3, 2, 1]), sorted_indices=None, unsorted_indices=None)
+        >>> unpacked_sequences = unpack_sequence(packed_sequences)
+        >>> print(unpacked_sequences)
+        [tensor([1, 2, 3]), tensor([4, 5]), tensor([6])]
+<
+
+    Parameters: ~
+        packed_sequences (|torch.nn.utils.rnn.PackedSequence|) -- A
+        PackedSequence object.
+
+    Returns: ~
+        a list of `Tensor` objects
+
+    Return type: ~
+        list[|torch.Tensor|]
 
 ----------------------------------------------------------------------------
                                            *torch.nn.utils.rnn.unpad_sequence*
@@ -64,7 +2334,7 @@ torch.nn.utils.skip_init(module_cls, *args, **kwargs)
     to any parameters or buffers created during construction.
     2. The module must not perform any computation on parameters in its
     constructor except initialization (i.e. functions from `torch.nn.init`
-    https://docs.pytorch.org/docs/2.15/nn.html#module-torch.nn.init).
+    https://docs.pytorch.org/docs/2.16/nn.html#module-torch.nn.init).
 
     If these conditions are satisfied, the module can be instantiated with
     parameter / buffer values uninitialized, as if having been created using
@@ -1068,9 +3338,39 @@ class torch.optim.ASGD(params, lr=0.01, lambd=0.0001, alpha=0.75,
 
           Warning: ~
 
+          By default, state tensors other than `step` are currently cast to
+          the parameter dtype for floating-point parameters. In a future
+          release, the default will preserve their saved dtype in order to
+          respect the dtype in the checkpoint. However, this behavior will
+          break use cases that rely on the state being automatically cast to
+          the parameter's dtype, as many optimizer |torch.optim.ASGD.step|
+          implementations do not support mixed precision. We emit a
+          `FutureWarning` when loading the checkpoint changes a state
+          tensor's dtype. Use |torch.optim.preserve_state_dtype_on_load| to
+          select the desired behavior explicitly. In either case, state
+          tensors are moved to the parameter's device.
+
+          Note: ~
+
+          When preserving dtypes, state tensors must be compatible with the
+          selected optimizer implementation for |torch.optim.ASGD.step|. Use
+          |torch.optim.preserve_state_dtype_on_load| with `False` to retain
+          automatic casting, or explicitly convert state tensors before
+          stepping, for example with
+          |torch.optim.ASGD.register_load_state_dict_post_hook|.
+
+          Warning: ~
+
           Make sure this method is called after initializing
           |torch.optim.lr_scheduler.LRScheduler|, as calling it beforehand
           will overwrite the loaded learning rates.
+
+          Note: ~
+
+          The `step` tensor keeps its saved dtype and device unless the
+          parameter group is fused or capturable, which moves it to the
+          parameter's device as `torch.float32`. This behavior is
+          independent of the dtype preservation setting.
 
           Note: ~
 
@@ -1481,9 +3781,40 @@ class torch.optim.Adadelta(params, lr=1.0, rho=0.9, eps=1e-06,
 
           Warning: ~
 
+          By default, state tensors other than `step` are currently cast to
+          the parameter dtype for floating-point parameters. In a future
+          release, the default will preserve their saved dtype in order to
+          respect the dtype in the checkpoint. However, this behavior will
+          break use cases that rely on the state being automatically cast to
+          the parameter's dtype, as many optimizer
+          |torch.optim.Adadelta.step| implementations do not support mixed
+          precision. We emit a `FutureWarning` when loading the checkpoint
+          changes a state tensor's dtype. Use
+          |torch.optim.preserve_state_dtype_on_load| to select the desired
+          behavior explicitly. In either case, state tensors are moved to
+          the parameter's device.
+
+          Note: ~
+
+          When preserving dtypes, state tensors must be compatible with the
+          selected optimizer implementation for |torch.optim.Adadelta.step|.
+          Use |torch.optim.preserve_state_dtype_on_load| with `False` to
+          retain automatic casting, or explicitly convert state tensors
+          before stepping, for example with
+          |torch.optim.Adadelta.register_load_state_dict_post_hook|.
+
+          Warning: ~
+
           Make sure this method is called after initializing
           |torch.optim.lr_scheduler.LRScheduler|, as calling it beforehand
           will overwrite the loaded learning rates.
+
+          Note: ~
+
+          The `step` tensor keeps its saved dtype and device unless the
+          parameter group is fused or capturable, which moves it to the
+          parameter's device as `torch.float32`. This behavior is
+          independent of the dtype preservation setting.
 
           Note: ~
 
@@ -1975,9 +4306,41 @@ class torch.optim.Adafactor(params, lr=0.01, beta2_decay=-0.8, eps=(None,
 
           Warning: ~
 
+          By default, state tensors other than `step` are currently cast to
+          the parameter dtype for floating-point parameters. In a future
+          release, the default will preserve their saved dtype in order to
+          respect the dtype in the checkpoint. However, this behavior will
+          break use cases that rely on the state being automatically cast to
+          the parameter's dtype, as many optimizer
+          |torch.optim.Adafactor.step| implementations do not support mixed
+          precision. We emit a `FutureWarning` when loading the checkpoint
+          changes a state tensor's dtype. Use
+          |torch.optim.preserve_state_dtype_on_load| to select the desired
+          behavior explicitly. In either case, state tensors are moved to
+          the parameter's device.
+
+          Note: ~
+
+          When preserving dtypes, state tensors must be compatible with the
+          selected optimizer implementation for
+          |torch.optim.Adafactor.step|. Use
+          |torch.optim.preserve_state_dtype_on_load| with `False` to retain
+          automatic casting, or explicitly convert state tensors before
+          stepping, for example with
+          |torch.optim.Adafactor.register_load_state_dict_post_hook|.
+
+          Warning: ~
+
           Make sure this method is called after initializing
           |torch.optim.lr_scheduler.LRScheduler|, as calling it beforehand
           will overwrite the loaded learning rates.
+
+          Note: ~
+
+          The `step` tensor keeps its saved dtype and device unless the
+          parameter group is fused or capturable, which moves it to the
+          parameter's device as `torch.float32`. This behavior is
+          independent of the dtype preservation setting.
 
           Note: ~
 
@@ -2385,9 +4748,40 @@ class torch.optim.Adagrad(params, lr=0.01, lr_decay=0, weight_decay=0,
 
           Warning: ~
 
+          By default, state tensors other than `step` are currently cast to
+          the parameter dtype for floating-point parameters. In a future
+          release, the default will preserve their saved dtype in order to
+          respect the dtype in the checkpoint. However, this behavior will
+          break use cases that rely on the state being automatically cast to
+          the parameter's dtype, as many optimizer
+          |torch.optim.Adagrad.step| implementations do not support mixed
+          precision. We emit a `FutureWarning` when loading the checkpoint
+          changes a state tensor's dtype. Use
+          |torch.optim.preserve_state_dtype_on_load| to select the desired
+          behavior explicitly. In either case, state tensors are moved to
+          the parameter's device.
+
+          Note: ~
+
+          When preserving dtypes, state tensors must be compatible with the
+          selected optimizer implementation for |torch.optim.Adagrad.step|.
+          Use |torch.optim.preserve_state_dtype_on_load| with `False` to
+          retain automatic casting, or explicitly convert state tensors
+          before stepping, for example with
+          |torch.optim.Adagrad.register_load_state_dict_post_hook|.
+
+          Warning: ~
+
           Make sure this method is called after initializing
           |torch.optim.lr_scheduler.LRScheduler|, as calling it beforehand
           will overwrite the loaded learning rates.
+
+          Note: ~
+
+          The `step` tensor keeps its saved dtype and device unless the
+          parameter group is fused or capturable, which moves it to the
+          parameter's device as `torch.float32`. This behavior is
+          independent of the dtype preservation setting.
 
           Note: ~
 
@@ -2842,9 +5236,39 @@ class torch.optim.Adam(params, lr=0.001, betas=(0.9, 0.999), eps=1e-08,
 
           Warning: ~
 
+          By default, state tensors other than `step` are currently cast to
+          the parameter dtype for floating-point parameters. In a future
+          release, the default will preserve their saved dtype in order to
+          respect the dtype in the checkpoint. However, this behavior will
+          break use cases that rely on the state being automatically cast to
+          the parameter's dtype, as many optimizer |torch.optim.Adam.step|
+          implementations do not support mixed precision. We emit a
+          `FutureWarning` when loading the checkpoint changes a state
+          tensor's dtype. Use |torch.optim.preserve_state_dtype_on_load| to
+          select the desired behavior explicitly. In either case, state
+          tensors are moved to the parameter's device.
+
+          Note: ~
+
+          When preserving dtypes, state tensors must be compatible with the
+          selected optimizer implementation for |torch.optim.Adam.step|. Use
+          |torch.optim.preserve_state_dtype_on_load| with `False` to retain
+          automatic casting, or explicitly convert state tensors before
+          stepping, for example with
+          |torch.optim.Adam.register_load_state_dict_post_hook|.
+
+          Warning: ~
+
           Make sure this method is called after initializing
           |torch.optim.lr_scheduler.LRScheduler|, as calling it beforehand
           will overwrite the loaded learning rates.
+
+          Note: ~
+
+          The `step` tensor keeps its saved dtype and device unless the
+          parameter group is fused or capturable, which moves it to the
+          parameter's device as `torch.float32`. This behavior is
+          independent of the dtype preservation setting.
 
           Note: ~
 
@@ -3289,9 +5713,39 @@ class torch.optim.AdamW(params, lr=0.001, betas=(0.9, 0.999), eps=1e-08,
 
           Warning: ~
 
+          By default, state tensors other than `step` are currently cast to
+          the parameter dtype for floating-point parameters. In a future
+          release, the default will preserve their saved dtype in order to
+          respect the dtype in the checkpoint. However, this behavior will
+          break use cases that rely on the state being automatically cast to
+          the parameter's dtype, as many optimizer |torch.optim.AdamW.step|
+          implementations do not support mixed precision. We emit a
+          `FutureWarning` when loading the checkpoint changes a state
+          tensor's dtype. Use |torch.optim.preserve_state_dtype_on_load| to
+          select the desired behavior explicitly. In either case, state
+          tensors are moved to the parameter's device.
+
+          Note: ~
+
+          When preserving dtypes, state tensors must be compatible with the
+          selected optimizer implementation for |torch.optim.AdamW.step|.
+          Use |torch.optim.preserve_state_dtype_on_load| with `False` to
+          retain automatic casting, or explicitly convert state tensors
+          before stepping, for example with
+          |torch.optim.AdamW.register_load_state_dict_post_hook|.
+
+          Warning: ~
+
           Make sure this method is called after initializing
           |torch.optim.lr_scheduler.LRScheduler|, as calling it beforehand
           will overwrite the loaded learning rates.
+
+          Note: ~
+
+          The `step` tensor keeps its saved dtype and device unless the
+          parameter group is fused or capturable, which moves it to the
+          parameter's device as `torch.float32`. This behavior is
+          independent of the dtype preservation setting.
 
           Note: ~
 
@@ -3698,9 +6152,39 @@ class torch.optim.Adamax(params, lr=0.002, betas=(0.9, 0.999), eps=1e-08,
 
           Warning: ~
 
+          By default, state tensors other than `step` are currently cast to
+          the parameter dtype for floating-point parameters. In a future
+          release, the default will preserve their saved dtype in order to
+          respect the dtype in the checkpoint. However, this behavior will
+          break use cases that rely on the state being automatically cast to
+          the parameter's dtype, as many optimizer |torch.optim.Adamax.step|
+          implementations do not support mixed precision. We emit a
+          `FutureWarning` when loading the checkpoint changes a state
+          tensor's dtype. Use |torch.optim.preserve_state_dtype_on_load| to
+          select the desired behavior explicitly. In either case, state
+          tensors are moved to the parameter's device.
+
+          Note: ~
+
+          When preserving dtypes, state tensors must be compatible with the
+          selected optimizer implementation for |torch.optim.Adamax.step|.
+          Use |torch.optim.preserve_state_dtype_on_load| with `False` to
+          retain automatic casting, or explicitly convert state tensors
+          before stepping, for example with
+          |torch.optim.Adamax.register_load_state_dict_post_hook|.
+
+          Warning: ~
+
           Make sure this method is called after initializing
           |torch.optim.lr_scheduler.LRScheduler|, as calling it beforehand
           will overwrite the loaded learning rates.
+
+          Note: ~
+
+          The `step` tensor keeps its saved dtype and device unless the
+          parameter group is fused or capturable, which moves it to the
+          parameter's device as `torch.float32`. This behavior is
+          independent of the dtype preservation setting.
 
           Note: ~
 
@@ -4088,9 +6572,39 @@ class torch.optim.LBFGS(params, lr=1, max_iter=20, max_eval=None,
 
           Warning: ~
 
+          By default, state tensors other than `step` are currently cast to
+          the parameter dtype for floating-point parameters. In a future
+          release, the default will preserve their saved dtype in order to
+          respect the dtype in the checkpoint. However, this behavior will
+          break use cases that rely on the state being automatically cast to
+          the parameter's dtype, as many optimizer |torch.optim.LBFGS.step|
+          implementations do not support mixed precision. We emit a
+          `FutureWarning` when loading the checkpoint changes a state
+          tensor's dtype. Use |torch.optim.preserve_state_dtype_on_load| to
+          select the desired behavior explicitly. In either case, state
+          tensors are moved to the parameter's device.
+
+          Note: ~
+
+          When preserving dtypes, state tensors must be compatible with the
+          selected optimizer implementation for |torch.optim.LBFGS.step|.
+          Use |torch.optim.preserve_state_dtype_on_load| with `False` to
+          retain automatic casting, or explicitly convert state tensors
+          before stepping, for example with
+          |torch.optim.LBFGS.register_load_state_dict_post_hook|.
+
+          Warning: ~
+
           Make sure this method is called after initializing
           |torch.optim.lr_scheduler.LRScheduler|, as calling it beforehand
           will overwrite the loaded learning rates.
+
+          Note: ~
+
+          The `step` tensor keeps its saved dtype and device unless the
+          parameter group is fused or capturable, which moves it to the
+          parameter's device as `torch.float32`. This behavior is
+          independent of the dtype preservation setting.
 
           Note: ~
 
@@ -4547,9 +7061,39 @@ class torch.optim.Muon(params, lr=0.001, weight_decay=0.1, momentum=0.95,
 
           Warning: ~
 
+          By default, state tensors other than `step` are currently cast to
+          the parameter dtype for floating-point parameters. In a future
+          release, the default will preserve their saved dtype in order to
+          respect the dtype in the checkpoint. However, this behavior will
+          break use cases that rely on the state being automatically cast to
+          the parameter's dtype, as many optimizer |torch.optim.Muon.step|
+          implementations do not support mixed precision. We emit a
+          `FutureWarning` when loading the checkpoint changes a state
+          tensor's dtype. Use |torch.optim.preserve_state_dtype_on_load| to
+          select the desired behavior explicitly. In either case, state
+          tensors are moved to the parameter's device.
+
+          Note: ~
+
+          When preserving dtypes, state tensors must be compatible with the
+          selected optimizer implementation for |torch.optim.Muon.step|. Use
+          |torch.optim.preserve_state_dtype_on_load| with `False` to retain
+          automatic casting, or explicitly convert state tensors before
+          stepping, for example with
+          |torch.optim.Muon.register_load_state_dict_post_hook|.
+
+          Warning: ~
+
           Make sure this method is called after initializing
           |torch.optim.lr_scheduler.LRScheduler|, as calling it beforehand
           will overwrite the loaded learning rates.
+
+          Note: ~
+
+          The `step` tensor keeps its saved dtype and device unless the
+          parameter group is fused or capturable, which moves it to the
+          parameter's device as `torch.float32`. This behavior is
+          independent of the dtype preservation setting.
 
           Note: ~
 
@@ -4972,9 +7516,39 @@ class torch.optim.NAdam(params, lr=0.002, betas=(0.9, 0.999), eps=1e-08,
 
           Warning: ~
 
+          By default, state tensors other than `step` are currently cast to
+          the parameter dtype for floating-point parameters. In a future
+          release, the default will preserve their saved dtype in order to
+          respect the dtype in the checkpoint. However, this behavior will
+          break use cases that rely on the state being automatically cast to
+          the parameter's dtype, as many optimizer |torch.optim.NAdam.step|
+          implementations do not support mixed precision. We emit a
+          `FutureWarning` when loading the checkpoint changes a state
+          tensor's dtype. Use |torch.optim.preserve_state_dtype_on_load| to
+          select the desired behavior explicitly. In either case, state
+          tensors are moved to the parameter's device.
+
+          Note: ~
+
+          When preserving dtypes, state tensors must be compatible with the
+          selected optimizer implementation for |torch.optim.NAdam.step|.
+          Use |torch.optim.preserve_state_dtype_on_load| with `False` to
+          retain automatic casting, or explicitly convert state tensors
+          before stepping, for example with
+          |torch.optim.NAdam.register_load_state_dict_post_hook|.
+
+          Warning: ~
+
           Make sure this method is called after initializing
           |torch.optim.lr_scheduler.LRScheduler|, as calling it beforehand
           will overwrite the loaded learning rates.
+
+          Note: ~
+
+          The `step` tensor keeps its saved dtype and device unless the
+          parameter group is fused or capturable, which moves it to the
+          parameter's device as `torch.float32`. This behavior is
+          independent of the dtype preservation setting.
 
           Note: ~
 
@@ -5319,9 +7893,39 @@ Optimizer.load_state_dict(state_dict)
 
       Warning: ~
 
+      By default, state tensors other than `step` are currently cast to the
+      parameter dtype for floating-point parameters. In a future release,
+      the default will preserve their saved dtype in order to respect the
+      dtype in the checkpoint. However, this behavior will break use cases
+      that rely on the state being automatically cast to the parameter's
+      dtype, as many optimizer |torch.optim.Optimizer.step| implementations
+      do not support mixed precision. We emit a `FutureWarning` when loading
+      the checkpoint changes a state tensor's dtype. Use
+      |torch.optim.preserve_state_dtype_on_load| to select the desired
+      behavior explicitly. In either case, state tensors are moved to the
+      parameter's device.
+
+      Note: ~
+
+      When preserving dtypes, state tensors must be compatible with the
+      selected optimizer implementation for |torch.optim.Optimizer.step|.
+      Use |torch.optim.preserve_state_dtype_on_load| with `False` to retain
+      automatic casting, or explicitly convert state tensors before
+      stepping, for example with
+      |torch.optim.Optimizer.register_load_state_dict_post_hook|.
+
+      Warning: ~
+
       Make sure this method is called after initializing
       |torch.optim.lr_scheduler.LRScheduler|, as calling it beforehand will
       overwrite the loaded learning rates.
+
+      Note: ~
+
+      The `step` tensor keeps its saved dtype and device unless the
+      parameter group is fused or capturable, which moves it to the
+      parameter's device as `torch.float32`. This behavior is independent of
+      the dtype preservation setting.
 
       Note: ~
 
@@ -5770,9 +8374,39 @@ class torch.optim.RAdam(params, lr=0.001, betas=(0.9, 0.999), eps=1e-08,
 
           Warning: ~
 
+          By default, state tensors other than `step` are currently cast to
+          the parameter dtype for floating-point parameters. In a future
+          release, the default will preserve their saved dtype in order to
+          respect the dtype in the checkpoint. However, this behavior will
+          break use cases that rely on the state being automatically cast to
+          the parameter's dtype, as many optimizer |torch.optim.RAdam.step|
+          implementations do not support mixed precision. We emit a
+          `FutureWarning` when loading the checkpoint changes a state
+          tensor's dtype. Use |torch.optim.preserve_state_dtype_on_load| to
+          select the desired behavior explicitly. In either case, state
+          tensors are moved to the parameter's device.
+
+          Note: ~
+
+          When preserving dtypes, state tensors must be compatible with the
+          selected optimizer implementation for |torch.optim.RAdam.step|.
+          Use |torch.optim.preserve_state_dtype_on_load| with `False` to
+          retain automatic casting, or explicitly convert state tensors
+          before stepping, for example with
+          |torch.optim.RAdam.register_load_state_dict_post_hook|.
+
+          Warning: ~
+
           Make sure this method is called after initializing
           |torch.optim.lr_scheduler.LRScheduler|, as calling it beforehand
           will overwrite the loaded learning rates.
+
+          Note: ~
+
+          The `step` tensor keeps its saved dtype and device unless the
+          parameter group is fused or capturable, which moves it to the
+          parameter's device as `torch.float32`. This behavior is
+          independent of the dtype preservation setting.
 
           Note: ~
 
@@ -6141,7 +8775,8 @@ class torch.optim.RMSprop(params, lr=0.01, alpha=0.99, eps=1e-08,
           named
         - lr (float, |torch.Tensor|, optional) -- learning rate (default:
           1e-2)
-        - alpha (float, optional) -- smoothing constant (default: 0.99)
+        - alpha (float, optional) -- smoothing constant in [0, 1] (default:
+          0.99)
         - eps (float, optional) -- term added to the denominator to improve
           numerical stability (default: 1e-8)
         - weight_decay (float, optional) -- weight decay (L2 penalty)
@@ -6197,9 +8832,40 @@ class torch.optim.RMSprop(params, lr=0.01, alpha=0.99, eps=1e-08,
 
           Warning: ~
 
+          By default, state tensors other than `step` are currently cast to
+          the parameter dtype for floating-point parameters. In a future
+          release, the default will preserve their saved dtype in order to
+          respect the dtype in the checkpoint. However, this behavior will
+          break use cases that rely on the state being automatically cast to
+          the parameter's dtype, as many optimizer
+          |torch.optim.RMSprop.step| implementations do not support mixed
+          precision. We emit a `FutureWarning` when loading the checkpoint
+          changes a state tensor's dtype. Use
+          |torch.optim.preserve_state_dtype_on_load| to select the desired
+          behavior explicitly. In either case, state tensors are moved to
+          the parameter's device.
+
+          Note: ~
+
+          When preserving dtypes, state tensors must be compatible with the
+          selected optimizer implementation for |torch.optim.RMSprop.step|.
+          Use |torch.optim.preserve_state_dtype_on_load| with `False` to
+          retain automatic casting, or explicitly convert state tensors
+          before stepping, for example with
+          |torch.optim.RMSprop.register_load_state_dict_post_hook|.
+
+          Warning: ~
+
           Make sure this method is called after initializing
           |torch.optim.lr_scheduler.LRScheduler|, as calling it beforehand
           will overwrite the loaded learning rates.
+
+          Note: ~
+
+          The `step` tensor keeps its saved dtype and device unless the
+          parameter group is fused or capturable, which moves it to the
+          parameter's device as `torch.float32`. This behavior is
+          independent of the dtype preservation setting.
 
           Note: ~
 
@@ -6562,7 +9228,8 @@ class torch.optim.Rprop(params, lr=0.01, etas=(0.5, 1.2), step_sizes=(1e-06,
           etaplus), that are multiplicative increase and decrease factors
           (default: (0.5, 1.2))
         - step_sizes (Tuple[float, float], optional) -- a pair of minimal
-          and maximal allowed step sizes (default: (1e-6, 50))
+          and maximal allowed step sizes with `0 <= min <= max` (default:
+          (1e-6, 50))
         - capturable (bool, optional) -- whether this instance is safe to
           capture in a graph, whether for CUDA graphs or for torch.compile
           support. Tensors are only capturable when on supported
@@ -6610,9 +9277,39 @@ class torch.optim.Rprop(params, lr=0.01, etas=(0.5, 1.2), step_sizes=(1e-06,
 
           Warning: ~
 
+          By default, state tensors other than `step` are currently cast to
+          the parameter dtype for floating-point parameters. In a future
+          release, the default will preserve their saved dtype in order to
+          respect the dtype in the checkpoint. However, this behavior will
+          break use cases that rely on the state being automatically cast to
+          the parameter's dtype, as many optimizer |torch.optim.Rprop.step|
+          implementations do not support mixed precision. We emit a
+          `FutureWarning` when loading the checkpoint changes a state
+          tensor's dtype. Use |torch.optim.preserve_state_dtype_on_load| to
+          select the desired behavior explicitly. In either case, state
+          tensors are moved to the parameter's device.
+
+          Note: ~
+
+          When preserving dtypes, state tensors must be compatible with the
+          selected optimizer implementation for |torch.optim.Rprop.step|.
+          Use |torch.optim.preserve_state_dtype_on_load| with `False` to
+          retain automatic casting, or explicitly convert state tensors
+          before stepping, for example with
+          |torch.optim.Rprop.register_load_state_dict_post_hook|.
+
+          Warning: ~
+
           Make sure this method is called after initializing
           |torch.optim.lr_scheduler.LRScheduler|, as calling it beforehand
           will overwrite the loaded learning rates.
+
+          Note: ~
+
+          The `step` tensor keeps its saved dtype and device unless the
+          parameter group is fused or capturable, which moves it to the
+          parameter's device as `torch.float32`. This behavior is
+          independent of the dtype preservation setting.
 
           Note: ~
 
@@ -7079,9 +9776,39 @@ class torch.optim.SGD(params, lr=0.001, momentum=0, dampening=0,
 
           Warning: ~
 
+          By default, state tensors other than `step` are currently cast to
+          the parameter dtype for floating-point parameters. In a future
+          release, the default will preserve their saved dtype in order to
+          respect the dtype in the checkpoint. However, this behavior will
+          break use cases that rely on the state being automatically cast to
+          the parameter's dtype, as many optimizer |torch.optim.SGD.step|
+          implementations do not support mixed precision. We emit a
+          `FutureWarning` when loading the checkpoint changes a state
+          tensor's dtype. Use |torch.optim.preserve_state_dtype_on_load| to
+          select the desired behavior explicitly. In either case, state
+          tensors are moved to the parameter's device.
+
+          Note: ~
+
+          When preserving dtypes, state tensors must be compatible with the
+          selected optimizer implementation for |torch.optim.SGD.step|. Use
+          |torch.optim.preserve_state_dtype_on_load| with `False` to retain
+          automatic casting, or explicitly convert state tensors before
+          stepping, for example with
+          |torch.optim.SGD.register_load_state_dict_post_hook|.
+
+          Warning: ~
+
           Make sure this method is called after initializing
           |torch.optim.lr_scheduler.LRScheduler|, as calling it beforehand
           will overwrite the loaded learning rates.
+
+          Note: ~
+
+          The `step` tensor keeps its saved dtype and device unless the
+          parameter group is fused or capturable, which moves it to the
+          parameter's device as `torch.float32`. This behavior is
+          independent of the dtype preservation setting.
 
           Note: ~
 
@@ -7495,9 +10222,41 @@ class torch.optim.SparseAdam(params, lr=0.001, betas=(0.9, 0.999),
 
           Warning: ~
 
+          By default, state tensors other than `step` are currently cast to
+          the parameter dtype for floating-point parameters. In a future
+          release, the default will preserve their saved dtype in order to
+          respect the dtype in the checkpoint. However, this behavior will
+          break use cases that rely on the state being automatically cast to
+          the parameter's dtype, as many optimizer
+          |torch.optim.SparseAdam.step| implementations do not support mixed
+          precision. We emit a `FutureWarning` when loading the checkpoint
+          changes a state tensor's dtype. Use
+          |torch.optim.preserve_state_dtype_on_load| to select the desired
+          behavior explicitly. In either case, state tensors are moved to
+          the parameter's device.
+
+          Note: ~
+
+          When preserving dtypes, state tensors must be compatible with the
+          selected optimizer implementation for
+          |torch.optim.SparseAdam.step|. Use
+          |torch.optim.preserve_state_dtype_on_load| with `False` to retain
+          automatic casting, or explicitly convert state tensors before
+          stepping, for example with
+          |torch.optim.SparseAdam.register_load_state_dict_post_hook|.
+
+          Warning: ~
+
           Make sure this method is called after initializing
           |torch.optim.lr_scheduler.LRScheduler|, as calling it beforehand
           will overwrite the loaded learning rates.
+
+          Note: ~
+
+          The `step` tensor keeps its saved dtype and device unless the
+          parameter group is fused or capturable, which moves it to the
+          parameter's device as `torch.float32`. This behavior is
+          independent of the dtype preservation setting.
 
           Note: ~
 
@@ -8115,7 +10874,7 @@ class torch.optim.lr_scheduler.ChainedScheduler(schedulers, optimizer=None)
 <
 
     Figure source:
-    https://docs.pytorch.org/docs/2.15/_images/ChainedScheduler.png
+    https://docs.pytorch.org/docs/2.16/_images/ChainedScheduler.png
 
     get_last_lr()
     *torch.optim.lr_scheduler.ChainedScheduler.get_last_lr*
@@ -8202,8 +10961,8 @@ class torch.optim.lr_scheduler.ConstantLR(optimizer,
 
     Parameters: ~
         - optimizer (|torch.optim.Optimizer|) -- Wrapped optimizer.
-        - factor (float) -- The number we multiply learning rate until the
-          milestone. Default: 1./3.
+        - factor (float) -- Multiplicative factor in the range [0, 1],
+          applied until the milestone. Default: 1./3.
         - total_iters (int) -- The number of steps that the scheduler
           multiplies the learning rate by the factor. Default: 5.
         - last_epoch (int) -- The index of the last epoch. Default: -1.
@@ -8225,7 +10984,7 @@ class torch.optim.lr_scheduler.ConstantLR(optimizer,
         >>>     scheduler.step()
 <
 
-    Figure source: https://docs.pytorch.org/docs/2.15/_images/ConstantLR.png
+    Figure source: https://docs.pytorch.org/docs/2.16/_images/ConstantLR.png
 
     get_last_lr()
     *torch.optim.lr_scheduler.ConstantLR.get_last_lr*
@@ -8254,6 +11013,8 @@ class torch.optim.lr_scheduler.ConstantLR(optimizer,
         When `last_epoch` is 0, this method scales the `group["lr"]`s in
         each of the optimizer's `param_groups` by `factor`. Once
         `total_iters` is reached, it undoes this, scaling by `1 / factor`.
+        Undoing a zero factor is undefined and raises `ValueError`
+        https://docs.python.org/3/builtins/exceptions.html#ValueError.
 
         Returns: ~
             A list of learning rates for each of the optimizer's
@@ -8376,7 +11137,7 @@ class torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max,
 <
 
     Figure source:
-    https://docs.pytorch.org/docs/2.15/_images/CosineAnnealingLR.png
+    https://docs.pytorch.org/docs/2.16/_images/CosineAnnealingLR.png
 
     get_last_lr()
     *torch.optim.lr_scheduler.CosineAnnealingLR.get_last_lr*
@@ -8520,7 +11281,7 @@ class torch.optim.lr_scheduler.CosineAnnealingWarmRestarts(optimizer, T_0,
 <
 
     Figure source:
-    https://docs.pytorch.org/docs/2.15/_images/CosineAnnealingWarmRestarts.png
+    https://docs.pytorch.org/docs/2.16/_images/CosineAnnealingWarmRestarts.png
 
     get_last_lr()
     *torch.optim.lr_scheduler.CosineAnnealingWarmRestarts.get_last_lr*
@@ -8730,7 +11491,7 @@ class torch.optim.lr_scheduler.CyclicLR(optimizer, base_lr, max_lr,
         >>>         scheduler.step()
 <
 
-    Figure source: https://docs.pytorch.org/docs/2.15/_images/CyclicLR.png
+    Figure source: https://docs.pytorch.org/docs/2.16/_images/CyclicLR.png
 
     get_last_lr()
     *torch.optim.lr_scheduler.CyclicLR.get_last_lr*
@@ -8865,7 +11626,7 @@ class torch.optim.lr_scheduler.ExponentialLR(optimizer, gamma,
 <
 
     Figure source:
-    https://docs.pytorch.org/docs/2.15/_images/ExponentialLR.png
+    https://docs.pytorch.org/docs/2.16/_images/ExponentialLR.png
 
     get_last_lr()
     *torch.optim.lr_scheduler.ExponentialLR.get_last_lr*
@@ -9101,7 +11862,7 @@ class torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda, last_epoch=-1)
         >>>     scheduler.step()
 <
 
-    Figure source: https://docs.pytorch.org/docs/2.15/_images/LambdaLR.png
+    Figure source: https://docs.pytorch.org/docs/2.16/_images/LambdaLR.png
 
     get_last_lr()
     *torch.optim.lr_scheduler.LambdaLR.get_last_lr*
@@ -9240,7 +12001,7 @@ class torch.optim.lr_scheduler.LinearLR(optimizer,
         >>>     scheduler.step()
 <
 
-    Figure source: https://docs.pytorch.org/docs/2.15/_images/LinearLR.png
+    Figure source: https://docs.pytorch.org/docs/2.16/_images/LinearLR.png
 
     get_last_lr()
     *torch.optim.lr_scheduler.LinearLR.get_last_lr*
@@ -9364,7 +12125,7 @@ class torch.optim.lr_scheduler.MultiStepLR(optimizer, milestones, gamma=0.1,
 <
 
     Figure source:
-    https://docs.pytorch.org/docs/2.15/_images/MultiStepLR.png
+    https://docs.pytorch.org/docs/2.16/_images/MultiStepLR.png
 
     get_last_lr()
     *torch.optim.lr_scheduler.MultiStepLR.get_last_lr*
@@ -9487,7 +12248,7 @@ class torch.optim.lr_scheduler.MultiplicativeLR(optimizer, lr_lambda,
 <
 
     Figure source:
-    https://docs.pytorch.org/docs/2.15/_images/MultiplicativeLR.png
+    https://docs.pytorch.org/docs/2.16/_images/MultiplicativeLR.png
 
     get_last_lr()
     *torch.optim.lr_scheduler.MultiplicativeLR.get_last_lr*
@@ -9680,7 +12441,7 @@ class torch.optim.lr_scheduler.OneCycleLR(optimizer, max_lr,
         >>>         scheduler.step()
 <
 
-    Figure source: https://docs.pytorch.org/docs/2.15/_images/OneCycleLR.png
+    Figure source: https://docs.pytorch.org/docs/2.16/_images/OneCycleLR.png
 
     get_last_lr()
     *torch.optim.lr_scheduler.OneCycleLR.get_last_lr*
@@ -9808,7 +12569,7 @@ class torch.optim.lr_scheduler.PolynomialLR(optimizer, total_iters=5,
 <
 
     Figure source:
-    https://docs.pytorch.org/docs/2.15/_images/PolynomialLR.png
+    https://docs.pytorch.org/docs/2.16/_images/PolynomialLR.png
 
     get_last_lr()
     *torch.optim.lr_scheduler.PolynomialLR.get_last_lr*
@@ -9978,7 +12739,7 @@ class torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode='min',
 <
 
     Figure source:
-    https://docs.pytorch.org/docs/2.15/_images/ReduceLROnPlateau.png
+    https://docs.pytorch.org/docs/2.16/_images/ReduceLROnPlateau.png
 
     get_last_lr()
     *torch.optim.lr_scheduler.ReduceLROnPlateau.get_last_lr*
@@ -10090,7 +12851,7 @@ class torch.optim.lr_scheduler.SequentialLR(optimizer, schedulers,
 <
 
     Figure source:
-    https://docs.pytorch.org/docs/2.15/_images/SequentialLR.png
+    https://docs.pytorch.org/docs/2.16/_images/SequentialLR.png
 
     get_last_lr()
     *torch.optim.lr_scheduler.SequentialLR.get_last_lr*
@@ -10183,7 +12944,8 @@ class torch.optim.lr_scheduler.StepLR(optimizer, step_size, gamma=0.1,
 
     Parameters: ~
         - optimizer (|torch.optim.Optimizer|) -- Wrapped optimizer.
-        - step_size (int) -- Period of learning rate decay.
+        - step_size (int) -- Period of learning rate decay. Must be a
+          positive integer.
         - gamma (float) -- Multiplicative factor of learning rate decay.
           Default: 0.1.
         - last_epoch (int) -- The index of last epoch. Default: -1.
@@ -10203,7 +12965,7 @@ class torch.optim.lr_scheduler.StepLR(optimizer, step_size, gamma=0.1,
         >>>     scheduler.step()
 <
 
-    Figure source: https://docs.pytorch.org/docs/2.15/_images/StepLR.png
+    Figure source: https://docs.pytorch.org/docs/2.16/_images/StepLR.png
 
     get_last_lr()
     *torch.optim.lr_scheduler.StepLR.get_last_lr*
@@ -12028,7 +14790,7 @@ torch.outer(input, vec2, *, out=None) → |torch.Tensor|
       Note: ~
 
       This function does not broadcast
-      https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics.
+      https://docs.pytorch.org/docs/2.16/notes/broadcasting.html#broadcasting-semantics.
 
     Parameters: ~
         - input (|torch.Tensor|) -- 1-D input vector
@@ -12125,13 +14887,10 @@ torch.pca_lowrank(A, q=None, center=True, niter=2)
 
     References: ~
 
-    >text
-        - Nathan Halko, Per-Gunnar Martinsson, and Joel Tropp, Finding
-          structure with randomness: probabilistic algorithms for
-          constructing approximate matrix decompositions,
-          arXiv:0909.4061 [math.NA; math.PR], 2009 (available at
-          `arXiv <http://arxiv.org/abs/0909.4061>`_).
-<
+    - Nathan Halko, Per-Gunnar Martinsson, and Joel Tropp, Finding structure
+      with randomness: probabilistic algorithms for constructing approximate
+      matrix decompositions, arXiv:0909.4061 [math.NA; math.PR], 2009
+      (available at arXiv http://arxiv.org/abs/0909.4061).
 
 ----------------------------------------------------------------------------
                                                                  *torch.pdist*
@@ -12354,7 +15113,7 @@ torch.pow(input, exponent, *, out=None) → |torch.Tensor|
 
     When `exponent` is a tensor, the shapes of `input` and `exponent` must
     be broadcastable
-    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics.
+    https://docs.pytorch.org/docs/2.16/notes/broadcasting.html#broadcasting-semantics.
 
     Parameters: ~
         - input (|torch.Tensor|) -- the input tensor.
@@ -12426,7 +15185,7 @@ torch.prelu(input, weight) → |torch.Tensor|
       note that when input has dim > 2, weight can be expanded to the shape
       of input in a way that is not possible using normal
       broadcasting semantics
-      https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics.
+      https://docs.pytorch.org/docs/2.16/notes/broadcasting.html#broadcasting-semantics.
 
     See |torch.nn.PReLU| for more details.
 
@@ -12500,7 +15259,7 @@ torch.promote_types(type1, type2) → |torch.dtype|
     Returns the |torch.dtype| with the smallest size and scalar kind that is
     not smaller nor of lower kind than either type1 or type2. See type
     promotion documentation
-    https://docs.pytorch.org/docs/2.15/tensor_attributes.html#type-promotion-doc
+    https://docs.pytorch.org/docs/2.16/tensor_attributes.html#type-promotion-doc
     for more information on the type promotion logic.
 
     Parameters: ~
@@ -13466,7 +16225,7 @@ torch.reciprocal(input, *, out=None) → |torch.Tensor|
 
       Unlike NumPy's reciprocal, torch.reciprocal supports integral inputs.
       Integral inputs to reciprocal are automatically promoted
-      https://docs.pytorch.org/docs/2.15/tensor_attributes.html#type-promotion-doc
+      https://docs.pytorch.org/docs/2.16/tensor_attributes.html#type-promotion-doc
       to the default scalar type.
 
     Parameters: ~
@@ -13516,9 +16275,9 @@ torch.remainder(input, other, *, out=None) → |torch.Tensor|
 <
 
     Supports broadcasting to a common shape
-    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics,
+    https://docs.pytorch.org/docs/2.16/notes/broadcasting.html#broadcasting-semantics,
     type promotion
-    https://docs.pytorch.org/docs/2.15/tensor_attributes.html#type-promotion-doc,
+    https://docs.pytorch.org/docs/2.16/tensor_attributes.html#type-promotion-doc,
     and integer and float inputs.
 
       Note: ~
@@ -13774,7 +16533,7 @@ torch.result_type(tensor1, tensor2) → |torch.dtype|
     Returns the |torch.dtype| that would result from performing an
     arithmetic operation on the provided input tensors. See type promotion
     documentation
-    https://docs.pytorch.org/docs/2.15/tensor_attributes.html#type-promotion-doc
+    https://docs.pytorch.org/docs/2.16/tensor_attributes.html#type-promotion-doc
     for more information on the type promotion logic.
 
     Parameters: ~
@@ -14078,9 +16837,9 @@ torch.save(obj, f, pickle_module=pickle, pickle_protocol=2,
       Note: ~
 
       The 1.6 release of PyTorch switched `torch.save` to use a new
-      zipfile-based file format. `torch.load` still retains the ability to
-      load files in the old format. If for any reason you want `torch.save`
-      to use the old format, pass the kwarg
+      zipfile-based file format. `torch.load` can still load files in the
+      old format, but only with `weights_only=False`. If for any reason you
+      want `torch.save` to use the old format, pass the kwarg
       `_use_new_zipfile_serialization=False`.
 
     Example: ~
@@ -14589,7 +17348,7 @@ torch.set_float32_matmul_precision(precision)
     bfloat16-based algorithm that is more complicated than simply truncating
     to some smaller number mantissa bits (e.g. 10 for TensorFloat32, 7 for
     bfloat16 explicitly stored). Refer to [Henry2019]
-    https://docs.pytorch.org/docs/2.15/generated/torch.set_float32_matmul_precision.html#henry2019
+    https://docs.pytorch.org/docs/2.16/generated/torch.set_float32_matmul_precision.html#henry2019
     for a complete description of this algorithm. To briefly explain here,
     the first step is to realize that we can perfectly encode a single
     float32 number as the sum of three bfloat16 numbers (because float32 has
@@ -14607,7 +17366,7 @@ torch.set_float32_matmul_precision(precision)
     is to do a single multiplication with float32 precision.
 
     [Henry2019
-    https://docs.pytorch.org/docs/2.15/generated/torch.set_float32_matmul_precision.html#id1]
+    https://docs.pytorch.org/docs/2.16/generated/torch.set_float32_matmul_precision.html#id1]
     http://arxiv.org/abs/1904.06376
 
       Note: ~
@@ -14807,6 +17566,8 @@ torch.sgn(input, *, out=None) → |torch.Tensor|
 torch.sigmoid(input, *, out=None) → |torch.Tensor|
 
     Alias for |torch.special.expit|.
+
+    See |torch.nn.Sigmoid| for a plot of the function and related APIs.
 
 ----------------------------------------------------------------------------
                                                               *torch.sigmoid_*
@@ -16173,7 +18934,7 @@ add(other, *, alpha=1) → |torch.Tensor|
     used.
 
     When `other` is a tensor, the shape of `other` must be broadcastable
-    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics
+    https://docs.pytorch.org/docs/2.16/notes/broadcasting.html#broadcasting-semantics
     with the shape of the underlying tensor
 
     See |torch.add|
@@ -16516,7 +19277,8 @@ atanh_(other) → |torch.Tensor|
 
   *torch.sparse.semi_structured.SparseSemiStructuredTensorCUSPARSELT.backward*
 
-backward(gradient=None, retain_graph=None, create_graph=False, inputs=None)
+backward(gradient=None, retain_graph=None, create_graph=False, inputs=None,
+    *, disallow_implicit_grad_accumulation=False)
 
     Computes the gradient of current tensor wrt graph leaves.
 
@@ -16560,13 +19322,19 @@ backward(gradient=None, retain_graph=None, create_graph=False, inputs=None)
         - create_graph (bool, optional) -- If `True`, graph of the
           derivative will be constructed, allowing to compute higher order
           derivative products. Defaults to `False`.
-        - inputs (Sequence[|torch.Tensor|] or dict[str, |torch.Tensor|],
+        - inputs (Sequence[|torch.Tensor|] or Mapping[str, |torch.Tensor|],
           optional) -- Inputs w.r.t. which the gradient will be accumulated
           into `.grad`. All other tensors will be ignored. If not provided,
           the gradient is accumulated into all the leaf Tensors that were
-          used to compute the `tensors`. A dict of tensors (e.g.
+          used to compute the `tensors`. A mapping of tensors (e.g.
           `dict(model.named_parameters())`) is also accepted. Defaults to
           `None`.
+        - disallow_implicit_grad_accumulation (bool, optional) -- When a
+          tensor is used more than once in forward, backward accumulates the
+          gradient contributions from each use. If `True`, raise an error
+          instead of performing that accumulation. See
+          |notes-autograd-disallow-implicit-grad-accumulation|. Defaults to
+          `False`.
 
    *torch.sparse.semi_structured.SparseSemiStructuredTensorCUSPARSELT.baddbmm*
 
@@ -16832,6 +19600,32 @@ clamp_(min=None, max=None) → |torch.Tensor|
 
     In-place version of `clamp()`
 
+ *torch.sparse.semi_structured.SparseSemiStructuredTensorCUSPARSELT.clamp_max*
+
+clamp_max(max) → |torch.Tensor|
+
+    See |torch.clamp_max|.
+
+*torch.sparse.semi_structured.SparseSemiStructuredTensorCUSPARSELT.clamp_max_*
+
+clamp_max_(max) → |torch.Tensor|
+
+    In-place version of `clamp_max()`. Broadcasting must not change the
+    shape of the tensor being modified.
+
+ *torch.sparse.semi_structured.SparseSemiStructuredTensorCUSPARSELT.clamp_min*
+
+clamp_min(min) → |torch.Tensor|
+
+    See |torch.clamp_min|.
+
+*torch.sparse.semi_structured.SparseSemiStructuredTensorCUSPARSELT.clamp_min_*
+
+clamp_min_(min) → |torch.Tensor|
+
+    In-place version of `clamp_min()`. Broadcasting must not change the
+    shape of the tensor being modified.
+
       *torch.sparse.semi_structured.SparseSemiStructuredTensorCUSPARSELT.clip*
 
 clip(min=None, max=None) → |torch.Tensor|
@@ -16939,9 +19733,12 @@ copy_(src, non_blocking=False) → |torch.Tensor|
     Copies the elements from `src` into `self` tensor and returns `self`.
 
     The `src` tensor must be broadcastable
-    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics
+    https://docs.pytorch.org/docs/2.16/notes/broadcasting.html#broadcasting-semantics
     with the `self` tensor. It may be of a different data type or reside on
     a different device.
+
+    See |notes-cuda-cuda-device-to-host-copies| for guidance on repeated
+    CUDA-to-CPU transfers and reusing CPU buffers.
 
     Parameters: ~
         - src (|torch.Tensor|) -- the source tensor to copy from
@@ -17019,6 +19816,9 @@ cpu(memory_format=torch.preserve_format) → |torch.Tensor|
 
     If this object is already in CPU memory, then no copy is performed and
     the original object is returned.
+
+    See |notes-cuda-cuda-device-to-host-copies| for guidance on repeated
+    CUDA-to-CPU transfers and reusing CPU buffers.
 
     Parameters: ~
         memory_format (|torch.memory_format|, optional) -- the desired
@@ -18893,7 +21693,7 @@ map_(tensor, callable)
     Applies `callable` for each element in `self` tensor and the given
     `tensor` and stores the results in `self` tensor. `self` tensor and the
     given `tensor` must be broadcastable
-    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics.
+    https://docs.pytorch.org/docs/2.16/notes/broadcasting.html#broadcasting-semantics.
 
     The `callable` should have the signature:
 
@@ -18913,7 +21713,7 @@ masked_fill_(mask, value)
 
     Fills elements of `self` tensor with `value` where `mask` is True. The
     shape of `mask` must be broadcastable
-    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics
+    https://docs.pytorch.org/docs/2.16/notes/broadcasting.html#broadcasting-semantics
     with the shape of the underlying tensor.
 
     Parameters: ~
@@ -18929,7 +21729,7 @@ masked_scatter(mask, tensor) → |torch.Tensor|
       Note: ~
 
       The inputs `self` and `mask` broadcast
-      https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics.
+      https://docs.pytorch.org/docs/2.16/notes/broadcasting.html#broadcasting-semantics.
 
     Example: ~
 
@@ -18954,7 +21754,7 @@ masked_scatter_(mask, source)
     at position 0 of `source` and continuing in order one-by-one for each
     occurrence of `mask` being True. The shape of `mask` must be
     broadcastable
-    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics
+    https://docs.pytorch.org/docs/2.16/notes/broadcasting.html#broadcasting-semantics
     with the shape of the underlying tensor. The `source` should have at
     least as many elements as the number of ones in `mask`.
 
@@ -19547,7 +22347,7 @@ nonzero() → LongTensor
 nonzero_static(*, size, fill_value=-1) → LongTensor
 
     See `torch.nonzero_static()`
-    https://docs.pytorch.org/docs/2.15/generated/torch.nonzero_static.html#torch.nonzero_static
+    https://docs.pytorch.org/docs/2.16/generated/torch.nonzero_static.html#torch.nonzero_static
 
       *torch.sparse.semi_structured.SparseSemiStructuredTensorCUSPARSELT.norm*
 
@@ -21224,6 +24024,9 @@ to(*args, **kwargs) → |torch.Tensor|
     |torch.device| are inferred from the arguments of
     `self.to(*args, **kwargs)`.
 
+    See |notes-cuda-cuda-device-to-host-copies| for guidance on repeated
+    CUDA-to-CPU transfers and reusing CPU buffers.
+
       Note: ~
 
       If the `self` Tensor already has the correct |torch.dtype| and
@@ -22209,7 +25012,7 @@ add(other, *, alpha=1) → |torch.Tensor|
     used.
 
     When `other` is a tensor, the shape of `other` must be broadcastable
-    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics
+    https://docs.pytorch.org/docs/2.16/notes/broadcasting.html#broadcasting-semantics
     with the shape of the underlying tensor
 
     See |torch.add|
@@ -22552,7 +25355,8 @@ atanh_(other) → |torch.Tensor|
 
      *torch.sparse.semi_structured.SparseSemiStructuredTensorCUTLASS.backward*
 
-backward(gradient=None, retain_graph=None, create_graph=False, inputs=None)
+backward(gradient=None, retain_graph=None, create_graph=False, inputs=None,
+    *, disallow_implicit_grad_accumulation=False)
 
     Computes the gradient of current tensor wrt graph leaves.
 
@@ -22596,13 +25400,19 @@ backward(gradient=None, retain_graph=None, create_graph=False, inputs=None)
         - create_graph (bool, optional) -- If `True`, graph of the
           derivative will be constructed, allowing to compute higher order
           derivative products. Defaults to `False`.
-        - inputs (Sequence[|torch.Tensor|] or dict[str, |torch.Tensor|],
+        - inputs (Sequence[|torch.Tensor|] or Mapping[str, |torch.Tensor|],
           optional) -- Inputs w.r.t. which the gradient will be accumulated
           into `.grad`. All other tensors will be ignored. If not provided,
           the gradient is accumulated into all the leaf Tensors that were
-          used to compute the `tensors`. A dict of tensors (e.g.
+          used to compute the `tensors`. A mapping of tensors (e.g.
           `dict(model.named_parameters())`) is also accepted. Defaults to
           `None`.
+        - disallow_implicit_grad_accumulation (bool, optional) -- When a
+          tensor is used more than once in forward, backward accumulates the
+          gradient contributions from each use. If `True`, raise an error
+          instead of performing that accumulation. See
+          |notes-autograd-disallow-implicit-grad-accumulation|. Defaults to
+          `False`.
 
       *torch.sparse.semi_structured.SparseSemiStructuredTensorCUTLASS.baddbmm*
 
@@ -22868,6 +25678,32 @@ clamp_(min=None, max=None) → |torch.Tensor|
 
     In-place version of `clamp()`
 
+    *torch.sparse.semi_structured.SparseSemiStructuredTensorCUTLASS.clamp_max*
+
+clamp_max(max) → |torch.Tensor|
+
+    See |torch.clamp_max|.
+
+   *torch.sparse.semi_structured.SparseSemiStructuredTensorCUTLASS.clamp_max_*
+
+clamp_max_(max) → |torch.Tensor|
+
+    In-place version of `clamp_max()`. Broadcasting must not change the
+    shape of the tensor being modified.
+
+    *torch.sparse.semi_structured.SparseSemiStructuredTensorCUTLASS.clamp_min*
+
+clamp_min(min) → |torch.Tensor|
+
+    See |torch.clamp_min|.
+
+   *torch.sparse.semi_structured.SparseSemiStructuredTensorCUTLASS.clamp_min_*
+
+clamp_min_(min) → |torch.Tensor|
+
+    In-place version of `clamp_min()`. Broadcasting must not change the
+    shape of the tensor being modified.
+
          *torch.sparse.semi_structured.SparseSemiStructuredTensorCUTLASS.clip*
 
 clip(min=None, max=None) → |torch.Tensor|
@@ -22975,9 +25811,12 @@ copy_(src, non_blocking=False) → |torch.Tensor|
     Copies the elements from `src` into `self` tensor and returns `self`.
 
     The `src` tensor must be broadcastable
-    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics
+    https://docs.pytorch.org/docs/2.16/notes/broadcasting.html#broadcasting-semantics
     with the `self` tensor. It may be of a different data type or reside on
     a different device.
+
+    See |notes-cuda-cuda-device-to-host-copies| for guidance on repeated
+    CUDA-to-CPU transfers and reusing CPU buffers.
 
     Parameters: ~
         - src (|torch.Tensor|) -- the source tensor to copy from
@@ -23055,6 +25894,9 @@ cpu(memory_format=torch.preserve_format) → |torch.Tensor|
 
     If this object is already in CPU memory, then no copy is performed and
     the original object is returned.
+
+    See |notes-cuda-cuda-device-to-host-copies| for guidance on repeated
+    CUDA-to-CPU transfers and reusing CPU buffers.
 
     Parameters: ~
         memory_format (|torch.memory_format|, optional) -- the desired
@@ -24926,7 +27768,7 @@ map_(tensor, callable)
     Applies `callable` for each element in `self` tensor and the given
     `tensor` and stores the results in `self` tensor. `self` tensor and the
     given `tensor` must be broadcastable
-    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics.
+    https://docs.pytorch.org/docs/2.16/notes/broadcasting.html#broadcasting-semantics.
 
     The `callable` should have the signature:
 
@@ -24946,7 +27788,7 @@ masked_fill_(mask, value)
 
     Fills elements of `self` tensor with `value` where `mask` is True. The
     shape of `mask` must be broadcastable
-    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics
+    https://docs.pytorch.org/docs/2.16/notes/broadcasting.html#broadcasting-semantics
     with the shape of the underlying tensor.
 
     Parameters: ~
@@ -24962,7 +27804,7 @@ masked_scatter(mask, tensor) → |torch.Tensor|
       Note: ~
 
       The inputs `self` and `mask` broadcast
-      https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics.
+      https://docs.pytorch.org/docs/2.16/notes/broadcasting.html#broadcasting-semantics.
 
     Example: ~
 
@@ -24987,7 +27829,7 @@ masked_scatter_(mask, source)
     at position 0 of `source` and continuing in order one-by-one for each
     occurrence of `mask` being True. The shape of `mask` must be
     broadcastable
-    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics
+    https://docs.pytorch.org/docs/2.16/notes/broadcasting.html#broadcasting-semantics
     with the shape of the underlying tensor. The `source` should have at
     least as many elements as the number of ones in `mask`.
 
@@ -25579,7 +28421,7 @@ nonzero() → LongTensor
 nonzero_static(*, size, fill_value=-1) → LongTensor
 
     See `torch.nonzero_static()`
-    https://docs.pytorch.org/docs/2.15/generated/torch.nonzero_static.html#torch.nonzero_static
+    https://docs.pytorch.org/docs/2.16/generated/torch.nonzero_static.html#torch.nonzero_static
 
          *torch.sparse.semi_structured.SparseSemiStructuredTensorCUTLASS.norm*
 
@@ -27273,6 +30115,9 @@ to(*args, **kwargs) → |torch.Tensor|
     Performs Tensor dtype and/or device conversion. A |torch.dtype| and
     |torch.device| are inferred from the arguments of
     `self.to(*args, **kwargs)`.
+
+    See |notes-cuda-cuda-device-to-host-copies| for guidance on repeated
+    CUDA-to-CPU transfers and reusing CPU buffers.
 
       Note: ~
 
@@ -29412,9 +32257,9 @@ torch.sub(input, other, *, alpha=1, out=None) → |torch.Tensor|
 <
 
     Supports broadcasting to a common shape
-    https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics,
+    https://docs.pytorch.org/docs/2.16/notes/broadcasting.html#broadcasting-semantics,
     type promotion
-    https://docs.pytorch.org/docs/2.15/tensor_attributes.html#type-promotion-doc,
+    https://docs.pytorch.org/docs/2.16/tensor_attributes.html#type-promotion-doc,
     and integer, float, and complex inputs.
 
     Parameters: ~
@@ -29621,7 +32466,7 @@ torch.svd(input, some=True, compute_uv=True, *, out=None)
       singular values, where one may multiply the columns of the spanning
       subspace in U and V by a rotation matrix and
       the resulting vectors will span the same subspace
-      https://docs.pytorch.org/docs/2.15/generated/(https:/en.wikipedia.org/wiki/Singular_value_decomposition#Singular_values,_singular_vectors,_and_their_relation_to_the_SVD).
+      https://docs.pytorch.org/docs/2.16/generated/(https:/en.wikipedia.org/wiki/Singular_value_decomposition#Singular_values,_singular_vectors,_and_their_relation_to_the_SVD).
       Different platforms, like NumPy, or inputs on different device types,
       may produce different U and V tensors.
 
@@ -29704,12 +32549,17 @@ torch.svd_lowrank(A, q=6, niter=2, M=None)
       The low-rank SVD will be useful for huge sparse matrices that
       |torch.linalg.svd| cannot handle.
 
-    niter (int, optional): the number of subspace iterations to
-        conduct; niter must be a nonnegative integer, and defaults to 2
+    Parameters: ~
+        - A (|torch.Tensor|) -- the input tensor of size `(∗, m, n)`
+        - q (int, optional) -- a slightly overestimated rank of A.
+        - niter (int, optional) -- the number of subspace iterations to
+          conduct; niter must be a nonnegative integer, and defaults to 2
+        - M (|torch.Tensor|, optional) -- the input tensor's mean of size
+          `(∗, m, n)`, which will be broadcasted to the size of A in this
+          function.
 
-    M (Tensor, optional): the input tensor's mean of size
-        `(∗, m, n)`, which will be broadcasted to the size of A in this
-        function.
+    Return type: ~
+        tuple[|torch.Tensor|, |torch.Tensor|, |torch.Tensor|]
 
     References: ~
 
@@ -29717,9 +32567,6 @@ torch.svd_lowrank(A, q=6, niter=2, M=None)
       with randomness: probabilistic algorithms for constructing approximate
       matrix decompositions, arXiv:0909.4061 [math.NA; math.PR], 2009
       (available at arXiv https://arxiv.org/abs/0909.4061).
-
-Return type: ~
-    tuple[|torch.Tensor|, |torch.Tensor|, |torch.Tensor|]
 
 ----------------------------------------------------------------------------
                                                               *torch.swapaxes*
@@ -31402,7 +34249,7 @@ torch.use_deterministic_algorithms(mode, *, warn_only=False)
 
       This setting alone is not always enough to make an application
       reproducible. Refer to Reproducibility
-      https://docs.pytorch.org/docs/2.15/notes/randomness.html#reproducibility
+      https://docs.pytorch.org/docs/2.16/notes/randomness.html#reproducibility
       for more information.
 
       Note: ~
@@ -31425,7 +34272,17 @@ torch.use_deterministic_algorithms(mode, *, warn_only=False)
         tensor
       - |torch.nn.ReplicationPad3d| when attempting to differentiate a CUDA
         tensor
-      - |torch.bmm| when called on sparse-dense CUDA tensors
+      - |torch.bmm| when called on sparse-dense CUDA tensors, except for a
+        sparse CSR tensor on ROCm
+      - |torch.mm|, |torch.addmm|, |torch.sparse.mm| and
+        |torch.sparse.addmm| when called on sparse-dense CUDA tensors with a
+        sparse COO, CSR or CSC operand, except on ROCm
+      - |torch.mv| when called on a sparse COO, CSR or CSC CUDA tensor and
+        |torch.addmv| when called on a sparse CSR or CSC CUDA tensor, except
+        on ROCm
+      - |torch.baddbmm| when called on a sparse CSR CUDA tensor, except on
+        ROCm
+      - |torch.hspmm| when called on a CUDA tensor, except on ROCm
       - |torch.cumsum| when called on a CUDA tensor when dtype is floating
         point or complex
       - `torch.Tensor.__getitem__()` when attempting to differentiate a CPU
@@ -31447,7 +34304,19 @@ torch.use_deterministic_algorithms(mode, *, warn_only=False)
       - |torch.Tensor.scatter_reduce| when `reduce='sum'` or `reduce='mean'`
         and called on CUDA tensor
       - |torch.nn.MaxPool3d| when attempting to differentiate a CUDA tensor
+      - |torch.nn.functional.interpolate| with `mode='bilinear'` and
+        `antialias=False` when attempting to differentiate a CUDA tensor
       - |torch.nn.Embedding| when attempting to differentiate a CUDA tensor
+      - |torch.Tensor.scatter_reduce| when called on MPS tensor
+      - |torch.Tensor.index_reduce| with `reduce='prod'\'mean'` when called
+        on an MPS tensor with floating or complex dtype
+      - |torch.nn.functional.grid_sample| when attempting to differentiate
+        an MPS tensor
+      - |torch.nn.MaxPool3d|, |torch.nn.AdaptiveMaxPool2d|, and
+        |torch.nn.AvgPool3d| when attempting to differentiate an MPS tensor
+      - |torch.nn.functional.interpolate| when attempting to differentiate
+        an MPS tensor in some cases
+      - |torch.nn.CTCLoss| when attempting to differentiate a CUDA tensor
 
     The following normally-nondeterministic operations will throw a
     `RuntimeError`
@@ -31471,7 +34340,6 @@ torch.use_deterministic_algorithms(mode, *, warn_only=False)
         CUDA tensor and one of the following modes is used:
 
         - `linear`
-        - `bilinear`
         - `bicubic`
         - `trilinear`
 
@@ -31482,7 +34350,6 @@ torch.use_deterministic_algorithms(mode, *, warn_only=False)
       - |torch.nn.ReflectionPad3d| when attempting to differentiate a CUDA
         tensor
       - |torch.nn.NLLLoss| when called on a CUDA tensor
-      - |torch.nn.CTCLoss| when attempting to differentiate a CUDA tensor
       - |torch.nn.EmbeddingBag| when attempting to differentiate a CUDA
         tensor when `mode='max'`
       - |torch.Tensor.put_| when `accumulate=False`
@@ -31491,24 +34358,20 @@ torch.use_deterministic_algorithms(mode, *, warn_only=False)
       - |torch.histc| when called on a CUDA tensor
       - |torch.bincount| when called on a CUDA tensor and `weights` tensor
         is given
-      - |torch.median| with indices output when called on a CUDA tensor
       - |torch.nn.functional.grid_sample| when attempting to differentiate a
         CUDA tensor
-      - |torch.Tensor.scatter_reduce| when called on CUDA or MPS tensor
+      - |torch.Tensor.scatter_reduce| when called on a CUDA tensor
+      - |torch.mm|, |torch.addmm|, |torch.sparse.mm|, |torch.sparse.addmm|,
+        |torch.mv|, |torch.addmv|, |torch.baddbmm| and |torch.hspmm| when
+        called on sparse-dense tensors on ROCm, with the sparse layouts
+        listed above, and |torch.bmm| when called on a sparse CSR tensor on
+        ROCm
       - |torch.Tensor.index_put| with `accumulate=True` when called on an
         MPS tensor with floating or complex dtype
-      - |torch.Tensor.index_reduce| with `reduce='prod'\'mean'` when called
-        on an MPS tensor with floating or complex dtype
       - |torch.kthvalue| when called on an MPS tensor
       - |torch.nn.Embedding| when attempting to differentiate an MPS tensor
       - |torch.nn.EmbeddingBag| when attempting to differentiate an MPS
         tensor
-      - |torch.nn.functional.grid_sample| when attempting to differentiate
-        an MPS tensor
-      - |torch.nn.MaxPool2d|, |torch.nn.MaxPool3d|, and |torch.nn.AvgPool3d|
-        when attempting to differentiate an MPS tensor
-      - |torch.nn.functional.interpolate| when attempting to differentiate
-        an MPS tensor in some cases
       - |torch.Tensor.resize_| when called with a quantized tensor
 
     In addition, several operations fill uninitialized memory when this
@@ -32018,6 +34881,7 @@ torch.utils.flop_counter.sdpa_flop_count(query_shape, key_shape,
 
     Supports GQA (grouped-query attention) where key/value have fewer heads
     than the query. The kernel broadcasts KV heads to match query heads.
+    Leading batch dims may be any number and broadcast, as on MPS.
 
 ----------------------------------------------------------------------------
                                       *torch.utils.flop_counter.shape_wrapper*
@@ -32659,7 +35523,7 @@ torch.where(condition, input, other, *, out=None) → |torch.Tensor|
       Note: ~
 
       The tensors `condition`, `input`, `other` must be broadcastable
-      https://docs.pytorch.org/docs/2.15/notes/broadcasting.html#broadcasting-semantics.
+      https://docs.pytorch.org/docs/2.16/notes/broadcasting.html#broadcasting-semantics.
 
     Parameters: ~
         - condition (BoolTensor) -- When True (nonzero), yield input,
@@ -32820,7 +35684,7 @@ class torch.xpu.Event(enable_timing=False, blocking=False,
 
         Parameters: ~
             stream (Stream
-            https://docs.pytorch.org/docs/2.15/generated/torch.xpu.Stream_class.html#torch.xpu.Stream,
+            https://docs.pytorch.org/docs/2.16/generated/torch.xpu.Stream_class.html#torch.xpu.Stream,
             |torch.Stream|, optional) -- Uses `torch.xpu.current_stream()`
             if no stream is specified. The stream's device must match the
             event's device.
@@ -32842,7 +35706,7 @@ wait(stream=None)
 
     Parameters: ~
         stream (Stream
-        https://docs.pytorch.org/docs/2.15/generated/torch.xpu.Stream_class.html#torch.xpu.Stream,
+        https://docs.pytorch.org/docs/2.16/generated/torch.xpu.Stream_class.html#torch.xpu.Stream,
         |torch.Stream|, optional) -- Uses `torch.xpu.current_stream()` if no
         stream is specified.
 
@@ -32858,7 +35722,7 @@ class torch.xpu.StreamContext(stream)
 
     Parameters: ~
         Stream (Stream
-        https://docs.pytorch.org/docs/2.15/generated/torch.xpu.Stream_class.html#torch.xpu.Stream)
+        https://docs.pytorch.org/docs/2.16/generated/torch.xpu.Stream_class.html#torch.xpu.Stream)
         -- selected stream. This manager is a no-op if it's `None`.
 
       Note: ~
@@ -33035,19 +35899,19 @@ torch.xpu.current_device()
 torch.xpu.current_stream(device=None)
 
     Return the currently selected `Stream`
-    https://docs.pytorch.org/docs/2.15/generated/torch.xpu.Stream_class.html#torch.xpu.Stream
+    https://docs.pytorch.org/docs/2.16/generated/torch.xpu.Stream_class.html#torch.xpu.Stream
     for a given device.
 
     Parameters: ~
         device (|torch.device| or int, optional) -- selected device. Returns
         the currently selected `Stream`
-        https://docs.pytorch.org/docs/2.15/generated/torch.xpu.Stream_class.html#torch.xpu.Stream
+        https://docs.pytorch.org/docs/2.16/generated/torch.xpu.Stream_class.html#torch.xpu.Stream
         for the current device, given by |torch.xpu.current_device|, if
         |torch.xpu.device| is `None` (default).
 
     Return type: ~
         Stream
-        https://docs.pytorch.org/docs/2.15/generated/torch.xpu.Stream_class.html#torch.xpu.Stream
+        https://docs.pytorch.org/docs/2.16/generated/torch.xpu.Stream_class.html#torch.xpu.Stream
 
 ----------------------------------------------------------------------------
 device                                                      *torch.xpu.device*
@@ -33197,8 +36061,8 @@ torch.xpu.get_device_properties(device=None)
       supported.
     - `has_subgroup_matrix_multiply_accumulate` (bool): whether DPAS (Dot
       Product Accumulate Systolic) is supported.
-    - `has_subgroup_matrix_multiply_accumulate_tensor_float32` (bool):
-      whether DPAS with tf32 inputs is supported.
+    - `has_subgroup_matrix_multiply_accumulate_tf32` (bool): whether DPAS
+      with tf32 inputs is supported.
     - `has_subgroup_2d_block_io` (bool): whether 2D block I/O for efficient
       matrix multiplication is supported.
     - `is_integrated_gpu` (bool): whether the device is an integrated GPU
@@ -33268,7 +36132,7 @@ torch.xpu.get_rng_state_all()
 torch.xpu.get_stream_from_external(data_ptr, device=None)
 
     Return a `Stream`
-    https://docs.pytorch.org/docs/2.15/generated/torch.xpu.Stream_class.html#torch.xpu.Stream
+    https://docs.pytorch.org/docs/2.16/generated/torch.xpu.Stream_class.html#torch.xpu.Stream
     from an external SYCL queue.
 
     This function is used to wrap SYCL queue created in other libraries in
@@ -33280,7 +36144,7 @@ torch.xpu.get_stream_from_external(data_ptr, device=None)
       responsibility to keep the referenced queue alive while this returned
       stream is being used. The different SYCL queue pointers will result in
       distinct `Stream`
-      https://docs.pytorch.org/docs/2.15/generated/torch.xpu.Stream_class.html#torch.xpu.Stream
+      https://docs.pytorch.org/docs/2.16/generated/torch.xpu.Stream_class.html#torch.xpu.Stream
       objects, even if the SYCL queues they dereference are equivalent.
 
     Parameters: ~
@@ -33292,7 +36156,7 @@ torch.xpu.get_stream_from_external(data_ptr, device=None)
 
     Return type: ~
         Stream
-        https://docs.pytorch.org/docs/2.15/generated/torch.xpu.Stream_class.html#torch.xpu.Stream
+        https://docs.pytorch.org/docs/2.16/generated/torch.xpu.Stream_class.html#torch.xpu.Stream
 
 ----------------------------------------------------------------------------
 graph                                                        *torch.xpu.graph*
@@ -33309,7 +36173,7 @@ class torch.xpu.graph(xpu_graph, pool=None, stream=None)
           hinting this graph's capture may share memory from the specified
           pool.
         - stream (torch.xpu.Stream
-          https://docs.pytorch.org/docs/2.15/generated/torch.xpu.Stream_class.html#torch.xpu.Stream,
+          https://docs.pytorch.org/docs/2.16/generated/torch.xpu.Stream_class.html#torch.xpu.Stream,
           optional) -- If supplied, will be set as the current stream in the
           context. If not supplied, `graph` sets its own internal side
           stream as the current stream in the context.
@@ -33466,7 +36330,7 @@ class torch.xpu.graphs.graph(xpu_graph, pool=None, stream=None)
           hinting this graph's capture may share memory from the specified
           pool.
         - stream (torch.xpu.Stream
-          https://docs.pytorch.org/docs/2.15/generated/torch.xpu.Stream_class.html#torch.xpu.Stream,
+          https://docs.pytorch.org/docs/2.16/generated/torch.xpu.Stream_class.html#torch.xpu.Stream,
           optional) -- If supplied, will be set as the current stream in the
           context. If not supplied, `graph` sets its own internal side
           stream as the current stream in the context.
@@ -34481,7 +37345,7 @@ torch.xpu.set_stream(stream)
 
     Parameters: ~
         stream (Stream
-        https://docs.pytorch.org/docs/2.15/generated/torch.xpu.Stream_class.html#torch.xpu.Stream)
+        https://docs.pytorch.org/docs/2.16/generated/torch.xpu.Stream_class.html#torch.xpu.Stream)
         -- selected stream. This function is a no-op if this argument is
         `None`.
 
@@ -34495,7 +37359,7 @@ torch.xpu.stream(stream)
 
     Parameters: ~
         stream (Stream
-        https://docs.pytorch.org/docs/2.15/generated/torch.xpu.Stream_class.html#torch.xpu.Stream)
+        https://docs.pytorch.org/docs/2.16/generated/torch.xpu.Stream_class.html#torch.xpu.Stream)
         -- selected stream. This manager is a no-op if it's `None`.
 
     Return type: ~

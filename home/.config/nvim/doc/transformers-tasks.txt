@@ -1,5 +1,5 @@
 *transformers-tasks.txt*	tasks
-Version v5.24.1 — https://huggingface.co/docs/transformers/v5.24.1/en/
+Version v5.27.1 — https://huggingface.co/docs/transformers/v5.27.1/en/
 
 ==============================================================================
 TASKS                                             *transformers-section-tasks*
@@ -146,7 +146,7 @@ whole video will be loaded without sampling. Here is an example code:
         },
     ]
     output = pipe(text=messages, fps=1, load_audio_from_video=True, max_new_tokens=20, generation_mode="audio")
-    sf.write("generated_audio.wav", out[0]["generated_audio"])
+    sf.write("generated_audio.wav", output[0]["generated_audio"], samplerate=24000)
 <
 
 ----------------------------------------------------------------------------
@@ -919,6 +919,7 @@ Load a feature extractor to preprocess the audio file and return the
 Pass your inputs to the model and return the logits:
 
 >python
+    >>> import torch
     >>> from transformers import AutoModelForAudioClassification
 
     >>> model = AutoModelForAudioClassification.from_pretrained("stevhliu/my_awesome_minds_model")
@@ -930,8 +931,6 @@ Get the class with the highest probability, and use the model's
 `id2label` mapping to convert it to a label:
 
 >python
-    >>> import torch
-
     >>> predicted_class_ids = torch.argmax(logits).item()
     >>> predicted_label = model.config.id2label[predicted_class_ids]
     >>> predicted_label
@@ -1129,7 +1128,7 @@ Load the Audio Flamingo model. We use `bfloat16` precision and
     >>> import torch
     >>> model = AudioFlamingo3ForConditionalGeneration.from_pretrained(
     ...     "nvidia/audio-flamingo-3-hf",
-    ...     torch_dtype=torch.bfloat16,
+    ...     dtype=torch.bfloat16,
     ...     device_map="auto",
     ... )
 <
@@ -1246,7 +1245,7 @@ Load the fine-tuned model and processor:
     >>> import torch
     >>> base_model = AudioFlamingo3ForConditionalGeneration.from_pretrained(
     ...     "nvidia/audio-flamingo-3-hf",
-    ...     torch_dtype=torch.bfloat16,
+    ...     dtype=torch.bfloat16,
     ...     device_map="auto",
     ... )
     >>> model = PeftModel.from_pretrained(base_model, "audio-flamingo-3-hf-lora-finetuned")
@@ -3900,7 +3899,7 @@ This guide demonstrates how you can distill a fine-tuned ViT model
 https://huggingface.co/merve/vit-mobilenet-beans-224 (teacher model) to
 a MobileNet https://huggingface.co/google/mobilenet_v2_1.4_224 (student
 model) using the Trainer API
-https://huggingface.co/docs/transformers/v5.24.1/en/main_classes/trainer#trainer
+https://huggingface.co/docs/transformers/v5.27.1/en/main_classes/trainer#trainer
 of 🤗 Transformers.
 
 Let's install the libraries needed for distillation and evaluating the
@@ -3972,7 +3971,7 @@ distillation, KL divergence is useful.
             self.temperature = temperature
             self.lambda_param = lambda_param
 
-        def compute_loss(self, student, inputs, return_outputs=False):
+        def compute_loss(self, student, inputs, return_outputs=False, num_items_in_batch=None):
             student_output = self.student(**inputs)
 
             with torch.no_grad():
@@ -4019,7 +4018,6 @@ model.
         metric_for_best_model="accuracy",
         push_to_hub=True,
         hub_strategy="every_save",
-        hub_model_id=repo_name,
         report_to="trackio",
         run_name="distillation",
         )
@@ -4065,7 +4063,7 @@ We will also initialize our data collator.
     trainer = ImageDistilTrainer(
         student_model=student_model,
         teacher_model=teacher_model,
-        training_args=training_args,
+        args=training_args,
         train_dataset=processed_datasets["train"],
         eval_dataset=processed_datasets["validation"],
         data_collator=data_collator,
@@ -4578,10 +4576,10 @@ the model and the processor.
 
 To do point prompting, pass the input point to the processor, then take
 the processor output and pass it to the model for inference. To
-post-process the model output, pass the outputs and `original_sizes` are
-taken from the processor's initial output. We need to pass these since
-the processor resizes the image, and the output needs to be
-extrapolated.
+post-process the model output, pass the outputs along with
+`original_sizes` and `reshaped_input_sizes` from the processor output.
+These are needed because the processor resizes the image, and the output
+needs to be extrapolated.
 
 >python
     input_points = [[[2592, 1728]]] # point location of the bee
@@ -4589,7 +4587,9 @@ extrapolated.
     inputs = processor(image, input_points=input_points, return_tensors="pt").to(device)
     with torch.no_grad():
         outputs = model(**inputs)
-    masks = processor.image_processor.post_process_masks(outputs.pred_masks.cpu(), inputs["original_sizes"].cpu())
+    masks = processor.image_processor.post_process_masks(
+        outputs.pred_masks.cpu(), inputs["original_sizes"].cpu(), inputs["reshaped_input_sizes"].cpu()
+    )
 <
 
 We can visualize the three masks in the `masks` output.
@@ -4646,6 +4646,7 @@ model, then post-process the output again.
     mask = processor.image_processor.post_process_masks(
         outputs.pred_masks.cpu(),
         inputs["original_sizes"].cpu(),
+        inputs["reshaped_input_sizes"].cpu(),
     )[0][0][0].numpy()
 <
 
@@ -5251,7 +5252,7 @@ You're ready to start training your model now! Load DistilRoBERTa with
 |transformers-model_doc-auto-automodelformaskedlm|:
 
 >python
-    >>> from transformers import AutoModelForMaskedLM
+    >>> from transformers import AutoModelForMaskedLM, TrainingArguments, Trainer
 
     >>> model = AutoModelForMaskedLM.from_pretrained("distilbert/distilroberta-base")
 <
@@ -5354,6 +5355,7 @@ Tokenize the text and return the `input_ids` as PyTorch tensors. You'll
 also need to specify the position of the `<mask>` token:
 
 >python
+    >>> import torch
     >>> from transformers import AutoTokenizer
 
     >>> tokenizer = AutoTokenizer.from_pretrained("username/my_awesome_eli5_mlm_model")
@@ -5428,7 +5430,7 @@ state-of-the-art zero-shot relative depth estimation model, and
 Before we begin, we need to install the latest version of Transformers:
 
 >bash
-    pip install -q -U transformers
+    pip install -q -U transformers accelerate
 <
 
      *transformers-tasks-monocular_depth_estimation-depth-estimation-pipeline*
@@ -5442,7 +5444,7 @@ https://huggingface.co/models?pipeline_tag=depth-estimation&sort=downloads:
 
 >python
     >>> from transformers import pipeline
-    from accelerate import Accelerator
+    >>> from accelerate import Accelerator
     >>> import torch
     >>> device = Accelerator().device
     >>> checkpoint = "depth-anything/Depth-Anything-V2-base-hf"
@@ -5551,7 +5553,7 @@ depth map to match the original image size. The
   >python
       >>> with torch.no_grad():
       ...     outputs = model(pixel_values)
-      ...     outputs_flipped = model(pixel_values=torch.flip(inputs.pixel_values, dims=[3]))
+      ...     outputs_flipped = model(pixel_values=torch.flip(pixel_values, dims=[3]))
       >>> post_processed_output = image_processor.post_process_depth_estimation(
       ...     outputs,
       ...     source_sizes=[(image.height, image.width)],
@@ -5812,6 +5814,7 @@ Tokenize each prompt and candidate answer pair and return PyTorch
 tensors. You should also create some `labels`:
 
 >python
+    >>> import torch
     >>> from transformers import AutoTokenizer
 
     >>> tokenizer = AutoTokenizer.from_pretrained("username/my_awesome_swag_model")
@@ -7259,7 +7262,7 @@ FINE-TUNING A MODEL FOR SEGMENTATION
 We will now:
 
 1. Finetune SegFormer
-   https://huggingface.co/docs/transformers/v5.24.1/en/model_doc/segformer#segformer
+   https://huggingface.co/docs/transformers/v5.27.1/en/model_doc/segformer#segformer
    on the SceneParse150
    https://huggingface.co/datasets/merve/scene_parse_150 dataset.
 2. Use your fine-tuned model for inference.
@@ -9056,6 +9059,9 @@ https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/tr
 Finally, use the vocoder to turn the spectrogram into sound.
 
 >python
+    >>> from transformers import SpeechT5HifiGan
+
+    >>> vocoder = SpeechT5HifiGan.from_pretrained("microsoft/speecht5_hifigan")
     >>> with torch.no_grad():
     ...     speech = vocoder(spectrogram)
 
@@ -9495,6 +9501,7 @@ Tokenize the text and return PyTorch tensors:
 Pass your inputs to the model and return the `logits`:
 
 >python
+    >>> import torch
     >>> from transformers import AutoModelForTokenClassification
 
     >>> model = AutoModelForTokenClassification.from_pretrained("stevhliu/my_awesome_wnut_model")
@@ -10326,6 +10333,7 @@ For preprocessing the videos, you will leverage the PyTorchVideo library
 https://pytorchvideo.org/. Start by importing the dependencies we need.
 
 >python
+    >>> import os
     >>> import pytorchvideo.data
 
     >>> from pytorchvideo.transforms import (
@@ -10368,7 +10376,7 @@ Start by defining some constants.
     >>> std = image_processor.image_std
     >>> if "shortest_edge" in image_processor.size:
     ...     height = width = image_processor.size["shortest_edge"]
-    >>> else:
+    ... else:
     ...     height = image_processor.size["height"]
     ...     width = image_processor.size["width"]
     >>> resize_to = (height, width)
@@ -10487,7 +10495,6 @@ VISUALIZE THE PREPROCESSED VIDEO FOR BETTER DEBUGGING
 
     >>> def create_gif(video_tensor, filename="sample.gif"):
     ...     """Prepares a GIF from a video tensor.
-    ...
     ...     The video tensor is expected to have the following shape:
     ...     (num_frames, num_channels, height, width).
     ...     """
@@ -10538,6 +10545,7 @@ inputs).
     >>> model_name = model_ckpt.split("/")[-1]
     >>> new_model_name = f"{model_name}-finetuned-ucf101-subset"
     >>> num_epochs = 4
+    >>> batch_size = 8
 
     >>> args = TrainingArguments(
     ...     new_model_name,
@@ -10589,6 +10597,8 @@ together. Each batch consists of 2 keys, namely `pixel_values` and
 `labels`.
 
 >python
+    >>> import torch
+
     >>> def collate_fn(examples):
     ...     # permute to (num_frames, num_channels, height, width)
     ...     pixel_values = torch.stack(
@@ -10652,7 +10662,6 @@ pass your video to it:
 
 >python
     >>> from transformers import pipeline
-    from accelerate import Accelerator
 
     >>> video_cls = pipeline(model="my_awesome_video_cls_model")
     >>> video_cls("https://huggingface.co/datasets/sayakpaul/ucf101-subset/resolve/main/v_BasketballDunk_g14_c06.avi")
@@ -10667,32 +10676,31 @@ You can also manually replicate the results of the `pipeline` if you'd
 like.
 
 >python
+    >>> from accelerate import Accelerator
+
     >>> def run_inference(model, video):
     ...     # (num_frames, num_channels, height, width)
     ...     permuted_sample_test_video = video.permute(1, 0, 2, 3)
     ...     inputs = {
-    ...         "pixel_values": perumuted_sample_test_video.unsqueeze(0),
+    ...         "pixel_values": permuted_sample_test_video.unsqueeze(0),
     ...         "labels": torch.tensor(
     ...             [sample_test_video["label"]]
     ...         ),  # this can be skipped if you don't have labels available.
     ...     }
-
     ...     device = Accelerator().device
     ...     inputs = {k: v.to(device) for k, v in inputs.items()}
     ...     model = model.to(device)
-
     ...     # forward pass
     ...     with torch.no_grad():
     ...         outputs = model(**inputs)
     ...         logits = outputs.logits
-
     ...     return logits
 <
 
 Now, pass your input to the model and return the `logits`:
 
 >python
-    >>> logits = run_inference(trained_model, sample_test_video["video"])
+    >>> logits = run_inference(model, sample_test_video["video"])
 <
 
 Decoding the `logits`, we get:
@@ -10760,7 +10768,7 @@ Let's initialize the model and the processor.
     device = torch.accelerator.current_accelerator().type if torch.accelerator.is_available() else "cpu"
     processor = AutoProcessor.from_pretrained(model_id, device=device)
 
-    model = LlavaForConditionalGeneration.from_pretrained(model_id, device_map="auto", dtype=torch.float16)
+    model = LlavaOnevisionForConditionalGeneration.from_pretrained(model_id, device_map="auto", dtype=torch.float16)
 <
 
 We will infer with two videos, both have cats.
@@ -11078,7 +11086,7 @@ Before you begin, make sure you have all the necessary libraries
 installed.
 
 >bash
-    pip install -q transformers datasets
+    pip install -q transformers datasets accelerate
 <
 
 We encourage you to share your model with the community. Log in to your
@@ -11228,11 +11236,11 @@ and ViLT image processor into a convenient single processor:
 
 To preprocess the data we need to encode the images and questions using
 the |transformers.ViltProcessor|. The processor will use the
-|transformers-model_doc-lxmert-lxmerttokenizer| to tokenize the text and
-create `input_ids`, `attention_mask` and `token_type_ids` for the text
-data. As for images, the processor will leverage
-|transformers.ViltImageProcessor| to resize and normalize the image, and
-create `pixel_values` and `pixel_mask`.
+|transformers-model_doc-squeezebert-squeezeberttokenizerfast| to
+tokenize the text and create `input_ids`, `attention_mask` and
+`token_type_ids` for the text data. As for images, the processor will
+leverage |transformers.ViltImageProcessor| to resize and normalize the
+image, and create `pixel_values` and `pixel_mask`.
 
 All these preprocessing steps are done under the hood, we only need to
 call the `processor`. However, we still need to prepare the target
@@ -11373,6 +11381,7 @@ Hub, you can use it for inference.
 >python
     >>> processor = ViltProcessor.from_pretrained("MariaK/vilt_finetuned_200")
 
+    >>> example = dataset[0]
     >>> image = Image.open(example['image_id'])
     >>> question = example['question']
 
@@ -11409,7 +11418,7 @@ which we didn't need to do earlier when training, as
 
 >python
     >>> from transformers import AutoProcessor, Blip2ForConditionalGeneration
-    from accelerate import Accelerator
+    >>> from accelerate import Accelerator
     >>> import torch
 
     >>> processor = AutoProcessor.from_pretrained("Salesforce/blip2-opt-2.7b")
@@ -11874,10 +11883,10 @@ image of a single cat as a query:
 
 >python
     >>> url = "http://images.cocodataset.org/val2017/000000039769.jpg"
-    >>> image_target = Image.open(requests.get(url, stream=True).raw)
+    >>> image_target = load_image(url)
 
     >>> query_url = "http://images.cocodataset.org/val2017/000000524280.jpg"
-    >>> query_image = Image.open(requests.get(query_url, stream=True).raw)
+    >>> query_image = load_image(query_url)
 <
 
 Let's take a quick look at the images:

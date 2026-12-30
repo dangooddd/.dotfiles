@@ -655,12 +655,12 @@ keep `vocab_parallel_lm_head: false`, for those workloads.
 Log-probabilities, Entropy, KL, and JSD on Sharded Logits
 
 RL and on-policy distillation losses can consume the local logits shard
-directly through `deepspeed.sequence.vocab_parallel_ops`, so they never
-all-gather the full vocabulary:
+directly through `deepspeed.ops.triton_ops.vocab_parallel_ops`, so they
+never all-gather the full vocabulary:
 
 >python
-    from deepspeed.sequence.vocab_parallel_ops import (vocab_parallel_entropy, vocab_parallel_jsd, vocab_parallel_kl_div,
-                                                       vocab_parallel_logprobs)
+    from deepspeed.ops.triton_ops.vocab_parallel_ops import (vocab_parallel_entropy, vocab_parallel_jsd,
+                                                             vocab_parallel_kl_div, vocab_parallel_logprobs)
 
     head = model.lm_head  # VocabParallelLinear installed by vocab_parallel_lm_head
     shard = dict(tp_group=head.mp_group)
@@ -707,23 +707,91 @@ Each op saves only its inputs and per-token statistics, and recomputes the
 softmax in bounded row chunks during backward. Its peak activation memory is
 therefore a small multiple of the local logits shard instead of the several
 fp32 copies that an equivalent composition of PyTorch ops keeps alive. When
-Triton supports the logits' device, each pass over the logits runs in a
-fused Triton kernel that keeps no fp32 copy of the shard; other devices, or
-`deepspeed.HAS_TRITON = False`, use an eager implementation with the same
-semantics. The entropy and KL forward passes read each logit once, and a
-slice along the sequence, such as the next-token shift `logits[:, :-1]`, is
-read in place rather than copied. Interior-beta JSD has fused Triton
-statistics, divergence and backward kernels, with bounded eager row chunks
-as fallback. Its statistics kernel reads student and teacher together; after
-global normalization a second pass computes both KL-to-mixture expectations,
-packed into one SUM all-reduce. Unlike KL, the nonlinear mixture requires
-this second forward pass. Backward recomputes probabilities in registers and
+Triton is available and the logits are on a CUDA or ROCm GPU, each pass over
+the logits runs in a fused Triton kernel that keeps no fp32 copy of the
+shard; other devices use an eager implementation with the same semantics.
+The entropy and KL forward passes read each logit once, and a slice along
+the sequence, such as the next-token shift `logits[:, :-1]`, is read in
+place rather than copied. Interior-beta JSD has fused Triton statistics,
+divergence and backward kernels, with bounded eager row chunks as fallback.
+Its statistics kernel reads student and teacher together; after global
+normalization a second pass computes both KL-to-mixture expectations, packed
+into one SUM all-reduce. Unlike KL, the nonlinear mixture requires this
+second forward pass. Backward recomputes probabilities in registers and
 writes only the requested gradients, without extra TP communication. JSD
 also enables these kernels on XPU when an active Intel Triton backend is
 installed, without changing the accelerator-wide Triton flag or the dispatch
 of existing ops. It still consumes materialized local logits; this is not
 fused-linear JSD and does not automatically integrate with TRL or the OPSD
 example.
+
+                  *tutorials-autotp-training-index-streamed-per-token-scoring*
+Streamed Per-Token Scoring
+
+`vocab_parallel_linear_logprobs` computes selected-token log-probabilities
+and optional entropy directly from hidden states and resident LM-head
+parameters. Unlike the logits-based ops above, it tiles the projection over
+both tokens and the local vocabulary, and recomputes tiles in backward. A
+boolean position mask skips unscored positions before the LM-head
+projection; prompt and tool-output tokens must still be processed by the
+backbone as context.
+
+>python
+    from deepspeed.sequence.linear_logprobs import vocab_parallel_linear_logprobs
+
+    head = model.get_output_embeddings()
+    hidden = model.get_decoder()(input_ids=input_ids, attention_mask=attention_mask,
+                                 use_cache=False).last_hidden_state
+    targets = input_ids[:, 1:]
+    score_mask = loss_mask[:, 1:].bool()  # True only for model-generated target tokens
+    logprobs, entropy = vocab_parallel_linear_logprobs(
+        hidden[:, :-1], head.weight, targets,
+        bias=head.bias,
+        position_mask=score_mask,
+        tp_group=head.mp_group,
+        vocab_start_index=head.vocab_start_index,
+        vocab_end_index=head.vocab_end_index,
+        temperature=1.0,
+        return_entropy=True,
+        chunk_size=256,
+        vocab_chunk_size=8192,
+    )
+    # Illustrative policy-gradient objective; advantages come from the trainer.
+    loss = -(logprobs * advantages[:, None]).sum() / score_mask.sum().clamp_min(1)
+<
+
+The function returns `(logprobs, entropy_or_None)` with FP32 tensors shaped
+like `targets`. Masked and `ignore_index=-100` positions return zero and
+have zero scoring gradient, including an entirely masked batch. There is no
+implicit causal shift or loss reduction. Projection dtype follows autocast,
+or the promoted hidden/weight dtype otherwise. Only first-order derivatives
+are supported.
+
+Pass the original decoder hidden states, not the output of the head's TP
+input-gradient mapping: this primitive replaces the head and all-reduces its
+hidden gradients itself. Every TP rank must score identical positions and
+target IDs with the same options and backpropagate the same loss. Uneven and
+empty local vocabulary shards are accepted with explicit contiguous bounds,
+provided the global vocabulary is nonempty. `tp_group=None` means local
+scoring, not the distributed world group.
+
+This opt-in API supports plain resident linear heads, not ZeRO-3 parameters,
+quantized heads, sequence-sharded hidden states or automatic model-forward
+replacement. It computes the full-vocabulary distribution after temperature;
+it does not apply model-specific soft-capping, top-k/top-p filtering or
+repetition penalties. Recorded rollout log-probabilities are interchangeable
+with these scores only under an explicitly matched probability contract, and
+incremental decode can still differ numerically from a training forward.
+
+The implementation uses bounded PyTorch tiles and reuses the fused CE path's
+projection and FP32 gradient-accumulation helpers. This is not a fused GRPO
+loss, and does not automatically integrate with a rollout engine or external
+trainer. Avoid wrapping its projection in another checkpoint solely to
+recompute the same tiles. Smaller tiles trade memory for additional GEMMs
+and kernel launches; measure whole-step memory and throughput before
+choosing sizes.
+
+Contact: @jinyouzhi https://github.com/jinyouzhi.
 
 CUSTOM PATTERNS              *tutorials-autotp-training-index-custom-patterns*
 
@@ -837,6 +905,22 @@ LIMITATIONS                      *tutorials-autotp-training-index-limitations*
    into a topology with a different tensor-parallel degree goes through
    DeepSpeed's Megatron-style model-state loader, which is not AutoTP-aware;
    prefer same-topology restore when changing world size.
+5. Multiple engines in one process: The first AutoTP engine creates the
+   process-wide TP and DP groups, and `deepspeed.utils.groups.get_*`
+   continues to return that layout. A later engine initialized in the same
+   process with a different `autotp_size` (or without AutoTP and without an
+   explicit `mpu`) receives its own `TensorParallelGroups` on `engine.mpu`
+   instead of overwriting or inheriting the earlier engine's groups; pass
+   `mpu=other_engine.mpu` to share a non-process-wide layout across engines.
+   Engines with a non-process-wide layout cannot yet combine with a
+   data/sequence-parallel `mesh_param`, MoE/AutoEP, the DeepCompile `autotp`
+   pass, `hpZ`, or quantized gradients, standalone
+   `replace_transformer_layer` (training mode) still reads the process-wide
+   TP groups, and `init_inference` keeps its own class-level
+   `inference_mp_group`; `save_checkpoint` raises for an engine whose tensor
+   and data parallel groups span only part of the ranks, whose independent
+   replicas would write the same files (tracked in #9081
+   https://github.com/deepspeedai/DeepSpeed/issues/9081).
 
 SEE ALSO                            *tutorials-autotp-training-index-see-also*
 
@@ -1678,7 +1762,6 @@ parameters, and whether enabling training with FP16.
         "type": "Adam",
         "params": {
           "lr": 2e-4,
-          "max_grad_norm": 1.0,
           "weight_decay": 0.01,
           "bias_correction": false
         }
@@ -1687,7 +1770,8 @@ parameters, and whether enabling training with FP16.
         "enabled": true,
         "loss_scale": 0,
         "initial_scale_power": 16
-      }
+      },
+      "gradient_clipping": 1.0
     }
 <
 
@@ -1700,6 +1784,8 @@ parameters to DeepSpeed:
 3. `optimizer`: use Adam training optimizer
 4. `fp16`: enable FP16 mixed precision training with an initial loss scale
    factor 2^16.
+5. `gradient_clipping`: clip the gradient norm to 1.0 before the optimizer
+   step.
 
 That's it! That's all you need do in order to use DeepSpeed in terms of
 modifications. We have included a modified `train.py` file called
@@ -2484,12 +2570,49 @@ the appropriate guide for bare-metal systems
 https://docs.nvidia.com/gpudirect-storage/troubleshooting-guide/index.html
 or Azure VMs (coming soon).
 
+                 *tutorials-deepnvme-index-using-deepnvme-with-zero-3-offload*
+USING DEEPNVME WITH ZERO-3 OFFLOAD
+
+ZeRO-3 creates and manages DeepNVMe handles internally when NVMe offloading
+is configured. For example, add the following settings to an AdamW training
+configuration to offload optimizer states to NVMe while keeping offloaded
+model parameters in CPU memory.
+
+>json
+    {
+      "zero_optimization": {
+        "stage": 3,
+        "offload_param": {
+          "device": "cpu",
+          "pin_memory": true
+        },
+        "offload_optimizer": {
+          "device": "nvme",
+          "nvme_path": "/local_nvme",
+          "pin_memory": true,
+          "buffer_count": 4
+        }
+      }
+    }
+<
+
+Replace `/local_nvme` with a writable directory on the NVMe device.
+
+The `aio` section is optional. Omitted options use the defaults documented
+in the |docs-config-json-index-asynchronous-io|.
+
+To use GDS for ZeRO-3 parameter offloading, set `offload_param.device` to
+`nvme`, provide its `nvme_path`, and set `aio.use_gds` to `true` on a
+supported CUDA system with GDS available. NVMe optimizer-state offloading
+continues to use AIO. The `aio.use_gds` option also applies to the `FAST`
+checkpoint writer when selected through `checkpoint.writer`.
+
 CREATING DEEPNVME HANDLES *tutorials-deepnvme-index-creating-deepnvme-handles*
 
 DeepNVMe functionality can be accessed through two abstractions:
 `aio_handle` and `gds_handle`. The `aio_handle` is usable on both host and
 device tensors. while `gds_handle` works only on CUDA tensors, but is more
-efficient. The first step to use DeepNVMe is to create a desired handle.
+efficient. For direct tensor I/O, first create the desired handle.
 `aio_handle` requires `async_io` operator, while `gds_handle` requires both
 `async_io` and `gds` operators. The following snippets illustrate
 `aio_handle` and `gds_handle` creation respectively.
@@ -2670,7 +2793,13 @@ standalone `pin_memory` operator, which pins CPU memory (`posix_memalign` +
 `mlock`). This is useful on CPU-only hosts or when you want a pinned buffer
 without starting an I/O handle. Buffers allocated this way are recognized by
 DeepNVMe I/O handles (they share one process-wide pin manager), so DeepNVMe
-can still skip bounce buffers for them.
+can still skip bounce buffers for them. Page-locking is not required for
+that: DeepNVMe also reads into and writes from pageable CPU tensors
+directly, with no bounce buffer, when they are contiguous and aligned to the
+file's I/O alignment (4096 bytes always suffices). Page-locked buffers still
+avoid page faults on first use and the cost of pinning the pages of each
+request. As with any asynchronous I/O, do not modify, resize or free a
+buffer between submitting an operation and the `wait()` that completes it.
 
 >python
     >>> import torch
@@ -2710,6 +2839,50 @@ example illustrates writing a pinned CUDA tensor to a local NVMe file.
     1073741824
     >>> h.unpin_device_tensor(t)
 <
+
+Loading Checkpoints             *tutorials-deepnvme-index-loading-checkpoints*
+
+`FastTorchReader.load` is a drop-in for `torch.load` that reads the tensor
+bytes with DeepNVMe. It returns what `torch.load` returns, for checkpoints
+in the zipfile format, with torch 2.9 or later on Linux:
+
+>python
+    >>> from deepspeed.io import FastTorchReader
+    >>> with FastTorchReader(par=4) as reader:
+    ...     state = reader.load('/local_nvme/ckpt.pt', map_location='cuda:0')
+<
+
+Host tensors of 16 MiB or more are read straight into their memory; the
+others go through a page-locked buffer of `window_bytes` (512 MiB by
+default). Unsupported inputs (another `map_location` than None, a device
+string or a `torch.device`, a legacy-format file, another byte order, a file
+system without O_DIRECT) raise instead of falling back to `torch.load`. The
+reads themselves are done by `FastFileReader.batch`, which reads byte ranges
+of any file into new host or accelerator storages.
+
+Saving Checkpoints               *tutorials-deepnvme-index-saving-checkpoints*
+
+`FastTorchWriter.save` is a drop-in for `torch.save` that writes the file
+with DeepNVMe. It writes the bytes that `torch.save` writes to a file
+object, and the file is synced and closed when it returns:
+
+>python
+    >>> from deepspeed.io import FastTorchWriter
+    >>> with FastTorchWriter(par=4) as writer:
+    ...     writer.save(model.state_dict(), '/local_nvme/ckpt.pt')
+<
+
+The file is written through a page-locked buffer of `window_bytes` (512 MiB
+by default), allocated by the first `save` and freed by `close`. To share a
+handle and buffer with other writers, pass
+`config=FastFileWriterConfig(dnvme_handle=h, pinned_tensor=buffer)` instead.
+There is no fallback to `torch.save`: `save` writes the zipfile format only,
+and raises (a `TypeError`, `ValueError` or `RuntimeError`, before it opens
+the file, so an existing file is left as it was) for a torch that does not
+support the zip fast path (2.6 or later), an object whose zip layout cannot
+be planned, or a page-locked buffer that is not in host memory or is too
+small. Each `save` writes through a `FastFileWriter`, which writes one
+object to one open file.
 
 PUTTING IT TOGETHER             *tutorials-deepnvme-index-putting-it-together*
 
@@ -2795,8 +2968,8 @@ tuning.
     Best performance (GB/sec): read =  3.69, write =  3.18
     {
        "aio": {
-          "single_submit": "false",
-          "overlap_events": "true",
+          "single_submit": false,
+          "overlap_events": true,
           "intra_op_parallelism": 8,
           "queue_depth": 32,
           "block_size": 1048576
@@ -2843,6 +3016,41 @@ normal `-h` or `--help`.
       --loops LOOPS         Count of operation repetitions
       --verbose             Print debugging information.
 <
+
+Tuning checkpoint writes   *tutorials-deepnvme-index-tuning-checkpoint-writes*
+
+`FastFileWriter.save` writes a checkpoint in the `torch.save` zip format, so
+every tensor record needs a CRC-32 checksum, and the tensor bytes pass
+through a page-locked buffer on the way to the drive. Besides the handle
+settings above, a save is shaped by three things:
+
+- Checksum. DeepNVMe computes the CRC-32 together with the copy into the
+  page-locked buffer, with the PCLMULQDQ instruction on x86-64 CPUs that
+  have it (`pclmul` and `sse4.1`). This takes about a third of the CPU time
+  of `zlib.crc32`, which the writer falls back to on other CPUs or with a
+  DeepNVMe build that predates it. The bytes written are the same either
+  way. `AsyncIOBuilder().load().has_fast_crc32()` tells whether the fast
+  path is available.
+- Threads. The pieces of the next window are copied and checksummed by
+  `num_threads` threads of `FastFileWriter` (default: the smaller of 8 and
+  the number of CPUs) while the previous window is written, so a save runs
+  at the slower of the two. Eight threads were enough to keep up with eight
+  striped NVMe drives writing about 30 GiB/s. The handle's
+  `intra_op_parallelism` must keep up as well: in our checkpoint
+  micro-benchmarks, raising it from 1 to 4 and the page-locked buffer from
+  64 MiB to 256 MiB raised the write throughput of 16 GiB of host tensors
+  from about 19 to about 28 GiB/s.
+- Alignment. DeepNVMe gives each of its threads an equal share of a write.
+  On XFS, a share that does not start on a filesystem block is a
+  read-modify-write that the file system serializes, which cut the write
+  speed from about 30 to 5 GiB/s in our tests. The writer therefore rounds
+  its windows (half of the page-locked buffer with double buffering) down to
+  a multiple of one filesystem block (at most 64 KiB) per thread, so a
+  buffer whose size is a power of two, such as 256 MiB, loses nothing.
+
+The throughput of the drives themselves can differ a lot between machines of
+the same type and over time, so compare settings in one run, with a tool
+such as `fio` as a reference.
 
 DeepNVMe APIs                         *tutorials-deepnvme-index-deepnvme-apis*
 
@@ -3635,6 +3843,225 @@ Below is an example of this usage in a typical training workflow.
       # weight update
       optimizer.step()
 <
+
+----------------------------------------------------------------------------
+TorchAO HiFloat8 training        *deepspeed-tutorials-hifloat8_training-index*
+
+DeepSpeed selects ordinary Linear and AutoEP GroupedExperts modules and
+converts both kinds through one public `torchao.quantization.quantize_`
+call. DeepSpeed owns selection, activation, routing/padding, communication,
+optimizer and checkpoint lifecycle. TorchAO owns numerical policy and the
+quantization/GEMM implementations.
+
+QUICK START                    *tutorials-hifloat8_training-index-quick-start*
+
+Add the following section to your existing DeepSpeed training configuration.
+AutoEP topology, batch size and optimizer settings remain in that
+configuration.
+
+>json
+    {
+      "bf16": {
+        "enabled": true
+      },
+      "zero_optimization": {
+        "stage": 2
+      },
+      "quantization": {
+        "torchao": {
+          "hifloat8": {
+            "enabled": true,
+            "module_name_patterns": [
+              "*.experts",
+              "*.shared_experts.*_proj"
+            ],
+            "min_numel": 65536
+          }
+        }
+      }
+    }
+<
+
+Pass the configuration to the normal initialization call; DeepSpeed applies
+HiFloat8 after AutoEP replacement and device placement, before optimizer
+setup:
+
+>python
+    import deepspeed
+
+    engine, optimizer, _, _ = deepspeed.initialize(
+        model=model,
+        model_parameters=model.parameters(),
+        config=ds_config,
+    )
+<
+
+For a Dense-only model, omit AutoEP and select the actual Linear module
+names. Set `quantization.torchao.hifloat8.enabled=false` to return to the
+high-precision path.
+
+Use `engine.quantized_format_enabled("hifloat8")` to query the enabled
+format. The same interface accepts `"fp8"` and `"int8"` for other training
+quantizers.
+
+AutoEP topology and trainable-parameter selection are configured separately.
+Every pattern must match an eligible module. Optional
+`expected_module_count` checks the complete selection before backend
+loading. The `torchao` backend accepts HiFloat8 and the experimental CUDA
+FP8 training recipe. Existing `quantization.hifloat8` and top-level
+`hifloat8` files, including the `backend="torchao_npu"` alias, still work.
+Use one location for HiFloat8 options.
+
+PER-MODULE RECIPES      *tutorials-hifloat8_training-index-per-module-recipes*
+
+`module_configs` assigns numerical overrides to individual logical modules.
+For example, two projections can use different gradient ranges with one
+conversion pass. Expert names refer to their AutoEP containers.
+
+>json
+    {
+      "bf16": {
+        "enabled": true
+      },
+      "quantization": {
+        "torchao": {
+          "hifloat8": {
+            "enabled": true,
+            "config": {
+              "weight_dst_type_max": 15
+            },
+            "module_configs": {
+              "model.layers.0.self_attn.q_proj": {
+                "grad_dst_type_max": 15
+              },
+              "re:model\\.layers\\.[0-9]+\\.self_attn\\.q_proj": {
+                "grad_dst_type_max": 224
+              },
+              "re:model\\.layers\\.[0-9]+\\.mlp\\.experts": {
+                "grad_dst_type_max": 224
+              },
+              "_default": null
+            }
+          }
+        }
+      }
+    }
+<
+
+Exact names take precedence over regular expressions. Regex keys start with
+`re:` and match the full module name. The first matching regex in JSON order
+wins, followed by `_default`. A dictionary overrides fields in the common
+`config`; `null` skips that module. Only eligible Linear and GroupedExperts
+modules participate in selection. Each explicit selector must match an
+eligible module.
+
+When `module_name_patterns` is also present, its globs restrict the scope
+and modules without an override inherit the common recipe. When only
+`module_configs` is supplied, unmatched modules are skipped.
+`expected_module_count` counts converted logical modules after null
+exclusions. The empty module name `""` selects a root Linear or
+GroupedExperts model.
+
+           *tutorials-hifloat8_training-index-conversion-and-device-ownership*
+CONVERSION AND DEVICE OWNERSHIP
+
+The NPU accelerator resolves the public TorchAO `HiFloat8Config` class.
+DeepSpeed maps the selected Linear modules and AutoEP grouped GEMM leaves to
+their configurations using `FqnToConfig`. AO parses every selected recipe
+before conversion and converts the modules in one `quantize_` call.
+DeepSpeed keeps expert parameters, activation, routing and padding on the
+expert container. The GEMM leaf receives packed weights and their layout on
+each call, so quantization preserves parameter identity and checkpoint keys.
+
+The separate `get_grouped_mm()` accelerator hook supplies ordinary
+high-precision GEMM. Its NPU implementation calls TorchNPU with explicit
+list-input autograd, packed `[E,N,K]` weights and empty-group gradients. The
+operator implementation lives in `deepspeed/ops/npu/grouped_mm.py`; the
+accelerator only resolves the capability. HiFloat8 API discovery lives in
+`accelerator/npu/hifloat8.py`. BF16/FP16 grouped training does not require
+TorchAO. CPU/CUDA dispatch retains its existing implementation.
+
+                   *tutorials-hifloat8_training-index-optional-torchao-policy*
+OPTIONAL TORCHAO POLICY
+
+Install `torchao>=0.18,<0.19`, Triton and the official Ascend extension with
+the composite `HiFloat8Config` and automatic activation enabled. The
+accelerator resolves the dependency only when HiFloat8 is enabled. DeepSpeed
+validates selected modules and calls `HiFloat8Config.from_dict` before
+conversion. Verify native HiFloat8 forward, input-gradient and
+weight-gradient kernels on the target hardware before training.
+
+Missing, null or empty `config` uses the established input/weight/gradient
+scale denominators `15/15/224`. An explicit null range uses the native AO
+default. `compute_dtype` selects high-precision staging and GEMM output
+precision (`null`, `"bfloat16"` or `"float16"`); operands remain HiFloat8
+payloads and accumulation is kernel-owned. Converted Linear and expert
+modules return their caller's dtype, so FP16 working GEMMs compose with BF16
+residuals. Raw tensor helpers retain their working/output dtype contract.
+Scaling currently supports per-tensor only.
+
+VALIDATION BOUNDARY    *tutorials-hifloat8_training-index-validation-boundary*
+
+The current NPU HiFloat8 path requires BF16 model parameters and accepts
+ZeRO stages 0--2. ZeRO-3, PipelineModule, AutoTP, custom MPU and explicit
+DeepSpeed MoE layers are rejected, as is an explicit fused gate/up override
+on selected experts.
+
+HiFloat8 and subchannel use separate conversion paths. Enable only one per
+engine because both can replace the same modules. A selected HiFloat8 AutoEP
+expert group cannot use `overlap_weight_grad` or `deferred_dw_flush_period`
+greater than one because AO computes its weight gradients through its own
+autograd implementation. Quantized checkpoint ingestion into ZeRO-3 is
+unsupported; checkpoints retain high-precision weights and their original
+state names. Reconstruct the same policy for resume. The opt-in DP2/GAS2
+lifecycle entry point is `tests/unit/runtime/hifloat8_resume_validation.py`,
+whose experts are replicated. It does not establish AutoEP checkpoint
+recovery.
+
+The integration includes Qwen3.5 text-wrapper routing compatibility and NPU
+permutation index generation. These reuse AutoEP's existing preset and
+kernel extension points without adding HiFloat8 configuration.
+Full-parameter convergence, LoRA, offload, compile, EP8, multi-node and CUDA
+low-precision hardware validation remain separate gates.
+
+                     *tutorials-hifloat8_training-index-experimental-cuda-fp8*
+EXPERIMENTAL CUDA FP8
+
+`quantization.torchao.fp8` uses the same module selection rules for dense
+`nn.Linear` layers. Its numerical `config` is passed to the public AO
+`Float8TrainingOpConfig`; `module_configs` can assign different
+`float8_linear_recipe` values to different layers. See the
+JSON configuration reference
+https://www.deepspeed.ai/tutorials/config-json/#training-quantization for an
+example. The supported dependency API is TorchAO 0.18, on NVIDIA compute
+capability 9.0 or newer, with BF16 parameters. Validated on two NVIDIA
+H20-3e GPUs with PyTorch 2.12.0+cu130 and TorchAO 0.18.0: ZeRO stages 0--2,
+a matched 20-step BF16 comparison, per-module rowwise/tensorwise recipes and
+checkpoint continuation. These small dense-model regressions establish
+correctness, not model-scale convergence or a throughput advantage:
+
+>bash
+    pytest tests/unit/v1/runtime/test_torchao_fp8.py::TestTorchAOFP8Training
+<
+
+Conversion runs after device placement and before optimizer setup, with one
+`quantize_` call. FP8 replaces parameters with AO training wrappers.
+DeepSpeed remaps client optimizers and eager parameter lists with its
+existing replacement map, then binds the wrappers to the optimizer's flat
+storage through tensor operations. Wrapped weights share the flat buffer
+through zero-offset storage views, so PyTorch can serialize them; checkpoint
+loading uses an explicit CPU restore location. DeepSpeed keeps AO recipes
+out of collective buffers and stores no extra persistent weight copy.
+HiFloat8 conversion continues to preserve ordinary parameter identities.
+Neither adapter implements quantization kernels in DeepSpeed. If a selected
+Linear shares a parameter with another module, FP8 conversion fails before
+replacing any weights. For a tied embedding and output head, exclude the
+head from selection or set its entry in `module_configs` to `null`.
+DeepSpeed reapplies Muon and per-head settings to the converted weights.
+
+FP8 AutoEP, optimizer offload, dynamic state offload and full-model
+convergence remain unvalidated. Disable `quantization.torchao.fp8.enabled`
+to return to BF16.
 
 ----------------------------------------------------------------------------
                                 *deepspeed-tutorials-inference-tutorial-index*
@@ -4533,6 +4960,10 @@ set to the number of GPUs per node. For example, if you have 8 GPUs per
 node, then `"zero_hpz_partition_size"` should be set to 8. For single-node
 training, the `"zero_hpz_partition_size"` should not be set.
 
+`zero_quantized_nontrainable_weights` requires an fp16 base model. bf16 and
+fp32 models are not supported. Only accelerator-resident frozen partitions
+are quantized; CPU-offloaded frozen partitions stay unquantized.
+
               *tutorials-mixed_precision_zeropp-index-training-script-changes*
 Training Script Changes
 
@@ -4560,228 +4991,6 @@ script is shown below:
 <
 
 Congratulations! You have completed the Mixed Precision ZeRO++ tutorial.
-
-----------------------------------------------------------------------------
-                      *deepspeed-tutorials-mixture-of-experts-inference-index*
-Getting Started with DeepSpeed-MoE for Inferencing Large-Scale MoE Models
-
-DeepSpeed-MoE Inference introduces several important features on top of the
-inference optimization for dense models (DeepSpeed-Inference blog post
-https://www.microsoft.com/en-us/research/blog/deepspeed-accelerating-large-scale-model-inference-and-training-via-system-optimizations-and-compression/).
-It embraces several different types of parallelism, i.e. data-parallelism
-and tensor-slicing for the non-expert parameters and expert-parallelism and
-expert-slicing for the expert parameters. To maximize the aggregate
-memory-bandwidth, we provide the communication scheduling with parallelism
-coordination to effectively group and route tokens with the same
-critical-data-path. Moreover, we propose new modeling optimizations, PR-MoE
-and MoS, to reduce MoE model size while maintaining accuracy. For more
-information on the DeepSpeed MoE inference optimization, please refer to our
-blog post
-https://www.microsoft.com/en-us/research/blog/deepspeed-advancing-moe-inference-and-training-to-power-next-generation-ai-scale/.
-
-DeepSpeed provides a seamless inference mode for the variant of MoE models
-that are trained via the DeepSpeed-MoE library (MoE tutorial
-https://www.deepspeed.ai/tutorials/mixture-of-experts-nlg/). To do so, one
-needs to simply use the deepspeed-inference engine to initialize the model
-to run the model in the eval mode.
-
-      *tutorials-mixture-of-experts-inference-index-moe-inference-performance*
-MOE INFERENCE PERFORMANCE
-
-In modern production environments, powerful DL models are often served using
-hundreds of GPU devices to meet the traffic demand and deliver low latency.
-It is important to explore how these two broad goals of high throughput and
-low latency can be realized for MoE model inference at scale.
-
-For dense models, throughput can be increased by using multiple GPUs and
-data parallelism (independent replicas with no inter-GPU communication),
-whereas lower latency can be achieved by techniques like tensor-slicing to
-partition the model across multiple GPUs. The best case scaling in terms of
-total throughput is linear with respect to the increasing number of GPUs,
-i.e., a constant throughput per GPU. This is possible for pure data parallel
-inference scenarios as there is no communication between GPUs. To reduce
-latency, tensor-slicing style of model parallelism has proven to be
-beneficial but it comes with the cost - communication overhead between GPUs
-- which often lowers per GPU throughput and results in sublinear scaling of
-total throughput. In other words, for dense models, we cannot leverage
-parallelism to optimize both latency and throughput at the same time; there
-is a tradeoff between them. MoE inference, however, provides unique
-opportunities to offer optimized latency and throughput simultaneously while
-scaling to a large number of devices.
-
-Figure below shows how we achieve both low latency and super-linear
-throughput increase simultaneously. We discuss this at length in our paper
-https://arxiv.org/abs/2201.05596.
-
-52b-MoE-128 https://www.deepspeed.ai/assets/images/moe-lat-tput.png
-
-*tutorials-mixture-of-experts-inference-index-end-to-end-moe-inference-example*
-END-TO-END MOE INFERENCE EXAMPLE
-
-In this part, we elaborate the usage of MoE inference support in the
-DeepSpeed library using an end-to-end example.
-
-     *tutorials-mixture-of-experts-inference-index-initializing-for-inference*
-Initializing for Inference
-
-For inference with DeepSpeed-MoE, use `init_inference` API to load the
-DeepSpeed MoE model for inference. Here, you can specify the
-model-parallelism/tensor-slicing degree (mp_size), expert parallelism degree
-(ep_size), and number of experts (moe_experts). We create various process
-groups based on minimum of the world_size (total number of GPUs) and expert
-parallel size. By using this group, we can partition the experts among
-expert-parallel GPUs. If number of experts is lower than total number of
-GPUs, DeepSpeed-MoE leverages expert-slicing for partitioning the expert
-parameters between the expert-parallel GPUs. Furthermore, if the model has
-not been loaded with the appropriate checkpoint, you can also provide the
-checkpoint description using a `json` file or simply pass the `'checkpoint'`
-path to load the model. To inject the high-performance inference kernels,
-you can set `replace_with_kernel_inject` to True.
-
->python
-
-    import deepspeed
-    import torch.distributed as dist
-
-    # Set expert-parallel size
-    world_size = dist.get_world_size()
-    expert_parallel_size = min(world_size, args.num_experts)
-
-    # create the MoE model
-    moe_model = get_model(model, ep_size=expert_parallel_size)
-    ...
-
-    # Initialize the DeepSpeed-Inference engine
-    ds_engine = deepspeed.init_inference(moe_model,
-                                         mp_size=tensor_slicing_size,
-                                         dtype=torch.half,
-                                         moe_experts=args.num_experts,
-                                         checkpoint=args.checkpoint_path,
-                                         replace_with_kernel_inject=True,)
-    model = ds_engine.module
-    output = model('Input String')
-<
-
-  *tutorials-mixture-of-experts-inference-index-various-configuration-options*
-Various configuration options
-
-Here, we show a text-generation example using an MoE model for which we can
-specify the model-parallel size and number of experts. DeepSpeed
-inference-engine takes care of creating the different parallelism groups
-using the tensor-slicing degree, number of experts, and the total number of
-GPUs used for running the MoE model. Regarding the expert parameters, we
-first use the expert-parallelism to assign each group of experts to one GPU.
-If number of GPUs is higher than number of experts, we use expert-slicing to
-partition each expert vertically/horizontally across the GPUs.
-
-Let's take a look at some of the parameters passed to run our example.
-Please refer to DeepSpeed-Example
-https://github.com/deepspeedai/Megatron-DeepSpeed/blob/main/examples_deepspeed/generate_text.sh
-for a complete generate-text inference example.
-
->bash
-    generate_samples_gpt.py \
-           --tensor-model-parallel-size 1 \
-           --num-experts ${experts} \
-           --num-layers 24 \
-           --hidden-size 2048 \
-           --num-attention-heads 32 \
-           --max-position-embeddings 1024 \
-           --tokenizer-type GPT2BPETokenizer \
-           --load $checkpoint_path \
-           --fp16 \
-           --ds-inference \
-<
-
-*tutorials-mixture-of-experts-inference-index-performance-for-standard-moe-model*
-Performance for standard MoE model
-
-In order to show the performance scaling of DeepSpeed-MoE inference with
-increasing number of GPUs, we consider a 52B model architecture with 128
-experts and 1.3B dense model using the parameters shown in the script above.
-In this example, we set tensor-slicing degree to one since the non-expert
-part of the model is relatively small (805M parameters). We use the last
-flag, `ds-inference`, to switch between DeepSpeed-MoE and PyTorch
-implementations.
-
-For DeepSpeed-MoE inference, we show our results in this tutorial using two
-versions: 1) Generic, the current open source version of the DeepSpeed
-library that includes support for flexible parallelism and PR-MoE model
-optimization, and 2) Specialized, the most optimized version of DeepSpeed
-MoE inference system including special computation and communication kernels
-that will be released later. As mentioned in our blog post
-https://www.microsoft.com/en-us/research/blog/deepspeed-advancing-moe-inference-and-training-to-power-next-generation-ai-scale/,
-MoE inference optimizations will be released in a staged fashion.
-
-Figure below shows the inference performance of three different
-configuration, PyTorch, DeepSpeed-MoE (Generic), and DeepSpeed-MoE
-(Specialized), running on 8, 16, and 32 GPUs. Compared to PyTorch,
-DeepSpeed-MoE obtains significantly higher performance benefit as we
-increased the number of GPUs. By using the generic DeepSpeed-MoE inference,
-we can get between 24% to 60% performance improvement over PyTorch.
-Additionally, by enabling the full features of DeepSpeed-MoE inference, such
-as communication optimization and MoE customized kernels, the performance
-speedup gets boosted (2x -- 3.2x).
-
-52b-MoE-128 https://www.deepspeed.ai/assets/images/1.3B-MoE-128.png
-
-*tutorials-mixture-of-experts-inference-index-faster-performance-and-lower-inference-cost-using-pr-moe-optimizations*
-Faster Performance and Lower Inference Cost using PR-MoE optimizations
-
-To select between different MoE structures, we add a new parameter in our
-inference example, called `mlp-type`, to select between the `'standard'` MoE
-structure and the `'residual'` one to enable the modeling optimizations
-offered by PR-MoE. In addition to changing the `mlp-type`, we need to pass
-the number of experts differently when using PR-MoE. In contrast to standard
-MoE which uses the same number of experts for each MoE layer, PR-MoE uses
-different expert-count for the initial layers than the deeper layers of the
-network. Below is an example of PR-MoE using a mixture of 64 and 128 experts
-for every other layers:
-
->bash
-    experts="64 64 64 64 64 64 64 64 64 64 128 128"
-    generate_samples_gpt.py \
-           --tensor-model-parallel-size 1 \
-           --num-experts ${experts} \
-           --mlp_type 'residual' \
-           --num-layers 24 \
-           --hidden-size 2048 \
-           --num-attention-heads 16 \
-           --max-position-embeddings 1024 \
-           --tokenizer-type GPT2BPETokenizer \
-           --load $checkpoint_path \
-           --fp16 \
-           --ds-inference \
-<
-
-To evaluate the performance of PR-MoE, we use the two model structures,
-`'standard'` and `'residual'` and the configuration parameters as shown in
-the table below. Since we cannot fit the non-expert part of the 24B+MoE-128
-on a single GPU, we use a model-parallel size larger than one. We choose the
-tensor-slicing degree in order to get the best performance benefit.
-
-Model           Size (billions)     #Layers  Hidden size  MP degree  EP degree
---------------  ------------------  -------  -----------  ---------  ---------
-2.4B+MoE-128    107.7               16       3584         1          64 - 128
-24B+MoE-128     1046.9              30       8192         8          64 - 128
-
-We use 1 node (8 A100 GPUs) to run inference on the 2.4B+MoE-128 and 8 nodes
-(64 A100 GPUs) for the 24B+MoE-128. Figure below shows the performance of
-three different configurations: MoE-Standard (PyTorch), MoE-Standard
-(DeepSpeed-Generic), PR-MoE (DeepSpeed-Generic). By using the standard-MoE
-DeepSpeed improves inference performance by 1.4x and 1.65x compared to
-PyTorch for the two models, respectively. Furthermore, by using the PR-MoE,
-we can improve the performance speedups to 1.81x and 1.87x, while keeping
-the model quality maintained.
-
-52b-MoE-128 https://www.deepspeed.ai/assets/images/prmoe.png
-
-More performance results and scaling toward bigger models and larger number
-of GPUs can be seen from our blog post
-https://www.microsoft.com/en-us/research/blog/deepspeed-advancing-moe-inference-and-training-to-power-next-generation-ai-scale/
-and paper https://arxiv.org/abs/2201.05596.
-
-Congratulations! You have completed the DeepSpeed MoE inference tutorial.
 
 ----------------------------------------------------------------------------
                                 *deepspeed-tutorials-mixture-of-experts-index*
@@ -5653,6 +5862,385 @@ the model's operators. For example:
 operator, excluding the children calls to the other operators.
 
 ----------------------------------------------------------------------------
+Reflow                                      *deepspeed-tutorials-reflow-index*
+
+Reflow is an asynchronous CPU-offload optimizer for ZeRO stage 3. Like
+|deepspeed-tutorials-zero-offload-index|, it keeps the FP32 master weights
+and the optimizer state on the CPU and runs the optimizer there. The
+difference is when that CPU work runs: instead of a serial optimizer phase
+after backward, Reflow overlaps it with GPU compute, so the iteration spends
+less time waiting on the CPU.
+
+We recommend that you read the tutorials on |deepspeed-tutorials-zero-index|
+and |deepspeed-tutorials-zero-offload-index| before this one.
+
+HOW REFLOW WORKS                     *tutorials-reflow-index-how-reflow-works*
+
+Adding a `reflow` block to `zero_optimization` turns on three cooperating
+behaviors:
+
+1. Per-bucket optimizer during backward. As each gradient bucket is reduced,
+   its CPU optimizer update is submitted to a background worker, so the
+   optimizer overlaps the rest of backward and the gradient reduce-scatter.
+2. Half-precision gradient transfer. Gradients are copied to CPU in BF16 and
+   promoted to FP32 inside the AVX kernel. This halves the GPU-to-CPU
+   traffic and removes the CPU-side FP32 gradient buffer.
+3. Asynchronous state commit. The foreground only produces the new BF16
+   parameters. The FP32 master weights and optimizer state are committed by
+   a background worker after the gradient clipping and overflow checks,
+   overlapping the next forward.
+
+Checkpoint and FP32 parameter/state access APIs wait for that background
+commit. If a worker fails, `engine.save_checkpoint()` aborts on every rank
+before writing checkpoint files, and direct state reads report the failure.
+A full FP32 parameter or optimizer-state read uses an additional collective
+over the parameter partition group so all participating ranks see a failed
+commit; the training path adds no collective. Local gradient inspection and
+modification before `step()` use Reflow's CPU buffers for the current
+accumulation window. Reads return FP32 values; writes are stored in the
+model's FP16/BF16 gradient dtype and rounded accordingly. Changing a
+gradient requires Ready to regenerate the affected update.
+
+After backward and before `engine.step()`, all ranks in a parameter's
+partition group can call
+`safe_update_full_grad_vectorized(params, update_func)` in the same order.
+The callback receives the full accumulated gradient in FP32, in the
+parameter's original shape and at the current loss scale. Each rank writes
+its slice of the result into the FP16/BF16 gradient buffer used by Ready and
+Persist. If a callback fails on one rank, its parameter keeps its previous
+gradient on every owner. Earlier successful edits are retained. Individual
+full-gradient reads and writes through `safe_get_full_grad` and
+`safe_set_full_grad` remain unsupported.
+
+CONFIGURATION                           *tutorials-reflow-index-configuration*
+
+Reflow needs no model code changes. Enable it in the DeepSpeed
+configuration:
+
+>json
+    {
+      "zero_optimization": {
+        "stage": 3,
+        "overlap_comm": true,
+        "offload_optimizer": {
+          "device": "cpu",
+          "pin_memory": true
+        },
+        "reflow": {
+          "enable_cpu_affinity": true,
+          "main_thread_cores": 2
+        }
+      },
+      "optimizer": {
+        "type": "AdamW",
+        "params": {
+          "lr": 1e-5
+        }
+      }
+    }
+<
+
+DeepSpeed builds `ReflowCPUAdam` (or `ReflowCPULion` for Lion) for this
+configuration. A client `DeepSpeedCPUAdam`/`DeepSpeedCPULion` or PyTorch
+`Adam`/`AdamW` passed to `deepspeed.initialize` is remapped automatically.
+PyTorch optimizers require `"zero_force_ds_cpu_optimizer": false`. If you
+pass a client optimizer and an LR scheduler, pass a scheduler factory that
+accepts the remapped optimizer, or configure the scheduler in the DeepSpeed
+config. A scheduler already bound to the original optimizer is rejected.
+Passing a `ReflowCPUAdam` or `ReflowCPULion` without the `reflow` block is
+rejected. An empty `"reflow": {}` runs with the defaults; see the
+|docs-config-json-index-reflow| for every option. Partial optimizer offload
+(`offload_optimizer.ratio` below `1.0`) and a `data_types.grad_accum_dtype`
+different from the model dtype are not supported.
+
+Launch with `--bind_cores_to_rank` so each rank runs on the CPU cores local
+to its GPU:
+
+>bash
+    deepspeed --bind_cores_to_rank train.py --deepspeed_config ds_config.json
+<
+
+By default Reflow pins the initializing thread to `main_thread_cores` CPU
+IDs and gives the remaining CPUs assigned to the rank to one optimizer
+worker. Set `bucketwise_cores_per_worker` to split each NUMA-local group
+among multiple workers. Local ranks sharing a CPU set divide it before
+reserving their main CPUs; partially overlapping rank affinities are
+rejected. If the requested reservation leaves no worker CPU, Reflow reduces
+it to leave at least one CPU each for the main thread and workers. If only
+one CPU is available, they share it; ranks also share CPUs when there are
+fewer CPUs than ranks. The state commit may use all worker CPUs unless
+`state_update_cores` or `state_update_backward_cores` sets a limit.
+`enable_cpu_affinity` additionally restricts the main process to its
+NUMA-local CPU slice.
+
+Reflow copies each contiguous range of Ready weights to the accelerator in
+chunks of at most 16 MiB. Set `zero_optimization.reflow.h2d_chunk_size_mib`
+to a positive integer to change this limit. CPU computation can overlap the
+transfer of an earlier chunk. Weights needed by checkpoint recomputation
+wait for their normal publication point. With one optimizer worker using
+multiple CPU threads and pinned gradients, large direct CUDA transfers share
+an OpenMP team. Each writer can start its portion of the next independent
+chunk after fencing its own stores. The last writer submits the completed
+chunk to the copy stream.
+
+GRADIENT CLIPPING                   *tutorials-reflow-index-gradient-clipping*
+
+The bucketwise workers apply the update before the global gradient norm is
+known. When a step actually needs clipping, Reflow recomputes that step's
+update with the clipped scale inside `step()`, so the step pays the full
+optimizer cost. DeepSpeed's `gradient_clipping` defaults to `1.0`; set it to
+`0.0` when you do not want clipping. With or without clipping, the loss
+matches ZeRO-Offload bit for bit in the unit tests.
+
+PERFORMANCE                               *tutorials-reflow-index-performance*
+
+OPT-350m fine-tuning on one NVIDIA RTX 5080 with an Intel Xeon w7-3445
+(batch 4, sequence length 2048, bf16, activation checkpointing, Alpaca 10%,
+`gradient_clipping: 0.0`). These measurements use the Reflow example's
+`finetune_zero3.py`, `--bind_cores_to_rank`, and `overlap_comm: false`.
+Times are the mean of steps 11--60 after 10 warmup steps (September 2026):
+
+                  ZeRO-Offload (ZeRO-3 + CPU optimizer offload)         Reflow
+----------------  ----------------------------------------------------  ------
+Optimizer step    268 ms                                                57 ms
+Iteration         796 ms                                                523 ms
+
+With `gradient_clipping: 1.0` in the same setup, Reflow's optimizer step
+averaged 138 ms and the iteration 606 ms because clipping recomputes the
+update as described above.
+
+LIMITATIONS                               *tutorials-reflow-index-limitations*
+
+- Reflow uses FP16/BF16 model parameters and gradients with FP32 master
+  weights and optimizer states. Enable `fp16.enabled` or `bf16.enabled`;
+  FP32 model parameters, `torch_autocast`, low-precision master
+  weights/states, and `fp32_optimizer_states: false` are rejected.
+- Use `engine.step()` after `deepspeed.initialize()`. Direct
+  `ReflowCPUAdam.step()` and `ReflowCPULion.step()` calls are rejected.
+- Reflow requires ZeRO stage 3 with optimizer offload; unsupported stages
+  and offload devices are rejected when the configuration is parsed.
+- The CPU Adam/Lion extension must be built with AVX2 or AVX-512; Reflow
+  raises an error when it creates the optimizer on other builds.
+- Not supported with `super_offload`, ZenFlow, DeepCompile, the Muon
+  optimizer, or `managed_gradient_accumulation: false`. The first four are
+  rejected at initialization.
+- Muon support needs to be implemented in the future. Reflow's CPU step
+  applies its Adam/Lion kernels to every subgroup, so Muon's orthogonalized
+  update needs its own path through the two-phase step.
+- Per-parameter ZeRO-3 partition groups (for example AutoEP expert
+  parallelism) run, but this combination is not validated and may produce
+  wrong results. Reflow logs a warning when it sees such parameters.
+- Each subgroup keeps a double half-precision gradient buffer on the CPU by
+  default. A single-buffer mode (`REFLOW_SINGLE_GRAD_BUFFER=1`) exists but
+  is not fully implemented yet; runs it does not support fall back to the
+  double buffer with a warning.
+
+QUESTIONS AND MAINTENANCE   *tutorials-reflow-index-questions-and-maintenance*
+
+Reflow is maintained by @st-bang97 https://github.com/st-bang97. Please tag
+me on GitHub issues about it.
+
+----------------------------------------------------------------------------
+                     *deepspeed-tutorials-subchannel-quantized-training-index*
+Subchannel FP8/INT8 Quantized Training
+
+Subchannel quantized training runs the matrix multiplications of `nn.Linear`
+layers and AutoEP grouped experts in FP8 or INT8 instead of BF16. It needs
+no code changes, only a `quantization` section in your DeepSpeed config.
+
+This tutorial explains what the feature does, when it makes training faster
+and when it does not, and how to configure it. We recommend that you read
+|deepspeed-getting-started-index| first. The full parameter reference is in
+the |docs-config-json-index-subchannel-quantized-training|.
+
+WHAT IT DOES      *tutorials-subchannel-quantized-training-index-what-it-does*
+
+Every linear layer runs three matrix multiplications (GEMMs) per training
+step:
+
+GEMM     Computes     Reduction dimension
+-------  -----------  --------------------------------------------------------
+forward  y = x W^T    input features
+dx       dx = dy W    output features
+dw       dW = dy^T x  tokens
+
+Each GEMM is configured on its own. Just before a GEMM runs, both of its
+operands are quantized along the reduction dimension, with FP32 scales that
+restore their magnitude in the product. The result comes back in the layer's
+usual dtype.
+
+Parameters, gradients, optimizer state and activations all keep their usual
+precision. Only the GEMM operands are quantized, on the fly, at every call.
+This means the feature does not reduce memory use.
+
+WHEN TO USE IT  *tutorials-subchannel-quantized-training-index-when-to-use-it*
+
+There are two modes, selected by `block_size`, and they serve different
+purposes.
+
+Row scaling (`block_size: 0`) is the mode for speed. Every operand row gets
+one scale for the whole reduction dimension, so the GEMM is a plain FP8
+tensor-core loop and the scales are applied once per output element. The
+GEMM itself runs about 1.6x faster than BF16, but both operands still have
+to be quantized in a separate pass at every call. Whether a training step
+gets faster depends on the layer sizes:
+
+Layer step (tokens x in -> out), one NVIDIA H200         Speed vs BF16
+-------------------------------------------------------  ---------------------
+32768 x 8192 -> 8192                                     1.39x
+16384 x 8192 -> 8192                                     1.34x
+8192 x 4096 -> 14336                                     1.16x
+8192 x 4096 -> 4096                                      0.78x
+8192 x 2048 -> 2048                                      0.23x
+
+In end-to-end training on 4 H200 GPUs with 8192 tokens per GPU per step, row
+scaling was 1.09x faster than BF16 on Qwen2.5-14B and 1.21x faster on
+Qwen2.5-32B, with validation loss 0.004 to 0.006 above BF16 after 100 steps.
+On the MoE models Qwen1.5-MoE-A2.7B and Qwen3-30B-A3B, whose layers are
+about 2048 wide, it was 1.5x slower.
+
+Use row scaling when your model's linear layers are roughly 5000 or more
+wide and each GPU processes several thousand tokens per step. Measure your
+step time against BF16 before committing to it.
+
+Block scaling (`block_size` 32, 64, 128 or 256) is the mode for numerics.
+Every block of the reduction dimension gets its own scale, which follows the
+data more closely: on the Qwen2.5 models it roughly halved the loss gap to
+BF16 compared with row scaling. The scales have to be applied between
+tensor-core dot products, which makes a block-scaled GEMM slower than BF16
+on every model we measured (0.74x on the Qwen2.5 models). Use it to study
+low-precision training, for INT8, or with the Hadamard rotation, not for
+throughput.
+
+ENABLING IT        *tutorials-subchannel-quantized-training-index-enabling-it*
+
+Add a `quantization` section to the config. This enables row-scaled FP8 for
+all three GEMMs:
+
+>json
+    {
+      "bf16": {"enabled": true},
+      "quantization": {
+        "subchannel": {
+          "enabled": true,
+          "forward": {"block_size": 0},
+          "dx": {"block_size": 0},
+          "dw": {"block_size": 0}
+        }
+      }
+    }
+<
+
+With only `"enabled": true`, the defaults apply: FP8 `e4m3`, block scaling
+with 128-element blocks, round-to-nearest in the forward GEMM, and
+stochastic rounding in `dx` and `dw`.
+
+At `deepspeed.initialize()` the selected `nn.Linear` modules are converted
+in place and the selected AutoEP experts are routed through the quantized
+GEMMs. Module names, parameters, hooks and state-dict keys do not change, so
+checkpoints stay compatible with an unquantized model.
+
+*tutorials-subchannel-quantized-training-index-choosing-which-modules-are-quantized*
+CHOOSING WHICH MODULES ARE QUANTIZED
+
+`modules` and `exclude_modules` are lists of `fnmatch` patterns over
+qualified module names. A module is converted when it matches `modules` and
+does not match `exclude_modules`.
+
+>json
+    "subchannel": {
+      "enabled": true,
+      "modules": ["*.mlp.*"],
+      "exclude_modules": ["*lm_head*", "*router*", "*.gate"]
+    }
+<
+
+- By default every `nn.Linear` and every AutoEP expert module is selected,
+  except the output head and MoE routers. Quantized router logits change
+  which experts tokens reach, so routers stay in full precision.
+- If you set `exclude_modules` yourself, repeat the defaults you still want;
+  your list replaces them.
+- Only modules whose type is exactly `nn.Linear` are converted. Subclasses
+  are left alone.
+- Initialization fails if the patterns select nothing, so a typo cannot
+  silently train in full precision.
+
+Since the speed of row scaling depends on layer width, a useful pattern is
+to quantize only the wide layers of a model, for example its MLP
+projections, and leave narrow ones in BF16.
+
+             *tutorials-subchannel-quantized-training-index-per-gemm-settings*
+PER-GEMM SETTINGS
+
+Each of `forward`, `dx` and `dw` accepts the same four settings.
+
+`format`: `"e4m3"` (default), `"e5m2"`, `"int8"`, or `"none"` to leave that
+GEMM unquantized. `e4m3` has three mantissa bits and is the more accurate
+FP8 format; `e5m2` trades one of them for exponent range. For example, to
+quantize only the forward pass:
+
+>json
+    "forward": {"format": "e4m3", "block_size": 0},
+    "dx": {"format": "none"},
+    "dw": {"format": "none"}
+<
+
+`block_size`: `0` for row scaling, or 32, 64, 128 (default) or 256 for block
+scaling. Row scaling requires an FP8 format. In the `dw` GEMM the reduction
+runs over tokens; for AutoEP experts, blocks restart at every expert and row
+scaling uses one scale per expert, so no scale mixes two experts' tokens.
+
+`stochastic_rounding`: rounds up or down at random with probabilities that
+make the result unbiased, so rounding errors average out over steps instead
+of accumulating in one direction. It defaults to `false` for `forward` and
+`true` for `dx` and `dw`. In our 100 to 300 step runs it made no measurable
+difference to validation loss; the default follows common practice for
+low-precision gradients.
+
+`hadamard_size`: rotates every `hadamard_size` chunk of a block by an
+orthonormal Hadamard matrix before quantizing. The rotation spreads an
+outlier over the whole chunk, and because both operands are rotated the same
+way it cancels in the product. It is a power of two up to `block_size`, and
+`0` (default) disables it. It is not available with row scaling.
+
+The rotation mainly helps INT8, where one outlier inflates the scale of its
+whole block. On synthetic activations with outlier channels it reduced INT8
+GEMM error by about 3.5x. It does not help FP8, which already gives every
+element the same relative precision, and it made no measurable difference to
+validation loss on the MoE models we trained.
+
+>json
+    "forward": {"format": "int8", "hadamard_size": 128},
+    "dx": {"format": "int8", "hadamard_size": 128, "stochastic_rounding": true},
+    "dw": {"format": "int8", "hadamard_size": 128, "stochastic_rounding": true}
+<
+
+         *tutorials-subchannel-quantized-training-index-hardware-requirements*
+HARDWARE REQUIREMENTS
+
+The fused GEMMs are Triton kernels. They need Triton and a CUDA device of
+compute capability 8.9 or newer for FP8 (for example L40S, RTX 4090, H100,
+H200), or 8.0 or newer for INT8.
+
+On any other device the GEMMs run on a PyTorch reference implementation that
+applies the same quantization and multiplies in FP32. DeepSpeed logs a
+warning when this happens. The reference reproduces the numerics, which is
+useful for experiments, but it is not meant for speed.
+
+LIMITATIONS        *tutorials-subchannel-quantized-training-index-limitations*
+
+- Validated with ZeRO stages 1, 2 and 3 for `nn.Linear`, and with ZeRO-2 for
+  AutoEP experts, all in BF16.
+- AutoTP and `PipelineModule` are rejected at initialization.
+- AutoEP's `gate_up_impl="fused"`, `overlap_weight_grad` and
+  `deferred_dw_flush_period` above 1 are rejected for quantized experts.
+- Not validated: FP16 and FP32 training, CPU or NVMe offload, ZeRO-3 with
+  AutoEP, gradient accumulation and `torch.compile`.
+- The accuracy results above come from short continued-pretraining runs.
+  Check convergence on your own workload before relying on it for a full
+  training run.
+
+----------------------------------------------------------------------------
                  *deepspeed-tutorials-ulysses-alst-sequence-parallelism-index*
 Arctic Long Sequence Training (ALST) for HF Transformers integration
 
@@ -5778,19 +6366,18 @@ hardcoded dataset:
             vocab_size=model.module.config.vocab_size,
         )
 
-        # differentiable weighted per-shard-loss aggregation across ranks
-        losses_per_rank = torch.distributed.nn.functional.all_gather(loss, group=sp_group)
-        # special dealing with SFT that has prompt tokens that aren't used in loss computation
-        good_tokens = (shift_labels != -100).view(-1).sum()
-        good_tokens_per_rank = torch.distributed.nn.functional.all_gather(good_tokens, group=sp_group)
-        total_loss = sum(losses_per_rank[rank] * good_tokens_per_rank[rank] for rank in range(sp_world_size))
-        total_good_tokens = sum(good_tokens_per_rank)
-        loss = total_loss / max(total_good_tokens, 1)
+        good_tokens = (shift_labels != -100).sum()
+        local_mean = torch.where(good_tokens > 0, loss.float(), 0.0)
+        local_sum = local_mean * good_tokens
+
+        totals = torch.stack((local_sum.detach(), good_tokens))
+        dist.all_reduce(totals, group=sp_group)
+        total_good_tokens = totals[1].clamp_min(1)
 
         if dist.get_rank() == 0:
-            print(f"{iter}: {loss=}")
+            print(f"{iter}: loss={(totals[0] / total_good_tokens).item()}")
 
-        model.backward(loss)
+        model.backward(local_sum / total_good_tokens)
 <
 
 Now to train:
@@ -5890,25 +6477,23 @@ when using Ulysses sequence parallelism.
             *tutorials-ulysses-alst-sequence-parallelism-index-loss-averaging*
 Loss averaging
 
-Since each rank processes a segment we need to average loss. To get the
-gradients right we need to use a differentiable `all_gather`
+Shards can contain different numbers of valid targets, for example when
+prompt tokens are masked during fine-tuning. In the training loop above,
+each rank counts its pre-shifted labels that differ from `-100`. It
+multiplies its FP32 mean loss by that count to get `local_sum`. A shard with
+no valid targets contributes zero.
+
+The training loop uses one `all_reduce` to sum both the detached `local_sum`
+and the valid-target count across the sequence-parallel group. For logging,
+divide the group's loss sum by the group's count. For backward, divide each
+rank's differentiable `local_sum` by that same count. The training loop
+clamps the denominator to at least one so a fully ignored group has zero
+loss and gradients.
 
 >python
-        # differentiable weighted per-shard-loss aggregation across ranks
-        losses_per_rank = torch.distributed.nn.functional.all_gather(loss, group=sp_group)
-        # special dealing with SFT that has prompt tokens that aren't used in loss computation
-        good_tokens = (shift_labels != -100).view(-1).sum()
-        good_tokens_per_rank = torch.distributed.nn.functional.all_gather(good_tokens, group=sp_group)
-        total_loss = sum(losses_per_rank[rank] * good_tokens_per_rank[rank] for rank in range(sp_world_size))
-        total_good_tokens = sum(good_tokens_per_rank)
-        loss = total_loss / max(total_good_tokens, 1)
+    global_mean = totals[0] / total_good_tokens  # for logging
+    model.backward(local_sum / total_good_tokens)
 <
-
-In theory you could just average `losses_per_rank`, but the system supports
-variable sequence length so the last rank is likely to have a shorter
-sequence length and also use cases like SFT may have a variable number of
-tokens that contribute to the loss calculation, so it's best to compute a
-weighted loss.
 
 NUANCES            *tutorials-ulysses-alst-sequence-parallelism-index-nuances*
 
@@ -5970,50 +6555,54 @@ automatically do the very memory efficient loss computation without
 manifesting intermediate full logits tensor, which consume a huge among of
 GPU memory when long sequence lengths are used.
 
-If your model isn't supported by Liger-kernel you can use our
-implementation, which uses about the same amount of memory, but which is
-slightly slower since it's written in plain PyTorch. Here is a simplified
-version of it:
+For the Llama model above, call this loss method from the causal language
+model's forward pass, with the sequence-parallel group in `self.sp_group`.
+Run the decoder once, then apply `lm_head` to one tile of hidden states at a
+time. The data loader has already aligned each target with its hidden state.
 
 >python
-        def loss(self, batch):
-            num_shards = 4
-            outputs = model(**batch, use_cache=False)
-            hidden_states = outputs.last_hidden_state
+    import torch
+    import torch.nn.functional as F
+    import deepspeed.comm as dist
+    from deepspeed.runtime.sequence_parallel.ulysses_sp import sequence_tiled_compute
 
-            kwargs_to_shard = dict(
-                hidden_states=hidden_states,
-                shift_labels=batch["shift_labels"],
-            )
-            kwargs_to_pass = dict(model=model, vocab_size=model.config.vocab_size)
-            grad_requiring_tensor_key = "hidden_states"
-            compute_params = [model.lm_head.weight]
-            seqlen = shift_labels.shape[1]
+    def loss_fn(hidden_states, shift_labels, lm_head):
+        logits = lm_head(hidden_states).float()
+        return F.cross_entropy(logits.flatten(0, 1), shift_labels.reshape(-1), reduction="sum")
 
-            total_loss_sum = sequence_tiled_compute(
-                loss_fn,
-                seqlen,
-                num_shards,
-                kwargs_to_shard,
-                kwargs_to_pass,
-                grad_requiring_tensor_key,
-                compute_params,
-                output_unshard_dimension=0,  # loss is a scalar
-                output_reduction="sum",
-            )
-            total_good_items = (shift_labels != -100).squeeze().sum()
-            loss = total_loss_sum / max(total_good_items, 1)
+    def loss(self, batch):
+        hidden_states = self.base_model(
+            input_ids=batch["input_ids"],
+            position_ids=batch["position_ids"],
+            use_cache=False,
+        ).last_hidden_state
+        shift_labels = batch["shift_labels"]
+        local_sum = sequence_tiled_compute(
+            loss_fn,
+            seqlen=shift_labels.shape[1],
+            shards=4,
+            kwargs_to_shard=dict(hidden_states=hidden_states, shift_labels=shift_labels),
+            kwargs_to_pass=dict(lm_head=self.lm_head),
+            grad_requiring_tensor_key="hidden_states",
+            compute_params=list(self.lm_head.parameters()),
+            output_unshard_dimension=0,
+            output_reduction="sum",
+        )
 
-            # differentiable weighted per-shard-loss aggregation across ranks
-            losses_per_rank = torch.distributed.nn.functional.all_gather(loss, group=self.sp_group)
-            good_tokens = (shift_labels != -100).view(-1).sum()
-            good_tokens_per_rank = torch.distributed.nn.functional.all_gather(good_tokens, group=self.sp_group)
-            total_loss = sum(losses_per_rank[rank] * good_tokens_per_rank[rank] for rank in range(self.sp_world_size))
-            total_good_tokens = sum(good_tokens_per_rank)
-            loss = total_loss / max(total_good_tokens, 1)
+        with torch.no_grad():
+            totals = torch.stack((local_sum, (shift_labels != -100).sum()))
+            dist.all_reduce(totals, group=self.sp_group)
+            total_good_tokens = totals[1].clamp_min(1)
+            global_mean = totals[0] / total_good_tokens
 
-            return loss
+        return global_mean + (local_sum - local_sum.detach()) / total_good_tokens
 <
+
+Each tile returns a scalar FP32 sum of cross-entropies. Summing the tiles
+gives the loss sum for this rank, including zero for an entirely ignored
+shard. Every rank returns the same group mean. The difference
+`local_sum - local_sum.detach()` is zero in the forward pass and carries
+only this rank's gradient in backward.
 
 You can see the full version here
 https://github.com/snowflakedb/ArcticTraining/blob/main/arctic_training/trainer/sft_trainer.py#L45.
@@ -7120,6 +7709,13 @@ The same functionality is available from Python:
         dtype=torch.bfloat16,
     )
 <
+
+Reusing an export directory replaces previous converter-generated weight
+files, indexes, and shards, including those from the other serialization
+format. Configuration files, tokenizer files, and unrelated files are
+preserved. Use separate output directories to retain multiple exports.
+Replacement is not atomic; do not load from or concurrently write to the
+directory while conversion is running.
 
 Questions and maintenance: @gaoxiaomo https://github.com/gaoxiaomo.
 

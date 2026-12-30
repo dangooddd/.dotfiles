@@ -1,0 +1,4649 @@
+*vllm-api.txt*	vLLM Python library API reference: api
+Version latest — https://docs.vllm.ai/en/latest/api/vllm/
+
+==============================================================================
+API                                                         *vllm-section-api*
+
+
+----------------------------------------------------------------------------
+                                                 *vllm-engine-arg_utils-index*
+
+vllm.engine.arg_utils
+
+Classes: ~
+
+AsyncEngineArgs  Arguments for asynchronous vLLM engine.
+EngineArgs       Arguments for vLLM engine.
+
+                                                        *vllm.AsyncEngineArgs*
+                                       *vllm.engine.arg_utils.AsyncEngineArgs*
+
+AsyncEngineArgs  dataclass
+    Bases: `EngineArgs`
+
+    Arguments for asynchronous vLLM engine.
+
+                                                             *vllm.EngineArgs*
+                                            *vllm.engine.arg_utils.EngineArgs*
+
+EngineArgs  dataclass
+    Arguments for vLLM engine.
+
+    Methods: ~
+
+    create_engine_config              Create the VllmConfig.
+    create_speculative_config         Initializes and returns a
+                                      SpeculativeConfig object based on
+    create_structured_outputs_config  Merge frontend parser flags into the
+                                      structured outputs config.
+
+    Attributes: ~
+        logits_processors (list[str | type[LogitsProcessor]] | None)
+            Custom logitproc types
+
+        quantization_config (dict[str, Any] | QuantizationConfigArgs | None)
+            User-facing quantization configuration. Carries per-layer-kind
+
+                                           *vllm.EngineArgs.logits_processors*
+    logits_processors = ModelConfig.logits_processors
+    class-attribute instance-attribute
+    *vllm.engine.arg_utils.EngineArgs.logits_processors*
+        Custom logitproc types
+
+                                         *vllm.EngineArgs.quantization_config*
+    quantization_config = None class-attribute instance-attribute
+    *vllm.engine.arg_utils.EngineArgs.quantization_config*
+
+        User-facing quantization configuration. Carries per-layer-kind
+        QuantSpecs (linear, moe) and ignore patterns; see
+        `QuantizationConfigArgs`. Auto-populated from the matching
+        online shorthand when `quantization` is one of the values in
+        `ONLINE_QUANT_SHORTHAND_NAMES`.
+
+                                        *vllm.EngineArgs.create_engine_config*
+    create_engine_config(usage_context=None, headless=False)
+    *vllm.engine.arg_utils.EngineArgs.create_engine_config*
+
+        Create the VllmConfig.
+
+        NOTE: If VllmConfig is incompatible, we raise an error.
+
+                                   *vllm.EngineArgs.create_speculative_config*
+    create_speculative_config(target_model_config, target_parallel_config)
+    *vllm.engine.arg_utils.EngineArgs.create_speculative_config*
+
+        Initializes and returns a SpeculativeConfig object based on
+        `speculative_config`.
+
+                            *vllm.EngineArgs.create_structured_outputs_config*
+    create_structured_outputs_config()
+    *vllm.engine.arg_utils.EngineArgs.create_structured_outputs_config*
+
+        Merge frontend parser flags into the structured outputs config.
+
+        Mutates `self.structured_outputs_config` in place and returns it
+        (not a copy). Model-specific defaults (e.g. gpt_oss ->
+        "openai_gptoss") are applied later by `verify_and_update_config`
+        only when the resolved value is still empty, so explicit CLI
+        flags take precedence.
+
+----------------------------------------------------------------------------
+                                          *vllm-engine-async_llm_engine-index*
+
+vllm.engine.async_llm_engine
+
+Attributes: ~
+    AsyncLLMEngine
+        The `AsyncLLMEngine` class is an alias of
+        |vllm.v1.engine.async_llm.AsyncLLM|.
+
+                                                         *vllm.AsyncLLMEngine*
+                                 *vllm.engine.async_llm_engine.AsyncLLMEngine*
+
+AsyncLLMEngine = AsyncLLM module-attribute
+
+    The `AsyncLLMEngine` class is an alias of
+    |vllm.v1.engine.async_llm.AsyncLLM|.
+
+----------------------------------------------------------------------------
+                                                *vllm-engine-llm_engine-index*
+
+vllm.engine.llm_engine
+
+Attributes: ~
+    LLMEngine
+        The `LLMEngine` class is an alias of
+        |vllm.v1.engine.llm_engine.LLMEngine|.
+
+                                            *vllm.engine.llm_engine.LLMEngine*
+
+LLMEngine = V1LLMEngine module-attribute
+
+    The `LLMEngine` class is an alias of
+    |vllm.v1.engine.llm_engine.LLMEngine|.
+
+----------------------------------------------------------------------------
+                                              *vllm-beam_search-offline-index*
+`vllm.entrypoints.generate.beam_search.offline`
+
+Classes: ~
+
+BeamSearchOfflineMixin  Offline inference for beam search.
+
+        *vllm.entrypoints.generate.beam_search.offline.BeamSearchOfflineMixin*
+
+BeamSearchOfflineMixin
+
+    Bases: `OfflineInferenceMixin`
+
+    Offline inference for beam search.
+
+    Methods: ~
+
+    beam_search  Generate sequences using beam search.
+
+                                                        *vllm.LLM.beam_search*
+    beam_search(prompts, params, lora_request=None, use_tqdm=False,
+        concurrency_limit=None, priority=None)
+    *vllm.entrypoints.generate.beam_search.offline.BeamSearchOfflineMixin.beam_search*
+
+        Generate sequences using beam search.
+
+        Parameters: ~
+            prompts (list[TokensPrompt | TextPrompt])
+                A list of prompts. Each prompt can be a string or a list
+                of token IDs.
+
+            params (BeamSearchParams)
+                The beam search parameters.
+
+            lora_request (list[LoRARequest] | LoRARequest | None,
+            default: None)
+                LoRA request to use for generation, if any.
+
+            use_tqdm (bool, default: False)
+                Whether to use tqdm to display the progress bar.
+
+            concurrency_limit (int | None, default: None)
+                The maximum number of concurrent requests. If None, the
+                number of concurrent requests is unlimited.
+
+            priority (int | Sequence[int] | None, default: None)
+                Scheduling priority, either shared or one per prompt.
+                Lower values have higher priority. Defaults to 0.
+
+----------------------------------------------------------------------------
+                                                  *vllm-entrypoints-llm-index*
+
+vllm.entrypoints.llm
+
+Classes: ~
+
+LLM  An LLM for generating texts from given prompts and sampling parameters.
+
+                                                                    *vllm.LLM*
+                                                    *vllm.entrypoints.llm.LLM*
+
+LLM
+
+    Bases: `BeamSearchOfflineMixin`, `PoolingOfflineMixin`,
+    `RLOfflineMixin`, `OfflineInferenceMixin`
+
+    An LLM for generating texts from given prompts and sampling
+    parameters.
+
+    This class includes a tokenizer, a language model (possibly
+    distributed across multiple GPUs), and GPU memory space allocated
+    for intermediate states (aka KV cache). Given a batch of prompts and
+    sampling parameters, this class generates texts from the model,
+    using an intelligent batching mechanism and efficient memory
+    management.
+
+    Parameters: ~
+        model (str)
+            The name or path of a HuggingFace Transformers model.
+
+        tokenizer (str | None, default: None)
+            The name or path of a HuggingFace Transformers tokenizer.
+
+        tokenizer_mode (TokenizerMode | str, default: 'auto')
+            The tokenizer mode. See ModelConfig.tokenizer_mode
+            https://docs.vllm.ai/en/latest/api/vllm/config/#vllm.config.ModelConfig.tokenizer_mode.
+
+        skip_tokenizer_init (bool, default: False)
+            If true, skip initialization of tokenizer and detokenizer.
+            Expect valid prompt_token_ids and None for prompt from the
+            input.
+
+        trust_remote_code (bool, default: False)
+            Trust remote code (e.g., from HuggingFace) when downloading
+            the model and tokenizer.
+
+        allowed_local_media_path (str, default: '')
+            Allowing API requests to read local images or videos from
+            directories specified by the server file system. This is a
+            security risk. Should only be enabled in trusted
+            environments.
+
+        allowed_media_domains (list[str] | None, default: None)
+            If set, only media URLs that belong to this domain can be
+            used for multi-modal inputs.
+
+        tensor_parallel_size (int, default: 1)
+            The number of GPUs to use for distributed execution with
+            tensor parallelism.
+
+        dtype (ModelDType, default: 'auto')
+            The data type for the model weights and activations.
+            Currently, we support `float32`, `float16`, and `bfloat16`.
+            If `auto`, we use the `dtype` attribute of the Transformers
+            model's config. However, if the `dtype` in the config is
+            `float32`, we will use `float16` instead.
+
+        quantization (QuantizationMethods | None, default: None)
+            The method used to quantize the model weights. Currently, we
+            support "awq", "gptq", and "fp8" (experimental). If None, we
+            first check the `quantization_config` attribute in the model
+            config file. If that is None, we assume the model weights
+            are not quantized and use `dtype` to determine the data type
+            of the weights.
+
+        revision (str | None, default: None)
+            The specific model version to use. It can be a branch name,
+            a tag name, or a commit id.
+
+        tokenizer_revision (str | None, default: None)
+            The specific tokenizer version to use. It can be a branch
+            name, a tag name, or a commit id.
+
+        chat_template (Path | str | None, default: None)
+            Deprecated. Use `chat_template_config` instead.
+
+        chat_template_config (ChatTemplateConfig | None, default: None)
+            Default settings for rendering chat, including the template,
+            message content format, and template kwargs. The template
+            can be inline Jinja, a file path (`str` or `Path`), or a
+            built-in template name. A template set in this config takes
+            precedence over `chat_template`, which serves as a fallback
+            when the config leaves the template unset.
+
+        seed (int, default: 0)
+            The seed to initialize the random number generator for
+            sampling.
+
+        gpu_memory_utilization (float | None, default: None)
+            The ratio (between 0 and 1) of GPU memory to reserve for the
+            model weights, activations, and KV cache. Higher values will
+            increase the KV cache size and thus improve the model's
+            throughput. However, if the value is too high, it may cause
+            out-of- memory (OOM) errors. Defaults to 1.0 with the
+            extensible KV cache (which sizes the cache from measured
+            memory) and to 0.92 otherwise. With the extensible KV cache
+            (the default on CUDA and ROCm), leave it unset unless the
+            GPU is shared with other processes or something else needs
+            memory that vLLM does not measure; see the "GPU Memory
+            Utilization" section of the optimization guide.
+
+        kv_cache_memory_bytes (int | None, default: None)
+            Size of KV Cache per GPU in bytes. By default, this is set
+            to None and vllm can automatically infer the kv cache size
+            based on gpu_memory_utilization. However, users may want to
+            manually specify the kv cache memory size.
+            kv_cache_memory_bytes allows more fine-grain control of how
+            much memory gets used when compared with using
+            gpu_memory_utilization. Note that kv_cache_memory_bytes
+            (when not-None) ignores gpu_memory_utilization
+
+        enable_extensible_kv_cache (bool | None, default: None)
+            Reserve the KV cache address range with device virtual
+            memory and commit physical pages after warmup, so the cache
+            is sized from the memory actually free after CUDA graph
+            capture. Defaults to on for CUDA and ROCm (off on XPU).
+
+        cpu_offload_gb (float, default: 0)
+            The size (GiB) of CPU memory to use for offloading the model
+            weights. This virtually increases the GPU memory space you
+            can use to hold the model weights, at the cost of CPU-GPU
+            data transfer for every forward pass.
+
+        offload_group_size (int, default: 0)
+            Prefetch offloading: Group every N layers together. Offload
+            last `offload_num_in_group` layers of each group. Default is
+            0 (disabled).
+
+        offload_num_in_group (int, default: 1)
+            Prefetch offloading: Number of layers to offload per group.
+            Default is 1.
+
+        offload_prefetch_step (int, default: 1)
+            Prefetch offloading: Number of layers to prefetch ahead.
+            Higher values hide more latency but use more GPU memory.
+            Default is 1.
+
+        offload_params (set[str] | None, default: None)
+            Prefetch offloading: Set of parameter name segments to
+            selectively offload. Only parameters whose names contain one
+            of these segments will be offloaded (e.g., {"gate_up_proj",
+            "down_proj"} for MLP weights, or {"w13_weight", "w2_weight"}
+            for MoE expert weights). If None or empty, all parameters
+            are offloaded.
+
+        enforce_eager (bool, default: False)
+            Whether to enforce eager execution. If True, we will disable
+            CUDA graph and always execute the model in eager mode. If
+            False, we will use CUDA graph and eager execution in hybrid.
+
+        enable_return_routed_experts (bool, default: False)
+            Whether to return routed experts.
+
+        disable_custom_all_reduce (bool, default: False)
+            See ParallelConfig
+            https://docs.vllm.ai/en/latest/api/vllm/config/#vllm.config.ParallelConfig.
+
+        hf_token (bool | str | None, default: None)
+            The token to use as HTTP bearer authorization for remote
+            files . If `True`, will use the token generated when running
+            `hf auth login` (stored in `~/.cache/huggingface/token`).
+
+        hf_overrides (HfOverrides | None, default: None)
+            If a dictionary, contains arguments to be forwarded to the
+            HuggingFace config. If a callable, it is called to update
+            the HuggingFace config.
+
+        mm_processor_kwargs (dict[str, Any] | None, default: None)
+            Arguments to be forwarded to the model's processor for
+            multi-modal data, e.g., image processor. Overrides for the
+            multi-modal processor obtained from
+            `AutoProcessor.from_pretrained`. The available overrides
+            depend on the model that is being run. For example, for
+            Phi-3-Vision: `{"num_crops": 4}`.
+
+        pooler_config (PoolerConfig | None, default: None)
+            Initialize non-default pooling config for the pooling model,
+            e.g.,
+            `PoolerConfig(seq_pooling_type="MEAN", use_activation=False)`.
+
+        compilation_config (int | dict[str, Any] | CompilationConfig |
+        None, default: None)
+            Either an integer or a dictionary. If it is an integer, it
+            is used as the mode of compilation optimization. If it is a
+            dictionary, it can specify the full compilation
+            configuration.
+
+        attention_config (dict[str, Any] | AttentionConfig | None,
+        default: None)
+            Configuration for attention mechanisms. Can be a dictionary
+            or an AttentionConfig instance. If a dictionary, it will be
+            converted to an AttentionConfig. Allows specifying the
+            attention backend and other attention-related settings.
+
+        return_sampling_mask (bool, default: False)
+            Return each sampled token's post-processing support set.
+            Requires Model Runner V2 and processed log probabilities.
+
+        spec_method (str | None, default: None)
+            Top-level alias for `speculative_config["method"]`.
+
+        spec_model (str | None, default: None)
+            Top-level alias for `speculative_config["model"]`.
+
+        spec_tokens (int | None, default: None)
+            Top-level alias for
+            `speculative_config["num_speculative_tokens"]`.
+
+        **kwargs (Any, default: {})
+            Arguments for `EngineArgs`
+            |vllm.EngineArgs|.
+
+      Note: ~
+
+      This class is intended to be used for offline inference. For
+      online serving, use the AsyncLLMEngine
+      |vllm.AsyncLLMEngine| class
+      instead.
+
+    Methods: ~
+
+    __init__                 LLM constructor.
+    apply_model              Run a function directly on the model inside each
+                             worker,
+    chat                     Generate responses for a chat conversation.
+    collective_rpc           Execute an RPC call on all workers.
+    enqueue                  Enqueue prompts for generation without waiting
+                             for completion.
+    enqueue_chat             Enqueue chat conversations for generation without
+                             waiting.
+    from_engine_args         Create an LLM instance from EngineArgs.
+    generate                 Generates the completions for the input prompts.
+    get_metrics              Return a snapshot of aggregated metrics from
+                             Prometheus.
+    get_model_inspection     Return a cached transformers-style hierarchical
+                             view of the model.
+    get_world_size           Return the configured world size.
+    release_kv_cache_memory  Release the GPU physical memory backing the KV
+                             cache.
+    reset_encoder_cache      Drop cached encoder outputs, e.g. after a weight
+                             update.
+    sleep                    Put the engine to sleep. The engine should not
+                             process any requests.
+    start_profile            Start profiling with optional per-session
+                             overrides.
+    wait_for_completion      Wait for all enqueued requests to complete and
+                             return results.
+    wake_up                  Wake up the engine from sleep mode. See the
+                             |vllm.LLM.sleep|
+
+                                                           *vllm.LLM.__init__*
+    __init__(model, *, runner='auto', convert='auto', tokenizer=None,
+        tokenizer_mode='auto', skip_tokenizer_init=False,
+        trust_remote_code=False, allowed_local_media_path='',
+        allowed_media_domains=None, tensor_parallel_size=1, dtype='auto',
+        quantization=None, revision=None, tokenizer_revision=None,
+        chat_template=None, chat_template_config=None, seed=0,
+        gpu_memory_utilization=None, cpu_offload_gb=0, offload_group_size=0,
+        offload_num_in_group=1, offload_prefetch_step=1, offload_params=None,
+        enforce_eager=False, enable_return_routed_experts=False,
+        return_sampling_mask=False, disable_custom_all_reduce=False,
+        hf_token=None, hf_overrides=None, mm_processor_kwargs=None,
+        pooler_config=None, structured_outputs_config=None,
+        profiler_config=None, attention_config=None,
+        kv_cache_memory_bytes=None, enable_extensible_kv_cache=None,
+        compilation_config=None, quantization_config=None,
+        logits_processors=None, spec_method=None, spec_model=None,
+        spec_tokens=None, **kwargs)
+    *vllm.entrypoints.llm.LLM.__init__*
+
+        LLM constructor.
+
+                                                        *vllm.LLM.apply_model*
+    apply_model(func)
+    *vllm.entrypoints.llm.LLM.apply_model*
+
+        Run a function directly on the model inside each worker,
+        returning the result for each of them.
+
+          Warning: ~
+
+          To reduce the overhead of data transfer, avoid returning large
+          arrays or tensors from this method. If you must return them,
+          make sure you move them to CPU first to avoid taking up
+          additional VRAM!
+
+                                                               *vllm.LLM.chat*
+    chat(messages, sampling_params=None, use_tqdm=True, lora_request=None,
+        priority=None, chat_template=None,
+        chat_template_content_format='auto', add_generation_prompt=True,
+        continue_final_message=False, tools=None, chat_template_kwargs=None,
+        tokenization_kwargs=None, mm_processor_kwargs=None)
+    *vllm.entrypoints.llm.LLM.chat*
+
+        Generate responses for a chat conversation.
+
+        The chat conversation is converted into a text prompt using the
+        tokenizer and calls the |vllm.LLM.generate| method to generate
+        the responses.
+
+        Multi-modal inputs can be passed in the same way you would pass
+        them to the OpenAI API.
+
+        Parameters: ~
+            messages (list[ChatCompletionMessageParam] |
+            Sequence[list[ChatCompletionMessageParam]])
+                A sequence of conversations or a single conversation.
+
+                - Each conversation is represented as a list of
+                  messages.
+                - Each message is a dictionary with 'role' and 'content'
+                  keys.
+
+            sampling_params (SamplingParams | Sequence[SamplingParams] |
+            None, default: None)
+                The sampling parameters for text generation. If None, we
+                use the default sampling parameters. When it is a single
+                value, it is applied to every prompt. When it is a list,
+                the list must have the same length as the prompts and it
+                is paired one by one with the prompt.
+
+            use_tqdm (bool | Callable[..., tqdm], default: True)
+                If `True`, shows a tqdm progress bar. If a callable
+                (e.g., `functools.partial(tqdm, leave=False)`), it is
+                used to create the progress bar. If `False`, no progress
+                bar is created.
+
+            lora_request (Sequence[LoRARequest] | LoRARequest | None,
+            default: None)
+                LoRA request to use for generation, if any.
+
+            priority (int | Sequence[int] | None, default: None)
+                The priority of the requests, if any. Only applicable
+                when priority scheduling policy is enabled. When it is a
+                single value, it is applied to every prompt. When it is
+                a list, the list must have the same length as the
+                prompts and it is paired one by one with the prompt.
+
+            chat_template (str | None, default: None)
+                The template to use for structuring the chat. Defaults
+                to the configured template, then the model's template.
+
+            chat_template_content_format
+            (ChatTemplateContentFormatOption, default: 'auto')
+                The format to render message content.
+                - "string" will render the content as a string. Example:
+                  `"Who are you?"`
+                - "openai" will render the content as a list of
+                  dictionaries, similar to OpenAI schema. Example:
+                  `[{"type": "text", "text": "Who are you?"}]`
+
+            add_generation_prompt (bool, default: True)
+                If True, adds a generation template to each message.
+
+            continue_final_message (bool, default: False)
+                If True, continues the final message in the conversation
+                instead of starting a new one. Cannot be `True` if
+                `add_generation_prompt` is also `True`.
+
+            chat_template_kwargs (dict[str, Any] | None, default: None)
+                Additional kwargs to pass to the chat template.
+
+            tokenization_kwargs (dict[str, Any] | None, default: None)
+                Overrides for `tokenizer.encode`.
+
+            mm_processor_kwargs (dict[str, Any] | None, default: None)
+                Overrides for `processor.__call__`.
+
+            tools (list[dict[str, Any]] | None, default: None)
+                Tools to make available to the model, if any.
+
+        Returns: ~
+            list[RequestOutput]
+                A list of `RequestOutput` objects containing the
+                generated
+
+            list[RequestOutput]
+                responses in the same order as the input messages.
+
+                                                     *vllm.LLM.collective_rpc*
+    collective_rpc(method, timeout=None, args=(), kwargs=None)
+    *vllm.entrypoints.llm.LLM.collective_rpc*
+
+        Execute an RPC call on all workers.
+
+        Parameters: ~
+            method (str | Callable[..., _R])
+                Name of the worker method to execute, or a callable that
+                is serialized and sent to all workers to execute.
+
+                If the method is a callable, it should accept an
+                additional `self` argument, in addition to the arguments
+                passed in `args` and `kwargs`. The `self` argument will
+                be the worker object.
+
+            timeout (float | None, default: None)
+                Maximum time in seconds to wait for execution. Raises a
+                `TimeoutError`
+                https://docs.python.org/3/builtins/exceptions.html#TimeoutError
+                on timeout. `None` means wait indefinitely.
+
+            args (tuple, default: ())
+                Positional arguments to pass to the worker method.
+
+            kwargs (dict[str, Any] | None, default: None)
+                Keyword arguments to pass to the worker method.
+
+        Returns: ~
+            list[_R]
+                A list containing the results from each worker.
+
+          Note: ~
+
+          It is recommended to use this API to only pass control
+          messages, and set up data-plane communication to pass data.
+
+                                                            *vllm.LLM.enqueue*
+    enqueue(prompts, sampling_params=None, lora_request=None, priority=None,
+        use_tqdm=True, tokenization_kwargs=None, mm_processor_kwargs=None)
+    *vllm.entrypoints.llm.LLM.enqueue*
+
+        Enqueue prompts for generation without waiting for completion.
+
+        This method adds requests to the engine queue but does not start
+        processing them. Use wait_for_completion() to process the queued
+        requests and get results.
+
+        Parameters: ~
+            prompts (PromptType | Sequence[PromptType])
+                The prompts to the LLM. See generate() for details.
+
+            sampling_params (SamplingParams | Sequence[SamplingParams] |
+            None, default: None)
+                The sampling parameters for text generation.
+
+            lora_request (Sequence[LoRARequest] | LoRARequest | None,
+            default: None)
+                LoRA request to use for generation, if any.
+
+            priority (int | Sequence[int] | None, default: None)
+                The priority of the requests, if any. Only applicable
+                when priority scheduling policy is enabled. When it is a
+                single value, it is applied to every prompt. When it is
+                a list, the list must have the same length as the
+                prompts and it is paired one by one with the prompt.
+
+            use_tqdm (bool | Callable[..., tqdm], default: True)
+                If True, shows a tqdm progress bar while adding
+                requests.
+
+            tokenization_kwargs (dict[str, Any] | None, default: None)
+                Overrides for `tokenizer.encode`.
+
+            mm_processor_kwargs (dict[str, Any] | None, default: None)
+                Overrides for `processor.__call__`.
+
+        Returns: ~
+            list[str]
+                A list of request IDs for the enqueued requests.
+
+                                                       *vllm.LLM.enqueue_chat*
+    enqueue_chat(messages, sampling_params=None, use_tqdm=True,
+        lora_request=None, priority=None, chat_template=None,
+        chat_template_content_format='auto', add_generation_prompt=True,
+        continue_final_message=False, tools=None, chat_template_kwargs=None,
+        tokenization_kwargs=None, mm_processor_kwargs=None)
+    *vllm.entrypoints.llm.LLM.enqueue_chat*
+
+        Enqueue chat conversations for generation without waiting.
+
+        This method renders chat conversations and adds the resulting
+        requests to the engine queue. Use wait_for_completion() to get
+        results. To guarantee that all requests are queued before
+        scheduling starts, pause scheduling with sleep(level=0) before
+        calling this method and resume it with
+        wake_up(tags=["scheduling"]) afterward.
+
+        Parameters: ~
+            messages (list[ChatCompletionMessageParam] |
+            Sequence[list[ChatCompletionMessageParam]])
+                A sequence of conversations or a single conversation.
+                Each conversation is represented as a list of messages.
+
+            sampling_params (SamplingParams | Sequence[SamplingParams] |
+            None, default: None)
+                The sampling parameters for text generation. If None, we
+                use the default sampling parameters.
+
+            use_tqdm (bool | Callable[..., tqdm], default: True)
+                If `True`, shows a tqdm progress bar while rendering
+                conversations.
+
+            lora_request (Sequence[LoRARequest] | LoRARequest | None,
+            default: None)
+                LoRA request to use for generation, if any.
+
+            priority (int | Sequence[int] | None, default: None)
+                The priority of the requests, if any. Only applicable
+                when priority scheduling policy is enabled. When it is a
+                single value, it is applied to every prompt. When it is
+                a list, the list must have the same length as the
+                prompts and it is paired one by one with the prompt.
+
+            chat_template (str | None, default: None)
+                The template to use for structuring the chat.
+
+            chat_template_content_format
+            (ChatTemplateContentFormatOption, default: 'auto')
+                The format to render message content.
+
+            add_generation_prompt (bool, default: True)
+                If True, adds a generation template to each message.
+
+            continue_final_message (bool, default: False)
+                If True, continues the final message in the conversation
+                instead of starting a new one.
+
+            tools (list[dict[str, Any]] | None, default: None)
+                Tools to make available to the model, if any.
+
+            chat_template_kwargs (dict[str, Any] | None, default: None)
+                Additional kwargs to pass to the chat template.
+
+            tokenization_kwargs (dict[str, Any] | None, default: None)
+                Overrides for `tokenizer.encode`.
+
+            mm_processor_kwargs (dict[str, Any] | None, default: None)
+                Overrides for `processor.__call__`.
+
+        Returns: ~
+            list[str]
+                A list of request IDs for the enqueued requests.
+
+                                                   *vllm.LLM.from_engine_args*
+    from_engine_args(engine_args) classmethod
+    *vllm.entrypoints.llm.LLM.from_engine_args*
+
+        Create an LLM instance from EngineArgs.
+
+                                                           *vllm.LLM.generate*
+    generate(prompts, sampling_params=None, *, use_tqdm=True,
+        lora_request=None, priority=None, tokenization_kwargs=None,
+        mm_processor_kwargs=None)
+    *vllm.entrypoints.llm.LLM.generate*
+
+        Generates the completions for the input prompts.
+
+        This class automatically batches the given prompts, considering
+        the memory constraint. For the best performance, put all of your
+        prompts into a single list and pass it to this method.
+
+        Parameters: ~
+            prompts (PromptType | Sequence[PromptType])
+                The prompts to the LLM. You may pass a sequence of
+                prompts for batch inference. See
+                |vllm.inputs.PromptType| for more details about the
+                format of each prompt.
+
+            sampling_params (SamplingParams | Sequence[SamplingParams] |
+            None, default: None)
+                The sampling parameters for text generation. If None, we
+                use the default sampling parameters. When it is a single
+                value, it is applied to every prompt. When it is a list,
+                the list must have the same length as the prompts and it
+                is paired one by one with the prompt.
+
+            use_tqdm (bool | Callable[..., tqdm], default: True)
+                If `True`, shows a tqdm progress bar. If a callable
+                (e.g., `functools.partial(tqdm, leave=False)`), it is
+                used to create the progress bar. If `False`, no progress
+                bar is created.
+
+            lora_request (Sequence[LoRARequest] | LoRARequest | None,
+            default: None)
+                LoRA request to use for generation, if any.
+
+            priority (int | Sequence[int] | None, default: None)
+                The priority of the requests, if any. Only applicable
+                when priority scheduling policy is enabled. When it is a
+                single value, it is applied to every prompt. When it is
+                a list, the list must have the same length as the
+                prompts and it is paired one by one with the prompt.
+
+            tokenization_kwargs (dict[str, Any] | None, default: None)
+                Overrides for `tokenizer.encode`.
+
+            mm_processor_kwargs (dict[str, Any] | None, default: None)
+                Overrides for `processor.__call__`.
+
+        Returns: ~
+            list[RequestOutput]
+                A list of `RequestOutput` objects containing the
+
+            list[RequestOutput]
+                generated completions in the same order as the input
+                prompts.
+
+                                                        *vllm.LLM.get_metrics*
+    get_metrics()
+    *vllm.entrypoints.llm.LLM.get_metrics*
+
+        Return a snapshot of aggregated metrics from Prometheus.
+
+        Returns: ~
+            list[Metric]
+                A `list[Metric]` capturing the current state
+
+            list[Metric]
+                of all aggregated metrics from Prometheus.
+
+          Note: ~
+
+          This method is only available with the V1 LLM engine.
+
+                                               *vllm.LLM.get_model_inspection*
+    get_model_inspection()
+    *vllm.entrypoints.llm.LLM.get_model_inspection*
+
+        Return a cached transformers-style hierarchical view of the
+        model.
+
+                                                     *vllm.LLM.get_world_size*
+    get_world_size(include_dp=True)
+    *vllm.entrypoints.llm.LLM.get_world_size*
+
+        Return the configured world size.
+
+        The world size is normally `PP × PCP × TP` (pipeline, prefill
+        context, and tensor parallel sizes). With `external_launcher`,
+        it already includes the explicitly configured data parallel
+        size.
+
+        Parameters: ~
+            include_dp (bool, default: True)
+                If True (the default), multiply the configured world
+                size by `data_parallel_size`.
+
+                                            *vllm.LLM.release_kv_cache_memory*
+    release_kv_cache_memory(reset_connector=True)
+    *vllm.entrypoints.llm.LLM.release_kv_cache_memory*
+
+        Release the GPU physical memory backing the KV cache.
+
+        Requires a completed `sleep(level=0)` and resident executor
+        memory. Restore with `wake_up(tags=["kv_cache"])`; kept requests
+        are recomputed.
+
+        Parameters: ~
+            reset_connector (bool, default: True)
+                Also reset the KV connector's cache; see
+                |vllm.LLM.sleep|.
+
+                                                *vllm.LLM.reset_encoder_cache*
+    reset_encoder_cache()
+    *vllm.entrypoints.llm.LLM.reset_encoder_cache*
+
+        Drop cached encoder outputs, e.g. after a weight update.
+
+                                                              *vllm.LLM.sleep*
+    sleep(level=1, mode='abort', reset_connector=True)
+    *vllm.entrypoints.llm.LLM.sleep*
+
+        Put the engine to sleep. The engine should not process any
+        requests. The caller should guarantee that no requests are being
+        processed during the sleep period, before `wake_up` is called.
+
+        Parameters: ~
+            level (int, default: 1)
+                The sleep level. - Level 0: Pause scheduling but
+                continue accepting requests. Requests are queued but not
+                processed. - Level 1: Offload model weights to CPU,
+                discard KV cache. The content of kv cache is forgotten.
+                Good for sleeping and waking up the engine to run the
+                same model again. Please make sure there's enough CPU
+                memory to store the model weights. - Level 2: Discard
+                model parameters and KV cache, and offload the rest of
+                the model's GPU state to CPU. Good for sleeping and
+                waking up the engine to update the model's weights,
+                where the previous weights are not needed. It reduces
+                CPU memory pressure.
+
+            mode (PauseMode, default: 'abort')
+                How to handle any existing requests, can be "abort",
+                "wait", or "keep".
+
+            reset_connector (bool, default: True)
+                Also reset the KV connector's cache, such as blocks
+                offloaded to CPU. Set `False` only if the weights do not
+                change before `wake_up`. Ignored at level 0.
+
+                                                      *vllm.LLM.start_profile*
+    start_profile(profile_prefix=None, *, delay_iterations=None,
+        max_iterations=None, profiler_kwargs=None)
+    *vllm.entrypoints.llm.LLM.start_profile*
+
+        Start profiling with optional per-session overrides.
+
+        Parameters: ~
+            profile_prefix (str | None, default: None)
+                Optional prefix for the trace file names. If provided,
+                trace files will be named as "_dp_pp_tp". If not
+                provided, default naming will be used.
+
+            delay_iterations (int | None, default: None)
+                Optional number of worker iterations to skip before
+                profiling starts.
+
+            max_iterations (int | None, default: None)
+                Optional maximum number of worker iterations to profile.
+                Zero means no limit.
+
+            profiler_kwargs (dict[str, Any] | None, default: None)
+                Optional dictionary of keyword arguments to pass to the
+                underlying profiler.
+
+                                                *vllm.LLM.wait_for_completion*
+    wait_for_completion(output_type=None, *, use_tqdm=True)
+    *vllm.entrypoints.llm.LLM.wait_for_completion*
+
+        >python
+            wait_for_completion(
+                *, use_tqdm: bool | Callable[..., tqdm] = True
+            ) -> list[RequestOutput | PoolingRequestOutput]
+<
+
+        >python
+            wait_for_completion(
+                output_type: type[_O] | tuple[type[_O], ...],
+                *,
+                use_tqdm: bool | Callable[..., tqdm] = True,
+            ) -> list[_O]
+<
+
+        Wait for all enqueued requests to complete and return results.
+
+        This method processes all requests currently in the engine queue
+        and returns their outputs. Use after enqueue() to get results.
+
+        Parameters: ~
+            output_type (type[Any] | tuple[type[Any], ...] | None,
+            default: None)
+                The expected output type(s). If not provided, accepts
+                both RequestOutput and PoolingRequestOutput.
+
+            use_tqdm (bool | Callable[..., tqdm], default: True)
+                If True, shows a tqdm progress bar.
+
+        Returns: ~
+            list[Any]
+                A list of output objects for all completed requests.
+
+                                                            *vllm.LLM.wake_up*
+    wake_up(tags=None)
+    *vllm.entrypoints.llm.LLM.wake_up*
+
+        Wake up the engine from sleep mode. See the |vllm.LLM.sleep|
+        method for more details.
+
+        Parameters: ~
+            tags (list[str] | None, default: None)
+                An optional list of tags to reallocate the engine memory
+                for specific memory allocations. Values must be in
+                `("weights", "kv_cache", "scheduling")`. If None, all
+                memory is reallocated. wake_up should be called with all
+                tags (or None) before the engine is used again. Use
+                tags=["scheduling"] to resume from level 0 sleep.
+
+        Returns: ~
+            bool
+                Whether the engine is fully awake.
+
+----------------------------------------------------------------------------
+                                                  *vllm-pooling-offline-index*
+
+vllm.entrypoints.pooling.offline
+
+Classes: ~
+
+PoolingOfflineMixin  Offline inference for pooling models.
+
+                        *vllm.entrypoints.pooling.offline.PoolingOfflineMixin*
+
+PoolingOfflineMixin
+
+    Bases: `OfflineInferenceMixin`
+
+    Offline inference for pooling models.
+
+    Methods: ~
+
+    classify  Generate class logits for each prompt.
+    embed     Generate embeddings using the model's configured pooling task.
+    encode    Apply pooling to the hidden states corresponding to the input
+    score     Generate similarity scores for all pairs `<text,text_pair>` or
+
+                                                           *vllm.LLM.classify*
+    classify(prompts, *, pooling_params=None, use_tqdm=True,
+        lora_request=None, tokenization_kwargs=None, cache_salt=None,
+        media_io_kwargs=None, mm_processor_kwargs=None)
+    *vllm.entrypoints.pooling.offline.PoolingOfflineMixin.classify*
+
+        Generate class logits for each prompt.
+
+        This class automatically batches the given prompts, considering
+        the memory constraint. For the best performance, put all of your
+        prompts into a single list and pass it to this method.
+
+        Parameters: ~
+            prompts (PromptType | Sequence[PromptType])
+                The prompts to the LLM. You may pass a sequence of
+                prompts for batch inference. See
+                |vllm.inputs.PromptType| for more details about the
+                format of each prompt.
+
+            pooling_params (PoolingParams | Sequence[PoolingParams] |
+            None, default: None)
+                The pooling parameters for pooling. If None, we use the
+                default pooling parameters.
+
+            use_tqdm (bool | Callable[..., tqdm], default: True)
+                If `True`, shows a tqdm progress bar. If a callable
+                (e.g., `functools.partial(tqdm, leave=False)`), it is
+                used to create the progress bar. If `False`, no progress
+                bar is created.
+
+            lora_request (list[LoRARequest] | LoRARequest | None,
+            default: None)
+                LoRA request to use for generation, if any.
+
+            tokenization_kwargs (dict[str, Any] | None, default: None)
+                Overrides for `tokenizer.encode`.
+
+            cache_salt (str | None, default: None)
+                If set, the prefix cache is salted with this string to
+                prevent prompt guessing in multi-user environments.
+
+            media_io_kwargs (dict[str, dict[str, Any]] | None, default:
+            None)
+                Extra kwargs forwarded to media IO connectors, keyed by
+                modality.
+
+            mm_processor_kwargs (dict[str, Any] | None, default: None)
+                Additional kwargs forwarded to the HF multi-modal
+                processor.
+
+        Returns: ~
+            list[ClassificationRequestOutput]
+                A list of `ClassificationRequestOutput` objects
+                containing the
+
+            list[ClassificationRequestOutput]
+                embedding vectors in the same order as the input
+                prompts.
+
+                                                              *vllm.LLM.embed*
+    embed(prompts, *, use_tqdm=True, pooling_params=None, lora_request=None,
+        tokenization_kwargs=None, cache_salt=None, media_io_kwargs=None,
+        mm_processor_kwargs=None)
+    *vllm.entrypoints.pooling.offline.PoolingOfflineMixin.embed*
+
+        Generate embeddings using the model's configured pooling task.
+
+        This class automatically batches the given prompts, considering
+        the memory constraint. For the best performance, put all of your
+        prompts into a single list and pass it to this method.
+
+        Parameters: ~
+            prompts (PromptType | Sequence[PromptType])
+                The prompts to the LLM. You may pass a sequence of
+                prompts for batch inference. See
+                |vllm.inputs.PromptType| for more details about the
+                format of each prompt.
+
+            pooling_params (PoolingParams | Sequence[PoolingParams] |
+            None, default: None)
+                The pooling parameters for pooling. If None, we use the
+                default pooling parameters.
+
+            use_tqdm (bool | Callable[..., tqdm], default: True)
+                If `True`, shows a tqdm progress bar. If a callable
+                (e.g., `functools.partial(tqdm, leave=False)`), it is
+                used to create the progress bar. If `False`, no progress
+                bar is created.
+
+            lora_request (list[LoRARequest] | LoRARequest | None,
+            default: None)
+                LoRA request to use for generation, if any.
+
+            tokenization_kwargs (dict[str, Any] | None, default: None)
+                Overrides for `tokenizer.encode`.
+
+            cache_salt (str | None, default: None)
+                If set, the prefix cache is salted with this string to
+                prevent prompt guessing in multi-user environments.
+
+            media_io_kwargs (dict[str, dict[str, Any]] | None, default:
+            None)
+                Extra kwargs forwarded to media IO connectors, keyed by
+                modality.
+
+            mm_processor_kwargs (dict[str, Any] | None, default: None)
+                Additional kwargs forwarded to the HF multi-modal
+                processor.
+
+        Returns: ~
+            list[EmbeddingRequestOutput] | list[PoolingRequestOutput]
+                For `embed`, `EmbeddingRequestOutput` objects with one
+                vector per
+
+            list[EmbeddingRequestOutput] | list[PoolingRequestOutput]
+                prompt in `outputs.embedding`. For `token_embed`,
+
+            list[EmbeddingRequestOutput] | list[PoolingRequestOutput]
+                `PoolingRequestOutput` objects with a matrix in
+                `outputs.data`.
+
+            list[EmbeddingRequestOutput] | list[PoolingRequestOutput]
+                Rows are token vectors, or chunk vectors when late
+                chunking is
+
+            list[EmbeddingRequestOutput] | list[PoolingRequestOutput]
+                enabled. Results follow input order and preserve chunk
+                metadata.
+
+                                                             *vllm.LLM.encode*
+    encode(prompts, pooling_params=None, *, use_tqdm=True, lora_request=None,
+        pooling_task=None, tokenization_kwargs=None, cache_salt=None,
+        media_io_kwargs=None, mm_processor_kwargs=None)
+    *vllm.entrypoints.pooling.offline.PoolingOfflineMixin.encode*
+
+        Apply pooling to the hidden states corresponding to the input
+        prompts.
+
+        This class automatically batches the given prompts, considering
+        the memory constraint. For the best performance, put all of your
+        prompts into a single list and pass it to this method.
+
+        Parameters: ~
+            prompts (PromptType | Sequence[PromptType] | DataPrompt)
+                The prompts to the LLM. You may pass a sequence of
+                prompts for batch inference. See
+                |vllm.inputs.PromptType| for more details about the
+                format of each prompt.
+
+            pooling_params (PoolingParams | Sequence[PoolingParams] |
+            None, default: None)
+                The pooling parameters for pooling. If None, we use the
+                default pooling parameters.
+
+            use_tqdm (bool | Callable[..., tqdm], default: True)
+                If `True`, shows a tqdm progress bar. If a callable
+                (e.g., `functools.partial(tqdm, leave=False)`), it is
+                used to create the progress bar. If `False`, no progress
+                bar is created.
+
+            lora_request (list[LoRARequest] | LoRARequest | None,
+            default: None)
+                LoRA request to use for generation, if any.
+
+            pooling_task (PoolingTask | None, default: None)
+                Override the pooling task to use.
+
+            tokenization_kwargs (dict[str, Any] | None, default: None)
+                Overrides for `tokenizer.encode`.
+
+            cache_salt (str | None, default: None)
+                If set, the prefix cache is salted with this string to
+                prevent prompt guessing in multi-user environments.
+
+            media_io_kwargs (dict[str, dict[str, Any]] | None, default:
+            None)
+                Extra kwargs forwarded to media IO connectors, keyed by
+                modality.
+
+            mm_processor_kwargs (dict[str, Any] | None, default: None)
+                Additional kwargs forwarded to the HF multi-modal
+                processor.
+
+        Returns: ~
+            list[PoolingRequestOutput]
+                A list of `PoolingRequestOutput` objects containing the
+
+            list[PoolingRequestOutput]
+                pooled hidden states in the same order as the input
+                prompts.
+
+                                                              *vllm.LLM.score*
+    score(data_1, data_2, /, *, use_tqdm=True, pooling_params=None,
+        lora_request=None, tokenization_kwargs=None, chat_template=None,
+        chat_template_content_format='auto', cache_salt=None,
+        media_io_kwargs=None, mm_processor_kwargs=None)
+    *vllm.entrypoints.pooling.offline.PoolingOfflineMixin.score*
+
+        Generate similarity scores for all pairs `<text,text_pair>` or
+        `<multi-modal data, multi-modal data pair>`.
+
+        The inputs can be `1 -> 1`, `1 -> N` or `N -> N`. In the `1 - N`
+        case the `data_1` input will be replicated `N` times to pair
+        with the `data_2` inputs. The input pairs are used to build a
+        list of prompts for the cross encoder model. This class
+        automatically batches the prompts, considering the memory
+        constraint. For the best performance, put all of your inputs
+        into a single list and pass it to this method.
+
+        Supports both text and multi-modal data (images, etc.) when used
+        with appropriate multi-modal models. For multi-modal inputs,
+        ensure the prompt structure matches the model's expected input
+        format.
+
+        Parameters: ~
+            data_1 (ScoreInput | list[ScoreInput])
+                Can be a single prompt, a list of prompts or
+                `ScoreMultiModalParam`, which can contain either text or
+                multi-modal data. When a list, it must have the same
+                length as the `data_2` list.
+
+            data_2 (ScoreInput | list[ScoreInput])
+                The data to pair with the query to form the input to the
+                LLM. Can be text or multi-modal data. See
+                |vllm.inputs.PromptType| for more details about the
+                format of each prompt.
+
+            pooling_params (PoolingParams | None, default: None)
+                The pooling parameters for pooling. If None, we use the
+                default pooling parameters.
+
+            use_tqdm (bool | Callable[..., tqdm], default: True)
+                If `True`, shows a tqdm progress bar. If a callable
+                (e.g., `functools.partial(tqdm, leave=False)`), it is
+                used to create the progress bar. If `False`, no progress
+                bar is created.
+
+            lora_request (list[LoRARequest] | LoRARequest | None,
+            default: None)
+                LoRA request to use for generation, if any.
+
+            chat_template (str | None, default: None)
+                The chat template to use for scoring. If None, use the
+                chat template passed to the LLM constructor.
+
+            chat_template_content_format
+            (ChatTemplateContentFormatOption, default: 'auto')
+                The format of message content passed to the scoring
+                template: "string" for plain text, "openai" for
+                structured content blocks, or "auto" to use the
+                configured format and fall back to template detection.
+                Defaults to "auto".
+
+            tokenization_kwargs (dict[str, Any] | None, default: None)
+                Overrides for `tokenizer.encode`.
+
+            cache_salt (str | None, default: None)
+                If set, the prefix cache is salted with this string to
+                prevent prompt guessing in multi-user environments.
+
+            media_io_kwargs (dict[str, dict[str, Any]] | None, default:
+            None)
+                Extra kwargs forwarded to media IO connectors, keyed by
+                modality.
+
+            mm_processor_kwargs (dict[str, Any] | None, default: None)
+                Additional kwargs forwarded to the HF multi-modal
+                processor.
+
+        Returns: ~
+            list[ScoringRequestOutput]
+                A list of `ScoringRequestOutput` objects containing the
+
+            list[ScoringRequestOutput]
+                generated scores in the same order as the input prompts.
+
+----------------------------------------------------------------------------
+                                                      *vllm-vllm-inputs-index*
+
+vllm.inputs
+
+Modules: ~
+
+engine  Schema and utilities for inputs to the engine client
+        (`LLMEngine`/`AsyncLLM`).
+llm     Schema and utilities for input prompts to the LLM API.
+
+Classes: ~
+
+DataPrompt                    Represents generic inputs that are converted to
+EmbedsInput                   Represents embeddings-based input to the engine.
+EmbedsPrompt                  Schema for a prompt provided via token
+                              embeddings.
+EncoderDecoderInput           A rendered
+                              |vllm.inputs.llm.EncoderDecoderPrompt|
+ExplicitEncoderDecoderPrompt  Schema for a pair of encoder and decoder
+                              singleton prompts.
+MultiModalDataBuiltins        Type annotations for modality types predefined
+                              by vLLM.
+MultiModalEncDecInput         Represents multi-modal input to the engine for
+                              encoder-decoder models.
+MultiModalInput               Represents multi-modal input to the engine.
+TextPrompt                    Schema for a text prompt.
+TokensInput                   Represents token-based input to the engine.
+TokensPrompt                  Schema for a tokenized prompt.
+
+Functions: ~
+
+build_enc_dec_input  Combine the encoder and decoder inputs into an
+                     encoder-decoder input.
+embeds_input         Construct `EmbedsInput`
+                     https://docs.vllm.ai/en/latest/api/vllm/inputs/engine/#vllm.inputs.engine.EmbedsInput
+tokens_input         Construct `TokensInput`
+                     https://docs.vllm.ai/en/latest/api/vllm/inputs/engine/#vllm.inputs.engine.TokensInput
+
+Attributes: ~
+    DecoderOnlyEngineInput (TypeAlias)
+        A rendered |vllm.inputs.llm.DecoderOnlyPrompt|
+
+    EngineInput (TypeAlias)
+        A rendered |vllm.inputs.llm.PromptType|
+
+    ModalityData (TypeAlias)
+        Either a single data item, or a list of data items. Can only be None
+        if UUID
+
+    MultiModalDataDict (TypeAlias)
+        A dictionary containing an entry for each modality type to input.
+
+    MultiModalHashes (TypeAlias)
+        A dictionary containing per-item hashes for each modality.
+
+    MultiModalPlaceholders (TypeAlias)
+        A dictionary containing per-item placeholder ranges for each modality.
+
+    MultiModalUUIDDict (TypeAlias)
+        A dictionary containing user-provided UUIDs for items in each
+        modality.
+
+    PromptType (TypeAlias)
+        Schema for any prompt, regardless of model type.
+
+    SingletonInput (TypeAlias)
+        A rendered |vllm.inputs.llm.SingletonPrompt|
+
+    SingletonPrompt (TypeAlias)
+        Schema for a single prompt. This is as opposed to a data structure
+
+                                          *vllm.inputs.DecoderOnlyEngineInput*
+
+DecoderOnlyEngineInput = TokensInput | EmbedsInput | MultiModalInput
+module-attribute
+    A rendered |vllm.inputs.llm.DecoderOnlyPrompt| which can be passed
+    to `LLMEngine.add_request` or `AsyncLLM.add_request`.
+
+                                                     *vllm.inputs.EngineInput*
+
+EngineInput = DecoderOnlyEngineInput | EncoderDecoderInput
+module-attribute
+    A rendered |vllm.inputs.llm.PromptType| which can be passed to
+    `LLMEngine.add_request` or `AsyncLLM.add_request`.
+
+                                                    *vllm.inputs.ModalityData*
+
+ModalityData = _T | list[_T | None] | None module-attribute
+
+    Either a single data item, or a list of data items. Can only be None
+    if UUID is provided.
+
+    The number of data items allowed per modality is restricted by
+    `--limit-mm-per-prompt`.
+
+                                              *vllm.inputs.MultiModalDataDict*
+
+MultiModalDataDict = Mapping[str, ModalityData[Any]]
+module-attribute
+    A dictionary containing an entry for each modality type to input.
+
+    The built-in modalities are defined by
+    |vllm.inputs.llm.MultiModalDataBuiltins|.
+
+                                                *vllm.inputs.MultiModalHashes*
+
+MultiModalHashes = Mapping[str, list[str]] module-attribute
+
+    A dictionary containing per-item hashes for each modality.
+
+                                          *vllm.inputs.MultiModalPlaceholders*
+
+MultiModalPlaceholders = Mapping[str, Sequence['PlaceholderRange']]
+module-attribute
+    A dictionary containing per-item placeholder ranges for each
+    modality.
+
+                                              *vllm.inputs.MultiModalUUIDDict*
+
+MultiModalUUIDDict = Mapping[str, Sequence[str | None] | str]
+module-attribute
+    A dictionary containing user-provided UUIDs for items in each
+    modality. If a UUID for an item is not provided, its entry will be
+    `None` and MultiModalHasher will compute a hash for the item.
+
+    The UUID will be used to identify the item for all caching purposes
+    (input processing caching, embedding caching, prefix caching, etc).
+
+                                                      *vllm.inputs.PromptType*
+
+PromptType = DecoderOnlyPrompt | EncoderDecoderPrompt
+module-attribute
+    Schema for any prompt, regardless of model type.
+
+    This is the input format accepted by most |vllm.entrypoints.llm.LLM|
+    APIs.
+
+                                                  *vllm.inputs.SingletonInput*
+
+SingletonInput = DecoderOnlyEngineInput | MultiModalEncDecInput
+module-attribute
+    A rendered |vllm.inputs.llm.SingletonPrompt| which can be passed to
+    `LLMEngine.add_request` or `AsyncLLM.add_request`.
+
+                                                 *vllm.inputs.SingletonPrompt*
+
+SingletonPrompt = DecoderOnlyPrompt | EncoderPrompt | DecoderPrompt
+module-attribute
+    Schema for a single prompt. This is as opposed to a data structure
+    which encapsulates multiple prompts, such as
+    |vllm.inputs.llm.ExplicitEncoderDecoderPrompt|.
+
+                                                      *vllm.inputs.DataPrompt*
+
+DataPrompt
+
+    Bases: `_PromptOptions`
+
+    Represents generic inputs that are converted to
+    |vllm.inputs.llm.PromptType| by IO processor plugins.
+
+    Attributes: ~
+        data (Any)
+            The input data.
+
+        data_format (str)
+            The input data format.
+
+    data  instance-attribute
+    *vllm.inputs.DataPrompt.data*
+        The input data.
+
+    data_format instance-attribute
+    *vllm.inputs.DataPrompt.data_format*
+        The input data format.
+
+                                                     *vllm.inputs.EmbedsInput*
+
+EmbedsInput
+
+    Bases: `_InputOptions`
+
+    Represents embeddings-based input to the engine.
+
+    Attributes: ~
+        is_token_ids (NotRequired[list[bool]])
+            Per-position mask for mixed-mode inputs. `True` means the position
+
+        prompt (NotRequired[str])
+            The prompt text corresponding to the token IDs, if available.
+
+        prompt_embeds (Tensor)
+            The embeddings of the prompt.
+
+        prompt_token_ids (NotRequired[list[int]])
+            Token IDs of the rendered prompt. Only set for mixed-mode inputs
+
+        type (Literal['embeds'])
+            The type of input.
+
+    is_token_ids instance-attribute
+    *vllm.inputs.EmbedsInput.is_token_ids*
+        Per-position mask for mixed-mode inputs. `True` means the
+        position is a real token ID (use the model's embedding layer);
+        `False` means the position uses a pre-computed embedding row
+        from `prompt_embeds`. Length MUST equal `len(prompt_token_ids)`.
+        For pure-embeds inputs this field is absent.
+
+    prompt  instance-attribute
+    *vllm.inputs.EmbedsInput.prompt*
+        The prompt text corresponding to the token IDs, if available.
+
+    prompt_embeds instance-attribute
+    *vllm.inputs.EmbedsInput.prompt_embeds*
+        The embeddings of the prompt.
+
+    prompt_token_ids instance-attribute
+    *vllm.inputs.EmbedsInput.prompt_token_ids*
+        Token IDs of the rendered prompt. Only set for mixed-mode inputs
+        (chat completion with `prompt_embeds` content parts). When
+        present, `is_token_ids` MUST also be present and have the same
+        length. For pure-embeds inputs this field is absent.
+
+    type  instance-attribute
+    *vllm.inputs.EmbedsInput.type*
+        The type of input.
+
+                                                    *vllm.inputs.EmbedsPrompt*
+
+EmbedsPrompt
+
+    Bases: `_PromptOptions`
+
+    Schema for a prompt provided via token embeddings.
+
+    Attributes: ~
+        prompt (NotRequired[str])
+            The prompt text corresponding to the token embeddings, if
+            available.
+
+        prompt_embeds (Tensor)
+            The embeddings of the prompt.
+
+        prompt_is_token_ids (NotRequired[list[bool]])
+            Per-position mask, `True` uses the real token ID, `False` uses
+
+        prompt_token_ids (NotRequired[list[int]])
+            Token IDs for mixed-mode inputs (chat completion with
+
+    prompt  instance-attribute
+    *vllm.inputs.EmbedsPrompt.prompt*
+        The prompt text corresponding to the token embeddings, if
+        available.
+
+    prompt_embeds instance-attribute
+    *vllm.inputs.EmbedsPrompt.prompt_embeds*
+        The embeddings of the prompt.
+
+    prompt_is_token_ids instance-attribute
+    *vllm.inputs.EmbedsPrompt.prompt_is_token_ids*
+        Per-position mask, `True` uses the real token ID, `False` uses
+        the corresponding entry from `prompt_embeds`. Must be the same
+        length as `prompt_token_ids` when both are set.
+
+    prompt_token_ids instance-attribute
+    *vllm.inputs.EmbedsPrompt.prompt_token_ids*
+        Token IDs for mixed-mode inputs (chat completion with
+        `prompt_embeds` content parts). The tokens at positions where
+        `prompt_is_token_ids` is `False` are placeholder tokens that get
+        replaced by entries from `prompt_embeds` in the forward pass.
+
+                                             *vllm.inputs.EncoderDecoderInput*
+
+EncoderDecoderInput
+
+    Bases: `TypedDict`
+
+    A rendered |vllm.inputs.llm.EncoderDecoderPrompt| which can be
+    passed to `LLMEngine.add_request` or `AsyncLLM.add_request`.
+
+    Attributes: ~
+        arrival_time (NotRequired[float])
+            The time when the input was received (before rendering).
+
+        decoder_prompt (DecoderEngineInput)
+            The inputs for the decoder portion.
+
+        encoder_prompt (EncoderInput)
+            The inputs for the encoder portion.
+
+        media_io_kwargs (NotRequired[dict[str, dict[str, object]] | None])
+            Optional per-modality media loading and decoding arguments.
+
+    arrival_time instance-attribute
+    *vllm.inputs.EncoderDecoderInput.arrival_time*
+        The time when the input was received (before rendering).
+
+    decoder_prompt instance-attribute
+    *vllm.inputs.EncoderDecoderInput.decoder_prompt*
+        The inputs for the decoder portion.
+
+    encoder_prompt instance-attribute
+    *vllm.inputs.EncoderDecoderInput.encoder_prompt*
+        The inputs for the encoder portion.
+
+    media_io_kwargs instance-attribute
+    *vllm.inputs.EncoderDecoderInput.media_io_kwargs*
+        Optional per-modality media loading and decoding arguments.
+
+                                    *vllm.inputs.ExplicitEncoderDecoderPrompt*
+
+ExplicitEncoderDecoderPrompt
+
+    Bases: `TypedDict`
+
+    Schema for a pair of encoder and decoder singleton prompts.
+
+      Note: ~
+
+      This schema is not valid for decoder-only models.
+
+    Attributes: ~
+        decoder_prompt (DecoderPrompt | None)
+            The prompt for the decoder part of the model.
+
+        encoder_prompt (EncoderPrompt)
+            The prompt for the encoder part of the model.
+
+    decoder_prompt instance-attribute
+    *vllm.inputs.ExplicitEncoderDecoderPrompt.decoder_prompt*
+        The prompt for the decoder part of the model.
+
+        Passing `None` will cause the prompt to be inferred
+        automatically.
+
+    encoder_prompt instance-attribute
+    *vllm.inputs.ExplicitEncoderDecoderPrompt.encoder_prompt*
+        The prompt for the encoder part of the model.
+
+                                          *vllm.inputs.MultiModalDataBuiltins*
+
+MultiModalDataBuiltins
+
+    Bases: `TypedDict`
+
+    Type annotations for modality types predefined by vLLM.
+
+    Attributes: ~
+        audio (ModalityData[AudioItem])
+            The input audio(s).
+
+        image (ModalityData[ImageItem])
+            The input image(s).
+
+        video (ModalityData[VideoItem])
+            The input video(s).
+
+        vision_chunk (ModalityData[VisionChunk])
+            The input visual atom(s) - unified modality for images and video
+            chunks.
+
+    audio instance-attribute
+    *vllm.inputs.MultiModalDataBuiltins.audio*
+        The input audio(s).
+
+    image instance-attribute
+    *vllm.inputs.MultiModalDataBuiltins.image*
+        The input image(s).
+
+    video instance-attribute
+    *vllm.inputs.MultiModalDataBuiltins.video*
+        The input video(s).
+
+    vision_chunk instance-attribute
+    *vllm.inputs.MultiModalDataBuiltins.vision_chunk*
+        The input visual atom(s) - unified modality for images and video
+        chunks.
+
+                                           *vllm.inputs.MultiModalEncDecInput*
+
+MultiModalEncDecInput
+
+    Bases: `MultiModalInput`
+
+    Represents multi-modal input to the engine for encoder-decoder
+    models.
+
+      Note: ~
+
+      Even text-only encoder-decoder models are currently implemented as
+      multi-modal models for convenience. (Example:
+      https://github.com/vllm-project/bart-plugin)
+
+    Attributes: ~
+        encoder_prompt (NotRequired[str])
+            The prompt text corresponding to the encoder token IDs, if
+            available.
+
+        encoder_prompt_token_ids (list[int])
+            The processed token IDs of the encoder prompt.
+
+    encoder_prompt instance-attribute
+    *vllm.inputs.MultiModalEncDecInput.encoder_prompt*
+        The prompt text corresponding to the encoder token IDs, if
+        available.
+
+    encoder_prompt_token_ids instance-attribute
+    *vllm.inputs.MultiModalEncDecInput.encoder_prompt_token_ids*
+        The processed token IDs of the encoder prompt.
+
+                                                 *vllm.inputs.MultiModalInput*
+
+MultiModalInput
+
+    Bases: `_InputOptions`
+
+    Represents multi-modal input to the engine.
+
+    Attributes: ~
+        mm_hashes (MultiModalHashes)
+            The hashes of the multi-modal data.
+
+        mm_kwargs (MultiModalKwargsOptionalItems)
+            Keyword arguments to be directly passed to the model after
+            batching.
+
+        mm_metadata_only (NotRequired[dict[str, set[int]]])
+            Per-modality item indices that carry layout metadata but no
+            encoder input.
+
+        mm_placeholders (MultiModalPlaceholders)
+            For each modality, information about the placeholder tokens in
+
+        prompt (NotRequired[str])
+            The prompt text corresponding to the token IDs, if available.
+
+        prompt_token_ids (list[int])
+            The processed token IDs which includes placeholder tokens.
+
+        skip_mm_cache (NotRequired[bool])
+            If true, skip the multimodal processor cache for this request.
+
+        type (Literal['multimodal'])
+            The type of input.
+
+    mm_hashes instance-attribute
+    *vllm.inputs.MultiModalInput.mm_hashes*
+        The hashes of the multi-modal data.
+
+    mm_kwargs instance-attribute
+    *vllm.inputs.MultiModalInput.mm_kwargs*
+        Keyword arguments to be directly passed to the model after
+        batching.
+
+    mm_metadata_only instance-attribute
+    *vllm.inputs.MultiModalInput.mm_metadata_only*
+        Per-modality item indices that carry layout metadata but no
+        encoder input.
+
+    mm_placeholders instance-attribute
+    *vllm.inputs.MultiModalInput.mm_placeholders*
+        For each modality, information about the placeholder tokens in
+        `prompt_token_ids`.
+
+    prompt instance-attribute
+    *vllm.inputs.MultiModalInput.prompt*
+        The prompt text corresponding to the token IDs, if available.
+
+    prompt_token_ids instance-attribute
+    *vllm.inputs.MultiModalInput.prompt_token_ids*
+        The processed token IDs which includes placeholder tokens.
+
+    skip_mm_cache instance-attribute
+    *vllm.inputs.MultiModalInput.skip_mm_cache*
+        If true, skip the multimodal processor cache for this request.
+
+    type  instance-attribute
+    *vllm.inputs.MultiModalInput.type*
+        The type of input.
+
+                                                             *vllm.TextPrompt*
+                                                      *vllm.inputs.TextPrompt*
+
+TextPrompt
+
+    Bases: `_PromptOptions`
+
+    Schema for a text prompt.
+
+    Attributes: ~
+        prompt (str)
+            The input text to be tokenized before passing to the model.
+
+                                                      *vllm.TextPrompt.prompt*
+    prompt  instance-attribute
+    *vllm.inputs.TextPrompt.prompt*
+        The input text to be tokenized before passing to the model.
+
+                                                     *vllm.inputs.TokensInput*
+
+TokensInput
+
+    Bases: `_InputOptions`
+
+    Represents token-based input to the engine.
+
+    Attributes: ~
+        prompt (NotRequired[str])
+            The prompt text corresponding to the token IDs, if available.
+
+        prompt_added_token_mask (NotRequired[list[int]])
+            Tokenizer-added slots in the original encoding, for echo
+            alignment.
+
+        prompt_echo_mask (NotRequired[list[bool]])
+            Whether each prompt token is represented in the rebuilt echo text.
+
+        prompt_token_ids (list[int])
+            The token IDs of the prompt.
+
+        prompt_token_offsets (NotRequired[list[tuple[int, int]] | None])
+            Char-level (start, end) offsets per token, propagated from the
+
+        type (Literal['token'])
+            The type of input.
+
+    prompt  instance-attribute
+    *vllm.inputs.TokensInput.prompt*
+        The prompt text corresponding to the token IDs, if available.
+
+    prompt_added_token_mask instance-attribute
+    *vllm.inputs.TokensInput.prompt_added_token_mask*
+        Tokenizer-added slots in the original encoding, for echo
+        alignment.
+
+    prompt_echo_mask instance-attribute
+    *vllm.inputs.TokensInput.prompt_echo_mask*
+        Whether each prompt token is represented in the rebuilt echo
+        text.
+
+    prompt_token_ids instance-attribute
+    *vllm.inputs.TokensInput.prompt_token_ids*
+        The token IDs of the prompt.
+
+    prompt_token_offsets instance-attribute
+    *vllm.inputs.TokensInput.prompt_token_offsets*
+        Char-level (start, end) offsets per token, propagated from the
+        renderer's TokensPrompt when offsets were computed.
+
+    type  instance-attribute
+    *vllm.inputs.TokensInput.type*
+        The type of input.
+
+                                                           *vllm.TokensPrompt*
+                                                    *vllm.inputs.TokensPrompt*
+
+TokensPrompt
+
+    Bases: `_PromptOptions`
+
+    Schema for a tokenized prompt.
+
+    Attributes: ~
+        prompt (NotRequired[str])
+            The prompt text corresponding to the token IDs, if available.
+
+        prompt_added_token_mask (NotRequired[list[int]])
+            Tokenizer-added slots in the original encoding, for echo
+            alignment.
+
+        prompt_echo_mask (NotRequired[list[bool]])
+            Whether each prompt token is represented in the rebuilt echo text.
+
+        prompt_token_ids (list[int])
+            A list of token IDs to pass to the model.
+
+        prompt_token_offsets (NotRequired[list[tuple[int, int]] | None])
+            Char-level (start, end) offsets per token, relative to the
+
+        token_type_ids (NotRequired[list[int]])
+            A list of token type IDs to pass to the cross encoder model.
+
+                                                    *vllm.TokensPrompt.prompt*
+    prompt  instance-attribute
+    *vllm.inputs.TokensPrompt.prompt*
+        The prompt text corresponding to the token IDs, if available.
+
+                                   *vllm.TokensPrompt.prompt_added_token_mask*
+    prompt_added_token_mask instance-attribute
+    *vllm.inputs.TokensPrompt.prompt_added_token_mask*
+        Tokenizer-added slots in the original encoding, for echo
+        alignment.
+
+                                          *vllm.TokensPrompt.prompt_echo_mask*
+    prompt_echo_mask instance-attribute
+    *vllm.inputs.TokensPrompt.prompt_echo_mask*
+        Whether each prompt token is represented in the rebuilt echo
+        text.
+
+                                          *vllm.TokensPrompt.prompt_token_ids*
+    prompt_token_ids instance-attribute
+    *vllm.inputs.TokensPrompt.prompt_token_ids*
+        A list of token IDs to pass to the model.
+
+                                      *vllm.TokensPrompt.prompt_token_offsets*
+    prompt_token_offsets instance-attribute
+    *vllm.inputs.TokensPrompt.prompt_token_offsets*
+        Char-level (start, end) offsets per token, relative to the
+        tokenized source string. Present only when offsets were
+        requested AND a Fast (Rust-backed) tokenizer was used AND no
+        multimodal data was present. The list length equals the length
+        of `prompt_token_ids`.
+
+                                            *vllm.TokensPrompt.token_type_ids*
+    token_type_ids instance-attribute
+    *vllm.inputs.TokensPrompt.token_type_ids*
+        A list of token type IDs to pass to the cross encoder model.
+
+                                             *vllm.inputs.build_enc_dec_input*
+
+build_enc_dec_input(encoder_input, decoder_input, decoder_start_token_id,
+    skip_decoder_start_token=False)
+
+    Combine the encoder and decoder inputs into an encoder-decoder
+    input.
+
+    `decoder_start_token_id` is prepended to the decoder prompt when it
+    is missing, unless `skip_decoder_start_token` is set. Pass a
+    predicate on the decoder prompt token IDs instead of a constant to
+    decide per input.
+
+                                                    *vllm.inputs.embeds_input*
+
+embeds_input(prompt_embeds, *, prompt=None, cache_salt=None,
+    prompt_token_ids=None, is_token_ids=None)
+
+    Construct `EmbedsInput`
+    https://docs.vllm.ai/en/latest/api/vllm/inputs/engine/#vllm.inputs.engine.EmbedsInput
+    from optional values.
+
+                                                    *vllm.inputs.tokens_input*
+
+tokens_input(prompt_token_ids, *, prompt=None, cache_salt=None)
+
+    Construct `TokensInput`
+    https://docs.vllm.ai/en/latest/api/vllm/inputs/engine/#vllm.inputs.engine.TokensInput
+    from optional values.
+
+----------------------------------------------------------------------------
+                                                       *vllm-inputs-llm-index*
+
+vllm.inputs.llm
+
+Schema and utilities for input prompts to the LLM API.
+
+Classes: ~
+
+DataPrompt                    Represents generic inputs that are converted to
+EmbedsPrompt                  Schema for a prompt provided via token
+                              embeddings.
+ExplicitEncoderDecoderPrompt  Schema for a pair of encoder and decoder
+                              singleton prompts.
+MultiModalDataBuiltins        Type annotations for modality types predefined
+                              by vLLM.
+TextPrompt                    Schema for a text prompt.
+TokensPrompt                  Schema for a tokenized prompt.
+
+Attributes: ~
+    DecoderOnlyPrompt (TypeAlias)
+        Schema of a prompt for a decoder-only model:
+
+    DecoderPrompt (TypeAlias)
+        Schema of a prompt for the decoder part of an encoder-decoder model:
+
+    EncoderDecoderPrompt (TypeAlias)
+        Schema for a prompt for an encoder-decoder model.
+
+    EncoderPrompt (TypeAlias)
+        Schema of a prompt for the encoder part of a encoder-decoder model:
+
+    ModalityData (TypeAlias)
+        Either a single data item, or a list of data items. Can only be None
+        if UUID
+
+    MultiModalDataDict (TypeAlias)
+        A dictionary containing an entry for each modality type to input.
+
+    MultiModalUUIDDict (TypeAlias)
+        A dictionary containing user-provided UUIDs for items in each
+        modality.
+
+    PromptType (TypeAlias)
+        Schema for any prompt, regardless of model type.
+
+    SingletonPrompt (TypeAlias)
+        Schema for a single prompt. This is as opposed to a data structure
+
+                                           *vllm.inputs.llm.DecoderOnlyPrompt*
+
+DecoderOnlyPrompt = str | TextPrompt | list[int] | TokensPrompt | EmbedsPrompt
+module-attribute
+    Schema of a prompt for a decoder-only model:
+
+    - A text prompt (string or |vllm.inputs.llm.TextPrompt|)
+    - A tokenized prompt (list of token IDs, or
+      |vllm.inputs.llm.TokensPrompt|)
+    - An embeddings prompt (|vllm.inputs.llm.EmbedsPrompt|)
+
+    For encoder-decoder models, passing a singleton prompt is shorthand
+    for passing
+    `ExplicitEncoderDecoderPrompt(encoder_prompt=prompt, decoder_prompt=None)`.
+
+                                               *vllm.inputs.llm.DecoderPrompt*
+
+DecoderPrompt = str | TextPrompt | list[int] | TokensPrompt
+module-attribute
+    Schema of a prompt for the decoder part of an encoder-decoder model:
+
+    - A text prompt (string or |vllm.inputs.llm.TextPrompt|)
+    - A tokenized prompt (list of token IDs, or
+      |vllm.inputs.llm.TokensPrompt|)
+
+      Note: ~
+
+      Multi-modal inputs are not supported for decoder prompts.
+
+                                        *vllm.inputs.llm.EncoderDecoderPrompt*
+
+EncoderDecoderPrompt = EncoderPrompt | ExplicitEncoderDecoderPrompt
+module-attribute
+    Schema for a prompt for an encoder-decoder model.
+
+    You can pass a singleton encoder prompt, in which case the decoder
+    prompt is considered to be `None` (i.e., infer automatically).
+
+                                               *vllm.inputs.llm.EncoderPrompt*
+
+EncoderPrompt = str | TextPrompt | list[int] | TokensPrompt
+module-attribute
+    Schema of a prompt for the encoder part of a encoder-decoder model:
+
+    - A text prompt (string or |vllm.inputs.llm.TextPrompt|)
+    - A tokenized prompt (list of token IDs, or
+      |vllm.inputs.llm.TokensPrompt|)
+
+                                                *vllm.inputs.llm.ModalityData*
+
+ModalityData = _T | list[_T | None] | None module-attribute
+
+    Either a single data item, or a list of data items. Can only be None
+    if UUID is provided.
+
+    The number of data items allowed per modality is restricted by
+    `--limit-mm-per-prompt`.
+
+                                          *vllm.inputs.llm.MultiModalDataDict*
+
+MultiModalDataDict = Mapping[str, ModalityData[Any]]
+module-attribute
+    A dictionary containing an entry for each modality type to input.
+
+    The built-in modalities are defined by
+    |vllm.inputs.llm.MultiModalDataBuiltins|.
+
+                                          *vllm.inputs.llm.MultiModalUUIDDict*
+
+MultiModalUUIDDict = Mapping[str, Sequence[str | None] | str]
+module-attribute
+    A dictionary containing user-provided UUIDs for items in each
+    modality. If a UUID for an item is not provided, its entry will be
+    `None` and MultiModalHasher will compute a hash for the item.
+
+    The UUID will be used to identify the item for all caching purposes
+    (input processing caching, embedding caching, prefix caching, etc).
+
+                                                  *vllm.inputs.llm.PromptType*
+
+PromptType = DecoderOnlyPrompt | EncoderDecoderPrompt
+module-attribute
+    Schema for any prompt, regardless of model type.
+
+    This is the input format accepted by most |vllm.entrypoints.llm.LLM|
+    APIs.
+
+                                             *vllm.inputs.llm.SingletonPrompt*
+
+SingletonPrompt = DecoderOnlyPrompt | EncoderPrompt | DecoderPrompt
+module-attribute
+    Schema for a single prompt. This is as opposed to a data structure
+    which encapsulates multiple prompts, such as
+    |vllm.inputs.llm.ExplicitEncoderDecoderPrompt|.
+
+                                                  *vllm.inputs.llm.DataPrompt*
+
+DataPrompt
+
+    Bases: `_PromptOptions`
+
+    Represents generic inputs that are converted to
+    |vllm.inputs.llm.PromptType| by IO processor plugins.
+
+    Attributes: ~
+        data (Any)
+            The input data.
+
+        data_format (str)
+            The input data format.
+
+    data  instance-attribute
+    *vllm.inputs.llm.DataPrompt.data*
+        The input data.
+
+    data_format instance-attribute
+    *vllm.inputs.llm.DataPrompt.data_format*
+        The input data format.
+
+                                                *vllm.inputs.llm.EmbedsPrompt*
+
+EmbedsPrompt
+
+    Bases: `_PromptOptions`
+
+    Schema for a prompt provided via token embeddings.
+
+    Attributes: ~
+        prompt (NotRequired[str])
+            The prompt text corresponding to the token embeddings, if
+            available.
+
+        prompt_embeds (Tensor)
+            The embeddings of the prompt.
+
+        prompt_is_token_ids (NotRequired[list[bool]])
+            Per-position mask, `True` uses the real token ID, `False` uses
+
+        prompt_token_ids (NotRequired[list[int]])
+            Token IDs for mixed-mode inputs (chat completion with
+
+    prompt instance-attribute
+    *vllm.inputs.llm.EmbedsPrompt.prompt*
+        The prompt text corresponding to the token embeddings, if
+        available.
+
+    prompt_embeds instance-attribute
+    *vllm.inputs.llm.EmbedsPrompt.prompt_embeds*
+        The embeddings of the prompt.
+
+    prompt_is_token_ids instance-attribute
+    *vllm.inputs.llm.EmbedsPrompt.prompt_is_token_ids*
+        Per-position mask, `True` uses the real token ID, `False` uses
+        the corresponding entry from `prompt_embeds`. Must be the same
+        length as `prompt_token_ids` when both are set.
+
+    prompt_token_ids instance-attribute
+    *vllm.inputs.llm.EmbedsPrompt.prompt_token_ids*
+        Token IDs for mixed-mode inputs (chat completion with
+        `prompt_embeds` content parts). The tokens at positions where
+        `prompt_is_token_ids` is `False` are placeholder tokens that get
+        replaced by entries from `prompt_embeds` in the forward pass.
+
+                                *vllm.inputs.llm.ExplicitEncoderDecoderPrompt*
+
+ExplicitEncoderDecoderPrompt
+
+    Bases: `TypedDict`
+
+    Schema for a pair of encoder and decoder singleton prompts.
+
+      Note: ~
+
+      This schema is not valid for decoder-only models.
+
+    Attributes: ~
+        decoder_prompt (DecoderPrompt | None)
+            The prompt for the decoder part of the model.
+
+        encoder_prompt (EncoderPrompt)
+            The prompt for the encoder part of the model.
+
+    decoder_prompt instance-attribute
+    *vllm.inputs.llm.ExplicitEncoderDecoderPrompt.decoder_prompt*
+        The prompt for the decoder part of the model.
+
+        Passing `None` will cause the prompt to be inferred
+        automatically.
+
+    encoder_prompt instance-attribute
+    *vllm.inputs.llm.ExplicitEncoderDecoderPrompt.encoder_prompt*
+        The prompt for the encoder part of the model.
+
+                                      *vllm.inputs.llm.MultiModalDataBuiltins*
+
+MultiModalDataBuiltins
+
+    Bases: `TypedDict`
+
+    Type annotations for modality types predefined by vLLM.
+
+    Attributes: ~
+        audio (ModalityData[AudioItem])
+            The input audio(s).
+
+        image (ModalityData[ImageItem])
+            The input image(s).
+
+        video (ModalityData[VideoItem])
+            The input video(s).
+
+        vision_chunk (ModalityData[VisionChunk])
+            The input visual atom(s) - unified modality for images and video
+            chunks.
+
+    audio instance-attribute
+    *vllm.inputs.llm.MultiModalDataBuiltins.audio*
+        The input audio(s).
+
+    image instance-attribute
+    *vllm.inputs.llm.MultiModalDataBuiltins.image*
+        The input image(s).
+
+    video instance-attribute
+    *vllm.inputs.llm.MultiModalDataBuiltins.video*
+        The input video(s).
+
+    vision_chunk instance-attribute
+    *vllm.inputs.llm.MultiModalDataBuiltins.vision_chunk*
+        The input visual atom(s) - unified modality for images and video
+        chunks.
+
+                                                  *vllm.inputs.llm.TextPrompt*
+
+TextPrompt
+
+    Bases: `_PromptOptions`
+
+    Schema for a text prompt.
+
+    Attributes: ~
+        prompt (str)
+            The input text to be tokenized before passing to the model.
+
+    prompt  instance-attribute
+    *vllm.inputs.llm.TextPrompt.prompt*
+        The input text to be tokenized before passing to the model.
+
+                                                *vllm.inputs.llm.TokensPrompt*
+
+TokensPrompt
+
+    Bases: `_PromptOptions`
+
+    Schema for a tokenized prompt.
+
+    Attributes: ~
+        prompt (NotRequired[str])
+            The prompt text corresponding to the token IDs, if available.
+
+        prompt_added_token_mask (NotRequired[list[int]])
+            Tokenizer-added slots in the original encoding, for echo
+            alignment.
+
+        prompt_echo_mask (NotRequired[list[bool]])
+            Whether each prompt token is represented in the rebuilt echo text.
+
+        prompt_token_ids (list[int])
+            A list of token IDs to pass to the model.
+
+        prompt_token_offsets (NotRequired[list[tuple[int, int]] | None])
+            Char-level (start, end) offsets per token, relative to the
+
+        token_type_ids (NotRequired[list[int]])
+            A list of token type IDs to pass to the cross encoder model.
+
+    prompt instance-attribute
+    *vllm.inputs.llm.TokensPrompt.prompt*
+        The prompt text corresponding to the token IDs, if available.
+
+    prompt_added_token_mask instance-attribute
+    *vllm.inputs.llm.TokensPrompt.prompt_added_token_mask*
+        Tokenizer-added slots in the original encoding, for echo
+        alignment.
+
+    prompt_echo_mask instance-attribute
+    *vllm.inputs.llm.TokensPrompt.prompt_echo_mask*
+        Whether each prompt token is represented in the rebuilt echo
+        text.
+
+    prompt_token_ids instance-attribute
+    *vllm.inputs.llm.TokensPrompt.prompt_token_ids*
+        A list of token IDs to pass to the model.
+
+    prompt_token_offsets instance-attribute
+    *vllm.inputs.llm.TokensPrompt.prompt_token_offsets*
+        Char-level (start, end) offsets per token, relative to the
+        tokenized source string. Present only when offsets were
+        requested AND a Fast (Rust-backed) tokenizer was used AND no
+        multimodal data was present. The list length equals the length
+        of `prompt_token_ids`.
+
+    token_type_ids instance-attribute
+    *vllm.inputs.llm.TokensPrompt.token_type_ids*
+        A list of token type IDs to pass to the cross encoder model.
+
+----------------------------------------------------------------------------
+                                                     *vllm-lora-request-index*
+
+vllm.lora.request
+
+Classes: ~
+
+LoRARequest  Request for a LoRA adapter.
+
+                                                            *vllm.LoRARequest*
+                                               *vllm.lora.request.LoRARequest*
+
+LoRARequest
+
+    Bases: `Struct`
+
+    Request for a LoRA adapter.
+
+    lora_int_id must be globally unique for a given adapter. This is
+    currently not enforced in vLLM.
+
+      If True, forces reloading the adapter even if one: ~
+
+      with the same lora_int_id already exists in the cache. This
+      replaces the existing adapter in-place. If False (default), only
+      loads if the adapter is not already loaded.
+
+    Attributes: ~
+        is_3d_lora_weight (bool)
+            Whether this adapter's MoE weights are stored in the 3D fused
+
+        lora_version (str | None)
+            Identifies the adapter's weights in prefix-cache keys and, with
+
+                                          *vllm.LoRARequest.is_3d_lora_weight*
+    is_3d_lora_weight = False class-attribute instance-attribute
+    *vllm.lora.request.LoRARequest.is_3d_lora_weight*
+
+        Whether this adapter's MoE weights are stored in the 3D fused
+        `gate_up_proj` / `down_proj` layout (one fused tensor per layer)
+        or the 2D per-expert split layout (separate `gate_proj` /
+        `up_proj` / `down_proj` tensors per expert). Only consulted when
+        the engine is started with `enable_mixed_moe_lora_format=True`;
+        otherwise it is ignored and the on-disk format is inferred from
+        the base model.
+
+                                               *vllm.LoRARequest.lora_version*
+    lora_version = None class-attribute instance-attribute
+    *vllm.lora.request.LoRARequest.lora_version*
+
+        Identifies the adapter's weights in prefix-cache keys and, with
+        `enable_tower_connector_lora`, encoder-cache keys. Use a new
+        value, such as a training step, whenever they change under the
+        same name and path. Finish or abort the adapter's in-flight
+        requests first: their KV is not recomputed.
+
+----------------------------------------------------------------------------
+                                                    *vllm-lora-resolver-index*
+
+vllm.lora.resolver
+
+Classes: ~
+
+LoRAResolver  Base class for LoRA adapter resolvers.
+
+                                             *vllm.lora.resolver.LoRAResolver*
+
+LoRAResolver
+
+    Bases: `ABC`
+
+    Base class for LoRA adapter resolvers.
+
+    This class defines the interface for resolving and fetching LoRA
+    adapters. Implementations of this class should handle the logic for
+    locating and downloading LoRA adapters from various sources (e.g.
+    S3, cloud storage, etc.).
+
+    Methods: ~
+
+    resolve_lora  Abstract method to resolve and fetch a LoRA model adapter.
+
+    resolve_lora(base_model_name, lora_name) abstractmethod async
+    *vllm.lora.resolver.LoRAResolver.resolve_lora*
+
+        Abstract method to resolve and fetch a LoRA model adapter.
+
+        Implements logic to locate and download LoRA adapter based on
+        the name. Implementations might fetch from a blob storage or
+        other sources.
+
+        Parameters: ~
+            base_model_name (str)
+                The name/identifier of the base model to resolve.
+
+            lora_name (str)
+                The name/identifier of the LoRA model to resolve.
+
+        Returns: ~
+            LoRARequest | None
+                Optional[LoRARequest]: The resolved LoRA model
+                information, or None
+
+            LoRARequest | None
+                if the LoRA model cannot be found.
+
+----------------------------------------------------------------------------
+                                                *vllm-multimodal-inputs-index*
+
+vllm.multimodal.inputs
+
+Classes: ~
+
+BaseMultiModalField     Defines how to interpret tensor data belonging to a
+                        keyword argument for
+MultiModalBatchedField  Info:
+MultiModalFeatureSpec   Represents a single multimodal input with its
+                        processed data and metadata.
+MultiModalFieldConfig
+MultiModalFieldElem     Represents a processed keyword argument to pass to a
+                        model for a
+MultiModalFlatField     Info:
+MultiModalKwargsItem    A dictionary of processed keyword arguments to pass to
+                        the model,
+MultiModalKwargsItems   A dictionary of processed multi-modal inputs by
+                        modality.
+MultiModalSharedField   Info:
+PlaceholderRange        Placeholder location information for multi-modal data.
+VisionChunkImage        Represents an image wrapped as a vision chunk.
+VisionChunkVideo        Represents a video chunk with metadata.
+
+Functions: ~
+
+batched_tensors_equal  Equality check between
+nested_tensors_equal   Equality check between
+
+Attributes: ~
+    AudioItem (TypeAlias)
+        Represents a single audio
+
+    BatchedTensorInputs (TypeAlias)
+        A dictionary containing nested tensors which have been batched via
+
+    HfAudioItem (TypeAlias)
+        Represents a single audio
+
+    HfImageItem (TypeAlias)
+        A `transformers.image_utils.ImageInput` representing a single image
+
+    HfVideoItem (TypeAlias)
+        A `transformers.image_utils.VideoInput` representing a single video
+
+    ImageItem (TypeAlias)
+        A `transformers.image_utils.ImageInput` representing a single image
+
+    NestedTensors (TypeAlias)
+        Uses a list instead of a tensor if the dimensions of each element do
+        not match.
+
+    VideoItem (TypeAlias)
+        A `transformers.video_utils.VideoInput` representing a single video
+        item.
+
+    VisionChunk (TypeAlias)
+        A vision chunk is either an image or a video chunk.
+
+                                            *vllm.multimodal.inputs.AudioItem*
+
+AudioItem = Union[HfAudioItem, tuple[np.ndarray, float], 'torch.Tensor']
+module-attribute
+    Represents a single audio item, which can be passed to a HuggingFace
+    `AudioProcessor`.
+
+    Alternatively, a tuple `(audio, sampling_rate)`, where the sampling
+    rate is different from that expected by the model; these are
+    resampled to the model's sampling rate before being processed by HF.
+
+    Alternatively, a 3-D tensor or batch of 2-D tensors, which are
+    treated as audio embeddings; these are directly passed to the model
+    without HF processing.
+
+                                  *vllm.multimodal.inputs.BatchedTensorInputs*
+
+BatchedTensorInputs = dict[str, NestedTensors] module-attribute
+
+    A dictionary containing nested tensors which have been batched via
+    |vllm.multimodal.inputs.MultiModalKwargsItems.get_data|.
+
+                                          *vllm.multimodal.inputs.HfAudioItem*
+
+HfAudioItem = Union[list[float], np.ndarray, 'torch.Tensor']
+module-attribute
+    Represents a single audio item, which can be passed to a HuggingFace
+    `AudioProcessor`.
+
+                                          *vllm.multimodal.inputs.HfImageItem*
+
+HfImageItem = Union['Image', np.ndarray, 'torch.Tensor']
+module-attribute
+    A `transformers.image_utils.ImageInput` representing a single image
+    item, which can be passed to a HuggingFace `ImageProcessor`.
+
+                                          *vllm.multimodal.inputs.HfVideoItem*
+
+HfVideoItem = Union[list['Image'], np.ndarray, 'torch.Tensor',
+    list[np.ndarray], list['torch.Tensor']] module-attribute
+
+    A `transformers.image_utils.VideoInput` representing a single video
+    item, which can be passed to a HuggingFace `VideoProcessor`.
+
+                                            *vllm.multimodal.inputs.ImageItem*
+
+ImageItem = Union[HfImageItem, 'torch.Tensor', MediaWithBytes[HfImageItem]]
+module-attribute
+    A `transformers.image_utils.ImageInput` representing a single image
+    item, which can be passed to a HuggingFace `ImageProcessor`.
+
+    Alternatively, a 3-D tensor or batch of 2-D tensors, which are
+    treated as image embeddings; these are directly passed to the model
+    without HF processing.
+
+                                        *vllm.multimodal.inputs.NestedTensors*
+
+NestedTensors = Union[list['NestedTensors'], list['torch.Tensor'],
+    'torch.Tensor', tuple['torch.Tensor', ...]] module-attribute
+
+    Uses a list instead of a tensor if the dimensions of each element do
+    not match.
+
+                                            *vllm.multimodal.inputs.VideoItem*
+
+VideoItem = Union[HfVideoItem, 'torch.Tensor', tuple[HfVideoItem, dict[str,
+    Any]], MediaWithBytes[tuple[HfVideoItem, dict[str, Any]]]]
+    module-attribute
+
+    A `transformers.video_utils.VideoInput` representing a single video
+    item. This can be passed to a HuggingFace `VideoProcessor` with
+    `transformers.video_utils.VideoMetadata`.
+
+    Alternatively, a 3-D tensor or batch of 2-D tensors, which are
+    treated as video embeddings; these are directly passed to the model
+    without HF processing.
+
+                                          *vllm.multimodal.inputs.VisionChunk*
+
+VisionChunk = VisionChunkImage | VisionChunkVideo module-attribute
+
+    A vision chunk is either an image or a video chunk.
+
+                                  *vllm.multimodal.inputs.BaseMultiModalField*
+
+BaseMultiModalField dataclass
+    Bases: `ABC`
+
+    Defines how to interpret tensor data belonging to a keyword argument
+    for |vllm.multimodal.inputs.MultiModalKwargsItems|, and vice versa.
+
+    Methods: ~
+
+    build_elems  Construct
+    reduce_data  Merge the data from multiple instances of
+
+    Attributes: ~
+        keep_on_cpu (bool)
+            If `True`, then this field is excluded from being moved to the
+            accelerator when
+
+    keep_on_cpu = False class-attribute instance-attribute
+    *vllm.multimodal.inputs.BaseMultiModalField.keep_on_cpu*
+
+        If `True`, then this field is excluded from being moved to the
+        accelerator when `group_and_batch_mm_items`
+        https://docs.vllm.ai/en/latest/api/vllm/multimodal/utils/#vllm.multimodal.utils.group_and_batch_mm_items
+        is called to batch the data.
+
+    build_elems(modality, key, data) abstractmethod
+    *vllm.multimodal.inputs.BaseMultiModalField.build_elems*
+
+        Construct |vllm.multimodal.inputs.MultiModalFieldElem| instances
+        to represent the provided data.
+
+        This is the inverse of
+        |vllm.multimodal.inputs.BaseMultiModalField.reduce_data|.
+
+    reduce_data(elems, *, device=None, pin_memory=False)
+    *vllm.multimodal.inputs.BaseMultiModalField.reduce_data*
+
+        Merge the data from multiple instances of
+        |vllm.multimodal.inputs.MultiModalFieldElem|.
+
+        This is the inverse of
+        |vllm.multimodal.inputs.BaseMultiModalField.build_elems|.
+
+                               *vllm.multimodal.inputs.MultiModalBatchedField*
+
+MultiModalBatchedField dataclass
+    Bases: `BaseMultiModalField`
+
+    Info: |vllm.multimodal.inputs.MultiModalFieldConfig.batched|
+
+                                *vllm.multimodal.inputs.MultiModalFeatureSpec*
+
+MultiModalFeatureSpec dataclass
+    Represents a single multimodal input with its processed data and
+    metadata.
+
+    Used to track multimodal data through processing and caching. A
+    request containing multiple multimodal items will have one
+    `MultiModalFeatureSpec` per item.
+
+    Attributes: ~
+        data (MultiModalKwargsItem | None)
+            Represents multimodal data for this feature.
+
+        encoder_input_is_fallback (bool)
+            Whether local input was borrowed for an originally metadata-only
+            item.
+
+        identifier (str)
+            The hash for caching encoder outputs (with LoRA prefix if
+            applicable).
+
+        is_metadata_only (bool)
+            Whether `data` only supplies the layout, not inputs for the
+            encoder.
+
+        mm_hash (str | None)
+            The hash for caching processor outputs (without LoRA prefix).
+
+        mm_position (PlaceholderRange)
+            The location of the `modality` tokens corresponding to this item
+
+        modality (str)
+            The input modality, e.g., `"image"`, `"audio"`, `"video"`.
+
+        shm_encoder_input_source (int | None)
+            Input in the same request whose resolved SHM payload the worker
+            can reuse.
+
+        skip_mm_cache (bool)
+            If true, skip the multimodal processor cache for this item/feature
+            so
+
+    data instance-attribute
+    *vllm.multimodal.inputs.MultiModalFeatureSpec.data*
+        Represents multimodal data for this feature.
+
+        Can be `None` if the item is cached, to skip IPC between API
+        server and engine core processes.
+
+    encoder_input_is_fallback = False class-attribute
+    instance-attribute
+    *vllm.multimodal.inputs.MultiModalFeatureSpec.encoder_input_is_fallback*
+        Whether local input was borrowed for an originally metadata-only
+        item.
+
+    identifier instance-attribute
+    *vllm.multimodal.inputs.MultiModalFeatureSpec.identifier*
+        The hash for caching encoder outputs (with LoRA prefix if
+        applicable).
+
+    is_metadata_only = False class-attribute instance-attribute
+    *vllm.multimodal.inputs.MultiModalFeatureSpec.is_metadata_only*
+
+        Whether `data` only supplies the layout, not inputs for the
+        encoder.
+
+    mm_hash = None class-attribute instance-attribute
+    *vllm.multimodal.inputs.MultiModalFeatureSpec.mm_hash*
+
+        The hash for caching processor outputs (without LoRA prefix).
+
+    mm_position instance-attribute
+    *vllm.multimodal.inputs.MultiModalFeatureSpec.mm_position*
+        The location of the `modality` tokens corresponding to this item
+        in the prompt, e.g., `PlaceholderRange(offset=2, length=336)`.
+
+    modality instance-attribute
+    *vllm.multimodal.inputs.MultiModalFeatureSpec.modality*
+        The input modality, e.g., `"image"`, `"audio"`, `"video"`.
+
+    shm_encoder_input_source = None class-attribute
+    instance-attribute
+    *vllm.multimodal.inputs.MultiModalFeatureSpec.shm_encoder_input_source*
+        Input in the same request whose resolved SHM payload the worker
+        can reuse.
+
+    skip_mm_cache = False class-attribute instance-attribute
+    *vllm.multimodal.inputs.MultiModalFeatureSpec.skip_mm_cache*
+
+        If true, skip the multimodal processor cache for this
+        item/feature so pre-rendered or unrecorded features do not
+        insert into or evict entries from the receiver cache.
+
+                                *vllm.multimodal.inputs.MultiModalFieldConfig*
+
+MultiModalFieldConfig dataclass
+    Methods: ~
+
+    batched          Defines a field where an element in the batch is obtained
+                     by
+    flat             Defines a field where an element in the batch is obtained
+                     by
+    flat_from_sizes  Defines a field where an element in the batch is obtained
+                     by
+    shared           Defines a field where an element in the batch is obtained
+                     by
+
+    batched(modality, *, keep_on_cpu=False) staticmethod
+    *vllm.multimodal.inputs.MultiModalFieldConfig.batched*
+
+        Defines a field where an element in the batch is obtained by
+        indexing into the first dimension of the underlying data.
+
+        Parameters: ~
+            modality (str)
+                The modality of the multi-modal item that uses this
+                keyword argument.
+
+            keep_on_cpu (bool, default: False)
+                Whether to keep this field on the CPU for the model
+                inputs.
+
+        Example: ~
+
+        >text
+            Input:
+                Data: [[AAAA]
+                    [BBBB]
+                    [CCCC]]
+
+            Output:
+                Element 1: [AAAA]
+                Element 2: [BBBB]
+                Element 3: [CCCC]
+<
+
+    flat(modality, slices, dim=0, *, keep_on_cpu=False) staticmethod
+    *vllm.multimodal.inputs.MultiModalFieldConfig.flat*
+
+        Defines a field where an element in the batch is obtained by
+        slicing along the first dimension of the underlying data.
+
+        Parameters: ~
+            modality (str)
+                The modality of the multi-modal item that uses this
+                keyword argument.
+
+            slices (Sequence[slice] | Sequence[Sequence[slice]])
+                For each multi-modal item, a slice (dim=0) or a tuple of
+                slices (dim>0) that is used to extract the data
+                corresponding to it.
+
+            dim (int, default: 0)
+                The dimension to extract data, default to 0.
+
+            keep_on_cpu (bool, default: False)
+                Whether to keep this field on the CPU for the model
+                inputs.
+
+        Example: ~
+
+        >text
+            Given:
+                slices: [slice(0, 3), slice(3, 7), slice(7, 9)]
+
+            Input:
+                Data: [AAABBBBCC]
+
+            Output:
+                Element 1: [AAA]
+                Element 2: [BBBB]
+                Element 3: [CC]
+<
+
+        >text
+            Given:
+                slices: [
+                    (slice(None), slice(0, 3)),
+                    (slice(None), slice(3, 7)),
+                    (slice(None), slice(7, 9))]
+                dim: 1
+
+            Input:
+                Data: [[A],[A],[A],[B],[B],[B],[B],[C],[C]]
+
+            Output:
+                Element 1: [[A],[A],[A]]
+                Element 2: [[B],[B],[B],[B]]
+                Element 3: [[C],[C]]
+<
+
+    flat_from_sizes(modality, size_per_item, dim=0, *, keep_on_cpu=False)
+    staticmethod
+    *vllm.multimodal.inputs.MultiModalFieldConfig.flat_from_sizes*
+        Defines a field where an element in the batch is obtained by
+        slicing along the first dimension of the underlying data.
+
+        Parameters: ~
+            modality (str)
+                The modality of the multi-modal item that uses this
+                keyword argument.
+
+            size_per_item (Tensor)
+                For each multi-modal item, the size of the slice that is
+                used to extract the data corresponding to it.
+
+            dim (int, default: 0)
+                The dimension to slice, default to 0.
+
+            keep_on_cpu (bool, default: False)
+                Whether to keep this field on the CPU for the model
+                inputs.
+
+        Example: ~
+
+        >text
+            Given:
+                size_per_item: [3, 4, 2]
+
+            Input:
+                Data: [AAABBBBCC]
+
+            Output:
+                Element 1: [AAA]
+                Element 2: [BBBB]
+                Element 3: [CC]
+<
+
+        >text
+            Given:
+                size_per_item: [3, 4, 2]
+                dim: 1
+
+            Input:
+                Data: [[A],[A],[A],[B],[B],[B],[B],[C],[C]]
+
+            Output:
+                Element 1: [[A],[A],[A]]
+                Element 2: [[B],[B],[B],[B]]
+                Element 3: [[C],[C]]
+<
+
+          Info: ~
+
+          |vllm.multimodal.inputs.MultiModalFieldConfig.flat|
+
+    shared(modality, batch_size, *, keep_on_cpu=False) staticmethod
+    *vllm.multimodal.inputs.MultiModalFieldConfig.shared*
+
+        Defines a field where an element in the batch is obtained by
+        taking the entirety of the underlying data.
+
+        This means that the data is the same for each element in the
+        batch.
+
+        Parameters: ~
+            modality (str)
+                The modality of the multi-modal item that uses this
+                keyword argument.
+
+            batch_size (int)
+                The number of multi-modal items which share this data.
+
+            keep_on_cpu (bool, default: False)
+                Whether to keep this field on the CPU for the model
+                inputs.
+
+        Example: ~
+
+        >text
+            Given:
+                batch_size: 4
+
+            Input:
+                Data: [XYZ]
+
+            Output:
+                Element 1: [XYZ]
+                Element 2: [XYZ]
+                Element 3: [XYZ]
+                Element 4: [XYZ]
+<
+
+                                  *vllm.multimodal.inputs.MultiModalFieldElem*
+
+MultiModalFieldElem dataclass
+    Represents a processed keyword argument to pass to a model for a
+    |vllm.multimodal.inputs.MultiModalKwargsItem|.
+
+    Attributes: ~
+        data (NestedTensors)
+            The tensor data of this field in
+
+        field (BaseMultiModalField)
+            Defines how to combine the tensor data of this field with others
+
+        skip_mm_cache (bool)
+            If True, this field carries its full tensor data for inference but
+            must
+
+    data instance-attribute
+    *vllm.multimodal.inputs.MultiModalFieldElem.data*
+        The tensor data of this field in
+        |vllm.multimodal.inputs.MultiModalKwargsItem|, i.e. the value of
+        the keyword argument to be passed to the model.
+
+        It may be set to `None` if it is determined that the item is
+        cached in `EngineCore`.
+
+    field instance-attribute
+    *vllm.multimodal.inputs.MultiModalFieldElem.field*
+        Defines how to combine the tensor data of this field with others
+        in order to batch multi-modal items together for model
+        inference.
+
+    skip_mm_cache = False class-attribute instance-attribute
+    *vllm.multimodal.inputs.MultiModalFieldElem.skip_mm_cache*
+
+        If True, this field carries its full tensor data for inference
+        but must not be inserted into, or update, the receiver-side
+        multimodal LRU cache.
+
+        The combination of `data` and this flag encodes three states:
+
+        - `data` is a full tensor, `skip_mm_cache=False`: a normal item
+          that participates in both the sender and receiver LRU
+          (insertion and update).
+        - `data=None`, `skip_mm_cache=False`: the sender has already
+          cached this item; the receiver resolves the data by hash from
+          its cache.
+        - `data` is a full tensor, `skip_mm_cache=True`: an item rebuilt
+          from the render endpoint's `features`. It bypassed the sender
+          cache, so it must bypass the receiver cache as well; inserting
+          it would evict P1 entries that the sender still believes are
+          cached, causing a later `MultiModalCacheMissError`.
+
+                                  *vllm.multimodal.inputs.MultiModalFlatField*
+
+MultiModalFlatField dataclass
+    Bases: `BaseMultiModalField`
+
+    Info: |vllm.multimodal.inputs.MultiModalFieldConfig.flat|
+    |vllm.multimodal.inputs.MultiModalFieldConfig.flat_from_sizes|
+
+                                 *vllm.multimodal.inputs.MultiModalKwargsItem*
+
+MultiModalKwargsItem
+
+    Bases: `UserDict[str, MultiModalFieldElem]`
+
+    A dictionary of processed keyword arguments to pass to the model,
+    corresponding to a single item in `MultiModalDataItems`
+    https://docs.vllm.ai/en/latest/api/vllm/multimodal/parse/#vllm.multimodal.parse.MultiModalDataItems.
+
+    Methods: ~
+
+    dummy  Convenience class for testing.
+
+    dummy(nbytes=1) staticmethod
+    *vllm.multimodal.inputs.MultiModalKwargsItem.dummy*
+
+        Convenience class for testing.
+
+                                *vllm.multimodal.inputs.MultiModalKwargsItems*
+
+MultiModalKwargsItems
+
+    Bases: `UserDict[str, Sequence[_I]]`
+
+    A dictionary of processed multi-modal inputs by modality.
+
+    For example, given a processor that processes images into
+    `pixel_values` and `image_grid_thw`, and audios into
+    `input_audio_features`, a prompt with 2 images and 1 audio will be
+    processed into a `MultiModalKwargsItems` with the following
+    structure:
+
+    >python
+        MultiModalKwargsItems(
+            {
+                "image": [
+                    # For the first image
+                    MultiModalKwargsItem({"pixel_values": ..., "image_grid_thw": ...}),
+                    # For the second imgae
+                    MultiModalKwargsItem({"pixel_values": ..., "image_grid_thw": ...}),
+                ],
+                "audio": [
+                    # For the first audio
+                    MultiModalKwargsItem({"input_audio_features": ...}),
+                ],
+            }
+        )
+<
+
+    Unlike HF processing which returns all items in a single dictionary
+    with batched keyword arguments, we split up the items because some
+    of them may already be cached. Also, items from multiple requests
+    may be batched together to improve throughput, using the logic
+    defined by the |vllm.multimodal.inputs.BaseMultiModalField| for each
+    keyword argument.
+
+    Methods: ~
+
+    get_data  Construct a dictionary of keyword arguments to pass to the
+              model.
+
+    get_data(*, device=None, pin_memory=False)
+    *vllm.multimodal.inputs.MultiModalKwargsItems.get_data*
+
+        Construct a dictionary of keyword arguments to pass to the
+        model.
+
+                                *vllm.multimodal.inputs.MultiModalSharedField*
+
+MultiModalSharedField dataclass
+    Bases: `BaseMultiModalField`
+
+    Info: |vllm.multimodal.inputs.MultiModalFieldConfig.shared|
+
+                                     *vllm.multimodal.inputs.PlaceholderRange*
+
+PlaceholderRange dataclass
+    Placeholder location information for multi-modal data.
+
+    Example: Prompt: `AAAA BBBB What is in these images?`
+
+    Images A and B will have:
+
+    >text
+        A: PlaceholderRange(offset=0, length=4)
+        B: PlaceholderRange(offset=5, length=4)
+<
+
+    Methods: ~
+
+    extract_embeds_range         Extract the start and end indices of the
+                                 embedded region in prompt.
+    get_embeds_indices_in_range  Returns the starting and ending indices of
+                                 the embeddings of encoder outputs
+
+    Attributes: ~
+        is_embed (Tensor | None)
+            A boolean mask of shape `(length,)` indicating which positions
+
+        length (int)
+            The length of the placeholder.
+
+        offset (int)
+            The start index of the placeholder in the prompt.
+
+    is_embed = None class-attribute instance-attribute
+    *vllm.multimodal.inputs.PlaceholderRange.is_embed*
+
+        A boolean mask of shape `(length,)` indicating which positions
+        between `offset` and `offset + length` to assign embeddings to.
+
+    length instance-attribute
+    *vllm.multimodal.inputs.PlaceholderRange.length*
+        The length of the placeholder.
+
+    offset instance-attribute
+    *vllm.multimodal.inputs.PlaceholderRange.offset*
+        The start index of the placeholder in the prompt.
+
+    extract_embeds_range()
+    *vllm.multimodal.inputs.PlaceholderRange.extract_embeds_range*
+
+        Extract the start and end indices of the embedded region in
+        prompt.
+
+        For example, given `PlaceholderRange(offset=2, length=5)` and
+        `is_embed = [False, True, False, True, True]`, the output is
+        `[(1 + offset, 1 + offset), (3 + offset, 4 + offset)]`.
+
+        Returns: ~
+            list[tuple[int, int]]
+                A tuple `(start, end)` representing the start and end
+
+            list[tuple[int, int]]
+                indices (inclusive) of the embedded region.
+
+            list[tuple[int, int]]
+                Returns full placeholder range if `is_embed` is `None`.
+
+    get_embeds_indices_in_range(start_idx, end_idx)
+    *vllm.multimodal.inputs.PlaceholderRange.get_embeds_indices_in_range*
+
+        Returns the starting and ending indices of the embeddings of
+        encoder outputs in the range of [start_idx, end_idx) in the
+        placeholders.
+
+        For example, given: PlaceholderRange(offset=2, length=5,
+        is_embed=[False, True, False, True, True])
+
+        If start_idx=3 and end_idx=5, the output is (1, 3) because we
+        want to get the second and the third embeddings from the encoder
+        output.
+
+                                     *vllm.multimodal.inputs.VisionChunkImage*
+
+VisionChunkImage
+
+    Bases: `TypedDict`
+
+    Represents an image wrapped as a vision chunk.
+
+                                     *vllm.multimodal.inputs.VisionChunkVideo*
+
+VisionChunkVideo
+
+    Bases: `TypedDict`
+
+    Represents a video chunk with metadata.
+
+                                *vllm.multimodal.inputs.batched_tensors_equal*
+
+batched_tensors_equal(a, b)
+
+    Equality check between |vllm.multimodal.inputs.BatchedTensorInputs|
+    objects.
+
+                                 *vllm.multimodal.inputs.nested_tensors_equal*
+
+nested_tensors_equal(a, b, check_dtype=True)
+
+    Equality check between |vllm.multimodal.inputs.NestedTensors|
+    objects.
+
+    If `check_dtype` is `True`, the tensors must have the same dtype.
+
+----------------------------------------------------------------------------
+                                                     *vllm-vllm-outputs-index*
+
+vllm.outputs
+
+Classes: ~
+
+ClassificationOutput  The output data of one classification output of a
+                      request.
+CompletionOutput      The output data of one completion output of a request.
+EmbeddingOutput       The output data of one embedding output of a request.
+PoolingOutput         The output data of one pooling output of a request.
+PoolingRequestOutput  The output data of a pooling request to the LLM.
+RequestError          A request-level error that does not mark the engine as
+                      unhealthy.
+RequestOutput         The output data of a completion request to the LLM.
+SamplingMask          Per-token sampling support sets aligned with completion
+                      token IDs.
+ScoringOutput         The output data of one scoring output of a request.
+WeightVersionSpan     Output tokens `[start, end)` were sampled by weights
+                      labelled `version`.
+
+                                           *vllm.outputs.ClassificationOutput*
+
+ClassificationOutput dataclass
+    The output data of one classification output of a request.
+
+    Parameters: ~
+        probs (list[float])
+            The probability vector, which is a list of floats. Its
+            length depends on the number of classes.
+
+                                                       *vllm.CompletionOutput*
+                                               *vllm.outputs.CompletionOutput*
+
+CompletionOutput  dataclass
+    The output data of one completion output of a request.
+
+    Parameters: ~
+        index (int)
+            The index of the output in the request.
+
+        text (str)
+            The generated output text.
+
+        token_ids (Sequence[int])
+            The token IDs of the generated output text.
+
+        cumulative_logprob (float | None)
+            The cumulative log probability of the generated output text.
+
+        logprobs (SampleLogprobs | None)
+            The log probabilities of the top probability words at each
+            position if the logprobs are requested.
+
+        sampling_mask (SamplingMask | None, default: None)
+            The post-processing token support set for each generated
+            token, if requested.
+
+        finish_reason (str | None, default: None)
+            The reason why the sequence is finished.
+
+        stop_reason (int | str | None, default: None)
+            The stop string or token id that caused the completion to
+            stop, None if the completion finished for some other reason
+            including encountering the EOS token.
+
+        lora_request (LoRARequest | None, default: None)
+            The LoRA request that was used to generate the output.
+
+        spec_decode_metrics (RequestSpecDecodeMetrics | None, default:
+        None)
+            Per-sequence speculative-decoding acceptance metrics,
+            populated on finish when speculative decoding ran and
+            `--per-request-spec-decode-metrics` is enabled; None
+            otherwise. Surfaced in the response as
+            `metrics.speculative_decoding` for single-sequence
+            (`n == 1`) requests.
+
+        weight_versions (list[WeightVersionSpan] | None, default: None)
+            Contiguous weight version spans over output-token indexes.
+            Set on the final output only.
+
+        aux_objects (list[tuple[str, int, int]] | None, default: None)
+            With `AuxOutputConfig.object_key_prefix` set,
+            `(key, start, end)`: positions `[start, end)` are the first
+            rows of object `key`. Final output only.
+
+                                                *vllm.outputs.EmbeddingOutput*
+
+EmbeddingOutput  dataclass
+    The output data of one embedding output of a request.
+
+    Parameters: ~
+        embedding (list[float])
+            The embedding vector, which is a list of floats. Its length
+            depends on the hidden dimension of the model.
+
+                                                  *vllm.outputs.PoolingOutput*
+
+PoolingOutput  dataclass
+    The output data of one pooling output of a request.
+
+    Parameters: ~
+        data (Tensor)
+            The extracted hidden states.
+
+                                           *vllm.outputs.PoolingRequestOutput*
+
+PoolingRequestOutput
+
+    Bases: `Generic[_O]`
+
+    The output data of a pooling request to the LLM.
+
+    Parameters: ~
+        request_id (str)
+            A unique identifier for the pooling request.
+
+        outputs (PoolingOutput)
+            The pooling results for the given input.
+
+        prompt_token_ids (list[int])
+            A list of token IDs used in the prompt.
+
+        num_cached_tokens (int)
+            The number of tokens with prefix cache hit.
+
+        finished (bool)
+            A flag indicating whether the pooling is completed.
+
+        error (RequestError | None, default: None)
+            Structured request-level error information, if the request
+            failed.
+
+        late_chunking (LateChunkingMetadata | None, default: None)
+            Token and source ranges for fixed-length late chunking.
+
+                                                   *vllm.outputs.RequestError*
+
+RequestError  dataclass
+    A request-level error that does not mark the engine as unhealthy.
+
+                                                          *vllm.RequestOutput*
+                                                  *vllm.outputs.RequestOutput*
+
+RequestOutput
+
+    The output data of a completion request to the LLM.
+
+    Parameters: ~
+        request_id (str)
+            The unique ID of the request.
+
+        prompt (str | None)
+            The prompt string of the request. For encoder/decoder
+            models, this is the decoder input prompt.
+
+        prompt_token_ids (list[int] | None)
+            The token IDs of the prompt. For encoder/decoder models,
+            this is the decoder input prompt token ids.
+
+        prompt_logprobs (PromptLogprobs | None)
+            The log probabilities to return per prompt token.
+
+        prompt_token_id_logprobs (ndarray | None, default: None)
+            Logprobs of prompt_logprob_token_ids, shaped [prompt_len - 1
+            - prompt_logprob_start, num_ids]; row i holds the logprobs
+            of its own IDs as predictions of prompt token
+            prompt_logprob_start + i + 1, with -inf in padded columns.
+
+        outputs (list[CompletionOutput])
+            The output sequences of the request.
+
+        finished (bool)
+            Whether the whole request is finished.
+
+        metrics (RequestStateStats | None, default: None)
+            Metrics associated with the request.
+
+        lora_request (LoRARequest | None, default: None)
+            The LoRA request that was used to generate the output.
+
+        encoder_prompt (str | None, default: None)
+            The encoder prompt string of the request. None if
+            decoder-only.
+
+        encoder_prompt_token_ids (list[int] | None, default: None)
+            The token IDs of the encoder prompt. None if decoder-only.
+
+        num_cached_tokens (int | None, default: None)
+            The number of tokens with prefix cache hit.
+
+        num_cache_creation_tokens (int | None, default: None)
+            Prompt tokens currently counted as local prefix-cache writes
+            for this request.
+
+        kv_transfer_params (dict[str, Any] | None, default: None)
+            The params for remote K/V transfer.
+
+        ec_transfer_params (dict[str, Any] | None, default: None)
+            The params for remote encoder-cache transfer.
+
+    Methods: ~
+
+    add  Merge subsequent RequestOutput into this one
+
+                                                      *vllm.RequestOutput.add*
+    add(next_output, aggregate)
+    *vllm.outputs.RequestOutput.add*
+
+        Merge subsequent RequestOutput into this one
+
+                                                   *vllm.outputs.SamplingMask*
+
+SamplingMask  dataclass
+    Per-token sampling support sets aligned with completion token IDs.
+
+    Each inner list contains the vocabulary token IDs that survived
+    top-k / top-p / min-p filtering for the corresponding generated
+    token.
+
+                                                  *vllm.outputs.ScoringOutput*
+
+ScoringOutput  dataclass
+    The output data of one scoring output of a request.
+
+    Parameters: ~
+        score (float)
+            The similarity score, which is a scalar value.
+
+                                              *vllm.outputs.WeightVersionSpan*
+
+WeightVersionSpan  dataclass
+    Output tokens `[start, end)` were sampled by weights labelled
+    `version`.
+
+----------------------------------------------------------------------------
+                                              *vllm-vllm-pooling_params-index*
+
+vllm.pooling_params
+
+Classes: ~
+
+LateChunkingParams     Fixed-length mean pooling before the token embedding
+                       head.
+LateInteractionParams  Metadata for worker-side late-interaction scoring.
+PoolingParams          API parameters for pooling models.
+
+                                      *vllm.pooling_params.LateChunkingParams*
+
+LateChunkingParams
+
+    Bases: `Struct`
+
+    Fixed-length mean pooling before the token embedding head.
+
+    Requests recompute all prompt tokens, bypassing prefix cache reads.
+    Special tokens count toward chunk boundaries and are included in
+    chunk means, including the BOS token normally filtered from BGE-M3
+    token embeddings.
+
+    Attributes: ~
+        chunk_size (int)
+            Tokens per chunk, as an integer in [1, 2**63 - 1].
+
+                                   *vllm.pooling_params.LateInteractionParams*
+
+LateInteractionParams
+
+    Bases: `Struct`
+
+    Metadata for worker-side late-interaction scoring.
+
+    Attributes: ~
+        mode (str)
+            - "cache_query": cache query token embeddings - "score_doc": score
+            a document against a cached query.
+
+        query_key (str)
+            stable key used for both DP routing and worker cache lookup.
+
+        query_uses (int | None)
+            expected number of document requests
+
+                                                          *vllm.PoolingParams*
+                                           *vllm.pooling_params.PoolingParams*
+
+PoolingParams
+
+    Bases: `Struct`
+
+    API parameters for pooling models.
+
+    Attributes: ~
+        use_activation (bool | None)
+            Whether to apply activation function to the pooler outputs. `None`
+            uses the pooler's default, which is `True` in most cases.
+
+        dimensions (int | None)
+            Reduce the dimensions of embeddings if model support matryoshka
+            representation.
+
+        late_chunking_params (LateChunkingParams | None)
+            Mean-pool contextual token states into fixed-size chunks for the
+            token embedding task.
+
+    Methods: ~
+
+    clone  Returns a deep copy of the PoolingParams instance.
+
+                                     *vllm.PoolingParams.late_chunking_params*
+    late_chunking_params = None class-attribute instance-attribute
+    *vllm.pooling_params.PoolingParams.late_chunking_params*
+
+        Mean-pool contextual tokens into fixed-size chunks for
+        `token_embed`.
+
+                                                    *vllm.PoolingParams.clone*
+    clone()
+    *vllm.pooling_params.PoolingParams.clone*
+
+        Returns a deep copy of the PoolingParams instance.
+
+----------------------------------------------------------------------------
+                                             *vllm-vllm-sampling_params-index*
+
+vllm.sampling_params
+
+Sampling parameters for text generation.
+
+Classes: ~
+
+BeamSearchParams           Beam search parameters for text generation.
+RepetitionDetectionParams  Parameters for detecting repetitive N-gram patterns
+                           in output tokens.
+SamplingParams             Sampling parameters for text generation.
+StructuredOutputsParams
+
+Functions: ~
+
+check_json_nesting              Reject a JSON schema nested more than
+                                `MAX_STRUCTURED_OUTPUT_JSON_NESTING`
+validate_thinking_token_budget  Validate `thinking_token_budget`; return
+                                `None` if unset.
+
+Attributes: ~
+    MAX_LOGPROB_TOKEN_IDS
+        Upper bound on `SamplingParams.logprob_token_ids` list length. Must
+        match
+
+    MAX_STRUCTURED_OUTPUT_JSON_NESTING
+        Upper bound on nested objects and arrays in a structured-output JSON
+        schema
+
+    STRUCTURAL_TAG_WRAPPER_NESTING
+        Extra nesting allowed for a structural tag, which wraps its JSON
+        schemas in
+
+                                  *vllm.sampling_params.MAX_LOGPROB_TOKEN_IDS*
+
+MAX_LOGPROB_TOKEN_IDS = 256 module-attribute
+
+    Upper bound on `SamplingParams.logprob_token_ids` list length. Must
+    match the per-request row width allocated by the sampler's
+    `LogprobTokenIdsState`.
+
+                     *vllm.sampling_params.MAX_STRUCTURED_OUTPUT_JSON_NESTING*
+
+MAX_STRUCTURED_OUTPUT_JSON_NESTING = 64 module-attribute
+
+    Upper bound on nested objects and arrays in a structured-output JSON
+    schema or structural tag. Grammar conversion runs on the API server
+    and its cost grows steeply with nesting. OpenAI allows 10 levels of
+    schema nesting.
+
+                         *vllm.sampling_params.STRUCTURAL_TAG_WRAPPER_NESTING*
+
+STRUCTURAL_TAG_WRAPPER_NESTING = 16 module-attribute
+
+    Extra nesting allowed for a structural tag, which wraps its JSON
+    schemas in tag structure (up to 15 levels for tool-call tags
+    generated by tool parsers).
+
+                                       *vllm.sampling_params.BeamSearchParams*
+
+BeamSearchParams
+
+    Bases: `Struct`
+
+    Beam search parameters for text generation.
+
+    Attributes: ~
+        length_penalty (float)
+            Exponent on the number of generated tokens (including a final EOS)
+            that
+
+    length_penalty = 1.0 class-attribute instance-attribute
+    *vllm.sampling_params.BeamSearchParams.length_penalty*
+
+        Exponent on the number of generated tokens (including a final
+        EOS) that normalizes a beam's cumulative log-probability when
+        ranking beams, as in Transformers. Values above 0 favor longer
+        beams, below 0 shorter ones.
+
+                              *vllm.sampling_params.RepetitionDetectionParams*
+
+RepetitionDetectionParams
+
+    Parameters for detecting repetitive N-gram patterns in output
+    tokens.
+
+    Attributes: ~
+        max_pattern_size (int)
+            Maximum size of N-gram pattern to detect for sequence repetition.
+
+        min_count (int)
+            Minimum number of times an N-gram pattern must repeat to trigger
+
+        min_pattern_size (int)
+            Minimum N-gram pattern size to check for sequence repetition.
+
+    max_pattern_size = 0 class-attribute instance-attribute
+    *vllm.sampling_params.RepetitionDetectionParams.max_pattern_size*
+
+        Maximum size of N-gram pattern to detect for sequence
+        repetition. Set to 0 to disable. Must be used together with
+        min_count.
+
+    min_count = 0 class-attribute instance-attribute
+    *vllm.sampling_params.RepetitionDetectionParams.min_count*
+
+        Minimum number of times an N-gram pattern must repeat to trigger
+        detection. Must be >= 2. Example: 3 for detecting a phrase
+        repeated 3 times. Must be used together with max_pattern_size.
+
+    min_pattern_size = 0 class-attribute instance-attribute
+    *vllm.sampling_params.RepetitionDetectionParams.min_pattern_size*
+
+        Minimum N-gram pattern size to check for sequence repetition. If
+        set to 0, it defaults to 1. Must be <= max_pattern_size.
+
+                                                         *vllm.SamplingParams*
+                                         *vllm.sampling_params.SamplingParams*
+
+SamplingParams
+
+    Bases: `PydanticMsgspecMixin`, `Struct`
+
+    Sampling parameters for text generation.
+
+    Overall, we follow the sampling parameters from the OpenAI text
+    completion API
+    (https://platform.openai.com/docs/api-reference/completions/create).
+    In addition, we support beam search, which is not supported by
+    OpenAI.
+
+    Methods: ~
+
+    clone                          If skip_clone is True, uses shallow copy
+                                   instead of deep copy.
+    for_sampler_warmup             Set parameters to exercise all sampler
+                                   logic.
+    update_from_generation_config  Update if there are non-default values from
+                                   generation_config.
+
+    Attributes: ~
+        allowed_token_ids (list[int] | None)
+            If provided, the engine will construct a logits processor which
+            only
+
+        aux_output_end (int | None)
+            Store only the auxiliary rows of `[aux_output_start or 0,
+
+        aux_output_start (int | None)
+            First absolute token position to list from the auxiliary object
+            store.
+
+        bad_words (list[str] | None)
+            Words that are not allowed to be generated. More precisely, only
+            the
+
+        detokenize (bool)
+            Whether to detokenize the output.
+
+        extra_args (dict[str, Any] | None)
+            Arbitrary additional args, that can be used by custom sampling
+
+        flat_logprobs (bool)
+            Whether to return logprobs in flatten format (i.e. FlatLogprob)
+
+        frequency_penalty (float)
+            Penalizes new tokens based on their frequency in the generated
+            text so
+
+        ignore_eos (bool)
+            Whether to ignore the EOS token and continue generating
+
+        include_stop_str_in_output (bool)
+            Whether to include the stop strings in output text.
+
+        logit_bias (dict[int, float] | None)
+            If provided, the engine will construct a logits processor that
+            applies
+
+        logprob_token_ids (list[int] | None)
+            Specific token IDs to return logprobs for. More efficient than
+
+        logprobs (int | None)
+            Number of log probabilities to return per output token. When set
+            to
+
+        max_tokens (int | None)
+            Maximum number of tokens to generate per output sequence.
+
+        min_p (float)
+            Represents the minimum probability for a token to be considered,
+
+        min_tokens (int)
+            Minimum number of tokens to generate per output sequence before
+            EOS or
+
+        n (int)
+            Number of outputs to return for the given prompt request.
+
+        num_logprobs (int | None)
+            Number of sample logprobs to return per output token, or `None` if
+
+        presence_penalty (float)
+            Penalizes new tokens based on whether they appear in the generated
+            text
+
+        prompt_logprob_start (int | None)
+            First causal prompt row to score with prompt_logprobs and
+
+        prompt_logprob_token_ids (Annotated[ndarray, GetPydanticSchema(lambda
+            _, h: h(list[list[StrictInt]]))] | None)
+            Token IDs to score per causal prompt row: an integer array of
+            shape
+
+        prompt_logprobs (int | None)
+            Number of log probabilities to return per prompt token.
+
+        repetition_detection (RepetitionDetectionParams | None)
+            Parameters for detecting repetitive N-gram patterns in output
+            tokens.
+
+        repetition_penalty (float)
+            Penalizes new tokens based on whether they appear in the prompt
+            and the
+
+        routed_experts_prompt_start (int)
+            When enable_return_routed_experts is active, skip the first
+
+        seed (int | None)
+            Random seed to use for the generation.
+
+        skip_clone (bool)
+            Internal flag indicating that this SamplingParams instance is safe
+            to
+
+        skip_special_tokens (bool)
+            Whether to skip special tokens in the output.
+
+        spaces_between_special_tokens (bool)
+            Whether to add spaces between special tokens in the output.
+
+        stop (str | list[str] | None)
+            String(s) that stop the generation when they are generated. The
+            returned
+
+        stop_token_ids (list[int] | None)
+            Token IDs that stop the generation when they are generated. The
+            returned
+
+        stream_interval (int | None)
+            Number of newly generated tokens to batch into each streamed
+
+        structured_outputs (StructuredOutputsParams | None)
+            Parameters for configuring structured outputs.
+
+        temperature (float)
+            Controls the randomness of the sampling. Lower values make the
+            model
+
+        thinking_token_budget (int | None)
+            Maximum number of tokens allowed for thinking operations.
+
+        top_k (int)
+            Controls the number of top tokens to consider. Set to 0 (or -1) to
+
+        top_p (float)
+            Controls the cumulative probability of the top tokens to consider.
+            Must
+
+        trace_decode_token_ids (list[int] | None)
+            If provided, forces the engine to emit this predetermined sequence
+            of
+
+        watermarking (bool | None)
+            Whether to apply the engine's configured watermark to this
+            request.
+
+                                       *vllm.SamplingParams.allowed_token_ids*
+    allowed_token_ids = None class-attribute instance-attribute
+    *vllm.sampling_params.SamplingParams.allowed_token_ids*
+
+        If provided, the engine will construct a logits processor which
+        only retains scores for the given token ids.
+
+                                          *vllm.SamplingParams.aux_output_end*
+    aux_output_end = None class-attribute instance-attribute
+    *vllm.sampling_params.SamplingParams.aux_output_end*
+
+        Store only the auxiliary rows of
+        `[aux_output_start or 0, aux_output_end)`, in objects private to
+        this request. `None` stores every row and 0 stores none.
+
+                                        *vllm.SamplingParams.aux_output_start*
+    aux_output_start = None class-attribute instance-attribute
+    *vllm.sampling_params.SamplingParams.aux_output_start*
+
+        First absolute token position to list from the auxiliary object
+        store. Overrides `routed_experts_prompt_start`. Rows before it
+        are still stored unless `aux_output_end` is set.
+
+                                               *vllm.SamplingParams.bad_words*
+    bad_words = None class-attribute instance-attribute
+    *vllm.sampling_params.SamplingParams.bad_words*
+
+        Words that are not allowed to be generated. More precisely, only
+        the last token of a corresponding token sequence is not allowed
+        when the next generated token can complete the sequence.
+
+                                              *vllm.SamplingParams.detokenize*
+    detokenize = True class-attribute instance-attribute
+    *vllm.sampling_params.SamplingParams.detokenize*
+
+        Whether to detokenize the output.
+
+                                              *vllm.SamplingParams.extra_args*
+    extra_args = None class-attribute instance-attribute
+    *vllm.sampling_params.SamplingParams.extra_args*
+
+        Arbitrary additional args, that can be used by custom sampling
+        implementations, plugins, etc. Not used by any in-tree sampling
+        implementations.
+
+                                           *vllm.SamplingParams.flat_logprobs*
+    flat_logprobs = False class-attribute instance-attribute
+    *vllm.sampling_params.SamplingParams.flat_logprobs*
+
+        Whether to return logprobs in flatten format (i.e. FlatLogprob)
+        for better performance. NOTE: GC costs of FlatLogprobs is
+        significantly smaller than list[dict[int, Logprob]]. After
+        enabled, PromptLogprobs and SampleLogprobs would populated as
+        FlatLogprobs.
+
+                                       *vllm.SamplingParams.frequency_penalty*
+    frequency_penalty = 0.0 class-attribute instance-attribute
+    *vllm.sampling_params.SamplingParams.frequency_penalty*
+
+        Penalizes new tokens based on their frequency in the generated
+        text so far. Values > 0 encourage the model to use new tokens,
+        while values < 0 encourage the model to repeat tokens.
+
+                                              *vllm.SamplingParams.ignore_eos*
+    ignore_eos = False class-attribute instance-attribute
+    *vllm.sampling_params.SamplingParams.ignore_eos*
+
+        Whether to ignore the EOS token and continue generating tokens
+        after the EOS token is generated.
+
+                              *vllm.SamplingParams.include_stop_str_in_output*
+    include_stop_str_in_output = False class-attribute
+    instance-attribute
+    *vllm.sampling_params.SamplingParams.include_stop_str_in_output*
+        Whether to include the stop strings in output text.
+
+                                              *vllm.SamplingParams.logit_bias*
+    logit_bias = None class-attribute instance-attribute
+    *vllm.sampling_params.SamplingParams.logit_bias*
+
+        If provided, the engine will construct a logits processor that
+        applies these logit biases.
+
+                                       *vllm.SamplingParams.logprob_token_ids*
+    logprob_token_ids = None class-attribute instance-attribute
+    *vllm.sampling_params.SamplingParams.logprob_token_ids*
+
+        Specific token IDs to return logprobs for. More efficient than
+        logprobs=-1 when you only need logprobs for a small set of
+        tokens. When set, logprobs for exactly these token IDs will be
+        returned, in addition to the sampled token. This is useful for
+        scoring tasks where you want to compare probabilities of
+        specific label tokens.
+
+                                                *vllm.SamplingParams.logprobs*
+    logprobs = None class-attribute instance-attribute
+    *vllm.sampling_params.SamplingParams.logprobs*
+
+        Number of log probabilities to return per output token. When set
+        to `None`, no probability is returned. If set to a non-`None`
+        value, the result includes the log probabilities of the
+        specified number of most likely tokens, as well as the chosen
+        tokens. Note that the implementation follows the OpenAI API: The
+        API will always return the log probability of the sampled token,
+        so there may be up to `logprobs+1` elements in the response.
+        When set to -1, return all `vocab_size` log probabilities.
+
+                                              *vllm.SamplingParams.max_tokens*
+    max_tokens = 16 class-attribute instance-attribute
+    *vllm.sampling_params.SamplingParams.max_tokens*
+
+        Maximum number of tokens to generate per output sequence.
+
+                                                   *vllm.SamplingParams.min_p*
+    min_p = 0.0 class-attribute instance-attribute
+    *vllm.sampling_params.SamplingParams.min_p*
+
+        Represents the minimum probability for a token to be considered,
+        relative to the probability of the most likely token. Must be in
+        [0, 1]. Set to 0 to disable this.
+
+                                              *vllm.SamplingParams.min_tokens*
+    min_tokens = 0 class-attribute instance-attribute
+    *vllm.sampling_params.SamplingParams.min_tokens*
+
+        Minimum number of tokens to generate per output sequence before
+        EOS or `stop_token_ids` can be generated
+
+                                                       *vllm.SamplingParams.n*
+    n = 1 class-attribute instance-attribute
+    *vllm.sampling_params.SamplingParams.n*
+
+        Number of outputs to return for the given prompt request.
+
+        The maximum allowed value is controlled by the
+        `VLLM_MAX_N_SEQUENCES` environment variable (default: 16384).
+
+          NOTE: ~
+
+          `AsyncLLM` streams outputs by default. When `n > 1`, all `n`
+          outputs are generated and streamed cumulatively per request.
+          To see all `n` outputs upon completion, use
+          `output_kind=RequestOutputKind.FINAL_ONLY` in
+          `SamplingParams`.
+
+                                            *vllm.SamplingParams.num_logprobs*
+    num_logprobs property
+    *vllm.sampling_params.SamplingParams.num_logprobs*
+        Number of sample logprobs to return per output token, or `None`
+        if no sample logprobs were requested. Takes `logprob_token_ids`
+        into account: when `logprobs` is unset but `logprob_token_ids`
+        is set, returns `len(logprob_token_ids)`.
+
+                                        *vllm.SamplingParams.presence_penalty*
+    presence_penalty = 0.0 class-attribute instance-attribute
+    *vllm.sampling_params.SamplingParams.presence_penalty*
+
+        Penalizes new tokens based on whether they appear in the
+        generated text so far. Values > 0 encourage the model to use new
+        tokens, while values < 0 encourage the model to repeat tokens.
+
+                                    *vllm.SamplingParams.prompt_logprob_start*
+    prompt_logprob_start = None class-attribute instance-attribute
+    *vllm.sampling_params.SamplingParams.prompt_logprob_start*
+
+        First causal prompt row to score with prompt_logprobs and
+        prompt_logprob_token_ids; defaults to the first row. Earlier
+        prompt positions get None prompt logprobs. Set
+        skip_reading_prefix_cache=False to reuse local cached rows
+        before it.
+
+                                *vllm.SamplingParams.prompt_logprob_token_ids*
+    prompt_logprob_token_ids = None class-attribute
+    instance-attribute
+    *vllm.sampling_params.SamplingParams.prompt_logprob_token_ids*
+        Token IDs to score per causal prompt row: an integer array of
+        shape [num_rows, num_ids] or nested lists; -1 entries (padding)
+        score -inf. Row i scores its IDs as predictions of prompt token
+        prompt_logprob_start + i + 1, so the last prompt row is
+        excluded. See
+        docs/training/rollout_artifacts/prompt_token_id_logprobs.md.
+
+                                         *vllm.SamplingParams.prompt_logprobs*
+    prompt_logprobs = None class-attribute instance-attribute
+    *vllm.sampling_params.SamplingParams.prompt_logprobs*
+
+        Number of log probabilities to return per prompt token. When set
+        to -1, return all `vocab_size` log probabilities. On GPU,
+        multimodal placeholder tokens outside the model's output
+        vocabulary retain their token IDs with score `-inf` and rank
+        `vocab_size + 1`, including in logits modes.
+
+                                    *vllm.SamplingParams.repetition_detection*
+    repetition_detection = None class-attribute instance-attribute
+    *vllm.sampling_params.SamplingParams.repetition_detection*
+
+        Parameters for detecting repetitive N-gram patterns in output
+        tokens. If such repetition is detected, generation will be ended
+        early. LLMs can sometimes generate repetitive, unhelpful token
+        patterns, stopping only when they hit the maximum output length
+        (e.g. 'abcdabcdabcd...' or '\emoji \emoji \emoji ...'). This
+        feature can detect such behavior and terminate early, saving
+        time and tokens.
+
+                                      *vllm.SamplingParams.repetition_penalty*
+    repetition_penalty = 1.0 class-attribute instance-attribute
+    *vllm.sampling_params.SamplingParams.repetition_penalty*
+
+        Penalizes new tokens based on whether they appear in the prompt
+        and the generated text so far. Values > 1 encourage the model to
+        use new tokens, while values < 1 encourage the model to repeat
+        tokens.
+
+                             *vllm.SamplingParams.routed_experts_prompt_start*
+    routed_experts_prompt_start = 0 class-attribute
+    instance-attribute
+    *vllm.sampling_params.SamplingParams.routed_experts_prompt_start*
+        When enable_return_routed_experts is active, skip the first
+        routed_experts_prompt_start prompt tokens from the returned
+        routing data. In multi-turn agent scenarios, set this to the
+        length of the already-returned prefix to avoid duplicating
+        routing for prompt tokens covered by earlier turns. Default 0
+        returns routing for all prompt tokens.
+
+                                                    *vllm.SamplingParams.seed*
+    seed = None class-attribute instance-attribute
+    *vllm.sampling_params.SamplingParams.seed*
+
+        Random seed to use for the generation.
+
+                                              *vllm.SamplingParams.skip_clone*
+    skip_clone = False class-attribute instance-attribute
+    *vllm.sampling_params.SamplingParams.skip_clone*
+
+        Internal flag indicating that this SamplingParams instance is
+        safe to reuse without cloning. When True, clone() will return
+        self without performing a deep copy. This should only be set
+        when the params object is guaranteed to be dedicated to a single
+        request and won't be modified in ways that would affect other
+        uses.
+
+                                     *vllm.SamplingParams.skip_special_tokens*
+    skip_special_tokens = True class-attribute instance-attribute
+    *vllm.sampling_params.SamplingParams.skip_special_tokens*
+
+        Whether to skip special tokens in the output.
+
+                           *vllm.SamplingParams.spaces_between_special_tokens*
+    spaces_between_special_tokens = True class-attribute
+    instance-attribute
+    *vllm.sampling_params.SamplingParams.spaces_between_special_tokens*
+        Whether to add spaces between special tokens in the output.
+
+                                                    *vllm.SamplingParams.stop*
+    stop = None class-attribute instance-attribute
+    *vllm.sampling_params.SamplingParams.stop*
+
+        String(s) that stop the generation when they are generated. The
+        returned output will not contain the stop strings. Requires a
+        tokenizer.
+
+                                          *vllm.SamplingParams.stop_token_ids*
+    stop_token_ids = None class-attribute instance-attribute
+    *vllm.sampling_params.SamplingParams.stop_token_ids*
+
+        Token IDs that stop the generation when they are generated. The
+        returned output will contain the stop tokens unless the stop
+        tokens are special tokens.
+
+                                         *vllm.SamplingParams.stream_interval*
+    stream_interval = None class-attribute instance-attribute
+    *vllm.sampling_params.SamplingParams.stream_interval*
+
+        Number of newly generated tokens to batch into each streamed
+        `RequestOutput`. Raises the interval above the engine-level
+        `--stream-interval`. Values below engine setting are clamped up
+        to it. The first and final outputs are always emitted
+        immediately.
+
+                                      *vllm.SamplingParams.structured_outputs*
+    structured_outputs = None class-attribute instance-attribute
+    *vllm.sampling_params.SamplingParams.structured_outputs*
+
+        Parameters for configuring structured outputs.
+
+                                             *vllm.SamplingParams.temperature*
+    temperature = 1.0 class-attribute instance-attribute
+    *vllm.sampling_params.SamplingParams.temperature*
+
+        Controls the randomness of the sampling. Lower values make the
+        model more deterministic, while higher values make the model
+        more random. Zero means greedy sampling.
+
+                                   *vllm.SamplingParams.thinking_token_budget*
+    thinking_token_budget = None class-attribute
+    instance-attribute
+    *vllm.sampling_params.SamplingParams.thinking_token_budget*
+        Maximum number of tokens allowed for thinking operations.
+
+                                                   *vllm.SamplingParams.top_k*
+    top_k = 0 class-attribute instance-attribute
+    *vllm.sampling_params.SamplingParams.top_k*
+
+        Controls the number of top tokens to consider. Set to 0 (or -1)
+        to consider all tokens.
+
+                                                   *vllm.SamplingParams.top_p*
+    top_p = 1.0 class-attribute instance-attribute
+    *vllm.sampling_params.SamplingParams.top_p*
+
+        Controls the cumulative probability of the top tokens to
+        consider. Must be in (0, 1]. Set to 1 to consider all tokens.
+
+                                  *vllm.SamplingParams.trace_decode_token_ids*
+    trace_decode_token_ids = None class-attribute
+    instance-attribute
+    *vllm.sampling_params.SamplingParams.trace_decode_token_ids*
+        If provided, forces the engine to emit this predetermined
+        sequence of token IDs during decoding instead of sampling
+        randomly. Real logprobs are still computed. Conflict checking is
+        performed at the engine level.
+
+                                            *vllm.SamplingParams.watermarking*
+    watermarking = None class-attribute instance-attribute
+    *vllm.sampling_params.SamplingParams.watermarking*
+
+        Whether to apply the engine's configured watermark to this
+        request. `None` defaults to enabled.
+
+                                                   *vllm.SamplingParams.clone*
+    clone()
+    *vllm.sampling_params.SamplingParams.clone*
+
+        If skip_clone is True, uses shallow copy instead of deep copy.
+
+                                      *vllm.SamplingParams.for_sampler_warmup*
+    for_sampler_warmup() staticmethod
+    *vllm.sampling_params.SamplingParams.for_sampler_warmup*
+
+        Set parameters to exercise all sampler logic.
+
+                           *vllm.SamplingParams.update_from_generation_config*
+    update_from_generation_config(generation_config, eos_token_id=None)
+    *vllm.sampling_params.SamplingParams.update_from_generation_config*
+
+        Update if there are non-default values from generation_config.
+
+                                *vllm.sampling_params.StructuredOutputsParams*
+
+StructuredOutputsParams
+
+    Methods: ~
+
+    all_constraints_none              Returns True if all structured-output
+                                      constraint fields are None.
+    all_non_structural_tag_constraints_none  Returns True if all structured-output
+                                      constraint fields are None.
+
+    all_constraints_none()
+    *vllm.sampling_params.StructuredOutputsParams.all_constraints_none*
+
+        Returns True if all structured-output constraint fields are
+        None.
+
+    all_non_structural_tag_constraints_none()
+    *vllm.sampling_params.StructuredOutputsParams.all_non_structural_tag_constraints_none*
+
+        Returns True if all structured-output constraint fields are
+        None.
+
+                                     *vllm.sampling_params.check_json_nesting*
+
+check_json_nesting(spec, *, structural_tag=False)
+
+    Reject a JSON schema nested more than
+    `MAX_STRUCTURED_OUTPUT_JSON_NESTING` levels deep, or a structural
+    tag nested deeper than that plus `STRUCTURAL_TAG_WRAPPER_NESTING`.
+
+    Raises: ~
+        VLLMValidationError
+            If `spec` is nested too deeply.
+
+                         *vllm.sampling_params.validate_thinking_token_budget*
+
+validate_thinking_token_budget(value)
+
+    Validate `thinking_token_budget`; return `None` if unset.
+
+----------------------------------------------------------------------------
+                                                 *vllm-engine-async_llm-index*
+
+vllm.v1.engine.async_llm
+
+Classes: ~
+
+AsyncLLM          An asynchronous wrapper for the vLLM engine.
+InputStreamError  Wrapper for errors from the input stream generator.
+
+                                                               *vllm.AsyncLLM*
+                                           *vllm.v1.engine.async_llm.AsyncLLM*
+
+AsyncLLM
+
+    Bases: `EngineClient`
+
+    An asynchronous wrapper for the vLLM engine.
+
+    Methods: ~
+
+    __init__                          Create an AsyncLLM.
+    abort                             Abort RequestId in OutputProcessor and
+                                      EngineCore.
+    add_lora                          Load a new LoRA adapter into the engine
+                                      for future requests.
+    add_request                       Add new request to the AsyncLLM.
+    check_admission                   Reject the request if it would exceed
+                                      queue limits.
+    check_health_generate             Check that every EngineCore can run the
+                                      model.
+    collective_rpc                    Perform a collective RPC call to the
+                                      given path.
+    encode                            Main function called by the API server
+                                      to kick off a request
+    finish_weight_update              Finish the weight update and optionally
+                                      commit its version (idempotent).
+    from_engine_args                  Create an AsyncLLM from the EngineArgs.
+    generate                          Main function called by the API server
+                                      to kick off a request
+    get_weight_info                   Return the committed weight version and
+                                      weight update state.
+    get_weight_version                Return the latest committed weight
+                                      version.
+    handle_fault                      Send fault tolerance instruction to the
+                                      engine.
+    init_weight_transfer_engine       Initialize weight transfer for RL
+                                      training.
+    is_paused                         Return whether the engine is currently
+                                      paused.
+    list_loras                        List all registered adapters.
+    notify_kv_transfer_request_rejected  Submit a pre-aborted request so the
+                                      connector's request_finished
+    pause_generation                  Pause generation to allow model weight
+                                      updates.
+    pin_lora                          Prevent an adapter from being evicted.
+    remove_lora                       Remove an already loaded LoRA adapter.
+    resume_generation                 Resume generation after
+                                      `pause_generation`.
+    scale_elastic_ep                  Scale the elastic EP data parallel size.
+    shutdown                          Shutdown, cleaning up the background
+                                      proc and IPC.
+    shutdown_weight_transfer_engine   Release the trainer connection without
+                                      shutting down inference.
+    stage_weights                     Stage the next version on every worker
+                                      while the engine keeps serving.
+    start_draft_weight_update         Start a new weight update targeting the
+                                      speculative draft model.
+    start_weight_update               Start a new weight update.
+    update_weight_version             Set the weight version without updating
+                                      weights.
+    update_weights                    Batched weight update for RL training.
+    wait_for_requests_to_drain        Wait for all requests to be drained.
+
+                                                      *vllm.AsyncLLM.__init__*
+    __init__(vllm_config, executor_class, log_stats,
+        usage_context=UsageContext.ENGINE_CONTEXT,
+        mm_registry=MULTIMODAL_REGISTRY, log_requests=True,
+        start_engine_loop=True, stat_loggers=None,
+        aggregate_engine_logging=False, client_addresses=None, client_count=1,
+        client_index=0, profiler=None)
+    *vllm.v1.engine.async_llm.AsyncLLM.__init__*
+
+        Create an AsyncLLM.
+
+        Parameters: ~
+            vllm_config (VllmConfig)
+                global configuration.
+
+            executor_class (type[Executor])
+                an Executor impl, e.g. MultiprocExecutor.
+
+            log_stats (bool)
+                Whether to log stats.
+
+            usage_context (UsageContext, default: ENGINE_CONTEXT)
+                Usage context of the LLM.
+
+            mm_registry (MultiModalRegistry, default:
+            MULTIMODAL_REGISTRY)
+                Multi-modal registry.
+
+            log_requests (bool, default: True)
+                Whether to log requests.
+
+            start_engine_loop (bool, default: True)
+                Whether to start the engine loop.
+
+            client_addresses (dict[str, Any] | None, default: None)
+                ZMQ addresses of an externally launched engine, when not
+                launching one in-process.
+
+            client_count (int, default: 1)
+                Number of API-server clients sharing the engine.
+
+            client_index (int, default: 0)
+                Index of this client within `client_count`.
+
+            aggregate_engine_logging (bool, default: False)
+                Whether to aggregate per-engine logs into a single stat
+                logger.
+
+            stat_loggers (list[StatLoggerFactory] | None, default: None)
+                customized stat loggers for the engine. If not provided,
+                default stat loggers will be used. PLEASE BE AWARE THAT
+                STAT LOGGER IS NOT STABLE IN V1, AND ITS BASE CLASS
+                INTERFACE MIGHT CHANGE.
+
+            profiler (TorchProfilerWrapper | None, default: None)
+                Torch profiler wrapper used to trace the frontend.
+
+        Returns: ~
+            None
+                None
+
+                                                         *vllm.AsyncLLM.abort*
+    abort(request_id, internal=False) async
+    *vllm.v1.engine.async_llm.AsyncLLM.abort*
+
+        Abort RequestId in OutputProcessor and EngineCore.
+
+                                                      *vllm.AsyncLLM.add_lora*
+    add_lora(lora_request) async
+    *vllm.v1.engine.async_llm.AsyncLLM.add_lora*
+
+        Load a new LoRA adapter into the engine for future requests.
+
+                                                   *vllm.AsyncLLM.add_request*
+    add_request(request_id, prompt, params, arrival_time=None,
+        lora_request=None, tokenization_kwargs=None, trace_headers=None,
+        priority=0, data_parallel_rank=None, session_id=None,
+        prompt_text=None, reasoning_ended=None, reasoning_parser_kwargs=None,
+        kv_hints=None) async
+    *vllm.v1.engine.async_llm.AsyncLLM.add_request*
+
+        Add new request to the AsyncLLM.
+
+                                               *vllm.AsyncLLM.check_admission*
+    check_admission(n=1, request_id=None)
+    *vllm.v1.engine.async_llm.AsyncLLM.check_admission*
+
+        Reject the request if it would exceed queue limits.
+
+        Both limits return HTTP 503 (Service Unavailable) so that load
+        balancers and client SDKs retry on a different instance.
+
+        - `max_num_queued_reqs`: approximate global cap on the number of
+          unfinished requests (waiting + running). A request with
+          `n > 1` counts as `n` slots.
+        - `max_num_queued_tokens`: TTFT QoS --- cap on the total prompt
+          tokens of requests still in prefill.
+
+        Note: `get_num_queued_tokens` uses `prompt_len` for all
+        prefilling requests. Chunked prefill progress and prefix-cache
+        hits are not subtracted because the scheduler's
+        `num_computed_tokens` and `num_cached_tokens` are only
+        propagated to the API server after prefill completes. The
+        overestimation is conservative --- earlier rejection, preserving
+        TTFT targets.
+
+        Parameters: ~
+            n (int, default: 1)
+                Number of sequences the request will occupy.
+
+            request_id (str | None, default: None)
+                Request id, used for logging only.
+
+        Raises: ~
+            EngineFaultedError
+                If the engine has faulted and is awaiting FT recovery.
+
+            QueueOverflowError
+                If `max_num_queued_reqs` would be exceeded.
+
+            MaxQueuedTokensError
+                If `max_num_queued_tokens` would be exceeded.
+
+                                         *vllm.AsyncLLM.check_health_generate*
+    check_health_generate(timeout_s) async
+    *vllm.v1.engine.async_llm.AsyncLLM.check_health_generate*
+
+        Check that every EngineCore can run the model.
+
+        Each EngineCore reports whether it is sleeping or busy; an idle
+        one runs a forward probe.
+
+        Parameters: ~
+            timeout_s (float)
+                How long to wait for each EngineCore before reporting
+                `probe_timeout`.
+
+        Raises: ~
+            EngineDeadError
+                If the EngineCore is dead.
+
+            EngineUnhealthyError
+                If the engine is not ready. `reason` and `details`
+                describe why.
+
+                                                *vllm.AsyncLLM.collective_rpc*
+    collective_rpc(method, timeout=None, args=(), kwargs=None) async
+    *vllm.v1.engine.async_llm.AsyncLLM.collective_rpc*
+
+        Perform a collective RPC call to the given path.
+
+                                                        *vllm.AsyncLLM.encode*
+    encode(prompt, pooling_params, request_id, lora_request=None,
+        trace_headers=None, priority=0, tokenization_kwargs=None,
+        reasoning_ended=None) async
+    *vllm.v1.engine.async_llm.AsyncLLM.encode*
+
+        Main function called by the API server to kick off a request *
+        1) Making an AsyncStream corresponding to the Request. * 2)
+        Processing the Input. * 3) Adding the Request to the EngineCore
+        (separate process).
+
+        A separate output_handler loop runs in a background AsyncIO
+        task, pulling outputs from EngineCore and putting them into the
+        per-request AsyncStream.
+
+        The caller of generate() iterates the returned AsyncGenerator,
+        returning the RequestOutput back to the caller.
+
+                                          *vllm.AsyncLLM.finish_weight_update*
+    finish_weight_update(weight_version=None) async
+    *vllm.v1.engine.async_llm.AsyncLLM.finish_weight_update*
+
+        Finish the weight update and optionally commit its version
+        (idempotent).
+
+                                              *vllm.AsyncLLM.from_engine_args*
+    from_engine_args(engine_args, start_engine_loop=True,
+        usage_context=UsageContext.ENGINE_CONTEXT, stat_loggers=None)
+        classmethod
+    *vllm.v1.engine.async_llm.AsyncLLM.from_engine_args*
+        Create an AsyncLLM from the EngineArgs.
+
+                                                      *vllm.AsyncLLM.generate*
+    generate(prompt, sampling_params, request_id, *, prompt_text=None,
+        lora_request=None, tokenization_kwargs=None, trace_headers=None,
+        priority=0, data_parallel_rank=None, session_id=None, kv_hints=None,
+        reasoning_ended=None, reasoning_parser_kwargs=None) async
+    *vllm.v1.engine.async_llm.AsyncLLM.generate*
+
+        Main function called by the API server to kick off a request *
+        1) Making an AsyncStream corresponding to the Request. * 2)
+        Processing the Input. * 3) Adding the Request to the
+        Detokenizer. * 4) Adding the Request to the EngineCore (separate
+        process).
+
+        A separate output_handler loop runs in a background AsyncIO
+        task, pulling outputs from EngineCore and putting them into the
+        per-request AsyncStream.
+
+        The caller of generate() iterates the returned AsyncGenerator,
+        returning the RequestOutput back to the caller.
+
+          Note: ~
+
+          Passing a raw prompt string directly to this method is
+          deprecated. Advanced power-users can manually bypass the
+          raw-prompt fallback path using the Engine's underlying
+          Renderer pipeline:
+
+                from vllm.inputs import parse_model_prompt parsed =
+                parse_model_prompt(self.model_config, "Prompt text")
+                params = self.renderer.default_cmpl_tok_params
+                (engine_input,) = self.renderer.render_cmpl([parsed],
+                params) gen = self.generate(engine_input,
+                sampling_params, request_id)
+
+                                               *vllm.AsyncLLM.get_weight_info*
+    get_weight_info() async
+    *vllm.v1.engine.async_llm.AsyncLLM.get_weight_info*
+
+        Return the committed weight version and weight update state.
+
+                                            *vllm.AsyncLLM.get_weight_version*
+    get_weight_version() async
+    *vllm.v1.engine.async_llm.AsyncLLM.get_weight_version*
+
+        Return the latest committed weight version.
+
+                                                  *vllm.AsyncLLM.handle_fault*
+    handle_fault(fault_tolerance_request) async
+    *vllm.v1.engine.async_llm.AsyncLLM.handle_fault*
+
+        Send fault tolerance instruction to the engine.
+
+                                   *vllm.AsyncLLM.init_weight_transfer_engine*
+    init_weight_transfer_engine(request) async
+    *vllm.v1.engine.async_llm.AsyncLLM.init_weight_transfer_engine*
+
+        Initialize weight transfer for RL training.
+
+        Parameters: ~
+            request (WeightTransferInitRequest)
+                Weight transfer initialization request with
+                backend-specific info
+
+                                                     *vllm.AsyncLLM.is_paused*
+    is_paused() async
+    *vllm.v1.engine.async_llm.AsyncLLM.is_paused*
+
+        Return whether the engine is currently paused.
+
+                                                    *vllm.AsyncLLM.list_loras*
+    list_loras() async
+    *vllm.v1.engine.async_llm.AsyncLLM.list_loras*
+
+        List all registered adapters.
+
+                           *vllm.AsyncLLM.notify_kv_transfer_request_rejected*
+    notify_kv_transfer_request_rejected(request_id, kv_transfer_params, *,
+        data_parallel_rank=None) async
+    *vllm.v1.engine.async_llm.AsyncLLM.notify_kv_transfer_request_rejected*
+
+        Submit a pre-aborted request so the connector's request_finished
+        hook runs to free any pre-admission KV-transfer resources (e.g.
+        NIXL prefill blocks pinned on the P node).
+
+                                              *vllm.AsyncLLM.pause_generation*
+    pause_generation(*, mode='abort', clear_cache=True) async
+    *vllm.v1.engine.async_llm.AsyncLLM.pause_generation*
+
+        Pause generation to allow model weight updates.
+
+        Mode handling (abort / wait / keep) and cache clearing are done
+        in the engine, apart from the frontend multimodal processor
+        cache. In `abort` and `wait` mode, new requests are rejected
+        with `RetryableRequestError` from when the pause starts until
+        `resume_generation`; `keep` accepts and queues them.
+
+        Parameters: ~
+            mode (PauseMode, default: 'abort')
+                How to handle in-flight requests: - `"abort"`: Abort all
+                in-flight requests immediately (default). - `"wait"`:
+                Wait for in-flight requests to complete. - `"keep"`:
+                Freeze requests in queue; they resume on
+                `resume_generation`.
+
+            clear_cache (bool, default: True)
+                Whether to clear KV cache and prefix cache after
+                draining. Set to `False` to preserve cache for faster
+                resume. With `mode="keep"`, `clear_cache=True` preempts
+                the running requests, which are recomputed on resume,
+                and `clear_cache=False` leaves them in place. Either way
+                the multimodal processor cache is kept for the requests
+                still queued.
+
+                                                      *vllm.AsyncLLM.pin_lora*
+    pin_lora(lora_id) async
+    *vllm.v1.engine.async_llm.AsyncLLM.pin_lora*
+
+        Prevent an adapter from being evicted.
+
+                                                   *vllm.AsyncLLM.remove_lora*
+    remove_lora(lora_id) async
+    *vllm.v1.engine.async_llm.AsyncLLM.remove_lora*
+
+        Remove an already loaded LoRA adapter.
+
+                                             *vllm.AsyncLLM.resume_generation*
+    resume_generation() async
+    *vllm.v1.engine.async_llm.AsyncLLM.resume_generation*
+
+        Resume generation after `pause_generation`.
+
+                                              *vllm.AsyncLLM.scale_elastic_ep*
+    scale_elastic_ep(new_data_parallel_size, drain_timeout=300)
+    async
+    *vllm.v1.engine.async_llm.AsyncLLM.scale_elastic_ep*
+        Scale the elastic EP data parallel size.
+
+                                                      *vllm.AsyncLLM.shutdown*
+    shutdown(timeout=None)
+    *vllm.v1.engine.async_llm.AsyncLLM.shutdown*
+
+        Shutdown, cleaning up the background proc and IPC.
+
+                               *vllm.AsyncLLM.shutdown_weight_transfer_engine*
+    shutdown_weight_transfer_engine() async
+    *vllm.v1.engine.async_llm.AsyncLLM.shutdown_weight_transfer_engine*
+
+        Release the trainer connection without shutting down inference.
+
+                                                 *vllm.AsyncLLM.stage_weights*
+    stage_weights(request) async
+    *vllm.v1.engine.async_llm.AsyncLLM.stage_weights*
+
+        Stage the next version on every worker while the engine keeps
+        serving.
+
+        Returns once all workers have finished staging.
+
+                                     *vllm.AsyncLLM.start_draft_weight_update*
+    start_draft_weight_update() async
+    *vllm.v1.engine.async_llm.AsyncLLM.start_draft_weight_update*
+
+        Start a new weight update targeting the speculative draft model.
+
+                                           *vllm.AsyncLLM.start_weight_update*
+    start_weight_update() async
+    *vllm.v1.engine.async_llm.AsyncLLM.start_weight_update*
+
+        Start a new weight update.
+
+                                         *vllm.AsyncLLM.update_weight_version*
+    update_weight_version(new_version) async
+    *vllm.v1.engine.async_llm.AsyncLLM.update_weight_version*
+
+        Set the weight version without updating weights.
+
+                                                *vllm.AsyncLLM.update_weights*
+    update_weights(request) async
+    *vllm.v1.engine.async_llm.AsyncLLM.update_weights*
+
+        Batched weight update for RL training.
+
+        Parameters: ~
+            request (WeightTransferUpdateRequest)
+                Weight update request with backend-specific update info
+
+                                    *vllm.AsyncLLM.wait_for_requests_to_drain*
+    wait_for_requests_to_drain(drain_timeout=300) async
+    *vllm.v1.engine.async_llm.AsyncLLM.wait_for_requests_to_drain*
+
+        Wait for all requests to be drained.
+
+                                   *vllm.v1.engine.async_llm.InputStreamError*
+
+InputStreamError
+
+    Bases: `Exception`
+
+    Wrapper for errors from the input stream generator.
+
+    This is used to propagate errors from the user's input generator
+    without wrapping them in EngineGenerateError.
+
+----------------------------------------------------------------------------
+                                              *vllm-engine-llm_engine-index-2*
+
+vllm.v1.engine.llm_engine
+
+Classes: ~
+
+LLMEngine  Legacy LLMEngine for backwards compatibility.
+
+                                                              *vllm.LLMEngine*
+                                         *vllm.v1.engine.llm_engine.LLMEngine*
+
+LLMEngine
+
+    Legacy LLMEngine for backwards compatibility.
+
+    Methods: ~
+
+    abort_request               Remove request_ids from EngineCore and
+                                Detokenizer.
+    add_lora                    Load a new LoRA adapter into the engine for
+                                future requests.
+    do_log_stats                Log stats if logging is enabled.
+    do_log_stats_with_interval  Log stats when the time interval has passed.
+    from_engine_args            Creates an LLM engine from the engine
+                                arguments.
+    get_weight_update_state     Return the current weight update state.
+    get_weight_version          Return the latest committed weight version.
+    list_loras                  List all registered adapters.
+    pin_lora                    Prevent an adapter from being evicted.
+    remove_lora                 Remove an already loaded LoRA adapter.
+    reset_encoder_cache         Reset the encoder cache to invalidate all
+                                cached encoder outputs.
+
+                                                *vllm.LLMEngine.abort_request*
+    abort_request(request_ids, internal=False)
+    *vllm.v1.engine.llm_engine.LLMEngine.abort_request*
+
+        Remove request_ids from EngineCore and Detokenizer.
+
+                                                     *vllm.LLMEngine.add_lora*
+    add_lora(lora_request)
+    *vllm.v1.engine.llm_engine.LLMEngine.add_lora*
+
+        Load a new LoRA adapter into the engine for future requests.
+
+                                                 *vllm.LLMEngine.do_log_stats*
+    do_log_stats()
+    *vllm.v1.engine.llm_engine.LLMEngine.do_log_stats*
+
+        Log stats if logging is enabled.
+
+                                   *vllm.LLMEngine.do_log_stats_with_interval*
+    do_log_stats_with_interval()
+    *vllm.v1.engine.llm_engine.LLMEngine.do_log_stats_with_interval*
+
+        Log stats when the time interval has passed.
+
+                                             *vllm.LLMEngine.from_engine_args*
+    from_engine_args(engine_args, usage_context=UsageContext.ENGINE_CONTEXT,
+        stat_loggers=None, enable_multiprocessing=False) classmethod
+    *vllm.v1.engine.llm_engine.LLMEngine.from_engine_args*
+
+        Creates an LLM engine from the engine arguments.
+
+                                      *vllm.LLMEngine.get_weight_update_state*
+    get_weight_update_state()
+    *vllm.v1.engine.llm_engine.LLMEngine.get_weight_update_state*
+
+        Return the current weight update state.
+
+                                           *vllm.LLMEngine.get_weight_version*
+    get_weight_version()
+    *vllm.v1.engine.llm_engine.LLMEngine.get_weight_version*
+
+        Return the latest committed weight version.
+
+                                                   *vllm.LLMEngine.list_loras*
+    list_loras()
+    *vllm.v1.engine.llm_engine.LLMEngine.list_loras*
+
+        List all registered adapters.
+
+                                                     *vllm.LLMEngine.pin_lora*
+    pin_lora(lora_id)
+    *vllm.v1.engine.llm_engine.LLMEngine.pin_lora*
+
+        Prevent an adapter from being evicted.
+
+                                                  *vllm.LLMEngine.remove_lora*
+    remove_lora(lora_id)
+    *vllm.v1.engine.llm_engine.LLMEngine.remove_lora*
+
+        Remove an already loaded LoRA adapter.
+
+                                          *vllm.LLMEngine.reset_encoder_cache*
+    reset_encoder_cache()
+    *vllm.v1.engine.llm_engine.LLMEngine.reset_encoder_cache*
+
+        Reset the encoder cache to invalidate all cached encoder
+        outputs.
+
+        This should be called when model weights are updated to ensure
+        stale vision embeddings computed with old weights are not
+        reused.
+
+ vim:tw=78:ts=8:ft=help:norl:

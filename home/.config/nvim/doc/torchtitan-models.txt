@@ -1,0 +1,3322 @@
+*torchtitan-models.txt*	TorchTitan documentation: models
+Version 23b730648d70 — https://github.com/pytorch/torchtitan
+
+==============================================================================
+MODELS                                             *torchtitan-section-models*
+
+
+----------------------------------------------------------------------------
+Distributed MoE                            *torchtitan-common-dist_moe-readme*
+
+TorchTitan can replace standard routed experts with the CuTe DSL `dist-moe`
+https://github.com/meta-pytorch/dist_moe backend. The router stays in
+TorchTitan and produces top-k expert IDs and scores. Dist-MoE owns token
+dispatch, grouped expert computation, activation storage, scratch storage,
+and combine as one ordered operation.
+
+TorchTitan supports BF16 and asynchronous MXFP8 Dist-MoE training on NVIDIA
+SM100 or newer, with SwiGLU or bounded SiTU-GLU expert activations. The
+annex also provides NVFP4 inference, which TorchTitan does not expose yet.
+Dist-MoE requires `precision.param_dtype="bfloat16"` because FSDP unshards
+its persistent parameters in BF16.
+
+INSTALLATION                  *torchtitan-common-dist_moe-readme-installation*
+
+Dist-MoE is optional and released independently from TorchTitan. Install its
+latest nightly directly from the public Git repository before selecting a
+Dist-MoE recipe:
+
+>bash
+    python -m pip install \
+      "git+https://github.com/meta-pytorch/dist_moe.git@main"
+<
+
+Ordinary TorchTitan imports and recipes do not import Dist-MoE. A selected
+Dist-MoE recipe performs a guarded import and reports a focused error when
+the package is unavailable. TorchTitan's base requirements intentionally do
+not install this Blackwell-only backend.
+
+SELECT A BACKEND          *torchtitan-common-dist_moe-readme-select-a-backend*
+
+Choose the expert precision on one transform, and configure the rank-wide
+runtime separately on the trainer:
+
+>python
+    from torchtitan.config.transform import apply_transforms
+    from torchtitan.config.transform.dist_moe import DistMoeTransform
+    from torchtitan.models.common.dist_moe.runtime import DistMoeRuntime
+    from torchtitan_recipes.tests.models.deepseek_v3 import deepseek_v3_16b
+
+    config = deepseek_v3_16b()
+    config.dist_moe_runtime = DistMoeRuntime.Config(
+        scratch_capacity_factor=4.0,
+        activation_slot_capacity_factor=1.0,
+        pp_activation_slot_policy="stage_microbatch",
+    )
+    config = apply_transforms(config, [DistMoeTransform()])
+<
+
+For MXFP8 experts, set `expert_precision="mxfp8"`. Dense attention,
+shared-expert, feed-forward, and language-model-head linears remain separate
+quantization choices:
+
+>python
+    import dist_moe
+
+    from torchtitan.config.transform import apply_transforms
+    from torchtitan.config.transform.dist_moe import DistMoeTransform
+    from torchtitan.models.common.dist_moe.runtime import DistMoeRuntime
+    from torchtitan_recipes.tests.models.deepseek_v3 import deepseek_v3_16b
+
+    config = deepseek_v3_16b()
+    config.dist_moe_runtime = DistMoeRuntime.Config(
+        scratch_capacity_factor=4.0,
+        activation_slot_capacity_factor=1.0,
+    )
+    config = apply_transforms(
+        config,
+        [
+            DistMoeTransform(
+                expert_precision="mxfp8",
+                block_scaled_config=dist_moe.BlockScaledConfig(
+                    pipeline="staged",
+                    fast_math=False,
+                ),
+            )
+        ],
+    )
+<
+
+For an MXFP8 RL generator, the fused-SwiGLU Mega kernel needs the inference
+weight format and an inference runtime:
+
+>python
+    import dist_moe
+
+    from torchtitan.config.transform import apply_transforms
+    from torchtitan.config.transform.dist_moe import DistMoeTransform
+    from torchtitan.models.common.dist_moe.runtime import DistMoeRuntime
+    from torchtitan_recipes.rl.alphabet_sort import rl_grpo_qwen3_30b_a3b_varlen
+
+    config = rl_grpo_qwen3_30b_a3b_varlen()
+    config.generator.dist_moe_runtime = DistMoeRuntime.Config(
+        inference=True,
+        scratch_capacity_factor=4.0,
+    )
+    config.generator = apply_transforms(
+        config.generator,
+        [
+            DistMoeTransform(
+                expert_precision="mxfp8",
+                block_scaled_config=dist_moe.BlockScaledConfig(pipeline="mega"),
+                mxfp8_mega_fused_inference=True,
+            )
+        ],
+    )
+<
+
+Set `mxfp8_mega_fused_inference` only on the RL generator, since it does not
+support backward. During validation, the trainer runs under
+`torch.no_grad()` instead.
+
+Verified 671B recipes live in `torchtitan_recipes.models.deepseek_v3`. Debug
+and 16B DeepSeek recipes live in
+`torchtitan_recipes.tests.models.deepseek_v3`, and Kimi K3 debug recipes
+live in `torchtitan_recipes.tests.models.kimi_k3`. GraphTrainer follows the
+corresponding `graph_trainer` and `tests.graph_trainer` ownership. Recipes
+use `_dist_moe_bf16` and `_dist_moe_mxfp8` suffixes and select
+CUDA-graph-compatible varlen attention. DeepSeek MXFP8 recipes also convert
+dense projections and the language-model head.
+
+                   *torchtitan-common-dist_moe-readme-configuration-ownership*
+CONFIGURATION OWNERSHIP
+
+`DistMoeTransform` replaces each stock `RoutedExperts.Config` directly with
+the selected BF16 or MXFP8 implementation. The replacement keeps
+TorchTitan's structured `GroupedLinear` parameter layout:
+
+- `w13.weight` has shape `[E, 2, F, D]`.
+- `w2.weight` has shape `[E, D, F]`.
+- An optional `output_postprocess` remains a normal TorchTitan module.
+
+This preserves parameter, optimizer, FSDP, and checkpoint ownership. The
+transformed module does not construct the stock activation or token
+dispatcher, because the annex performs those operations internally. The
+transform derives either SwiGLU or bounded SiTU-GLU directly from the source
+activation config and rejects other activation contracts.
+
+Per-layer settings belong to the transform:
+
+Setting                     Meaning
+--------------------------  --------------------------------------------------
+expert_precision            Select "bf16" (default) or the asynchronous
+                            "mxfp8" expert path.
+inplace_wgrad_accum         Let annex WGRAD kernels accumulate directly into
+                            standard parameter.grad storage. This is enabled
+                            by default for BF16 and MXFP8 experts.
+                            GraphTrainer recipes temporarily disable it
+                            because tracing functionalizes parameters into
+                            graph inputs; a graph pass must bind those inputs
+                            to their leaf parameter.grad destinations before
+                            enabling accumulation.
+bf16_grouped_gemm_preset    Optional BF16 FPROP/DGRAD schedule override for
+                            expert users. None uses the annex's shape-aware
+                            production defaults. BF16 WGRAD has its own
+                            production schedule.
+block_scaled_config         MXFP8-only annex policy. pipeline="staged" uses
+                            separate expert kernels; pipeline="mega" uses the
+                            fused chunk-pipelined implementation. fast_math
+                            selects approximate fused-SwiGLU sigmoid math, and
+                            kernel_config is an expert-only CuTe tuning
+                            override.
+mxfp8_mega_fused_inference  MXFP8 RL generator only; requires pipeline="mega".
+                            Prepare weights in the interleaved format so the
+                            Mega kernel can fuse SwiGLU into the W13 GEMM, for
+                            inference only. Quantized weights and scales match
+                            training numerics exactly.
+
+One `DistMoeRuntime.Config` owns rank-wide resources shared by every local
+Dist-MoE layer:
+
+Setting                          Meaning
+-------------------------------  ---------------------------------------------
+activation_slot_bytes            Exact saved-forward-state capacity requested
+                                 for each live activation slot, excluding
+                                 scratch. Set
+                                 activation_slot_capacity_factor=None when
+                                 using this expert-level byte override.
+activation_slot_capacity_factor  Per-slot saved-state capacity relative to
+                                 balanced routing. 1.0 retains every eligible
+                                 intermediate when aggregate slot usage is
+                                 balanced. It is None by default and mutually
+                                 exclusive with activation_slot_bytes.
+scratch_capacity_factor          Routing imbalance that must fit entirely in
+                                 HBM scratch. 1.0 covers balanced local_tokens
+                                 * top_k routing.
+vmm_capacity_factor              Optional total device-plus-host scratch
+                                 bound. None disables VMM; a value larger than
+                                 scratch_capacity_factor provides host-backed
+                                 overflow capacity. Saved activations remain
+                                 in HBM.
+pp_activation_slot_policy        "stage_microbatch" reuses slots at
+                                 stage-microbatch lifetime; "microbatch"
+                                 retains one deeper slot across all local
+                                 stages for a microbatch. The default is
+                                 "stage_microbatch".
+
+The recipe assigns this config to the optional
+`TrainingEngine.Config.dist_moe_runtime` field, whose base type is
+`Configurable.Config | None`. The concrete config's `build()` method
+constructs `DistMoeRuntime` only when the recipe selects it.
+Forward/backward initialization supplies materialized model parts, topology,
+schedule, and execution-mode registration to the runtime. Model dimensions,
+exact local token count, expert metadata, live slots, layers per slot, and
+kernel precision are derived rather than duplicated in the recipe. Eager
+execution leaves the annex WGrad dtype unset, so the annex resolves it from
+each live parameter's declared gradient dtype, existing gradient storage, or
+parameter dtype. GraphTrainer uses the BF16 mixed-precision parameter dtype
+for its functional WGrad output because prepared MXFP8 graph operands do not
+expose a live parameter destination. Current FSDP casts the resulting local
+BF16 WGrad to `precision.reduce_dtype` for reduction. If FSDP later declares
+an FP32 parameter gradient dtype, eager Dist-MoE will use it without a
+separate TorchTitan override.
+
+SCRATCH CAPACITY          *torchtitan-common-dist_moe-readme-scratch-capacity*
+
+Let `T` be the exact local input token count after CP and sequence-parallel
+sharding, `K` be top-k, and `P` be the expert-parallel degree. Balanced
+routing receives `T * K` rows on each rank. The largest possible receive
+count is:
+
+>text
+    T * P * min(K, num_local_experts)
+<
+
+The corresponding worst-case imbalance relative to balanced routing is:
+
+>text
+    P * min(K, num_local_experts) / K
+<
+
+`scratch_capacity_factor` sets the HBM-resident receive and scratch bound.
+It does not truncate or rebalance routing. A factor of `1.0` is suitable for
+forced-balanced routing. Real routing needs measured headroom; factor four
+is a deliberate recipe choice, not a universal default. Block-scaled kernels
+also pad each local expert to their M-tile size, so planned rows can be
+slightly larger than the logical bound.
+
+Without VMM, exceeding the device factor is an error. With VMM,
+`vmm_capacity_factor` is the larger device-plus-host correctness bound.
+Exceeding that bound is still an error.
+
+      *torchtitan-common-dist_moe-saved-activations-and-pipeline-slots*
+SAVED ACTIVATIONS AND PIPELINE SLOTS
+
+The annex allocates four distinct regions:
+
+Allocation                Placement                  Contents and lifetime
+------------------------  -------------------------  -------------------------
+Symmetric communication   Peer-addressable HBM       Routing metadata,
+buffers                                              signals, dispatch inputs,
+                                                     combine outputs, and
+                                                     gradients for the context
+                                                     lifetime.
+Saved-activation region   Rank-local HBM             Mandatory layer inputs
+                                                     and any expert
+                                                     intermediates selected
+                                                     for saving, partitioned
+                                                     into live activation
+                                                     slots.
+Device scratch            Rank-local HBM             Forward temporaries,
+                                                     recompute temporaries,
+                                                     and activation gradients,
+                                                     reused by one local layer
+                                                     action at a time.
+VMM overflow scratch      Pinned host memory in the  Optional scratch demand
+                          same CUDA virtual range    above the device factor
+                                                     and within the total
+                                                     factor.
+
+Without PP there is one activation slot containing all local MoE layers.
+With eager PP, PyTorch analyzes the final schedule before warmup and assigns
+every live `(stage, microbatch)` interval to a reusable slot. The default
+`"stage_microbatch"` policy sizes each slot for the largest local stage and
+reuses it after that stage's backward releases the saved state. The
+`"microbatch"` policy keeps one slot across all local stages for a
+microbatch and therefore sizes each slot for their combined MoE depth.
+
+Activation capacity is configured independently for each live slot. Set
+`activation_slot_bytes` for an exact logical byte budget, or use
+`activation_slot_capacity_factor` to scale optional saved state above the
+mandatory layer inputs. The controls are mutually exclusive. When both are
+`None`, the annex selects its minimum correct plan: every assigned layer
+input remains saved and other expert intermediates are dynamically
+recomputed in backward. Increasing either policy can retain more
+intermediates and reduce recomputation up to the planner's logged maximum
+useful per-slot budget.
+
+PyTorch calls each eager pipeline stage's registered forward context with
+its stage and microbatch indices. `DistMoeRuntime` uses the precomputed
+assignment to select the annex activation slot before model execution. Every
+slot is planned for `max_moe_layers_per_activation_slot`, so only the slot
+ID varies. This does not add model kwargs or require a custom pipeline-stage
+subclass.
+
+GraphPP reuses the same runtime-owned slot resolver without entering the
+eager stage context. During tracing, TorchTitan supplies one explicit
+`activation_slot_id_1` input and rewrites the exact Dist-MoE forward
+operations to consume it. At execution, the forward-bearing schedule action
+resolves its precomputed physical slot and passes the corresponding
+immutable device-scalar view. This produces one graph per stage without
+model kwargs, per-microbatch graph variants, or a device-side indexing
+operation. Dist-MoE backward uses its saved forward state and therefore
+needs no second slot input.
+
+The annex's functional and accumulating backward operations are both visible
+to non-strict FX tracing. In-place accumulation passes its destination
+explicitly to the registered backward operation, so eager and graph
+execution retain the same standard `parameter.grad` ownership contract.
+
+VMM OVERFLOW SCRATCH  *torchtitan-common-dist_moe-readme-vmm-overflow-scratch*
+
+VMM keeps the fast scratch prefix in HBM and maps additional pinned host
+pages into the same stable CUDA virtual range:
+
+>python
+    from torchtitan.config.transform import apply_transforms
+    from torchtitan.config.transform.dist_moe import DistMoeTransform
+    from torchtitan.models.common.dist_moe.runtime import DistMoeRuntime
+    from torchtitan_recipes.tests.models.deepseek_v3 import deepseek_v3_16b
+
+    config = deepseek_v3_16b()
+    config.dist_moe_runtime = DistMoeRuntime.Config(
+        activation_slot_capacity_factor=1.0,
+        scratch_capacity_factor=1.0,
+        vmm_capacity_factor=4.0,
+    )
+    config = apply_transforms(config, [DistMoeTransform()])
+<
+
+Scratch above factor one and at most factor four can use host-backed pages.
+No saved activation is moved to host memory. The runtime uses the annex's
+default prefetch lifecycle, which overlaps physical VMM allocation with
+communication- buffer initialization during context creation without
+changing capacity, steady-state placement, kernel behavior, or
+execution-time synchronization.
+
+          *torchtitan-common-dist_moe-readme-fsdp-mxfp8-and-rematerialization*
+FSDP, MXFP8, AND REMATERIALIZATION
+
+BF16 weights use the ordinary FSDP lifecycle. MXFP8 experts reuse
+TorchTitan's prepared-weight tensor lifecycle:
+
+1. FSDP all-gathers the persistent high-precision shard in BF16.
+2. The post-all-gather hook prepares grouped 32x32 MXFP8 qdata and
+   FPROP/DGRAD scale layouts.
+3. FSDP releases the temporary BF16 communication storage.
+4. Dist-MoE consumes the prepared operands for that unshard lifetime.
+5. FSDP releases prepared storage at the normal reshard boundary.
+
+With `reshard_after_forward=False`, pipeline microbatches reuse one prepared
+weight through backward. With `reshard_after_forward=True`, forward and
+backward perform separate unshards and preparations. Without FSDP, the
+module prepares the live parameter directly for each call.
+
+The complete `dist_moe.routed_experts` call is an ordered operation wrapped
+in a non-recomputed remat region. Dist-MoE owns its device-side decision to
+save or recompute expert intermediates; an outer activation-checkpoint
+policy must not duplicate dispatch, communication, or arena mutation.
+
+              *torchtitan-common-dist_moe-readme-expert-output-postprocessing*
+EXPERT OUTPUT POSTPROCESSING
+
+The common routed-expert API can own an `output_postprocess` module that
+runs after W2 and before score-weighted top-k combine. TorchTitan keeps that
+module's parameter, optimizer, checkpoint, and FSDP ownership. The Dist-MoE
+adapter passes the module itself to the annex as its eager callback, so it
+runs through `Module.__call__` with its hooks and ordinary autograd:
+
+>text
+    stock MoE:  w2 -> output_postprocess(routes) -> score weighting -> top-k sum
+    Dist-MoE:   annex(w2 -> output_postprocess(routes) -> score weighting -> top-k sum)
+<
+
+The module must preserve shape, device, and contiguity. The annex replays it
+in backward, so it must be deterministic and return the same dtype both
+times. Padded routes (expert `-1`) reach it as zero rows, so its output and
+gradients must be finite at zero input; an RMSNorm needs `eps > 0`.
+
+The postprocess runs on the token owner, so its gradient is partial over the
+dense token axes. `DistMoeTransform` declares its parameter replicated over
+DP, CP and TP, and FSDP shards it on the dense mesh with the other dense
+parameters, not on the expert mesh.
+
+RUNTIME LIFECYCLE        *torchtitan-common-dist_moe-readme-runtime-lifecycle*
+
+TorchTitan owns one optional Dist-MoE runtime through forward/backward
+setup:
+
+1. A recipe assigns `DistMoeRuntime.Config` to
+   `TrainingEngine.Config.dist_moe_runtime`.
+2. The model transform independently replaces routed-expert modules.
+3. At the beginning of forward/backward initialization, the standard or
+   graph engine supplies final model parts, topology, liveness schedule, and
+   its narrow forward-context registration capability.
+4. The runtime creates one annex context, derives slot assignments, installs
+   eager-stage hooks or the GraphPP resolver, retains removal ownership, and
+   attaches non-owning references to every local Dist-MoE module.
+5. GraphPP supplies the resolver's immutable slot views as explicit graph
+   inputs; eager PP enters the registered stage context.
+6. Partial initialization unwinds runtime-owned resources. Normal teardown
+   removes registrations, detaches modules, and closes the Annex context.
+
+The RL vLLM generator owns an inference runtime
+(`DistMoeRuntime.Config(inference=True)`, passed as
+`Generator.Config.dist_moe_runtime`): scratch-only planning, sized for
+vLLM's per-step token budget. vLLM pads a CUDA-graph step at the end to the
+graph's size, the same on every DP replica, and marks those rows in
+`ForwardContext.is_padding`; eager steps run unpadded. The model wrapper
+rounds the step up to a multiple of TP, marks those rows too, and passes the
+mask down to the routed experts as `padding_mask`.
+
+PADDING ROWS                  *torchtitan-common-dist_moe-readme-padding-rows*
+
+Rows marked in `padding_mask` get expert ID `-1` and score zero, in training
+and inference. Dist-MoE never dispatches a `-1` route, so padding costs no
+communication or expert GEMM work and produces zero output rows. Every EP
+rank must pass the same row count to a call:
+
+- Training passes its microbatch rows unchanged.
+- Inference calls with the largest TP-local token count across vLLM DP
+  replicas (graph steps already share one size; eager steps do not), padded
+  with `-1` rows. In batch-invariant mode calls are raised to more than 128
+  rows: at or below 128 rows the annex's post-expert top-k reduction uses
+  another, equally correct, accumulation order, so a token's output would
+  depend on how many tokens share its step.
+
+The annex context owns symmetric buffers, activation storage, scratch
+storage, VMM allocation, and VMM prefetch. TorchTitan never accesses their
+private representations. See the annex memory planner
+https://github.com/meta-pytorch/dist_moe/blob/main/docs/memory_planner.md,
+pipeline slots
+https://github.com/meta-pytorch/dist_moe/blob/main/docs/pipeline_activation_slots.md,
+and VMM https://github.com/meta-pytorch/dist_moe/blob/main/docs/vmm.md
+documentation for byte-level layouts and planner behavior.
+
+----------------------------------------------------------------------------
+Choosing an expert-parallel backend             *torchtitan-common-moe-readme*
+
+TorchTitan supports two ways to execute routed experts: a token dispatcher
+followed by grouped expert computation, or Dist-MoE, which owns dispatch,
+expert computation, activation storage, and combine together. The router and
+checkpoint parameter names stay in TorchTitan.
+
+SELECTION                             *torchtitan-common-moe-readme-selection*
+
+Workload                   Backend                  Constraints
+-------------------------  -----------------------  --------------------------
+Correctness reference or   AllToAllTokenDispatcher  Uses PyTorch collectives.
+a new accelerator                                   Variable token counts
+                                                    require a CPU sync;
+                                                    disable accelerator
+                                                    graphs.
+Quantized grouped GEMMs    TorchAOTokenDispatcher   Adds per-expert padding to
+with the reference                                  all-to-all. Also supports
+dispatcher                                          EP=1.
+NVIDIA training or         DeepEPTokenDispatcher    Requires DeepEP v2.
+inference with a separate                           Training uses compact
+grouped-GEMM                                        dispatch with a CPU sync;
+implementation                                      disable training
+                                                    accelerator graphs.
+                                                    Inference under no_grad
+                                                    can use
+                                                    cuda_graph_compatible=True
+                                                    for the static expand
+                                                    layout.
+NVIDIA training with       HybridEPTokenDispatcher  Requires the HybridEP
+graph-captured EP                                   branch and a supported
+communication, including                            NVLink/network topology.
+graph trainer                                       Set
+                                                    non_blocking_capacity_
+                                                    factor
+                                                    for CPU-free dispatch.
+Blackwell BF16 or MXFP8    Dist-MoE                 Requires SM100 or newer
+training with integrated                            and
+communication and compute                           precision.param_dtype=
+                                                    "bfloat16".
+                                                    Start with the Dist-MoE
+                                                    recipes and runtime guide.
+
+Without expert parallelism, `LocalTokenDispatcher` only reorders local
+tokens. DeepEP and HybridEP require EP>1. TorchTitan does not expose a
+separate DeepEP v1 or direct NCCL EP dispatcher.
+
+HybridEP is developed by NVIDIA with CUDA graph support and has TorchTitan
+graph-trainer |torchtitan-experiments-graph_trainer-readme| recipes and
+integration tests. DeepEP's graph-trainer compatibility has not been
+validated here; its current training adapter's CPU sync prevents CUDA graph
+capture.
+
+Both DeepEP v2 and HybridEP use NVIDIA-specific kernels and require a
+supported communication fabric. DeepEP v2 requires Hopper (SM90) or
+compatible newer GPUs; HybridEP uses TMA and targets Hopper/Blackwell
+systems. For other accelerators, start with the PyTorch all-to-all reference
+and check upstream hardware and fabric requirements before choosing an
+optimized backend.
+
+Choose by hardware, precision, graph requirements, and memory budget, then
+measure training step time and peak memory on the actual routing
+distribution. Dispatch/combine microbenchmarks alone do not measure overlap
+with expert GEMMs or the cost of activation rematerialization. Run at least
+10 training steps so startup does not dominate the comparison.
+
+See router-score absorption |torchtitan-common-moe-router_score_absorption|
+for diagrams of DeepEP and HybridEP score placement, biased experts,
+postprocessing, and checkpoint dependencies.
+
+CONFIGURE A DISPATCHER   *torchtitan-common-moe-readme-configure-a-dispatcher*
+
+Use `TokenDispatcherTransform` to replace the dispatchers in an existing
+recipe:
+
+>python
+    from torchtitan.config.transform import apply_transforms
+    from torchtitan.config.transform.token_dispatcher import TokenDispatcherTransform
+    from torchtitan.models.common.moe.token_dispatcher import HybridEPTokenDispatcher
+    from torchtitan_recipes.models.deepseek_v3 import deepseek_v3_671b
+
+    config = deepseek_v3_671b(seq_len=4096)
+    config = apply_transforms(
+        config,
+        [
+            TokenDispatcherTransform(
+                dispatcher=HybridEPTokenDispatcher,
+                num_max_tokens_per_rank=(
+                    config.training.num_tokens_per_microbatch_per_dp_rank
+                    // (
+                        config.parallelism.context_parallel_degree
+                        * config.parallelism.tensor_parallel_degree
+                    )
+                ),
+                kwargs={"non_blocking_capacity_factor": 1.0},
+            ),
+        ],
+    )
+<
+
+`num_max_tokens_per_rank` bounds the input tokens one EP rank dispatches per
+forward for the lifetime of its communication buffer. It is not the number
+of tokens after top-k fan-out. Inference engines must use their own per-rank
+token budget. Dist-MoE uses `DistMoeTransform` and its runtime instead of
+this transform.
+
+For graph-captured training, also provide fixed-shape attention metadata and
+enable accelerator graphs as in the existing HybridEP recipes. A CPU-free
+dispatcher alone does not make the whole model capturable.
+
+HybridEP capacity             *torchtitan-common-moe-readme-hybridep-capacity*
+
+- `None`: blocking dispatch sizes the permuted output from actual token
+  counts.
+- `1.0`: nonblocking dispatch reserves worst-case unpadded token fan-out, at
+  a higher memory cost.
+- Below `1.0`: a smaller permuted output can drop tokens on overflow. Load
+  balancing does not guarantee that arbitrary routing stays within capacity.
+
+The capacity factor sizes the permuted output, not the persistent
+communication buffer. Quantized experts also need the appropriate
+`pad_multiple`. Per-expert padding can overflow the allocation even at
+factor `1.0`. Check `check_hybridep_over_budget()` after the step for
+capacity below `1.0` or padded nonblocking dispatch, and reset the flag
+between measurements; it stays on the device until explicitly read.
+
+                   *torchtitan-common-moe-readme-activation-rematerialization*
+ACTIVATION REMATERIALIZATION
+
+The default remat policy saves dispatcher communication and recomputes the
+routed-expert `w13` projection. To retain communication under a custom
+policy:
+
+>python
+    from torchtitan.distributed.activation_remat import ActivationRematConfig
+
+    config.activation_remat = ActivationRematConfig(
+        save_regions=["*token_dispatcher.ep_communication"],
+    )
+<
+
+For DeepEP and HybridEP, `ep_communication` controls dispatch replay only.
+The combine region, including local unpermutation, is always saved; its
+backward needs only the dispatch handle. A replay must receive tokens in the
+forward's order, so DeepEP uses a deterministic buffer, which adds a sort to
+every dispatch. HybridEP derives token positions from prefix scans. The
+all-to-all dispatcher has independent `dispatch` and `combine` regions that
+include local reordering and collectives.
+
+Dist-MoE always retains its outer region and owns its internal activation
+save/recompute decisions. See ACTIVATION_REMAT.md
+|torchtitan-distributed-activation_remat| for policy details.
+
+DEPENDENCIES                       *torchtitan-common-moe-readme-dependencies*
+
+DeepEP v2 and HybridEP currently live on incompatible branches of the same
+`deep_ep` package. Use separate environments when comparing them. Consult
+the upstream installation and fabric requirements:
+
+- DeepEP v2 https://github.com/deepseek-ai/DeepEP
+- HybridEP
+  https://github.com/deepseek-ai/DeepEP/blob/hybrid-ep/docs/README_Hybrid-EP.md
+- Dist-MoE |torchtitan-common-dist_moe-readme|
+
+----------------------------------------------------------------------------
+Router-score absorption        *torchtitan-common-moe-router_score_absorption*
+
+`RoutedExperts`
+https://github.com/pytorch/torchtitan/blob/main/torchtitan/models/common/moe/moe.py
+absorbs DeepEP and HybridEP router scores into W2's input when
+`output_postprocess` is absent. Local and AllToAll keep post-expert scoring;
+Dist-MoE owns its compute and communication optimizations.
+
+`R` is the number of routed rows on this rank, `D` the model dimension, `F`
+the expert intermediate dimension, and `E` the number of local experts.
+Dispatch groups rows by expert, so W2 consumes `h_RF` with per-row scores
+`s_R`.
+
+             *torchtitan-common-moe-router_score_absorption-scoring-before-w2*
+SCORING BEFORE W2
+
+Without absorption, each expert output is multiplied by its router score:
+
+>mermaid
+    flowchart LR
+        H["h [R,F]"] --> W["W2"] --> A["Add expanded bias B [R,D]"]
+        A --> S["Multiply by router scores"]
+        S --> C["Unpermute + EP combine"]
+<
+
+For a linear W2, scores can instead multiply its input:
+
+>mermaid
+    flowchart LR
+        H["h [R,F]"] --> S["FP32 score multiply + cast back"] --> W["W2"]
+        B["Expanded bias B [R,D]"] --> BS["FP32 score multiply + cast back"]
+        W --> A["Add"]
+        BS --> A
+        A --> C["Unpermute + EP combine"]
+<
+
+Each score multiplication broadcasts scores as `[R, 1]`. The bias branch is
+present only for biased experts, such as GPT-OSS. W13's bias is added before
+the activation and is not scaled separately.
+
+An expert's stored bias has shape `[E, D]`, whereas the diagram uses a bias
+expanded over routed rows:
+
+>python
+    B_RD[r, :] = b_ED[expert_for_row(r), :]
+    y_RD       = s_R[:, None] * (W2(h_RF) + B_RD)
+               = W2(s_R[:, None] * h_RF) + s_R[:, None] * B_RD
+<
+
+`GptOssGroupedLinear._expand_grouped_bias`
+https://github.com/pytorch/torchtitan/blob/main/torchtitan/models/gpt_oss/moe.py
+constructs this row-aligned bias using the same expert offsets as grouped
+GEMM. Scores therefore scale the selected expert's bias for each row, not
+the expert axis. Padding rows receive zero bias.
+
+         *torchtitan-common-moe-router_score_absorption-output-postprocessing*
+OUTPUT POSTPROCESSING
+
+A postprocess such as expert-output normalization need not commute with
+score multiplication. Both backends retain post-expert scoring when it is
+configured:
+
+>mermaid
+    flowchart LR
+        H["h [R,F]"] --> W["W2"] --> A["Add expanded bias B [R,D]"]
+        A --> P["Output postprocess"] --> S["Multiply by router scores"]
+        S --> C["Unpermute + EP combine"]
+<
+
+Thus `s * output_postprocess(W2(h) + B)` keeps the original operation order.
+The combine backend receives weighted outputs in both paths.
+
+PRECISION            *torchtitan-common-moe-router_score_absorption-precision*
+
+After W2 and any output postprocessing, the local, all-to-all, and TorchAO
+dispatchers use the same weighted sum. The inverse permutation from dispatch
+restores each token's rows to router order. Combine multiplies and sums in
+FP32, then casts once to the input dtype. Eager combine materializes the
+weighted rows in FP32. The score gradient needs the unscaled rows.
+
+For example, one token has BF16 scores `[0.375, 0.5, 0.125]` and expert
+outputs `[171, -128, 0]` in router order. In FP32 the products sum to
+`64.125 - 64 + 0 = 0.125`. Rounding each product to BF16 first gives
+`64 - 64 + 0 = 0`.
+
+With DeepEP and HybridEP, each FP32 score product is cast to the activation
+dtype. For example, `GroupedLinear`
+https://github.com/pytorch/torchtitan/blob/main/torchtitan/models/common/linear/linear.py
+uses type promotion:
+
+>python
+    scaled_RF = (h_RF * s_R.float().reshape(-1, 1)).to(h_RF.dtype)
+<
+
+Leaving the activation operand in its original dtype avoids materializing an
+FP32 activation copy that multiplication would otherwise save for backward.
+The algebra above holds in exact arithmetic. Casting the scaled input before
+W2 changes rounding relative to scoring W2's output; FP32 multiplication
+does not guarantee identical BF16 outputs, losses, or gradients.
+
+*torchtitan-compiling-score-multiplication*
+COMPILING SCORE MULTIPLICATION
+
+MoE model defaults include `score_scale` in `model.local_compile.regions`.
+When `output_postprocess` is absent, DeepEP and HybridEP use it to scale
+W2's input in `GroupedLinear`. Otherwise, they scale the postprocessed
+expert output.
+
+The local, all-to-all, and TorchAO dispatchers don't use this region: they
+weight expert outputs inside the eager FP32 weighted sum described above.
+Dist-MoE uses its own scoring kernel. GPT-OSS scales its expert bias outside
+this region.
+
+With BF16 activations, eager execution writes an FP32 product before the
+cast. At 262,144 rows and 2,048 features, that temporary alone is 2 GiB.
+Inductor can fuse the multiply and cast in forward and avoid storing an FP32
+matrix in backward. Peak memory may stay the same if another operation sets
+the peak. For small tensors, the compiled call can be slower.
+
+The score gradient is the FP32 dot product of the unscaled row and the
+gradient of the scaled row. Inductor's summation order can differ from eager
+execution and vary with the row count. If scores are close at the top-k
+cutoff, even a small difference in the score gradient can change expert
+selection and loss after a router update. To run score multiplication
+eagerly or use batch-invariant mode, remove `score_scale` from
+`model.local_compile.regions`.
+
+`score_scale` has no independent remat policy
+|torchtitan-distributed-activation_remat|. DeepEP and HybridEP scoring
+replays with the block even when W2's `grouped_mm` is saved.
+
+       *torchtitan-moe-router_score_absorption-checkpoint-dependencies*
+CHECKPOINT DEPENDENCIES
+
+Post-W2 scoring needs the unscaled expert output for the score gradient.
+Absorption moves that dependency to W2's input and input gradient. Its
+biased branch adds pointwise multiplication and reductions, not another
+GEMM.
+
+DeepEP wraps all of `combine_tokens`, including unpermute, in a SAVE region.
+Replaying unpermute would require retaining or rebuilding W2's output.
+Saving it instead retains the routing indices needed by unpermute backward:
+`R` int64 indices occupy `8R` bytes, or 256 KiB at `R = 32768`. This counts
+index storage, not the opaque DeepEP handle or other retained tensors.
+
+HybridEP also saves its complete combine region; backward uses the forward
+dispatch handle instead of W2's output.
+
+Scores are supplied by replayed dispatch/permutation or retained dispatch
+outputs. The optimized combine does not consume scores. W2 follows its
+configured remat policy, and the GPT-OSS bias addition follows the same
+`grouped_mm` decision rather than an independent bias policy. Replaying even
+a cheap bias addition after a saved matmul would retain the matmul's full
+routed output; saving both avoids this dependency. Other replayed consumers,
+such as a dtype conversion, can still need W2's output, so saved combine
+alone does not guarantee its complete removal from retained memory. FullAC
+can still replay the W2 GEMM and its bias addition.
+
+----------------------------------------------------------------------------
+MoE Sharding                                  *torchtitan-common-moe-sharding*
+
+Config-based sharding for MoE submodules, implemented in `sharding.py`
+https://github.com/pytorch/torchtitan/blob/main/torchtitan/models/common/moe/sharding.py.
+Mesh axis names (`ep`, `edp_shard`) and how EP reuses ranks from the dense
+world mesh are in torchtitan/distributed/PARALLELISM_CONTEXT.md
+|torchtitan-distributed-parallelism_context|.
+
+OVERVIEW                             *torchtitan-common-moe-sharding-overview*
+
+The diagram below shows the MoE layer's SPMD layout flow using `spmd_types`
+for the two supported expert-parallel configurations (SP on/off). For MoE
+models, `expert_parallel_degree` must be at least `tensor_parallel_degree`.
+
+MoE Sharding
+https://github.com/pytorch/torchtitan/blob/main/assets/images/moe_sharding.png
+
+Excalidraw source
+https://excalidraw.com/#json=fZ1o2BuwXSVIGQhXM5gbr,KHKKckUbQXm68uiS3i_L7w
+
+CONFIGURATIONS                 *torchtitan-common-moe-sharding-configurations*
+
+"MoE input" is the TP layout at the MoE boundary. "Routed input" is the
+layout change `MoE.forward` makes explicitly before routed-expert dispatch
+and computation. "MoE output" is the combined output layout and the explicit
+collective that produces the boundary layout. "Routed expert weights"
+describes the routed expert weight placement.
+
+Config       Routed expert   Routed       MoE input  Routed       MoE output
+             mesh            expert                  input
+                             weights
+-----------  --------------  -----------  ---------  -----------  ------------
+EP on, SP    sparse          Shard(0) on  Shard(0)   Shard(0)     Shard(0)
+on           (ep/edp_shard)  EP                      (no-op)
+EP on, SP    sparse          Shard(0) on  Invariant  Invariant    Partial ->
+off          (ep/edp_shard)  EP                      -> Shard(0)  Invariant
+                                                                  (all-reduce)
+
+SUBMODULE SHARDING         *torchtitan-common-moe-sharding-submodule-sharding*
+
+- MoE wrapper: `ShardingConfig` only asserts the residual layout of the
+  input and output; it inserts no collectives. With EP and SP off,
+  `MoE.forward` explicitly shards the tokens across TP before routing,
+  zero-fills the routed output to `Partial`, and all-reduces the combined
+  output once. Without EP, TP/SP are disabled and routed-expert activations
+  remain replicated.
+- Router gate: weights `Replicate`, output stays DTensor.
+- Shared experts (w13/w2): dense-family TP plan. `ColumnParallelLinear`
+  gathers the w13 input. The local w2 projection produces `Partial`. With EP
+  and SP off, it stays `Partial` until the shared and routed paths are
+  added, then the MoE boundary performs the single all-reduce. With SP on,
+  the w2 boundary reduces `Partial` to `Shard(0)` before the paths are
+  added.
+- Routed experts (`RoutedExperts`): the local SPMD region runs
+  dispatch/compute/combine on local tensors while checking its input and
+  output layout contracts. Expert-weight `state_shardings` live on its `w13`
+  and `w2` grouped linears and are unsharded when EP is disabled.
+- Routed-output postprocessing: `output_postprocess` operates on dispatched
+  expert outputs on the sparse expert mesh. `offsets_E` is required to
+  identify which rows of `routed_output_RD` is from which expert. Currently,
+  `output_postprocess` only takes in `routed_output_RD`, and thus the same
+  operation must be applied to all of the expert outputs. So its parameters
+  should use `Replicate` on `dp_replicate`, `edp_shard`, and `ep`.
+
+----------------------------------------------------------------------------
+DeepSeek-V3 MTP Design Note                *torchtitan-models-deepseek_v3-mtp*
+
+This document describes the current DeepSeek-V3 Multi-Token Prediction (MTP)
+implementation in torchtitan. It covers how the MTP module is configured and
+integrated, how inputs are handled under CP/TP/SP, how the module is sharded
+under FSDP/CP/TP/EP, and how MTP loss is computed. The goal is to align on
+the current implementation boundary first, then explicitly list the
+remaining TODO items.
+
+       *torchtitan-deepseek_v3-mtp-1-mtp-configuration-and-integration*
+1. MTP CONFIGURATION AND INTEGRATION
+
+             *torchtitan-models-deepseek_v3-mtp-11-configuration-entry-points*
+1.1 Configuration Entry Points
+
+DeepSeek-V3 MTP is currently enabled through the model config builder:
+
+- `build_model_config(..., num_mtp_layers=N)` controls whether MTP is
+  enabled.
+- `_build_mtp_layers(...)` builds MTP layer configs from the last main
+  decoder layer config.
+- `deepseek_v3_debugmodel_mtp()` is the current debug configuration example.
+  It sets `num_mtp_layers=1` and uses `ChunkedLossWrapper` with
+  `MTPLossWrapper.Config(mtp_scale=0.3)` as its inner loss.
+
+Each MTP layer follows the normal decoder layer structure, with the
+following MTP-specific modules:
+
+- `enorm`: normalizes the shifted token embedding for the current MTP depth.
+- `hnorm`: normalizes the previous hidden state.
+- `eh_proj`: projects the concatenated embedding branch and hidden branch
+  back to hidden dim.
+- `mtp_norm`: normalizes the output for each MTP depth before the output
+  projection path.
+
+1.2 Model Integration *torchtitan-models-deepseek_v3-mtp-12-model-integration*
+
+`DeepSeekV3Model` inherits from `MTPDecoder`
+(`torchtitan/models/common/mtp.py`), which DeepSeek-V4 shares. `MTPDecoder`
+owns the MTP input preprocessing, FSDP wrapping, remat containers, and
+FLOPs; each model owns its MTP block and MTP forward. If `mtp_layers` is
+empty, `MTPDecoder` and `DeepSeekV3Model.forward()` fall back to the normal
+`Decoder` paths, preserving non-MTP behavior.
+
+When `mtp_layers` is non-empty, execution is split into two stages:
+
+1. `MTPDecoder.preprocess_inputs()` prepares one shifted token/label pair
+   per MTP depth before the common CP/SPMD input handling.
+2. Forward runs the main decoder on the original tokens, then each
+   `DeepSeekV3MTPBlock` consumes its prepared shifted tokens and the
+   previous depth's hidden state.
+
+The dataloader does not need to extend the input sequence for MTP. The
+model's input preprocessing derives the additional token/label pairs from
+the original batch before forward.
+
+         *torchtitan-models-deepseek_v3-mtp-13-current-implementation-details*
+1.3 Current Implementation Details
+
+`MTPDecoder.Config` stores:
+
+- `mtp_layers`
+
+`num_mtp_layers` remains a `build_model_config` argument, but it is not
+stored on `MTPDecoder.Config`. The effective number of MTP depths is derived
+from `len(mtp_layers)`.
+
+The model constructor configures sharding for both the normal decoder layers
+and `mtp_layers` from the active `ParallelismContext` before building either
+set of modules.
+
+MTP supports CP by constructing shifted inputs before CP sharding. PP
+remains unsupported because its stage ownership and communication paths are
+not yet integrated.
+
+2. MTP INPUT HANDLING *torchtitan-models-deepseek_v3-mtp-2-mtp-input-handling*
+
+                     *torchtitan-models-deepseek_v3-mtp-21-main-module-inputs*
+2.1 Main Module Inputs
+
+The main module uses the normal trainer inputs:
+
+- `tokens`
+- `positions`
+- `attention_metadata`
+
+Using the notation from the paper diagram, if the current training window
+for the main model is `t1 ... t4`, preprocessing constructs aligned
+`t2 ... t5` and `t3 ... t6` token/label pairs for the MTP depths without
+extending the dataloader sequence.
+
+                      *torchtitan-models-deepseek_v3-mtp-22-roll_mtp_sequence*
+2.2 `roll_mtp_sequence`
+
+MTP shifted tokens and shifted labels are generated by
+`roll_mtp_sequence()`. The function shifts along the sequence dimension:
+
+- With `shift=1`, position `i` reads token `i+1` from the original sequence.
+- With `shift=k`, position `i` reads token `i+k` from the original sequence.
+- Positions beyond the current sequence length are filled with `fill_value`.
+- When `positions` is provided, a shifted position is marked invalid if it
+  crosses a packed document boundary.
+
+The function can optionally return `valid_mask`. The mask indicates whether
+the current position and its shifted source are both non-padding positions
+in the same document. At invalid positions, the MTP block masks the previous
+hidden-state branch, while MTP loss ignores the corresponding labels through
+`IGNORE_INDEX`. Label values already set to `IGNORE_INDEX`, such as masked
+prompt targets, affect only the prediction loss and do not make an otherwise
+valid token ineligible for MoE routing.
+
+For example, consider a longer packed batch row containing two documents:
+
+- `sequence=[A0, A1, A2, B0, B1, B2, B3]`
+- `positions=[0, 1, 2, 0, 1, 2, 3]`
+
+With `shift=1`, `roll_mtp_sequence()` returns
+`[A1, A2, fill, B1, B2, B3, fill]`. The first two positions stay inside
+document A, and positions `B0`, `B1`, and `B2` stay inside document B. The
+slot after `A2` is filled because the next physical token is `B0`, whose
+position id resets from `2` to `0`; using it would cross a packed-document
+boundary. The last slot is filled because there is no next token in the
+sequence. For MTP input tokens, `fill` is token id `0`; for MTP labels,
+`fill` is `IGNORE_INDEX`.
+
+     *torchtitan-deepseek_v3-mtp-23-input-and-label-alignment-by-depth*
+2.3 Input and Label Alignment by Depth
+
+The trainer still provides the normal next-token-prediction batch. For an
+unpacked row:
+
+Path         Model input tokens             Loss labels
+-----------  -----------------------------  ----------------------------------
+Main         [t0, t1, t2, t3, t4, t5]       [t1, t2, t3, t4, t5, t6]
+MTP depth 1  [t1, t2, t3, t4, t5, FILL]     [t2, t3, t4, t5, t6, IGNORE]
+MTP depth 2  [t2, t3, t4, t5, FILL, FILL]   [t3, t4, t5, t6, IGNORE, IGNORE]
+
+  Note: This alignment differs from Figure 3 in the DeepSeek-V3 paper. The
+  figure illustrates an equal-width contiguous window at every MTP depth,
+  with additional future tokens available as the input window shifts.
+  TorchTitan's dataloader provides one fixed-length input/label pair, so
+  this implementation shifts within that same input row and fills the
+  unavailable tail. Each additional MTP depth therefore has one fewer valid
+  target than the previous depth.
+
+For a packed row, each document is shifted independently. Consider:
+
+- `tokens=[A0, A1, A2, B0, B1, B2, B3, C0, C1, C2]`
+- `positions=[0, 1, 2, 0, 1, 2, 3, 0, 1, 2]`
+
+Shift    Result
+-------  ---------------------------------------------------------------------
+shift=1  [A1, A2, FILL, B1, B2, B3, FILL, C1, C2, FILL]
+shift=2  [A2, FILL, FILL, B2, B3, FILL, FILL, C2, FILL, FILL]
+
+The same helper is used for MTP input tokens and MTP labels, with different
+fill values. Input-token fills use token id `0`; label fills use
+`IGNORE_INDEX`.
+
+The MTP block receives the original `positions`, not rolled positions. This
+is intentional: each output hidden state remains anchored at its original
+destination position for attention/RoPE, while the shifted embedding branch
+contributes the token content selected for the current MTP depth. Rolling
+`positions` would incorrectly move the output to the shifted token position.
+
+*torchtitan-mtp-24-behavior-compared-with-the-deepseek-v3-paper*
+2.4 Behavior Compared with the DeepSeek-V3 Paper
+
+This PR follows the paper-style MTP architecture: each MTP depth combines
+the previous depth's hidden state at the same sequence position with the
+embedding of the token shifted for that depth. This differs from an
+only-shift-loss design, where every prediction head consumes the same
+hidden/input state and only shifts its labels.
+
+The input-window alignment and packed-document handling that differ from the
+simplified paper figure are described in Sections 2.2 and 2.3. Megatron-LM
+uses a similar `roll_tensor` operation to shift the token input at each MTP
+depth.
+
+References: ~
+
+- multi_token_prediction.py
+  https://github.com/NVIDIA/Megatron-LM/blob/main/megatron/core/transformer/multi_token_prediction.py#L137
+
+2.5 TP                               *torchtitan-models-deepseek_v3-mtp-25-tp*
+
+Under TP, token ids are generally replicated. MTP input preprocessing shifts
+token ids before CP sharding and SPMD annotation, and the decoder then calls
+the shared embedding module for each prepared input:
+
+>python
+    mtp_input_tokens, mtp_input_valid_mask = roll_mtp_sequence(
+        tokens,
+        shift=depth,
+        positions=positions,
+        fill_value=0,
+        return_valid_mask=True,
+    )
+    mtp_input_embed = self.tok_embeddings(mtp_input_tokens)
+<
+
+This lets the embedding output follow the existing embedding sharding
+configuration, instead of manually shifting hidden states in model code.
+
+2.6 SP                               *torchtitan-models-deepseek_v3-mtp-26-sp*
+
+When SP is enabled, hidden states are sharded along the sequence dimension.
+In this case, reusing the main embedding output and applying a local shift
+would be incorrect, because a local shard cannot represent the global
+sequence shift across shard boundaries.
+
+The current implementation therefore:
+
+1. Constructs `mtp_input_tokens` at the token-id level.
+2. Reuses `tok_embeddings(mtp_input_tokens)` so the shifted embedding output
+   follows the configured sharding strategy.
+3. Passes `mtp_input_valid_mask` into `DeepSeekV3MTPBlock`; under SP, the
+   block-level `ShardingConfig` aligns this mask to the activation layout.
+
+In other words, SP handling does not call `redistribute` explicitly in the
+forward code. The placement conversion for the mask input is described by
+the MTP layer sharding config.
+
+        *torchtitan-models-deepseek_v3-mtp-3-mtp-parallelization-and-sharding*
+3. MTP PARALLELIZATION AND SHARDING
+
+3.1 FSDP                           *torchtitan-models-deepseek_v3-mtp-31-fsdp*
+
+`MTPDecoder._apply_fsdp()` temporarily inserts `mtp_layers` into
+`model.layers` and calls `Decoder._apply_fsdp()`. This gives MTP layers the
+same FSDP wrapping, expert wrapping, and reshard policy as normal decoder
+layers.
+
+The benefit is that MTP reuses the existing DeepSeek-V3 FSDP policy instead
+of duplicating the full wrapper logic. The drawback is that the
+implementation is indirect. A future cleanup can factor the common FSDP
+apply logic into a helper shared by normal decoder layers and MTP layers.
+
+3.2 TP/SP                          *torchtitan-models-deepseek_v3-mtp-32-tpsp*
+
+MTP TP/SP sharding is set where `_build_mtp_layers()` in `flavors.py` builds
+each MTP block. The main rules are:
+
+- MTP attention/feed-forward/MoE submodules reuse the normal DeepSeek-V3
+  layer sharding policy.
+- `enorm`, `hnorm`, and `mtp_norm` use norm sharding that matches the
+  activation layout.
+- `eh_proj` input and output activations are aligned with the dense
+  activation placement.
+- When SP is enabled, `mtp_input_valid_mask` is redistributed from the
+  decoder token-ID placement (DP/CP-sharded and TP-replicated) to the 1D
+  sequence-parallel token-ID placement through the block-level
+  `ShardingConfig`.
+
+This keeps the MTP block forward code independent from explicit
+redistribution details. Placement is described by sharding config instead.
+
+3.3 EP                               *torchtitan-models-deepseek_v3-mtp-33-ep*
+
+If an MTP layer contains MoE, the current implementation reuses the normal
+DeepSeek-V3 MoE sharding config:
+
+- Expert parameters use the EP-related placement.
+- Grouped expert parameter names come from the inner-expert initialization
+  config.
+- Router, shared experts, and token dispatch/combine paths follow the normal
+  layer configuration.
+
+The intended behavior is that MTP layers under EP match normal decoder
+layers, instead of introducing a separate expert-parallel semantics for MTP.
+
+                    *torchtitan-models-deepseek_v3-mtp-34-context-parallelism*
+3.4 Context Parallelism
+
+MTP preprocessing constructs shifted tokens, labels, and validity masks
+before the common CP sharding step. The same load balancer then shards the
+main and MTP tensors together, so corresponding local positions remain
+aligned without boundary exchange between CP ranks.
+
+4. MTP LOSS HANDLING   *torchtitan-models-deepseek_v3-mtp-4-mtp-loss-handling*
+
+4.1 Input Form               *torchtitan-models-deepseek_v3-mtp-41-input-form*
+
+`MTPDecoder.preprocess_inputs()` returns aligned tuples containing the main
+and per-depth token inputs and labels. `DeepSeekV3Model.forward()` returns a
+prediction tuple with the same ordering. Predictions are logits on the
+ordinary path and hidden states when `_skip_lm_head=True` for
+`ChunkedLossWrapper`.
+
+4.2 Main Loss                 *torchtitan-models-deepseek_v3-mtp-42-main-loss*
+
+The main model loss uses the original labels at tuple index zero:
+
+>python
+    main_loss = cross_entropy(pred[0], labels[0])
+<
+
+This keeps the main training objective aligned with the normal decoder path.
+
+                     *torchtitan-models-deepseek_v3-mtp-43-mtp-auxiliary-loss*
+4.3 MTP Auxiliary Loss
+
+Input preprocessing stores the shifted labels for MTP depth `depth` at the
+matching tuple index. The loss consumes the already aligned pair:
+
+>python
+    mtp_loss = cross_entropy(pred[depth], labels[depth])
+<
+
+`IGNORE_INDEX` masks labels that are outside the current sequence range,
+cross a packed document boundary, land on padding, or are excluded by the
+dataset's loss mask. Each MTP loss term receives weight
+`mtp_scale / num_mtp_layers`; summing the weighted terms is equivalent to
+averaging the MTP losses and then scaling by `mtp_scale`:
+
+>python
+    total_loss = main_loss + mtp_scale * mean(mtp_losses)
+<
+
+Preprocessing also produces separate target-token and routed-token count
+vectors ordered as `(main, depth 1, ..., depth N)`. The trainer sums both
+vectors over the optimizer step and reduces them together. Each prediction
+loss uses its target count, while each MoE auxiliary loss uses the
+routed-token count for the block that owns it. This keeps instruction-style
+label masking independent from MoE routing.
+
+4.4 Loss Parallel         *torchtitan-models-deepseek_v3-mtp-44-loss-parallel*
+
+`MTPLossWrapper.Config.loss_fn` is the loss used for every prediction,
+`CrossEntropyLoss.Config` by default; set its `global_vocab_size` for the
+loss-parallel cross entropy path. Main and auxiliary predictions share the
+same loss so the loss semantics do not diverge across depths.
+
+4.5 Chunked Loss           *torchtitan-models-deepseek_v3-mtp-45-chunked-loss*
+
+`ChunkedLossWrapper` accepts either one prediction/labels tensor pair or
+aligned prediction and labels tuples. For each chunk it applies the shared
+LM head to every prediction, preserves the tensor-or-tuple structure when
+calling the inner loss, and routes one accumulated hidden-state gradient
+back to each model output. `MTPLossWrapper` receives the aligned tuples and
+combines the main and weighted auxiliary objectives.
+
+TODO                                  *torchtitan-models-deepseek_v3-mtp-todo*
+
+1. PP Integration         *torchtitan-models-deepseek_v3-mtp-1-pp-integration*
+
+Under PP, the ownership of MTP layers across pipeline stages must be
+defined, and auxiliary logits/loss must be routed to the loss stage. The
+following pieces are still needed:
+
+- Which PP stage owns the MTP layers.
+- How main hidden states and MTP hidden states are transferred across
+  stages.
+- How multi-depth MTP outputs are passed to the loss stage.
+- Wrapping and communication order when PP is combined with FSDP, TP, and
+  EP.
+
+Until PP integration is complete, enabling MTP with PP should remain
+unsupported.
+
+----------------------------------------------------------------------------
+Download Tokenizer                      *torchtitan-models-deepseek_v3-readme*
+
+>bash
+    # DeepSeek 671B tokenizer (automatically downloads tokenizer.json and tokenizer_config.json)
+    python scripts/download_hf_assets.py --repo_id \
+      deepseek-ai/DeepSeek-V3.1-Base --assets tokenizer
+<
+
+>bash
+    # DeepSeek 16B tokenizer:
+    python scripts/download_hf_assets.py --repo_id \
+      deepseek-ai/deepseek-moe-16b-base --assets tokenizer
+<
+
+  Note: We are reusing the tokenizer from deepseek-ai/deepseek-moe-16b-base
+  to help users test and run the 16B model. This is not the official
+  tokenizer for the DeepSeek-V3-16B model. The DeepSeek-V3 model has a
+  different architecture from the deepseek-moe models (different attention
+  implementation, MoE router implementation, etc.), making it not feasible
+  to load deepseek-moe-16b model weights into DeepSeek-V3-16B.
+
+TRAINING                       *torchtitan-models-deepseek_v3-readme-training*
+
+>bash
+    # Quick debug run with small model
+    MODULE=torchtitan_recipes.tests.models.deepseek_v3 \
+      CONFIG=deepseek_v3_debugmodel ./run_train.sh
+<
+
+>bash
+    # 16B parameter model: adapted from older 16B parameter model from https://huggingface.co/deepseek-ai/deepseek-moe-16b-base
+    MODULE=torchtitan_recipes.tests.models.deepseek_v3 \
+      CONFIG=deepseek_v3_16b ./run_train.sh
+<
+
+>bash
+    # 671B parameter model
+    MODULE=torchtitan_recipes.models.deepseek_v3 CONFIG=deepseek_v3_671b \
+      ./run_train.sh
+<
+
+           *torchtitan-models-deepseek_v3-readme-performance-optimized-option*
+Performance-optimized option
+
+For better performance, DeepSeek-V3 models can opt into fused Triton kernels
+for MLA Q/KV assembly, ComplexRoPE, and SwiGLU. The overrides preserve the
+existing model parameters and checkpoint layout.
+
+>bash
+    MODULE=torchtitan_recipes.models.deepseek_v3 CONFIG=deepseek_v3_671b ./run_train.sh \
+      --override torchtitan_recipes.overrides.fused_mla.fused_mla \
+      --override torchtitan_recipes.overrides.fused_swiglu.fused_swiglu
+<
+
+                  *torchtitan-models-deepseek_v3-readme-checkpoint-conversion*
+CHECKPOINT CONVERSION
+
+`DeepSeekV3StateDictAdapter` converts between Hugging Face safetensors and
+DCP offline, on CPU plain tensors. Both directions are supported.
+
+HF to DCP:
+
+>bash
+    python scripts/checkpoint_conversion/convert_from_hf.py \
+      <hf_checkpoints_dir> <dcp_output_dir> --model_name deepseek_v3 \
+      --model_flavor 671B
+<
+
+DCP to HF. Pass `--hf_assets_path` for this model. The script default is a
+Llama assets directory, and the adapter reads `model.safetensors.index.json`
+from the path you pass:
+
+>bash
+    python scripts/checkpoint_conversion/convert_to_hf.py <dcp_checkpoint_dir> <hf_output_dir> \
+      --model_name deepseek_v3 --model_flavor 671B \
+      --hf_assets_path <hf_assets_dir>
+<
+
+----------------------------------------------------------------------------
+DeepSeek V4                             *torchtitan-models-deepseek_v4-readme*
+
+This folder contains the TorchTitan implementation of DeepSeek V4.
+
+The model entry point is `torchtitan.models.deepseek_v4.build_model_config`.
+Debug training configurations used by CI live in
+`torchtitan_recipes.tests.models.deepseek_v4`:
+
+- `deepseek_v4_debugmodel`
+- `deepseek_v4_mtp_debugmodel`
+
+The `deepseek_v4_flash` and `deepseek_v4_pro` architecture flavors remain
+available through `build_model_config`; no unverified full training recipes
+are shipped for them.
+
+COMPONENTS                   *torchtitan-models-deepseek_v4-readme-components*
+
+- `model.py`: decoder model and transformer block definitions.
+- `attention.py`: DeepSeek V4 sparse attention variants, including sliding
+  window attention, heavily compressed attention, and compressed sparse
+  attention.
+- `compressor.py`: KV compression and indexer projections. CSA uses the
+  shared sparse indexer
+  https://github.com/pytorch/torchtitan/blob/main/torchtitan/models/common/attention/sparse_indexer.py
+  for top-k selection and distillation.
+- `mhc.py`: multi-token/head-coupled branch mixing modules.
+- `moe.py`: DeepSeek V4 MoE router and expert wrapper.
+- `sharding.py`: declarative sharding config for TP, SP, EP, FSDP, DTensor,
+  and `spmd_types`.
+- `state_dict_adapter.py`: checkpoint key mapping for DeepSeek V4.
+
+SMOKE TEST                   *torchtitan-models-deepseek_v4-readme-smoke-test*
+
+Run the DistMuon + AdamW debug model on 4 GPUs with FSDP4 and EP4:
+
+>bash
+    CUDA_VISIBLE_DEVICES=0,1,2,3 NGPU=4 \
+      MODULE=torchtitan_recipes.tests.models.deepseek_v4 CONFIG=deepseek_v4_debugmodel_fsdp4_ep4 \
+      ./run_train.sh
+<
+
+STATUS                           *torchtitan-models-deepseek_v4-readme-status*
+
+The AdamW debug model has been smoke-tested with 4 GPUs using FSDP2, TP2,
+EP2, and the `spmd_types` backend. CI trains it on 8 GPUs with FSDP2, TP2,
+EP2, and Interleaved1F1B PP2. Pipeline parallelism requires a real process
+group and does not support MTP layers. The optional MTP path is available
+through `deepseek_v4_mtp_debugmodel`. Checkpoint compatibility and
+larger-scale convergence validation should be completed before adding
+production recipes.
+
+----------------------------------------------------------------------------
+FLUX model in torchtitan                       *torchtitan-models-flux-readme*
+
+OVERVIEW                              *torchtitan-models-flux-readme-overview*
+
+This directory contains the implementation of the FLUX
+https://github.com/black-forest-labs/flux/tree/main model in torchtitan. In
+torchtitan, we showcase the pre-training process of text-to-image part of
+the FLUX model.
+
+PREREQUISITES                    *torchtitan-models-flux-readme-prerequisites*
+
+Install the required dependencies:
+
+>bash
+    pip install -r .ci/docker/requirements-flux.txt
+<
+
+USAGE                                    *torchtitan-models-flux-readme-usage*
+
+First, download the autoencoder model from HuggingFace with your own access
+token:
+
+>bash
+    python scripts/download_hf_assets.py --repo_id \
+      black-forest-labs/FLUX.1-dev --additional_patterns ae.safetensors \
+      --hf_token <your_access_token>
+<
+
+This step will download the autoencoder model from HuggingFace and save it
+to the `assets/hf/FLUX.1-dev/ae.safetensors` file.
+
+Run the following command to train the debug model on a single GPU:
+
+>bash
+    MODULE=torchtitan_recipes.tests.models.flux CONFIG=flux_debugmodel \
+      ./run_train.sh
+<
+
+If you want to train with other configs, run the following command:
+
+>bash
+    MODULE=torchtitan_recipes.models.flux CONFIG=flux_schnell ./run_train.sh
+<
+
+To generate images from a trained checkpoint, launch the inference
+entrypoint with the same launcher. Prompts are read from
+`config.inference.prompts_path` (default: `inference/prompts.txt`
+https://github.com/pytorch/torchtitan/blob/main/torchtitan/models/flux/inference/prompts.txt):
+
+>bash
+    ENTRYPOINT=torchtitan.models.flux.inference.infer \
+    MODULE=torchtitan_recipes.tests.models.flux CONFIG=flux_debugmodel_inference \
+    ./run_train.sh
+<
+
+SUPPORTED FEATURES          *torchtitan-models-flux-readme-supported-features*
+
+- Parallelism: The model supports FSDP, HSDP, CP for training on multiple
+  GPUs.
+- Activation checkpointing: The model uses activation checkpointing to
+  reduce memory usage during training.
+- `torch.compile`: Independent loss-function compilation. See
+  |torchtitan-models-flux-readme-torchcompile| below.
+- MXFP8 quantization: Dynamic MXFP8 quantization for linear layers on SM100+
+  (Blackwell) hardware. See
+  |torchtitan-models-flux-readme-mxfp8-quantization| below.
+- Distributed checkpointing and loading.
+  - Notes on the current checkpointing implementation: To keep the model
+    weights are sharded the same way as checkpointing, we need to shard the
+    model weights before saving the checkpoint. This is done by checking
+    each module at the end of evaluation, and sharding the weights of the
+    module if it is a FSDPModule.
+- CI for FLUX model. Supported periodically running integration tests on 8
+  GPUs, and unittests.
+
+TORCH.COMPILE                     *torchtitan-models-flux-readme-torchcompile*
+
+The loss function can be compiled independently with:
+
+>python
+    config.model.local_compile.regions = ["loss"]
+<
+
+The model itself is not compiled by the standard Trainer.
+
+MXFP8 QUANTIZATION          *torchtitan-models-flux-readme-mxfp8-quantization*
+
+The Flux model supports MXFP8 (Microscaling FP8) quantization for
+accelerating training on SM100+ hardware (B200, B100). This uses the
+existing `MXFP8LinearTransform` from torchtitan, which dynamically quantizes
+linear layers to MXFP8 precision.
+
+Requirements:
+
+- SM100+ GPU (e.g., NVIDIA B200, B100)
+- `torchao` nightly
+
+Using Config Presets      *torchtitan-models-flux-readme-using-config-presets*
+
+Pre-configured MXFP8 presets:
+
+>bash
+    # Flux schnell with MXFP8
+    MODULE=torchtitan_recipes.models.flux CONFIG=flux_schnell_mxfp8 \
+      ./run_train.sh
+
+    # Flux dev with MXFP8
+    MODULE=torchtitan_recipes.models.flux CONFIG=flux_dev_mxfp8 ./run_train.sh
+<
+
+Custom Configuration      *torchtitan-models-flux-readme-custom-configuration*
+
+To create a custom MXFP8 config, define a new function in a recipe module.
+`apply_transforms` returns a copy of the config with the quantized model
+config:
+
+>python
+    from torchtitan.config.transform import apply_transforms, MXFP8LinearTransform
+    from torchtitan.models.flux.trainer import FluxTrainer
+    from torchtitan_recipes.models.flux import flux_dev, flux_schnell
+
+
+    def my_custom_mxfp8() -> FluxTrainer.Config:
+        config = flux_schnell()  # or flux_dev()
+        return apply_transforms(
+            config,
+            [
+                MXFP8LinearTransform(
+                    fqns=[
+                        "double_blocks",
+                        "single_blocks",
+                        "img_in",
+                        "txt_in",
+                        "time_in",
+                        "vector_in",
+                        "final_layer",
+                    ],
+                ),
+            ],
+        )
+<
+
+The `fqns` parameter specifies which fully qualified module names to
+quantize. The listed names cover all the linear-layer-containing submodules
+in the Flux transformer. Dimensions must be aligned to 32 bytes for MXFP8;
+Flux's default hidden sizes satisfy this requirement.
+
+TODO                                      *torchtitan-models-flux-readme-todo*
+
+- [ ] More parallelism support (Tensor Parallelism, Pipeline Parallelism,
+  etc)
+
+----------------------------------------------------------------------------
+gpt-oss Model in torchtitan                 *torchtitan-models-gpt_oss-readme*
+
+QUICK START                     *torchtitan-models-gpt_oss-readme-quick-start*
+
+>bash
+    MODULE=torchtitan_recipes.tests.models.gpt_oss CONFIG=gpt_oss_debugmodel \
+      ./run_train.sh
+<
+
+The released 20B and 120B flavors conventionally use `assets/hf/gpt-oss-20b`
+and `assets/hf/gpt-oss-120b`. TorchTitan keeps those asset-path hints
+without shipping unverified full training recipes.
+
+SUPPORTED FEATURES       *torchtitan-models-gpt_oss-readme-supported-features*
+
+- FSDP/HSDP, TP, EP, CP, PP
+- Grouped matrix multiplication for efficient computation
+
+With DeepEP and no expert output postprocess, router scores scale W2's input
+and its per-expert bias. In the equation below, `b2` is expanded along the
+routed-token dimension: each row receives its selected expert's bias, and
+`s` broadcasts over that row's features.
+
+>text
+    s * (W2(h) + b2) = W2(s * h) + s * b2
+<
+
+Input and bias scaling multiply in FP32 and cast back to the projection
+dtype. W2 and its bias addition share the `grouped_mm` remat policy.
+Replaying even a cheap bias addition after a saved W2 would require
+retaining W2's full routed output; saving both avoids that dependency. Bias
+scaling adds pointwise operations and reductions, with the same GEMM count
+as bias-free absorption. With an expert output postprocess, scores are
+applied after it instead. Other dispatchers retain post-expert scoring. The
+equality holds in exact arithmetic; moving the scores changes BF16 rounding
+and can change outputs and gradients.
+
+CI already runs CP and PP on the debug model:
+
+- `gpt_oss_pp+fsdp+cp+ep+sacop`
+  (`gpt_oss_debugmodel_flex_fsdp2_cp2_pp2_ep4_sac`)
+- `gpt_oss_pp+fsdp+ep+sacop` (varlen, B200 suite)
+
+The attention sinks rescale the output by `sigmoid(lse - sinks)`, so
+training backpropagates through the attention lse. With the default `varlen`
+backend only FA4 (SM100) supports that backward, and other hardware raises a
+`ValueError`; use the flex recipes (`attn_backend="flex"`) there.
+
+Those jobs use Interleaved1F1B. The registered gpt-oss PP job
+`gpt_oss_debugmodel_flex_fsdp2_cp2_pp2_ep4_sac` in
+`tests/integration_tests/models.py` sets
+`pipeline_parallel_schedule = "Interleaved1F1B"`.
+
+----------------------------------------------------------------------------
+Inkling 2                                  *torchtitan-models-inkling2-readme*
+
+ARCHITECTURE                  *torchtitan-models-inkling2-readme-architecture*
+
+Small https://huggingface.co/thinkingmachines/Inkling-2-Small and Mini
+https://huggingface.co/thinkingmachines/Inkling-2-Mini are text-only MoE
+decoders. Five sliding-window attention layers alternate with one global
+layer. They use learned relative position bias and short convolutions
+instead of RoPE. The fixed-filter short convolutions (after attention and
+the MLP, and on sliding-window keys and values) run Attention Gym's packed
+`causal_conv1d`, which avoids saving expanded `[T, D, K]` windows for
+backward. Block Attention Residuals mix snapshots from six-layer blocks.
+Mini visits its middle 12 layers three times, sharing their weights across
+passes. Attention runs on FlexAttention: the relative bias is gathered
+inside the kernel, and the kernel's log-sum-exp sets the weight of the
+per-query sink.
+
+Flavor   Text parameters  Stored layers  Hidden size  Routed experts (selected
+                                                      per token)
+-------  ---------------  -------------  -----------  ------------------------
+2-small  593.7B           48             4,608        384 (8)
+2-mini   26.1B            24             2,304        128 (8)
+
+                    *torchtitan-models-inkling2-readme-supported-parallelisms*
+SUPPORTED PARALLELISMS
+
+Feature                          Status
+-------------------------------  ---------------------------------------------
+FSDP2                            Verified on a debug model, 2 GPUs
+Expert parallelism (all-to-all)  Verified on a debug model with FSDP2 + EP2, 2
+                                 GPUs
+TP / SP, CP, PP                  Not supported (ValueError)
+
+NUMERICAL PARITY          *torchtitan-models-inkling2-readme-numerical-parity*
+
+Reference: HF eager (Transformers 5.25.0). In FP32, with the expert GEMMs
+also in FP32, the Small and Mini debug decoders match HF to FP32 rounding.
+In BF16 on GB200, with the first 16 (Small) or 24 (Mini) tokens of a
+C4 document
+https://github.com/pytorch/torchtitan/blob/main/tests/assets/c4_test/data.json:
+
+Checkpoint          Logit rel-L2  CE (native / HF)   Worst selected      Top-1
+                                                     grad rel-L2
+------------------  ------------  -----------------  ------------------  -----
+Small slice (layer  0.42%         17.8601 / 17.8557  2.68%               16/16
+0, all experts)
+Full Mini           2.64%         3.0207 / 3.0012    16.78%              24/24
+
+Most of the difference comes from Flex's BF16 softmax rounding (unnormalized
+exponentials rounded before the value matmul, sink applied afterwards); the
+block mix also sums snapshots in a different order than HF. CI's
+Transformers predates Inkling 2, so the HF checks run offline:
+`python -m scripts.checkpoint_conversion.numerical_tests_inkling2 --device cuda`
+checks the debug decoders' logits and all parameter gradients, each
+attention type on packed documents, and HF checkpoint import, export and
+conversion.
+
+ATTENTION MEMORY          *torchtitan-models-inkling2-readme-attention-memory*
+
+Compiled Flex stores no dense `[T, T]` scores; BlockMask index tables are
+O((T/128)^2), about 1.25 MiB per mask at 32K. The BF16 relative-bias table
+    `[T, H, min(T, 1024)]` is rebuilt in backward from its rank-16 factors
+    rather than saved.
+
+The training recipe lists the attention core, `attention.inner_attention`,
+in `recompute_regions`, so backward reruns FlexAttention and the sink
+scaling rather than retaining what they save for backward (e.g. the
+attention output and log-sum-exp) in every layer.
+
+               *torchtitan-models-inkling2-readme-fine-tuning-from-hf-weights*
+FINE-TUNING FROM HF WEIGHTS
+
+Convert the published NVFP4/MXFP8 weights once with `transformers==5.25.0`,
+then pass the output directory as both `hf_assets_path` and
+`initial_load_path`:
+
+>bash
+    python scripts/checkpoint_conversion/convert_inkling2_checkpoint.py \
+      /data/Inkling-2-Mini /data/inkling-mini-text
+<
+
+Use `build_training_config("2-mini", ...)` or
+`build_training_config("2-small", ...)` from torchtitan_recipes/inkling2.py
+https://github.com/pytorch/torchtitan/blob/main/torchtitan_recipes/inkling2.py.
+The debug model trains on the bundled C4 fixture:
+`MODULE=torchtitan_recipes.tests.models.inkling2 CONFIG=inkling2_small_debug NGPU=2 ./run_train.sh`.
+
+HF import and export support unsharded or expert-axis-sharded weights, not
+feature-sharded W13; for larger grids, import on a supported grid and
+reshard from native DCP. BF16 export rounds the FP32 router correction bias;
+`export_dtype="float32"` keeps it exact.
+
+----------------------------------------------------------------------------
+Kimi K2.7                                 *torchtitan-models-kimi_k2_7-readme*
+
+Kimi K2.5, K2.6, and K2.7-Code share an architecture that pairs a
+DeepSeek-V3-style decoder (Multi-head Latent Attention + Mixture-of-Experts)
+with a MoonViT3d vision encoder.
+
+PREREQUISITES               *torchtitan-models-kimi_k2_7-readme-prerequisites*
+
+Install the additional dependencies:
+
+>bash
+    pip install av torchvision
+<
+
+ARCHITECTURE                 *torchtitan-models-kimi_k2_7-readme-architecture*
+
+- Decoder --- DeepSeek-V3 (MLA + MoE).
+- Vision encoder --- MoonViT3d: linear patch embedding, learnable 2D spatial
+  position embeddings (plus a sinusoidal temporal term for video), 2D RoPE,
+  pre-norm transformer blocks, temporal mean-pool + 2x2 spatial merge, then
+  a 2-layer MLP projector to the decoder hidden size.
+- Multimodal forward --- projected vision embeddings are scattered into the
+  text embedding sequence at runs of the shared media placeholder token.
+
+`KimiK2Model` is the text-only language model (used by the text-only
+`moonlight-16B-A3B` flavor); `KimiK25Model` adds the vision encoder.
+
+MODEL VARIANTS             *torchtitan-models-kimi_k2_7-readme-model-variants*
+
+Variant            LLM dim  Layers  Heads  Experts  ViT dim  ViT      ViT
+                                           (top-k)           layers   heads
+-----------------  -------  ------  -----  -------  -------  -------  --------
+debugmodel         256      6       16     8        256      4        4
+                                           (top-3)
+moonlight-16B-A3B  2048     27      16     64       ---        ---        ---
+                                           (top-6)
+Kimi-VL-A3B        2048     27      16     64       1152     27       16
+                                           (top-6)
+Kimi-K2.5          7168     61      64     384      1152     27       16
+                                           (top-8)
+
+The corresponding asset directories used by the former recipes were
+`assets/hf/Moonlight-16B-A3B`, `assets/hf/Kimi-VL-A3B`, and
+`assets/hf/Kimi-K2.5`. They remain useful hints for user-owned recipes.
+
+QK CLIPPING                   *torchtitan-models-kimi_k2_7-readme-qk-clipping*
+
+All recipes use the existing DistMuon parameter groups with the QK clipping
+update from the Kimi K2 technical report. They record the maximum attention
+score for each MLA head, reduce those maxima across data- and
+context-parallel ranks, and clip the Q/K projection weights after each
+optimizer step. The update currently uses the report values
+`threshold=100.0` and `alpha=0.5`.
+
+                   *torchtitan-models-kimi_k2_7-readme-supported-parallelisms*
+SUPPORTED PARALLELISMS
+
+Feature                  Notes
+-----------------------  -----------------------------------------------------
+FSDP / HSDP              Decoder sharded per-layer. Without PP, the vision
+                         encoder is a separate FSDP unit; with PP, it belongs
+                         to the first-stage root FSDP unit
+Tensor Parallelism (TP)  Supported with DistMuon: TP-sharded storage,
+                         including the _StridedShard produced when TP and FSDP
+                         shard the same dimension, is routed to whole-matrix
+                         Muon compute; QK-Clip scales TP-local heads. TP with
+                         DistMuon is verified on Kimi K3 only
+Expert Parallelism (EP)  DeepSeek-V3 routed + shared experts. DistMuon
+                         preserves the ep-axis Shard(0) storage placement
+                         while redistributing the edp_shard-axis storage
+                         placement from Shard(1) to compute Shard(0) ordered
+                         after EP when edp_shard_size * ep_size > num_experts
+                         (#4122)
+Pipeline Parallel (PP)   Vision encoder folded into the first stage; 1F1B and
+                         Interleaved1F1B schedules. DistMuon additionally
+                         requires every stage to own at least one transformer
+                         layer: a stage holding only norm and lm_head has no
+                         Muon matrices, so its param group is empty and the
+                         optimizer build fails with matched no parameters.
+                         This needs the stage count to approach the layer
+                         count (61 for Kimi K2), so it does not arise at
+                         realistic depths
+
+NUMERICAL CHECKS         *torchtitan-models-kimi_k2_7-readme-numerical-checks*
+
+The HuggingFace comparison covers the Kimi-VL compatibility flavor, not the
+1T K2.x checkpoints. For full text+image float32 execution, it measures:
+
+- vision-feature cosine similarity: `0.999977`
+- normal end-to-end last-token logits: KL `4.3e-2`, top-1 match, top-5 4/5
+- with expert routing pinned to HuggingFace's selections: KL `5.3e-4`, top-1
+  match, top-5 5/5
+
+The routing-pinned result is a diagnostic that isolates non-routing math; it
+is not a normal end-to-end parity result.
+
+- Parallelism correctness: bit-identical logits (max diff `0.0`) for
+  no-parallel / FSDP / FSDP+EP; within bf16 tolerance for FSDP+EP+TP (with
+  SP).
+
+Test scripts:
+
+- `scripts/checkpoint_conversion/numerical_tests_kimi.py`
+
+TODO                                 *torchtitan-models-kimi_k2_7-readme-todo*
+
+- Add a video dataset training pipeline.
+- Add INT4 (compressed-tensors) checkpoint loading. The released K2.5, K2.6,
+  and K2.7-Code 1T checkpoints are INT4 group-quantized; the inherited
+  DeepSeek-V3 adapter only handles FP8 block-scale, so the 1T config trains
+  from scratch but cannot load them yet.
+- Add Context Parallel (CP) support.
+
+----------------------------------------------------------------------------
+                      *torchtitan-kimi_k3-pipeline_parallel-pp_attn_res_cache*
+Pipeline parallelism for the block attention residual
+
+Kimi K3 carries a stack of block residuals alongside the hidden state, and a
+pipeline hop has to carry that stack too. The split and the schedule are
+core's, through `get_module_fqns_per_model_part` and `pipeline_llm`
+(`__init__.py`
+https://github.com/pytorch/torchtitan/blob/main/torchtitan/models/kimi_k3/pipeline_parallel/__init__.py);
+the stage that moves the stack is `stage.py`
+https://github.com/pytorch/torchtitan/blob/main/torchtitan/models/kimi_k3/pipeline_parallel/stage.py,
+the rank cache is `cache.py`
+https://github.com/pytorch/torchtitan/blob/main/torchtitan/models/kimi_k3/pipeline_parallel/cache.py,
+and the tables that decide what each hop carries are `layout.py`
+https://github.com/pytorch/torchtitan/blob/main/torchtitan/models/kimi_k3/pipeline_parallel/layout.py.
+
+OVERVIEW     *torchtitan-kimi_k3-pipeline_parallel-pp_attn_res_cache-overview*
+
+One virtual stage on one rank, with `attn_res_cache` on and off. Forward in
+black, backward in red; the P2P receive and send are the green boxes, solid
+forward and hatched backward. The legend in the figure defines every symbol.
+With the cache on, the stage sends back `∇Δ = ∇B[Δ] + deposits`: for each
+block it received, the gradient its own backward computes, which includes
+what came back in `∇Δ′`, plus the deposits the rank's later stages left for
+that block.
+
+Kimi K3 pipeline stage with the attention residual cache
+https://github.com/pytorch/torchtitan/blob/main/assets/images/kimi_k3_pp_attn_res_cache.svg
+
+EXAMPLE       *torchtitan-kimi_k3-pipeline_parallel-pp_attn_res_cache-example*
+
+Forward only, with four ranks and two virtual stages each in loop placement,
+the shape of the cache-based pipeline figure in the Attention Residuals
+paper, and each stage opening one block. A rank holds every block produced
+at stage `s - 4` or earlier, because that is where it last ran the
+micro-batch; a hop brings the rest. From the second virtual stage on, a hop
+carries at most `P - 1 = 3` blocks, where the whole stack would be 4 to 7.
+
+Forward-only example of the attention residual cache
+https://github.com/pytorch/torchtitan/blob/main/assets/images/kimi_k3_pp_attn_res_cache_example.svg
+
+   *torchtitan-pp_attn_res_cache-the-two-transports*
+THE TWO TRANSPORTS
+
+attn_res_cache  a hop carries        the rank keeps       against a single
+                                                          device
+--------------  -------------------  -------------------  --------------------
+on (default)    hidden [T, D] and    every block its      the same values; the
+                the blocks the       earlier stages       cached blocks'
+                receiving rank has   committed or         gradients are summed
+                not seen, [T, Nd,    received, per        in another order, so
+                D]                   micro-batch, in the  not bitwise
+                                     rank cache,
+                                     released after its
+                                     last stage's
+                                     forward
+off             hidden [T, D] and    nothing between      bitwise
+                the whole stack [T,  hops
+                N, D]
+
+Plain `1F1B` has one stage per rank, so both transports carry the whole
+stack on every hop; with the cache on, the rank cache holds a micro-batch's
+blocks only while that stage runs its forward.
+
+With the cache on, the placement must be the loop one, stage `s` on rank
+`s mod P`, as in `Interleaved1F1B`; `pipeline_kimi_k3` refuses any other,
+such as a V-shaped schedule's.
+
+----------------------------------------------------------------------------
+Kimi K3                                     *torchtitan-models-kimi_k3-readme*
+
+Kimi K3 combines a hybrid Kimi Delta Attention (KDA) and Multi-head Latent
+Attention (MLA) decoder with LatentMoE and a MoonViT-V2 vision encoder.
+
+PREREQUISITES                 *torchtitan-models-kimi_k3-readme-prerequisites*
+
+Install the additional dependencies:
+
+>bash
+    pip install -r .ci/docker/requirements-vlm.txt
+<
+
+KDA uses Attention Gym kernels, which need an NVIDIA GPU with CUDA
+capability 9.0 or newer. Attention Gym runs its warpdrive CuTe kernels on
+GPUs where its auto backend selects them, and its Triton kernels on other
+GPUs.
+
+ARCHITECTURE                   *torchtitan-models-kimi_k3-readme-architecture*
+
+Kimi K3 is built on Kimi Delta Attention (KDA) and Attention Residuals
+(AttnRes), with 69 KDA layers and 24 Gated MLA layers. Stable LatentMoE
+selects 16 of 896 experts per token, and MoonViT-V2 provides native vision
+input.
+
+The `Kimi-K3` and `debugmodel` flavors are text-only: they build
+`KimiK3Model`, the decoder without the vision encoder, and read the language
+model from the multimodal checkpoint. The `_mm` flavors build
+`KimiK3MultimodalModel`, which adds MoonViT-V2.
+
+               *torchtitan-models-kimi_k3-readme-released-model-configuration*
+RELEASED MODEL CONFIGURATION
+
+The values below follow the official Kimi K3 model card
+https://huggingface.co/moonshotai/Kimi-K3 and describe the released model.
+
+Component       Configuration
+--------------  --------------------------------------------------------------
+Architecture    Mixture-of-Experts (MoE)
+Parameters      2.8T total, 104B activated
+Decoder         93 layers, 1 dense layer, hidden size 7168, 96 attention heads
+Attention       69 KDA layers and 24 Gated MLA layers, context length 1048576
+LatentMoE       Dimension 3584, hidden size 3072 per expert, 896 experts,
+                top-16 routing, 2 shared experts
+Vocabulary      160K
+Activation      SiTU-GLU
+Vision encoder  MoonViT-V2, 401M parameters
+Quantization    MXFP4 weights and MXFP8 activations with quantization-aware
+                training
+Modality        Text and image
+
+                     *torchtitan-models-kimi_k3-readme-supported-parallelisms*
+SUPPORTED PARALLELISMS
+
+Feature                        Notes
+-----------------------------  -----------------------------------------------
+FSDP2 / HSDP                   Decoder sharded per layer; vision encoder
+                               sharded as a separate unit
+Context parallel               Attention Gym native CP for KDA; MLA supports
+                               all-gather K/V with contiguous or head-tail
+                               partitions and Ulysses with contiguous
+                               partitions
+Tensor / sequence parallelism  Supported
+Expert parallelism             Supported
+Pipeline parallelism           Supported
+
+FULL-SCALE RECIPES       *torchtitan-models-kimi_k3-readme-full-scale-recipes*
+
+`torchtitan_recipes.models.kimi_k3` provides text-only throughput recipes
+for the full 93-layer model on GB300. They run the routed experts through
+Dist-MoE in MXFP8, run the attention, shared-expert, dense FFN, latent MoE
+and LM head projections in MXFP8, keep parameters, gradients and optimizer
+state in FP32, use DistMuon, run the fused Triton attention residual, and
+capture CUDA graphs (except the 1M recipe, which runs eagerly). Expert
+routing is forced round-robin, so the recipes measure throughput, not
+learned-router training. Every recipe trains on 65,536 tokens per GPU per
+update. Recipes with context parallelism (CP) use Ulysses for MLA and pass
+KDA state across CP ranks; FSDP then shards over FSDP x CP ranks. Recipes
+longer than 4K train on C4 joined into one full-length document per row.
+
+Recipe       GPUs       Layout        Tokens /      Tokens/s/GPU  Model
+                                      update                      TFLOP/s/GPU
+-----------  ---------  ------------  ------------  ------------  ------------
+kimi_k3_     512 GB300  PP4 / VPP2 /  33.55M        1,850         1,164.8
+dist_moe_               FSDP128 /
+mxfp8_                  EP64
+gb300_512_
+4k
+kimi_k3_     512 GB300  FSDP512 /     33.55M        1,664         1,103.9
+dist_moe_               EP64
+mxfp8_
+gb300_512_
+16k
+kimi_k3_     512 GB300  PP8 / VPP2 /  33.55M        1,394         1,076.4
+dist_moe_               CP8 / FSDP8
+mxfp8_                  / EP64
+gb300_512_
+64k
+kimi_k3_     512 GB300  CP16 /        33.55M        892           1,076.0
+dist_moe_               FSDP32 /
+mxfp8_                  EP64
+gb300_512_
+256k
+kimi_k3_     512 GB300  CP32 /        33.55M        378           1,113.2
+dist_moe_               FSDP16 /
+mxfp8_                  EP64
+gb300_512_
+1m
+kimi_k3_     256 GB300  PP4 / VPP2 /  16.78M        1,753         1,103.5
+dist_moe_               FSDP64 /
+mxfp8_                  EP64
+gb300_256_
+4k
+kimi_k3_     256 GB300  PP8 / VPP2 /  16.78M        1,509         1,000.2
+dist_moe_               CP4 / FSDP8
+mxfp8_                  / EP32
+gb300_256_
+16k
+kimi_k3_     256 GB300  PP4 / VPP2 /  16.78M        1,244         960.4
+dist_moe_               CP16 / FSDP4
+mxfp8_                  / EP64
+gb300_256_
+64k
+kimi_k3_     256 GB300  CP16 /        16.78M        899           1,085.1
+dist_moe_               FSDP16 /
+mxfp8_                  EP64
+gb300_256_
+256k
+
+Throughput is the median of updates 8-12 of a 12-update run, with
+`CUDA_DEVICE_MAX_CONNECTIONS=32` set in the launch environment.
+
+NUMERICAL PARITY           *torchtitan-models-kimi_k3-readme-numerical-parity*
+
+The parity script reduces the released Hugging Face configuration to match
+TorchTitan's local `debugmodel_mm` configuration before initializing both
+models.
+
+End-to-end KL divergence against the Hugging Face implementation (multimodal
+inputs): 1.0212e-5, with 100% top-1 and top-5 match.
+
+Vision parity: pixel preprocessing max difference 1.192e-7; projected vision
+features cosine similarity 0.999987 and max difference 3.125e-2.
+
+Test scripts:
+
+- `scripts/checkpoint_conversion/numerical_tests_kimi_k3.py` -- Hugging Face
+  vs. TorchTitan comparison
+- `tests/unit_tests/gpu/models/kimi_k3/test_kimi_k3.py` -- KDA and FSDP2
+  correctness
+
+----------------------------------------------------------------------------
+Kimi K3.1                                 *torchtitan-models-kimi_k3_1-readme*
+
+Kimi K3.1 Pro keeps the Kimi K3 backbone and replaces its 24 Gated MLA
+layers with Gated DeepSeek Sparse Attention (DSA) at the same layer
+positions. This folder holds only the K3.1 flavors; the model and the DSA
+layer (`torchtitan/models/kimi_k3/dsa.py`) live in
+`torchtitan/models/kimi_k3/`.
+
+PREREQUISITES               *torchtitan-models-kimi_k3_1-readme-prerequisites*
+
+Same as Kimi K3 |torchtitan-models-kimi_k3-readme|.
+
+ARCHITECTURE                 *torchtitan-models-kimi_k3_1-readme-architecture*
+
+Each DSA layer keeps the Kimi K3 MLA projections and output gate, and adds
+an indexer with 32 heads of dimension 128 that selects 2048 tokens per
+query. Top-k selection and the indexer loss come from
+`torchtitan/models/common/attention/sparse_indexer.py`. The indexer is
+trained only by the indexer loss.
+`build_model_config(..., indexer_loss_coeff=...)` sets its coefficient
+(default 0.01); 0 turns the loss off.
+
+Sparse attention runs Attention Gym `gather_attn` with `(latent, rope)`
+pairs.
+
+                   *torchtitan-models-kimi_k3_1-readme-supported-parallelisms*
+SUPPORTED PARALLELISMS
+
+Feature                        Notes
+-----------------------------  -----------------------------------------------
+FSDP2                          Supported
+Tensor / sequence parallelism  Supported; each rank needs 16 to 128 query
+                               heads for the Attention Gym pair kernel
+Expert parallelism             Supported
+Pipeline parallelism           Supported
+Context parallel               Not supported
+
+NUMERICAL PARITY         *torchtitan-models-kimi_k3_1-readme-numerical-parity*
+
+`KimiK3StateDictAdapter` maps the released Hugging Face checkpoint,
+including the indexer weights.
+
+No Hugging Face model code is released for K3.1, so the forward reference is
+vLLM's K3.1 DSA layer. One debug-model DSA layer (random weights, 1024
+tokens) matches it: in fp32 (reference kernel) the top-k is the same and the
+relative L2 error is 6.6e-7; in bf16 the top-k overlap is 99.6% and the
+relative L2 error is 7.2e-3 with the same top-k.
+
+----------------------------------------------------------------------------
+Llama 3                                      *torchtitan-models-llama3-readme*
+
+Llama 3 is the reference decoder model in torchtitan. Shipped training
+recipes are Llama 3.1 8B and 70B, plus a small debug model used by CI. 405B
+is a model flavor in `flavors.py` and has no shipped recipe.
+
+                      *torchtitan-models-llama3-readme-download-the-tokenizer*
+DOWNLOAD THE TOKENIZER
+
+Follow the access instructions on the official meta-llama
+https://huggingface.co/meta-llama/Llama-3.1-8B repository, then:
+
+>bash
+    python scripts/download_hf_assets.py --repo_id meta-llama/Llama-3.1-8B \
+      --assets tokenizer
+<
+
+The shipped 8B and 70B recipes expect tokenizer assets at
+`./assets/hf/Llama-3.1-8B` and `./assets/hf/Llama-3.1-70B`.
+
+TRAINING                            *torchtitan-models-llama3-readme-training*
+
+>bash
+    # Debug model (used by integration tests)
+    MODULE=torchtitan_recipes.tests.models.llama3 CONFIG=llama3_debugmodel \
+      ./run_train.sh
+
+    # Llama 3.1 8B
+    MODULE=torchtitan_recipes.models.llama3 CONFIG=llama3_8b ./run_train.sh
+<
+
+Other recipes include `llama3_70b`. See
+`torchtitan_recipes/models/llama3.py`
+https://github.com/pytorch/torchtitan/blob/main/torchtitan_recipes/models/llama3.py.
+
+                      *torchtitan-models-llama3-readme-supported-parallelisms*
+SUPPORTED PARALLELISMS
+
+Coverage below matches the sharding set in `flavors.py`
+https://github.com/pytorch/torchtitan/blob/main/torchtitan/models/llama3/flavors.py,
+`BaseModel.parallelize()`, and the Llama 3 jobs in
+`tests/integration_tests/features.py`.
+
+Feature                   Notes
+------------------------  ----------------------------------------------------
+FSDP / HSDP               Default data-parallel path
+Tensor Parallel (TP)      Including sequence parallel; async TP is exercised
+                          on H100
+Context Parallel (CP)     Composes with FSDP, HSDP, DDP, and TP
+Pipeline Parallel (PP)    1F1B, Interleaved1F1B, GPipe, InterleavedZeroBubble,
+                          and ZBV (ZBVZeroBubble). pp_looped_zero_bubble and
+                          pp_zbv run on the varlen debug model
+DDP                       Including DDP+CP
+Activation checkpointing  Selective and full
+torch.compile             1D and multi-dimensional jobs
+MXFP8                     Eager llama3_8b_mxfp8 in
+                          torchtitan_recipes.tests.models.llama3; GraphTrainer
+                          graph_trainer_llama3_debugmodel_mxfp8 in
+                          torchtitan_recipes.tests.graph_trainer.llama3
+
+NUMERICAL CHECKS            *torchtitan-models-llama3-readme-numerical-checks*
+
+Llama 3 is the baseline used to validate distributed training techniques.
+See `tests/integration_tests` and the validation guide
+|torchtitan-debugging-validating-a-distributed-training-technique|
+rather than treating any single published KL or MFU number as a parity
+claim.
+
+Loss convergence            *torchtitan-models-llama3-readme-loss-convergence*
+
+A reference convergence run on Llama 3.1 8B, covering parallelisms and
+training optimizations, following the validation guide's methodology.
+Results were obtained on 2025-01-21 with the then-latest `torch`, `torchao`,
+and `torchtitan`.
+
+- Base recipe: `llama3_8b` from torchtitan_recipes/models/llama3.py
+  https://github.com/pytorch/torchtitan/blob/main/torchtitan_recipes/models/llama3.py
+- 262144 tokens per step: DP degree 8, one gradient accumulation step, and
+  32768 tokens per microbatch without PP or 8192 tokens with four PP
+  microbatches
+- 3000 steps with 600 warmup steps
+
+Parallelism               Techniques                 Remarks
+------------------------  -------------------------  -------------------------
+FSDP 8                    default                    1D control set
+FSDP 8, TP 2, PP 2        torch.compile, Float8,     3D test set
+                          async TP, Interleaved
+                          1F1B
+FSDP 8, TP 2, CP 2, PP 2  torch.compile, Float8,     4D test set
+                          async TP, Interleaved
+                          1F1B
+FSDP 8, CP 8              default                    to verify CP with a
+                                                     larger degree
+
+Llama 3.1 8B loss curves
+https://github.com/pytorch/torchtitan/blob/main/assets/images/loss_curves.png
+
+----------------------------------------------------------------------------
+Muse Glimmer                           *torchtitan-models-muse_glimmer-readme*
+
+This is a Torchtitan implementation of Muse Glimmer. It ports both the text
+decoder (`MuseGlimmerModel`) and the vision/multimodal model
+(`MuseGlimmerMultimodalModel`, which owns a vision encoder + adapter and
+runs them inside `forward`).
+
+QUICK START                *torchtitan-models-muse_glimmer-readme-quick-start*
+
+>bash
+    # 8 GPUs
+    NGPU=8 MODULE="torchtitan_recipes.tests.models.muse_glimmer" CONFIG="muse_glimmer_debugmodel" ./run_train.sh
+<
+
+The debug config uses the `c4_test` dataset, so make sure the test tokenizer
+assets exist (`./tests/assets/tokenizer`).
+
+MODEL FLAVORS            *torchtitan-models-muse_glimmer-readme-model-flavors*
+
+The verified text pretraining recipe lives in
+`torchtitan_recipes/models/muse_glimmer.py`
+https://github.com/pytorch/torchtitan/blob/main/torchtitan_recipes/models/muse_glimmer.py.
+Debug configurations live under `torchtitan_recipes.tests`; model flavors
+are built in `__init__.py`
+https://github.com/pytorch/torchtitan/blob/main/torchtitan/models/muse_glimmer/__init__.py.
+
+flavor               dim   layers  heads (Q/KV)       head_dim  vocab   vision
+-------------------  ----  ------  -----------------  --------  ------  ------
+debugmodel           256   8       4 / 2              64        2048    No
+30B                  6656  52      32 / 2             128       202048  No
+debugmodel_mm        256   8       4 / 2              64        2048    Yes
+30B_mm               6656  52      32 / 2             128       202048  Yes
+
+               *torchtitan-models-muse_glimmer-readme-architecture-highlights*
+ARCHITECTURE HIGHLIGHTS
+
+- Gain-centered RMSNorm (`RMSGainCenterNorm`): effective scale is
+  `weight + gain_center`, `weight` initialized to 0.
+- Scaleless RMSNorm for QK-norm and the token-embedding norm.
+- GQA attention with QK-norm before RoPE, a tuned query scale, and a sigmoid
+  output gate applied before `wo`.
+- iRoPE: RoPE skipped on NoPE layers (`every_n_layers_nope = 4`), complex
+  RoPE backend with `theta = 500_000`.
+- Per-layer sliding-window vs global attention from a cyclic pattern. The
+  default `attn_backend` is `varlen`, which uses
+  `SlidingWindowVarlenInnerAttention`. `flex` uses
+  `SlidingWindowFlexInnerAttention`.
+- Post-norm residuals and a SwiGLU FFN.
+- `SoftCappedLinear` lm_head applying the output multiplier + tanh soft-cap
+  inside the head (so it stays correct under `ChunkedLossWrapper`).
+
+MULTIMODAL (VISION)  *torchtitan-models-muse_glimmer-readme-multimodal-vision*
+
+The `*_mm` flavors build `MuseGlimmerMultimodalModel`, which owns a vision
+encoder + adapter (shared Spark implementation
+https://github.com/pytorch/torchtitan/blob/main/torchtitan/models/muse_spark/vision_encoder.py)
+and runs them inside `forward`, building packed vision features and
+gathering them into token embeddings using bank indices prepared before
+token sharding. Multimodal fusion is TP-replicated; the first decoder layer
+restores the standard decoder layout (sequence-parallel when enabled).
+
+                   *torchtitan-models-muse_glimmer-readme-parallelism-support*
+PARALLELISM SUPPORT
+
+Parallelism is applied by `model.py`
+https://github.com/pytorch/torchtitan/blob/main/torchtitan/models/muse_glimmer/model.py
+through the shared model lifecycle (FSDP, HSDP, TP, SP, CP, `torch.compile`,
+and PP). Sharding for Muse Glimmer-specific modules is defined in
+`sharding.py`
+https://github.com/pytorch/torchtitan/blob/main/torchtitan/models/muse_glimmer/sharding.py.
+The multimodal path supports CP, TP+CP+SP, and TP+CP+PP+SP while keeping
+vision computation replicated across CP.
+
+----------------------------------------------------------------------------
+Muse Glimmer 1.5                    *torchtitan-models-muse_glimmer1_5-readme*
+
+Muse Glimmer 1.5 keeps the Muse Glimmer architecture and checkpoint layout
+(`../muse_glimmer/`). This folder adds what 1.5 changes:
+
+- Video: images and videos share one encoder pass; video features are
+  average-pooled 2x2 (compression ratio 4, default) or 4x4 (ratio 16) before
+  the pixel shuffle. The video processor's `compression_ratio` must match
+  the model's.
+- Vision positions: raster (ij) order.
+
+Flavors: `debugmodel` and `30B` (text only, the same as Muse Glimmer's),
+`debugmodel_mm` and `30B_mm` (with video). Parallelisms are the same as Muse
+Glimmer's (see `../muse_glimmer/README.md`).
+
+SFT                             *torchtitan-models-muse_glimmer1_5-readme-sft*
+
+`torchtitan_recipes/sft/slake.py`
+https://github.com/pytorch/torchtitan/blob/main/torchtitan_recipes/sft/slake.py
+holds LoRA SFT recipes on SLAKE (medical image question answering):
+`muse_glimmer1_5_30b_slake_lora_decoder_sft` (LoRA on the language model)
+and `muse_glimmer1_5_30b_slake_lora_vision_decoder_sft` (LoRA on the
+language model and the vision tower). To train on your own image-chat data,
+replace `_slake_dataset` (source, filters and `messages_fn`; image parts are
+`{"type": "image", "image": <path>}`) and re-measure the recipe's
+`min_sample_tokens` and `validation_steps` for that data.
+
+RL                               *torchtitan-models-muse_glimmer1_5-readme-rl*
+
+`torchtitan_recipes/rl/muse_glimmer1_5.py`
+https://github.com/pytorch/torchtitan/blob/main/torchtitan_recipes/rl/muse_glimmer1_5.py
+holds the 1.5 RL configs, rendered with the 1.5 chat template by
+`renderer.py`
+https://github.com/pytorch/torchtitan/blob/main/torchtitan/models/muse_glimmer1_5/renderer.py:
+
+>bash
+    python -m torchtitan.rl.train --module torchtitan_recipes.rl.muse_glimmer1_5 \
+        --config rl_grpo_muse_glimmer1_5_30b_search_r1
+<
+
+----------------------------------------------------------------------------
+Muse Spark Open                          *torchtitan-models-muse_spark-readme*
+
+This directory contains the TorchTitan-native text and model-level
+multimodal implementation of Muse Spark Open.
+
+The released checkpoint is `meta-models/Muse-Spark-Open-816B-A42B`
+https://huggingface.co/meta-models/Muse-Spark-Open-816B-A42B. Stage its
+assets locally at `./assets/hf/Muse-Spark-Open-816B-A42B` for the production
+and SFT recipes.
+
+QUICK START                  *torchtitan-models-muse_spark-readme-quick-start*
+
+>bash
+    NGPU=4 MODULE=torchtitan_recipes.tests.models.muse_spark \
+      CONFIG=muse_spark_debugmodel ./run_train.sh
+<
+
+For a 10-step debug run mixing local CC12M test images with synthetic audio
+and video datasets at equal Grain weights:
+
+>bash
+    NGPU=8 MODULE=torchtitan_recipes.tests.models.muse_spark \
+      CONFIG=muse_spark_debugmodel_mm ./run_train.sh
+<
+
+The recipe packs mixed examples into 512-token microbatches and uses
+DP2/CP2/TP2/EP2 with sequence parallelism.
+
+MODEL FLAVORS              *torchtitan-models-muse_spark-readme-model-flavors*
+
+flavor         modalities  dim   layers  heads        default      experts /
+                                         (Q/KV)       context      top-k
+-------------  ----------  ----  ------  -----------  -----------  -----------
+debugmodel     text        256   8       8 / 4        512          8 / 2
+debugmodel_mm  text,       256   8       8 / 4        512          8 / 2
+               vision,
+               audio
+816B-A42B      text        8192  62      128 / 16     32768        256 / 8
+816B-A42B_mm   text,       8192  62      128 / 16     32768        256 / 8
+               vision,
+               audio
+
+The production flavors default to 32,768-token training sequences and accept
+an explicit sequence length up to the released checkpoint limit of
+1,048,576.
+
+              *torchtitan-models-muse_spark-readme-modalities-and-checkpoints*
+MODALITIES AND CHECKPOINTS
+
+The text flavors build `MuseSparkModel`, the decoder without encoders; HF
+loading reads the decoder from the multimodal checkpoint and ignores the
+encoder weights, so checkpoints saved from a text flavor have no encoder
+weights. The `_mm` flavors build `MuseSparkMultimodalModel`, which owns the
+vision encoder and audio encoder. Set its `model.dataset_modalities` to the
+modalities the current dataset can supply across DP ranks, with the same
+value on every rank:
+
+- `("vision",)`: images and videos, using one shared vision forward.
+- `("audio",)`: audio.
+- `("vision", "audio")`: both; the multimodal flavor default.
+
+Text-only training uses a text flavor; an empty `dataset_modalities` raises.
+
+CC12M activates vision; the debug Grain mix activates both. Listed
+modalities require their encoders, and undeclared media inputs raise
+`ValueError`.
+
+Listed encoders run on every DP rank, with dummy inputs where media is
+absent, including steps with no media on any rank. This static choice avoids
+a media-presence collective and keeps FSDP all-gathers and reduce-scatters
+aligned; rank-dependent skips can hang. Dummy outputs add a zero-valued
+dependency to token embeddings so backward collectives run without changing
+text activations.
+
+Unlisted encoders are skipped but remain in checkpoints. Encoders unused
+throughout the training stage keep their parameter gradients at `None`, so
+AdamW leaves their weights and optimizer state unchanged. Keep encoder
+configs and optimizer parameter assignments consistent across stages. If a
+custom multimodal config omits one encoder, model-only native/HF loading
+loads weights for the remaining modules. Subsequent checkpoints exclude the
+omitted encoder.
+
+                 *torchtitan-models-muse_spark-readme-architecture-highlights*
+ARCHITECTURE HIGHLIGHTS
+
+- GQA with per-head Q/K RMSNorm. Layers 2, 6, 10, ..., 62 use global
+  attention without RoPE (counting from 1). All other layers use
+  sliding-window attention with complex RoPE. Attention supports
+  FlexAttention and varlen attention, with an output RMSNorm and a learned
+  sigmoid output gate before the output projection.
+- Gain-centered RMSNorm and learned norm-preserving residual gates.
+  Attention and expert computation use BF16 inputs and weights. Routing
+  scores and the residual stream through the decoder blocks use FP32.
+- Compressed MoE with 256 SwiGLU experts. The router reads the input with
+  8192 features. For expert computation, the input is projected to 4096
+  features and normalized. Tokens are grouped by selected expert. Each
+  expert output is normalized, then the outputs are weighted and summed. A
+  final projection restores 8192 features.
+- The router computes FP32 sigmoid scores and selects 8 experts per token
+  using score + expert bias. Combination weights use the selected scores
+  without bias, normalized across the 8 selected experts. The production
+  scaling factor is 1.0. Expert bias is updated from token counts to balance
+  expert usage without an auxiliary loss. Each update has its mean removed
+  and uses coefficient `1e-3`.
+- RMS-normalized embeddings and a scaled, tanh-soft-capped language-model
+  head.
+
+Both production and debug flavors use MoE in every layer.
+
+PARALLELISM SUPPORT  *torchtitan-models-muse_spark-readme-parallelism-support*
+
+feature                   status
+------------------------  ----------------------------------------------------
+Single device             Supported
+FSDP                      Supported alone or together with EP/TP+EP; active
+                          encoders use dummy inputs to keep participation
+                          aligned across DP ranks
+Expert parallelism        Supported with the standard all-to-all dispatcher,
+                          DeepEP, HybridEP, or Dist-MoE
+Tensor parallelism        Supported with EP >= TP, including unequal degrees
+Async tensor parallelism  Supported with BF16 projections
+Sequence parallelism      Supported when both TP and EP are enabled
+Pipeline parallelism      Supported
+Context parallelism       FlexAttention or varlen, each with Ulysses or K/V
+                          all-gather
+CP load balancing         Head-tail and PTRR with K/V all-gather
+                          FlexAttention; head-tail with K/V all-gather varlen;
+                          Ulysses requires no load balancer
+Activation checkpointing  Full and region policies through torch_remat
+Loss compilation          Supported
+Model compilation         Regional compilation
+CUDA graphs               Text-only with Dist-MoE or HybridEP; multimodal
+                          support is a TorchTitan gap; standard all-to-all EP
+                          and DeepEP training require graphs to be disabled
+TP without EP             Not supported
+
+Production TP must divide the 16 KV heads. EP must be at least TP and divide
+both the 256 experts and `dp_shard * CP * TP` ranks.
+
+Ulysses CP requires `TP * CP` to divide the 16 KV heads and
+`context_parallel_load_balancer=None`.
+
+K/V all-gather CP requires tokens per microbatch to be divisible by the CP
+degree, or by 2 x the CP degree with head-tail load balancing. With
+FlexAttention, they must be divisible by the CP degree times the
+FlexAttention query block size. Media inputs remain replicated across CP;
+token-aligned bank indices select each rank's local embeddings.
+
+Varlen attention with CUDA graphs requires `dataloader.max_num_documents`,
+the upper bound on documents per local microbatch that fixes the metadata
+shapes. Without it, set `training.disable_accelerator_graphs`.
+
+                  *torchtitan-models-muse_spark-readme-dist-moe-scale-recipes*
+DIST-MOE SCALE RECIPES
+
+These BF16 Dist-MoE recipes are in `torchtitan_recipes.models.muse_spark`.
+All use EP64 and K/V all-gather CP. Each has a `_fake` variant that runs
+with FakePG on one GPU.
+
+recipe       GPUs  seq len  global       DP / TP /    attention    Adam
+                            batch        CP                        moments
+-----------  ----  -------  -----------  -----------  -----------  -----------
+muse_spark_  64    32K      64           8 / 1 / 8    FA4 varlen,  pinned host
+816b_a42b_                                            64
+dist_moe_                                             documents
+bf16_spmd_
+64
+muse_spark_  256   96K      128          16 / 4 / 4   Flex-Flash   device
+816b_a42b_
+dist_moe_
+bf16_spmd_
+256
+muse_spark_  512   192K     128          16 / 4 / 8   Flex-Flash   device
+816b_a42b_
+dist_moe_
+bf16_spmd_
+512
+
+Pinned-host Adam moments work best with NUMA binding, for example
+`torchrun --numa-binding=node`.
+
+Dist-MoE requires Blackwell GPUs and the optional `dist_moe` package.
+Dist-MoE owns dispatch, expert computation, and combine.
+
+On Hopper, where Dist-MoE is not available, HybridEP is the EP path that
+supports CUDA graphs. With capacity factor `1.0`, it uses about 2x the
+memory of the standard all-to-all dispatcher. In a scaled-up debug run on 8x
+H100, it was about 15% faster than all-to-all without graphs and about 60%
+faster with them. `muse_spark_debugmodel_hybridep` in
+`torchtitan_recipes/tests/models/muse_spark.py` shows the setup with
+`TokenDispatcherTransform` and CUDA graphs. Its non-blocking capacity factor
+of `1.0` reserves the worst case, so no tokens are dropped, at the cost of
+memory. See models/common/moe/README.md |torchtitan-common-moe-readme| for
+choosing a lower factor. HybridEP is verified with FSDP, with TP+EP, and
+with Ulysses CP+EP.
+
+DeepEP uses its compact, host-synced path in training, so CUDA graphs must
+be disabled. Its combine kernel requires the MoE compressed dimension to be
+a multiple of 256: the production flavors use 4096, but `debugmodel` uses
+128 and cannot run with DeepEP. DeepEP is verified with FSDP, with TP+EP,
+and with Ulysses CP+EP.
+
+TODO                                *torchtitan-models-muse_spark-readme-todo*
+
+- Reject a DeepEP hidden size that is not a multiple of 256 at config time,
+  in `DeepEPTokenDispatcher.Config`, instead of at the first forward.
+- Add non-synthetic audio and video training recipes.
+- Benchmark CP load balancing and PP/CP communication at longer contexts and
+  production scale. Add native and Hugging Face checkpoint save/resume tests
+  across PP stage layouts.
+- Benchmark tensor parallelism for the audio block MLP with production
+  waveform lengths and modality mixes. Use colwise `linear1` and rowwise
+  `linear2` while initially keeping the convolution, norm, and residual
+  stream TP-invariant; verify that sharded expanded activations outweigh the
+  per-block reduction.
+
+----------------------------------------------------------------------------
+Available features                            *torchtitan-models-qwen3-readme*
+
+Dense Model                       *torchtitan-models-qwen3-readme-dense-model*
+
+- Qwen3 dense model:
+  - supports FSDP/HSDP, TP, CP, DDP.
+  - Supports AC, torch.compile.
+- Qwen3 MoE model:
+  - Supports FSDP/HSDP, TP, CP, DDP, EP.
+  - Supports AC, torch.compile.
+  - MoE models use Token Choice routing. Load-balancing follows the original
+    Qwen3 training recipe (auxiliary loss).
+
+Dense and MoE debug models are covered by
+`tests/integration_tests/models.py` (FSDP+TP+CP, and FSDP+TP+CP+EP for MoE).
+
+Model architectures exist for 4B, 8B, and 235B-A22B, but those sizes do not
+yet have verified training recipes.
+
+                     *torchtitan-models-qwen3-readme-download-qwen3-tokenizer*
+DOWNLOAD QWEN3 TOKENIZER
+
+>bash
+    python scripts/download_hf_assets.py --repo_id <hf_repo_name> --assets \
+      tokenizer
+<
+
+For example, the 0.6B and 1.7B repositories are `Qwen/Qwen3-0.6B` and
+`Qwen/Qwen3-1.7B`. The conventional local directory is
+`assets/hf/<repository basename>` for every supported flavor.
+
+REMAINING WORK                 *torchtitan-models-qwen3-readme-remaining-work*
+
+- Add verified recipes for 4B, 8B pretraining, and 235B-A22B.
+- Verify learning rate and schedule on longer training jobs, or cite
+  official references.
+- Compare against established performance benchmarks.
+
+----------------------------------------------------------------------------
+                                            *torchtitan-models-qwen3_5-readme*
+Qwen3.5: Multimodal Model with Hybrid Attention
+
+OVERVIEW                           *torchtitan-models-qwen3_5-readme-overview*
+
+Qwen3.5 combines:
+
+- Hybrid Decoder: 75% GatedDeltaNet (linear attention) + 25% full attention
+  with output gating and partial RoPE.
+- Vision Encoder: A Vision Transformer (ViT) with 2D RoPE and
+  bilinear-interpolated learned position embeddings.
+- Patch Merger: Reduces vision sequence length by merging spatial patches
+  (e.g., 2x2 patches -> 1 token).
+- MRoPE: Interleaves RoPE from temporal, height, and width position IDs in
+  decoder layers.
+- MoE variant: Routed experts + shared expert with sigmoid gate.
+
+VISION SCATTER               *torchtitan-models-qwen3_5-readme-vision-scatter*
+
+- `tok_embeddings` produces text token embeddings of shape `B×S`.
+- `vision_encoder` produces visual token embeddings of shape `N×L`.
+- Valid visual tokens (excluding padding) are scattered into the placeholder
+  positions in the text sequence, as illustrated below (credit: @lkhphuc
+  https://github.com/lkhphuc).
+
+VLM Architecture
+https://github.com/user-attachments/assets/63fcbbc1-c587-4a63-8246-411cb72f5789
+Note: the diagram shows each patch mapping to one vision token. In practice,
+the Patch Merger groups `merge_size²` patches into one token (e.g.,
+`merge_size=2` → 4 patches per token), reducing the vision sequence length
+by `merge_size²`.
+
+PREREQUISITES                 *torchtitan-models-qwen3_5-readme-prerequisites*
+
+Install the additional dependencies:
+
+>bash
+    pip install -r .ci/docker/requirements-vlm.txt
+<
+
+MODEL VARIANTS               *torchtitan-models-qwen3_5-readme-model-variants*
+
+Training recipes are intentionally not shipped for the released flavors
+below until they have been validated end to end. User-owned recipes can use
+the corresponding `assets/hf/Qwen3.5-<variant>` directory; for example,
+flavor `35B-A3B` conventionally uses `assets/hf/Qwen3.5-35B-A3B`.
+
+Each flavor name above is text-only: it builds `Qwen35Model`, the decoder
+without the vision encoder, and reads the language model from a multimodal
+checkpoint. Append `_mm` (e.g. `9B_mm`, `35B-A3B_mm`) for
+`Qwen35MultimodalModel`, which adds the vision encoder.
+
+Dense                                 *torchtitan-models-qwen3_5-readme-dense*
+
+Variant        LLM dim  Layers  Heads  KV Heads  Head Dim  ViT dim  ViT layers
+-------------  -------  ------  -----  --------  --------  -------  ----------
+debugmodel     256      8       4      2         64        256      4
+0.8B           1024     24      8      2         256       768      12
+2B             2048     24      8      2         256       1024     24
+4B             2560     32      16     4         256       1024     24
+9B             4096     32      16     4         256       1152     27
+27B            5120     64      24     4         256       1152     27
+
+MoE                                     *torchtitan-models-qwen3_5-readme-moe*
+
+Variant                  LLM dim  Layers  Experts  Top-k  Shared Expert
+-----------------------  -------  ------  -------  -----  --------------------
+debugmodel_moe           256      4       8        2      Yes
+35B-A3B                  2048     40      256      8      Yes
+122B-A10B                3072     48      256      8      Yes
+397B-A17B                4096     60      512      10     Yes
+
+DATASETS                           *torchtitan-models-qwen3_5-readme-datasets*
+
+Dataset     Type                    Format
+----------  ----------------------  ------------------------------------------
+cc12m       Image-text pairs        WebDataset (streaming)
+cc12m-test  Image-text pairs        Local WebDataset (for testing)
+
+                     *torchtitan-models-qwen3_5-readme-supported-parallelisms*
+SUPPORTED PARALLELISMS
+
+Feature                   Notes
+------------------------  ----------------------------------------------------
+FSDP / HSDP               Decoder sharded per-layer; vision encoder sharded as
+                          a single unit (one AllGather)
+Tensor Parallelism (TP)   With Sequence Parallel; head-sharded TP on
+                          GatedDeltaNet projections
+Expert Parallelism (EP)   For MoE variants
+Pipeline Parallel (PP)    Vision encoder assigned to first stage; 1F1B and
+                          Interleaved1F1B schedules
+Context Parallelism (CP)  Attention Gym native CP for GatedDeltaNet; full
+                          attention supports K/V all-gather with contiguous,
+                          head-tail, or PTRR partitions and Ulysses with
+                          contiguous partitions. See UlyssesInnerAttention for
+                          the Ulysses head count rules.
+Sample Packing            Opt-in via MMSamplePackingConfig
+
+NUMERICAL PARITY           *torchtitan-models-qwen3_5-readme-numerical-parity*
+
+End-to-end KL divergence against HuggingFace Transformers (4B, multimodal
+inputs): ~3e-7 average, with 100% top-1 and top-5 match.
+
+Parallelism correctness: bit-identical logits (max diff `0.0`) across
+no-parallel, FSDP, FSDP+EP, and FSDP+EP+TP configs.
+
+Test scripts:
+
+- `scripts/checkpoint_conversion/numerical_tests_qwen3_5.py` --- HF vs TT
+  comparison
+- `scripts/checkpoint_conversion/numerical_tests_qwen3_5_shard.py` ---
+  parallelism correctness
+
+TODO                                   *torchtitan-models-qwen3_5-readme-todo*
+
+- Add video dataset training configs
+
+----------------------------------------------------------------------------
+Qwen3.6                                     *torchtitan-models-qwen3_6-readme*
+
+This is a lightweight version-specific package for Qwen3.6 checkpoints. The
+model architecture and implementation remain in `torchtitan/models/qwen3_5/`
+because Qwen3.6 uses the same Qwen3.5 Hugging Face architecture.
+
+This directory owns only:
+
+- the Qwen3.6 model flavors;
+- documentation for Qwen3.6 checkpoint-specific behavior.
+
+The shared model, Gated DeltaNet, RoPE, vision encoder, sharding,
+parallelization, and state-dict adapter keep their existing Qwen3.5 names.
+
+                     *torchtitan-models-qwen3_6-readme-supported-parallelisms*
+SUPPORTED PARALLELISMS
+
+Qwen3.6 reuses the Qwen3.5 model implementation and parallelization (see the
+note above), so it supports the same parallelisms documented in Qwen3.5's
+Supported Parallelisms
+|torchtitan-models-qwen3_5-readme-supported-parallelisms|:
+
+Feature                   Notes
+------------------------  ----------------------------------------------------
+FSDP / HSDP               Decoder sharded per-layer; vision encoder sharded as
+                          a single unit (one AllGather)
+Tensor Parallelism (TP)   With Sequence Parallel; head-sharded TP on
+                          GatedDeltaNet projections
+Expert Parallelism (EP)   For the 35B-A3B MoE variant
+Pipeline Parallel (PP)    Vision encoder assigned to first stage; 1F1B and
+                          Interleaved1F1B schedules
+Context Parallelism (CP)  Attention Gym native CP for GatedDeltaNet; full
+                          attention supports K/V all-gather with contiguous,
+                          head-tail, or PTRR partitions and Ulysses with
+                          contiguous partitions
+Sample Packing            Opt-in via MMSamplePackingConfig
+
+MODEL VARIANTS               *torchtitan-models-qwen3_6-readme-model-variants*
+
+Variant   Type    LLM dim   Layers   Heads   KV heads         Experts   Top-k
+--------  ------  --------  -------  ------  ---------------  --------  ------
+27B       Dense   5120      64       24      4                -         -
+35B-A3B   MoE     2048      40       16      2                256       8
+
+Both released variants include the Qwen3.5 vision encoder. Released MTP
+weights are not imported or exported because this model path currently
+trains only the primary next-token decoder.
+
+Pre-quantized FP8 repositories are not supported by the checkpoint adapter;
+use the non-FP8 checkpoints as conversion inputs.
+
+HUGGING FACE ASSETS     *torchtitan-models-qwen3_6-readme-hugging-face-assets*
+
+The former training configurations expected assets at
+`assets/hf/Qwen3.6-27B` and `assets/hf/Qwen3.6-35B-A3B`, respectively. These
+paths remain useful starting points for user-owned recipes, but TorchTitan
+does not ship an unverified training recipe for either flavor.
+
+----------------------------------------------------------------------------
+Qwen3.8                                     *torchtitan-models-qwen3_8-readme*
+
+This is a lightweight version-specific package for Qwen3.8 checkpoints. The
+model architecture and implementation remain in `torchtitan/models/qwen3_5/`
+because Qwen3.5 and Qwen3.8 use the same Qwen3.5 Hugging Face architecture.
+
+This directory owns only:
+
+- the Qwen3.8 model flavors;
+- documentation for Qwen3.8 checkpoint-specific behavior.
+
+The shared model, Gated DeltaNet, RoPE, vision encoder, sharding,
+parallelization, and state-dict adapter keep their existing Qwen3.5 names.
+
+                     *torchtitan-models-qwen3_8-readme-supported-parallelisms*
+SUPPORTED PARALLELISMS
+
+Qwen3.8 reuses the Qwen3.5 model implementation and parallelization (see the
+note above), so it supports the same parallelisms documented in Qwen3.5's
+Supported Parallelisms
+|torchtitan-models-qwen3_5-readme-supported-parallelisms|:
+
+Feature                   Notes
+------------------------  ----------------------------------------------------
+FSDP / HSDP               Decoder sharded per-layer; vision encoder sharded as
+                          a single unit (one AllGather)
+Tensor Parallelism (TP)   With Sequence Parallel; head-sharded TP on
+                          GatedDeltaNet projections
+Expert Parallelism (EP)   For the 2.4T-A95B MoE variant
+Pipeline Parallel (PP)    Vision encoder assigned to first stage; 1F1B and
+                          Interleaved1F1B schedules
+Context Parallelism (CP)  Attention Gym native CP for GatedDeltaNet; full
+                          attention supports K/V all-gather with contiguous,
+                          head-tail, or PTRR partitions and Ulysses with
+                          contiguous partitions
+Sample Packing            Opt-in via MMSamplePackingConfig
+
+MODEL VARIANTS               *torchtitan-models-qwen3_8-readme-model-variants*
+
+Variant        Type   LLM dim  Layers  Heads  KV heads  Experts  Top-k  Vision
+-------------  -----  -------  ------  -----  --------  -------  -----  ------
+27B            Dense  5120     64      24     4         -        -      Yes
+2.4T-A95B      MoE    8192     92      64     4         512      10     No
+
+Qwen3.8-27B is architecturally identical to Qwen3.5-27B. The 2.4T-A95B
+checkpoint scales the same MoE decoder and stores its text-only
+language-model weights under `model.*` instead of the multimodal
+`model.language_model.*` prefix.
+
+The Hugging Face configs add `output_gate_type: "swish"`; this matches the
+existing SiLU/Swish gate in TorchTitan's Gated DeltaNet. Full-attention
+output gating remains sigmoid. Released MTP weights are not imported or
+exported because this model path currently trains only the primary
+next-token decoder.
+
+Pre-quantized FP8 repositories are not supported by the checkpoint adapter;
+use the non-FP8 checkpoints as conversion inputs.
+
+HUGGING FACE ASSETS     *torchtitan-models-qwen3_8-readme-hugging-face-assets*
+
+The former training configurations expected assets at
+`assets/hf/Qwen3.8-27B` and `assets/hf/Qwen3.8-2.4T-A95B`, respectively.
+These paths remain useful starting points for user-owned recipes, but
+TorchTitan does not ship an unverified training recipe for either flavor.
+
+----------------------------------------------------------------------------
+Qwen3.8-Flash-Next               *torchtitan-models-qwen3_8_flash_next-readme*
+
+OVERVIEW                *torchtitan-models-qwen3_8_flash_next-readme-overview*
+
+Flash-Next reuses Qwen3.5's Gated DeltaNet (GDN), vision encoder and model
+lifecycle.
+
+- Gated residuals: four hidden streams; each attention/MoE sublayer reads
+  one activation and writes a gated update to all four streams.
+- Hybrid attention: three GDN layers followed by one Qwen Sparse Attention
+  (QSA) layer. QSA selects complete four-token blocks plus the causal tail.
+- MoE: routed experts and a shared expert with a sigmoid gate.
+- PLE: hashed bigram/trigram embeddings inject lexical features in layer 2.
+- Vision: image/video features replace placeholder embeddings before the
+  decoder; MRoPE uses temporal, height and width coordinates.
+
+PREREQUISITES      *torchtitan-models-qwen3_8_flash_next-readme-prerequisites*
+
+For multimodal recipes, install the additional dependencies:
+
+>bash
+    pip install -r .ci/docker/requirements-vlm.txt
+<
+
+MODEL VARIANTS    *torchtitan-models-qwen3_8_flash_next-readme-model-variants*
+
+Variant        Decoder       Layers  QSA heads /   QSA head      Experts /
+               width                 KV heads      width         top-k
+-------------  ------------  ------  ------------  ------------  -------------
+debugmodel     256           8       4 / 2         64            8 / 2
+debugmodel_mm  256           8       4 / 2         64            8 / 2
+125B-A6B       2,560         48      24 / 2        256           512 / 10
+
+`debugmodel` builds the text-only `Qwen38FlashNextModel`; `debugmodel_mm`
+and `125B-A6B` build `Qwen38FlashNextMultimodalModel`, which adds the vision
+encoder.
+
+The released vision encoder has 27 layers, width 1,152 and 16-pixel patches.
+Its merger produces 2,560-wide decoder embeddings. The text vocabulary has
+248,320 entries. The `qwen38_flash_next_125b_dist_moe`
+https://github.com/pytorch/torchtitan/blob/main/torchtitan_recipes/models/qwen3_8_flash_next.py
+recipe fine-tunes the released decoder on 16 GB300s (8 x 16K-token
+microbatches per GPU per step) with Dist-MoE and accelerator graphs at 379
+TFLOP/s per GPU with natural routing, and 416 TFLOP/s per GPU (16.7% MFU)
+when expert routing is forced to round-robin (perfect load balance); longer
+contexts and the multimodal model at this scale are unqualified.
+
+*torchtitan-qwen3_8_flash_next-ple-lexical-features-and-sharding*
+PLE: LEXICAL FEATURES AND SHARDING
+
+PLE addresses its table with the original token IDs, independently of the
+hidden activations and multimodal rotary coordinates. Exactly one decoder
+layer owns PLE. Eight bigram and eight trigram hash heads each retrieve a
+160-wide vector:
+
+>text
+    token IDs [T]
+      -> document-local n-grams
+      -> hash IDs [T,16]
+      -> table lookup [T,16,160]
+      -> lexical features [T,2560]
+<
+
+The table is `[320001536,160]`: 51.2B parameters. Each hash head uses its
+own row range. The 128 numbered HF parts are checkpoint partitions; they do
+not determine the number of training owners.
+
+PLE projects the lexical features into keys `[T,4,2560]` and values
+`[T,2560]`. Each hidden stream supplies a query; normalized query/key scores
+produce gates `[T,4]`. The gated values form `[T,4,2560]`, receive a dilated
+depthwise convolution, and are added to the residual streams.
+
+The weight is a DTensor on the dense SPMD mesh (`dp`, `cp`, `tp`), excluded
+from FSDP all-gathers. Each DP owner keeps contiguous rows (`Shard(0)`);
+under TP, its TP ranks split those rows' features (`Shard(1)`). TP ranks
+hold the same token IDs, so only DP ranks exchange IDs and vectors, at the
+local feature width, and TP then gathers the looked-up features.
+Preprocessing deduplicates hash IDs and packs them into one fixed-size slot
+of `C` IDs per owner; forward exchanges the requested vectors, and backward
+returns their gradients to the owners. Fixed slots keep the all-to-all
+shapes static, so `C` must cover the worst case for any data.
+
+Each token reads one row from each of the 16 hash heads, so a rank requests
+at most `16*T` IDs in total. That total is the ideal: one rank may need all
+`16*T`, so no fixed-size scheme can send less.
+
+The simple choice, a `16*T` slot per owner, is always safe but sends
+`P*16*T`, `P` times the ideal (`P` = DP degree). We use a tighter slot size
+`C` instead. Each head owns a contiguous row range, so an owner receives at
+most `min(T, rows of the head it owns)` IDs from each head. `C` is that sum
+over heads, maximized over owners. It depends only on `T` and the table
+layout, so every rank computes the same `C` without communication.
+
+Overhead is `P*C / (16*T)`, traffic relative to the ideal: 1.0 is ideal, and
+the simple `16*T` slot would give `P`.
+
+DP  C at T=4096  Overhead  C at T=16384                               Overhead
+--  -----------  --------  -----------------------------------------  --------
+8   8,604        1.05      33,180                                     1.01
+16  4,508        1.10      16,796                                     1.03
+64  4,508        4.40      16,796                                     4.10
+
+Each head covers about 1/16 of the table. Up to DP16 an owner holds one or
+two heads, so slots stay within 10% of the ideal. Beyond DP16 several owners
+split one head and each still reserves `T` slots for it, so the overhead
+grows with `P`.
+
+PLE needs fixed row ownership and individual vector lookups. All-to-all
+routing and local `F.embedding` meet these needs while reusing TorchTitan's
+DTensor, optimizer, clipping and checkpointing, with less integration work
+than TorchRec's broader embedding stack.
+
+>text
+    8-row table, 2 DP owners:
+      rank 0 owns rows 0..3; rank 1 owns rows 4..7
+      requests [6,1,6] -> unique requests [1,6]
+      row 1 goes to rank 0; row 6 goes to rank 1
+      returned vectors are restored as [E6,E1,E6]
+<
+
+Adam, clipping and DCP use native DTensor support; HF conversion avoids
+gathering the full table. FP32 parameters, gradients and Adam state cost
+95.37 GiB per owner at DP=8, before the backbone and activations. See
+ROW_SHARDED_EMBEDDING.md
+|torchtitan-models-qwen3_8_flash_next-row_sharded_embedding| for details.
+
+Hash history resets after EOS. Document boundaries at position zero reset
+hashing, PLE convolution and QSA visibility.
+
+OPTIMIZER              *torchtitan-models-qwen3_8_flash_next-readme-optimizer*
+
+The optimizer recipe
+https://github.com/pytorch/torchtitan/blob/main/torchtitan_recipes/models/qwen3_8_flash_next.py
+implements the parameter assignment in the technical report, section 3.1
+https://github.com/QwenLM/Qwen3.8-Flash-Next/blob/4f58f4ddd855bedaf7eadcd53bbbb1b3362cecff/tech_report.pdf#page=16:
+
+Optimizer              Parameters
+---------------------  -------------------------------------------------------
+DistMuon               Attention Q/K/V and output projections, GDN Q/K/V and
+                       output projections, routed/shared expert gate/up/down
+                       matrices, PLE key/value projections
+AdamW                  Token embeddings, output head, MoE router, GR low-rank
+                       projections, attention/GDN output gates, GDN
+                       decay/beta, norms and convolutions
+Adam, no weight decay  PLE lookup table
+
+DistMuon uses Nesterov momentum 0.95, eight Polar Express iterations
+https://github.com/liangyuwang/FSDP-Canzona/blob/426e8c50363cc3401e64eeb80c9e6e2451ea2ed4/matrix_based_optimizer/optimizers/muon.py,
+epsilon `1e-14` and `match_rms_adamw` scaling. QKV and gates use separate
+`Linear` parameters; `BlockShard` orthogonalizes Q/K/V per head. The
+multimodal recipe keeps vision on AdamW.
+
+          *torchtitan-models-qwen3_8_flash_next-readme-supported-parallelisms*
+SUPPORTED PARALLELISMS
+
+Feature  Notes
+-------  ---------------------------------------------------------------------
+FSDP     Per-layer backbone sharding; persistent row ownership for PLE
+TP / SP  QSA heads and PLE feature columns; degree must divide the 2 QSA KV
+         heads
+EP       Existing routed-expert placements; all-to-all dispatcher by default,
+         Dist-MoE with accelerator graphs in the 125B recipe and the B200
+         graph test
+
+EP shards experts independently of PLE: at FSDP8/EP4 each rank owns one
+eighth of the PLE rows and one fourth of the experts, with FSDP2 within each
+expert shard. CPU offload and deferred FSDP reduction for PLE are
+unsupported. PP and CP are rejected at config time.
+
+      *torchtitan-models-qwen3_8_flash_next-numerical-parity-and-tests*
+NUMERICAL PARITY AND TESTS
+
+QSA attention uses Attention Gym's fused `gather_attn` kernel on CUDA. With
+separate values and grouped KV heads it supports only SM100/SM103
+(Blackwell) in BF16; other GPUs raise in Attention Gym. The GPU integration
+tests therefore run in the B200 suite (including an FSDP2 + EP2 Dist-MoE
+test that captures and replays forward/backward as one accelerator graph),
+and CPU tests use Attention Gym's reference kernels.
+
+Results for reduced models using identical weights, measured on GB300 with
+the HF parity script
+https://github.com/pytorch/torchtitan/blob/main/scripts/checkpoint_conversion/numerical_tests_qwen3_8_flash_next.py:
+
+Comparison                         Max output error  Parameter gradient cosine
+---------------------------------  ----------------  -------------------------
+Text, BF16                         4.64e-3           0.999926
+Vision, FP32                       3.35e-7           >0.999999999999
+Image/video, BF16 decoder + FP32   3.17e-3           0.999953
+vision
+
+Both BF16 models round differently from the exact result, so the script
+gates logits against an FP32 copy of the HF model: torchtitan's max error
+must stay within twice the BF16 HF reference's. Measured: text `4.03e-3`
+versus `4.28e-3`, image/video `4.34e-3` versus `4.59e-3`. The table's output
+errors are against the BF16 HF reference and are informational.
+
+PLE, like the GDN layers, does not skip padding inside a document; the data
+pipeline starts trailing padding at document position 0. QSA excludes
+padding from its blocks.
+
+Uninterrupted training is bitwise reproducible. Resumed training is not,
+because the shared compiled `flex_attention` in the vision encoder picks
+static or dynamic shapes from the process's history (#6093
+https://github.com/pytorch/torchtitan/issues/6093).
+
+TODO                        *torchtitan-models-qwen3_8_flash_next-readme-todo*
+
+- Replace the model-local indexer teacher with the shared teacher
+  https://github.com/pytorch/torchtitan/pull/5863 once it lands.
+- Qualify the released model beyond the 16K-token, 16-GB300 fine-tuning
+  recipe: table offload, longer-context attention, and the multimodal model.
+
+----------------------------------------------------------------------------
+                  *torchtitan-models-qwen3_8_flash_next-row_sharded_embedding*
+Row-sharded embedding lookup
+
+`row_sharded_embedding.py` routes individual embedding requests to
+persistent row owners using PyTorch functional collectives and
+`F.embedding`.
+
+*torchtitan-row_sharded_embedding-routing-and-shapes*
+ROUTING AND SHAPES
+
+The caller supplies a named one-dimensional `DeviceMesh`; each rank owns an
+equal contiguous block of rows, so the global row count must be divisible by
+the mesh size. Every rank uses the same weight dtype and feature width.
+Input IDs can be int32 or int64 and have any shape.
+
+>python
+    from torchtitan.models.qwen3_8_flash_next.row_sharded_embedding import (
+        prepare_row_sharded_embedding,
+        row_sharded_embedding,
+    )
+
+    # Once per microbatch, before model forward. max_ids_per_owner bounds the
+    # distinct IDs any requester sends to any one owner, and must be equal on
+    # every rank of row_mesh.
+    routing = prepare_row_sharded_embedding(
+        input_ids,
+        num_embeddings=num_global_rows,
+        row_mesh=row_mesh,
+        max_ids_per_owner=max_ids_per_owner,
+    )
+
+    # Forward: local master rows, selected vectors returned in the compute dtype.
+    embeddings = row_sharded_embedding(weight_RD, routing, dtype=torch.bfloat16)
+<
+
+Every requester sends each owner a fixed slot of `C = max_ids_per_owner`
+distinct IDs, so shapes and all-to-all splits do not depend on the IDs. This
+keeps the lookup capturable in a CUDA graph and keeps counts off the host.
+
+For an eight-row table on two owners with `C=2`, owner 0 stores rows 0-3 and
+owner 1 stores rows 4-7. Requests `[6,1,6]` become sorted distinct IDs
+`[1,6]`, which are already grouped by owner, and fill slots `[[1,-],[6,-]]`.
+Owner 0 reads local row 1; owner 1 reads local row 2; unused slots read
+local row 0, but the requester never selects them. Returned vectors expand
+to `[E6,E1,E6]` in the original request order.
+
+Phase     Tensors and communication
+--------  --------------------------------------------------------------------
+Prepare   Sort and deduplicate IDs, exchange [P,S] request slots (S = C + 1: C
+          IDs and the requester's validity flag). Owners receive local row
+          indices [P*C].
+Forward   Read [P*C,D] vectors from local weights, cast them, return with an
+          equal-split all-to-all, expand duplicates.
+Backward  Sum duplicate gradients on requesters, reverse the vector exchange,
+          accumulate into owner-local row gradients. Unused slots carry zero
+          gradient.
+
+The result has shape `[*input_ids.shape, D]`, where `D` is the local feature
+width. Each exchange moves `P*C` IDs or vectors per rank, so a tight `C`
+keeps traffic close to the requested vectors. The equal splits are sized
+from each rank's local `C`, so every rank of `row_mesh` must pass the same
+value; a mismatch mis-sizes the exchange instead of raising. Derive `C` from
+rank-uniform quantities (the table layout and the configured tokens per
+microbatch), never from the local IDs. For example, Flash-Next's hash heads
+each own a contiguous row range, so an owner receives at most one ID per
+token from each head meeting its rows.
+
+*torchtitan-precision-and-optimizer-semantics*
+PRECISION AND OPTIMIZER SEMANTICS
+
+Only selected vectors are cast to the requested compute dtype. With FP32
+masters and BF16 compute, duplicate gradients accumulate in BF16 on each
+requester, then sum in FP32 on the owner. This matches a mixed-precision
+embedding's local accumulation: `[256,1]` rounds to 256 before another
+requester's -256 is added, producing zero.
+
+Collectives sum gradients without mesh-size division. The caller normalizes
+the loss and keeps weights fixed through accumulated microbatches. The
+lookup is an `autograd.Function` whose backward runs only the reverse
+all-to-all and builds the DTensor gradient locally; optimizer updates happen
+after backward. Gradients and optimizer moments remain dense local shards.
+
+*torchtitan-parameter-and-recompute-contracts*
+PARAMETER AND RECOMPUTE CONTRACTS
+
+The caller allocates local rows, builds the weight's DTensor, and excludes
+the parameter from FSDP gathers. The weight is a DTensor sharded `Shard(0)`
+on the row axis; its mesh may carry further axes (Flash-Next uses the dense
+SPMD mesh). Its gradient retains the weight's placements, so existing
+clipping, optimizers and native DCP can consume it.
+
+Preparation performs no device-to-host synchronization. The prepared
+metadata can be reused during recomputation, and is a registered pytree so
+CUDA graph replay refreshes its tensors. Every owner participates, including
+ranks with no input IDs. Each requester's slots carry a validity flag; IDs
+outside the table or more than `C` distinct IDs for an owner fail an
+asynchronous assertion on every owner after the request exchange.
+
+All owners must replay response collectives together. Nonreentrant PyTorch
+checkpointing must disable early stopping so one rank cannot skip a
+collective that another rank replays.
+
+       *torchtitan-qwen3_8_flash_next-row_sharded_embedding-validation*
+VALIDATION
+
+Four-rank CPU/Gloo tests compare values, accumulated gradients and optimizer
+updates with a dense reference. Cases include duplicate IDs, BF16
+cancellation, ranks with no input IDs, integer dtypes, recomputation, and
+both full and unused request slots. Invalid IDs and capacity overflow fail
+on every owner.
+
+>bash
+    pytest \
+      tests/unit_tests/cpu/models/qwen3_8_flash_next/test_row_sharded_embedding.py \
+      -q
+<
+
+----------------------------------------------------------------------------
+Qwen4-MoE                                     *torchtitan-models-qwen4-readme*
+
+This is a lightweight version-specific package for Qwen4-MoE (`qwen4_moe`)
+checkpoints. The model architecture, modules, state dict adapter, PLE and
+optimizer policy remain in Qwen3.8-Flash-Next
+|torchtitan-models-qwen3_8_flash_next-readme|; this directory owns only the
+Qwen4 flavors and documentation.
+
+PREREQUISITES                   *torchtitan-models-qwen4-readme-prerequisites*
+
+Same as Qwen3.8-Flash-Next.
+
+MODEL VARIANTS                 *torchtitan-models-qwen4-readme-model-variants*
+
+Variant     Decoder width  Layers  QSA heads / KV      Experts / top-k  Vision
+                                   heads
+----------  -------------  ------  ------------------  ---------------  ------
+35B-A3B     2,048          40      16 / 2              256 / 8          no
+35B-A3B_mm  2,048          40      16 / 2              256 / 8          yes
+
+`35B-A3B` is the text-only decoder and `35B-A3B_mm` is the released
+multimodal model: the plain name is the text variant and `_mm` adds the
+vision encoder, following the Qwen3.5 and Kimi K3.1 flavor naming. Relative
+to `125B-A6B`, width is 2,560 -> 2,048 (not half) and the expert count is
+halved (512 -> 256). Layers are 48 -> 40, top-k is 10 -> 8, GDN value heads
+are 48 -> 32, QSA heads are 24 -> 16, and the hyper-connection rank is 320
+-> 256. The PLE hash tables use `ple_vocab_base` 10,000,000 (125B uses
+20,000,000) and 16 heads (`heads_per_ngram * 2`). Those sizes sum to
+160,003,086 and pad to a multiple of `ple_table_divisible_by` 512 (125B uses
+128), which is 160,003,584 rows. The embedding dim is 2,048 // 16 = 128, so
+the table is 20,480,458,752 parameters, about 20.5B. It raises the
+positional limit to 1,048,576 tokens. The 248,320-entry vocabulary is
+unchanged. The released checkpoint is about 57B BF16 parameters, including
+the ~20B PLE table and one MTP draft layer that this model does not build.
+
+RECIPES                               *torchtitan-models-qwen4-readme-recipes*
+
+Recipe         GPUs    Parallelism  Tokens   Tokens/s  TFLOP/s  MFU    Peak
+                                    per      per GPU   per GPU         memory
+                                    step
+-------------  ------  -----------  -------  --------  -------  -----  -------
+qwen4_35b_a3b  4       FSDP4 +      512K (4  17,978    368.8    14.8%  259 GiB
+               GB300   EP4,         x 32K
+               (1      Dist-MoE     per
+               host)                GPU)
+
+The recipe loads the released HF checkpoint and trains the decoder on C4,
+with PLE rows sharded over the same 4 ranks and one accelerator graph for
+forward/backward.
+
+NUMERICAL PARITY             *torchtitan-models-qwen4-readme-numerical-parity*
+
+The modules are Flash-Next's, whose HF parity is checked there. On the
+released weights, the full 35B-A3B text decoder's next-token loss on 4,096
+C4 tokens is 2.3241 in torchtitan vs. 2.3264 in HF FP32.
+
+SUPPORTED PARALLELISMS *torchtitan-models-qwen4-readme-supported-parallelisms*
+
+Parallelism support is inherited from Qwen3.8-Flash-Next; the features
+listed here are the same as in
+torchtitan/models/qwen3_8_flash_next/README.md
+|torchtitan-models-qwen3_8_flash_next-readme|.
+
+Feature  Notes
+-------  ---------------------------------------------------------------------
+FSDP     Per-layer backbone sharding; persistent row ownership for PLE
+EP       Existing routed-expert placements; the recipe runs EP4, 64 experts
+         per rank, with Dist-MoE
+TP / SP  Inherited from Flash-Next; degree must divide the 2 QSA KV heads; not
+         run at 35B-A3B
+
+----------------------------------------------------------------------------
+Models                                              *torchtitan-models-readme*
+
+This note outlines the process of adding a new model in the `torchtitan`
+repo. In most cases, new models should be added first under the
+`torchtitan/experiments` folder. For criteria of contributions, please see
+the Contributing Guidelines
+https://github.com/torchtitan/experiments/README.md therein. In general,
+please adhere to the Guiding Principles
+https://github.com/README.md#overview of `torchtitan`.
+
+For offline explorations, we recommend the same steps, unless otherwise
+noted.
+
+For MoE models, see the expert-parallel backend selection guide
+|torchtitan-common-moe-readme|.
+
+ADDING THE MODEL                   *torchtitan-models-readme-adding-the-model*
+
+Please refer to the Llama 3 folder |torchtitan-models-llama3-readme| as an
+example.
+
+The folder should be organized as follows
+
+- `model.py`
+  - NOTE: Please adhere to the guiding principles and write single-device
+    model code.
+  - NOTE: We prioritize readability over flexibility. The preferred style is
+    to not share modules among different models, except for the most common
+    and complicated ones.
+  - Define a Model class inheriting from a base model (e.g. `Decoder` from
+    `torchtitan/models/common/decoder.py`).
+  - The model class should contain a nested `Config` dataclass (inheriting
+    from the base model's `Config`) that holds all architecture
+    hyperparameters.
+    - `get_parameter_counts()` reports total and active model size, and
+      `build_flops_estimator()` estimates work for each raw CPU microbatch.
+      `Decoder` subclasses inherit both methods; a new `BaseModel` family
+      implements them.
+    - `Decoder.Config.layers` is `list[TransformerBlock.Config]`. If the
+      flavor builders or model code use the model's own block or attention
+      config type, redeclare `layers` (and the block's `attention`) with
+      that type and `# pyrefly: ignore [bad-override]`, rather than
+      narrowing with `isinstance` at each read.
+  - A model with modality encoders has two classes: the text-only model (a
+    `Decoder` subclass, e.g. `Qwen35Model`) and a multimodal subclass of it
+    and `MultimodalModel` (e.g. `Qwen35MultimodalModel`) that adds the
+    encoders, which its `Config` requires. List the text class first in both
+    the model's and the `Config`'s bases: dataclass fields resolve over the
+    reversed MRO, so `MultimodalModel.Config`'s copies of `Decoder.Config`
+    fields would otherwise override the text `Config`'s defaults.
+    (`KimiK25Model` still lists `MultimodalModel` first; see the TODO in
+    `kimi_k2_7/model.py`.)
+  - `__init__()` consumes the `Config` to build the model.
+  - Parameter initialization is handled by the `param_init` system on each
+    module's `Config`. Set `param_init` (a `dict[str, Callable]` mapping
+    parameter names to init functions) on every sub-config in the model
+    flavor builder. `init_states()` auto-recurses into all submodules, so
+    manual recursive calls are not needed. Override `_init_self_buffers()`
+    for device-aware buffer initialization (e.g., RoPE, MoE).
+  - List parameters whose numerics need master precision (e.g. ones the HF
+    checkpoint stores in float32) in `preserve_dtype_params` on their
+    module's `Config`; FSDP mixed precision, checkpoint export and RL weight
+    sync never lower their precision. Default it on the component's `Config`
+    when the component always needs it (e.g. GDN `A_log`), or set it in the
+    flavor builder for one instance of a generic module (e.g. Qwen3.5's GDN
+    `GatedRMSNorm`).
+  - Add additional files to reduce the complexity of `model.py` if it grows
+    too large or complex, e.g. moe.py to host the `MoE`, router,
+    grouped-linear, and expert-activation modules.
+- `state_dict_adapter.py`
+  - Inherit `BaseStateDictAdapter`
+    https://github.com/torchtitan/models/base/state_dict_adapter.py to
+    implement state dict mappings between `torchtitan` model definition and
+    other model definitions (e.g. from HuggingFace so that we can save /
+    load model checkpoints in HF formats).
+  - There are multiple ways such adapters could be used
+    - Checkpoint conversion scripts in `scripts/checkpoint_conversion/` will
+      use them to adapt state dicts containing non-sharded `torch.Tensor` on
+      CPU.
+    - During training, `CheckpointManager`
+      https://github.com/torchtitan/components/checkpointer/dcp.py will use
+      them to adapt state dicts containing (potentially sharded) `DTensor`
+      on GPUs to save / load checkpoints in HF format.
+    - In post-training, `to_hf()` helps convert a torchtitan model to HF
+      model, which can be used for inference by other frameworks.
+  - This is optional for offline exploration.
+- `sharding.py`
+  - Define declarative constructors that return the `ShardingConfig` (or
+    `SpmdType`) of the model's own components. TP, SP, EP and
+    inner-attention local SPMD regions are expressed this way instead of a
+    runtime `parallelize_module` plan.
+  - Reuse the shared constructors in
+    `torchtitan/models/common/decoder_sharding.py`, `moe/sharding.py` and
+    `vision_encoder_sharding.py` (`token_embedding_sharding_config`,
+    `norm_sharding_config`, `residual_activation_placement`,
+    `colwise_sharding_config`, `rowwise_sharding_config`,
+    `moe_sharding_config`, ...) where possible; skip this file when they
+    cover the whole model.
+  - Declare the mesh axes in canonical outer-to-inner SPMD order:
+    `(dp, cp, tp)` for dense (attention/MLP/norm/embed/lm_head) and
+    `(dp_replicate, edp_shard, ep)` for sparse (MoE expert weights).
+    `Module._parallelize` resolves the mesh from the declared axes.
+- `model.py`
+  - `BaseModel.parallelize()` applies declarative model parallelism,
+    activation checkpointing, and FSDP/HSDP in order.
+  - Override `parallelize()` only when the model needs a different lifecycle
+    order, and override `_apply_fsdp()` when it has a model-family-specific
+    FSDP structure.
+  - Bind the state dict adapter to the model class with
+    `state_dict_adapter_cls`.
+  - Language-model CP goes through `Decoder._cp_shard`, which calls each CP
+    attention backend's `prepare_cp_metadata` and then calls
+    `context_parallel.shard_tensors` for the declared tensor inputs.
+- `pipeline.py` (optional if model size is small)
+  - apply PP
+- `flavors.py`
+  - Define `MODEL_FLAVORS`, which maps flavor names to their config builders
+    and capability context lengths.
+  - Define `build_model_config(flavor, *, parallelism=...)` to return a
+    concrete, sharded `Model.Config`.
+  - Set `sharding_config` on each component config where it is constructed,
+    from the `parallelism` the config is built for (sequence and expert
+    parallelism change the declared layouts). The `make_*` factories in
+    `torchtitan/models/common/config_utils.py` take `enable_sp`/`enable_ep`
+    and shard what they build. Mesh degrees are resolved at runtime, so axes
+    that are not enabled are skipped.
+  - A consumer with a different parallelism, such as the RL generator,
+    builds its own model config.
+- `__init__.py`
+  - Re-export the model class, `MODEL_FLAVORS`, and `build_model_config` as
+    the model package's public API.
+  - Override the model's pipeline or optimizer hook methods only when it
+    needs model-specific behavior.
+  - See `BaseModel`
+    https://github.com/pytorch/torchtitan/blob/main/torchtitan/models/base/model.py
+    for the lifecycle hooks a model can override.
+- Training recipes belong in `torchtitan_recipes`, outside the model
+  package. Test-only configurations belong in `torchtitan_recipes.tests`.
+- `README.md`
+  - Include instructions
+    https://github.com/README.md#downloading-a-tokenizer to download
+    tokenizers / encoders.
+  - Include instructions to download model checkpoints for continued
+    pretraining or post training.
+  - Update the current status of development, including the supported
+    features and coming features.
+  - This is optional for offline exploration.
+
+TESTING AND BENCHMARKING   *torchtitan-models-readme-testing-and-benchmarking*
+
+- Numerics testing
+  - One way of doing this E2E is to load the same model checkpoint into the
+    `torchtitan` model and the HF model, and compare the model output given
+    the same input. This assumes
+    - HF implementation is correct.
+    - The correctness of a `torchtitan` model and the corresponding state
+      dict adapter together indicates the correctness of both.
+- Loss converging
+  - If there is a verified baseline, compare the loss curves with the
+    baseline.
+  - For comparisons within `torchtitan`, see the guidelines
+    https://github.com/docs/debugging.md#validating-a-distributed-training-technique.
+- Performance benchmarking
+  - Please refer to the benchmarks https://github.com/docs/benchmarks/
+    folder.
+- CI tests
+  - Including unit tests and integration tests, see examples
+    https://github.com/tests/.
+  - If the model folder is under the experiments folder, put the tests under
+    the model folder. Otherwise, put the tests under the `/tests` folder.
+  - Add necessary GitHub workflows https://github.com/.github/workflows/.
+
+FLOPs estimation                   *torchtitan-models-readme-flops-estimation*
+
+`Config.build_flops_estimator(model, seq_len=...)` returns a callable from a
+raw CPU microbatch dictionary to model-wide logical training FLOPs before
+sharding. Build it from the full model; runtime estimation should use CPU
+metadata and tensor shapes without device-to-host synchronization or
+retaining model modules. Native decoders use
+`Attention.Config.flops(positions)`. Multimodal models share encoder
+composition through `multimodal_encoder_fqns`. Muse overrides the estimator
+to add output-module work using encoder-owned output-token counts.
+`ForwardBackwardResult.num_flops` reports unreduced work for this DP rank's
+raw microbatches, covering the full logical model and replicated across CP
+ranks. Trainers average it over the DP mesh; CP ranks hold the same value.
+
+`Config.get_parameter_counts(model)` reports unique total and
+architecturally active parameters, including embeddings and encoders and
+weighting routed experts by their active ratio. FLOPs exclude lookup-only
+embeddings separately. Each decoder attention config computes its cost from
+the positions of the non-padding queries within their documents: a causal
+query at position p attends to p + 1 keys, at most the window size for
+sliding-window attention, while linear attention costs the same for every
+query. Padding tokens are excluded. Recomputation and elementwise operations
+are omitted.
+
+ vim:tw=78:ts=8:ft=help:norl:

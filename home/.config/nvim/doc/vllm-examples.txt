@@ -1,0 +1,858 @@
+*vllm-examples.txt*	vLLM Python library API reference: examples
+Version latest — https://docs.vllm.ai/en/latest/api/vllm/
+
+==============================================================================
+EXAMPLES                                               *vllm-section-examples*
+
+
+----------------------------------------------------------------------------
+Offline Inference                         *vllm-basic-offline_inference-index*
+
+Source
+https://github.com/vllm-project/vllm/tree/main/examples/basic/offline_inference.
+
+The |vllm.entrypoints.llm.LLM| class provides the primary Python
+interface for doing offline inference, which is interacting with a model
+without using a separate model inference server.
+
+USAGE                                    *basic-offline_inference-index-usage*
+
+The first script in this example shows the most basic usage of vLLM. If
+you are new to Python and vLLM, you should start here.
+
+>bash
+    python examples/basic/offline_inference/basic.py
+<
+
+The rest of the scripts include an argument parser
+https://docs.python.org/3/library/argparse.html, which you can use to
+pass any arguments that are compatible with |vllm.entrypoints.llm.LLM|.
+Try running the script with `--help` for a list of all available
+arguments.
+
+>bash
+    python examples/basic/offline_inference/classify.py
+<
+
+>bash
+    python examples/basic/offline_inference/embed.py
+<
+
+>bash
+    python examples/basic/offline_inference/score.py
+<
+
+The chat and generate scripts also accept the
+|vllm.sampling_params.SamplingParams|: `max_tokens`, `temperature`,
+`top_p` and `top_k`.
+
+>bash
+    python examples/basic/offline_inference/chat.py
+<
+
+>bash
+    python examples/basic/offline_inference/generate.py
+<
+
+FEATURES                              *basic-offline_inference-index-features*
+
+In the scripts that support passing arguments, you can experiment with
+the following features.
+
+                     *basic-offline_inference-index-default-generation-config*
+Default generation config
+
+The `--generation-config` argument specifies where the generation config
+will be loaded from when calling `LLM.get_default_sampling_params()`. If
+set to ‘auto’, the generation config will be loaded from model path. If
+set to a folder path, the generation config will be loaded from the
+specified folder path. If it is not provided, vLLM defaults will be
+used.
+
+  If max_new_tokens is specified in generation config, then it sets a
+  server-wide limit on the number of output tokens for all requests.
+
+Try it yourself with the following argument:
+
+>bash
+    --generation-config auto
+<
+
+Quantization                      *basic-offline_inference-index-quantization*
+
+GGUF                                      *basic-offline_inference-index-gguf*
+
+vLLM supports models that are quantized using GGUF.
+
+Try one yourself using the `repo_id:quant_type` format to load directly
+from HuggingFace:
+
+>bash
+    --model unsloth/Qwen3-0.6B-GGUF:Q4_K_M --tokenizer Qwen/Qwen3-0.6B
+<
+
+CPU offload                        *basic-offline_inference-index-cpu-offload*
+
+The `--cpu-offload-gb` argument can be seen as a virtual way to increase
+the GPU memory size. For example, if you have one 24 GB GPU and set this
+to 10, virtually you can think of it as a 34 GB GPU. Then you can load a
+13B model with BF16 weight, which requires at least 26GB GPU memory.
+Note that this requires fast CPU-GPU interconnect, as part of the model
+is loaded from CPU memory to GPU memory on the fly in each model forward
+pass.
+
+Try it yourself with the following arguments:
+
+>bash
+    --model meta-llama/Llama-2-13b-chat-hf --cpu-offload-gb 10
+<
+
+EXAMPLE MATERIALS            *basic-offline_inference-index-example-materials*
+
+  basic.py: ~
+
+  >python
+      # SPDX-License-Identifier: Apache-2.0
+      # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
+
+      from vllm import LLM, SamplingParams
+
+      # Sample prompts.
+      prompts = [
+          "Hello, my name is",
+          "The president of the United States is",
+          "The capital of France is",
+          "The future of AI is",
+      ]
+      # Create a sampling params object.
+      sampling_params = SamplingParams(temperature=0.8, top_p=0.95)
+
+
+      def main():
+          # Create an LLM.
+          llm = LLM(model="facebook/opt-125m")
+          # Generate texts from the prompts.
+          # The output is a list of RequestOutput objects
+          # that contain the prompt, generated text, and other information.
+          outputs = llm.generate(prompts, sampling_params)
+          # Print the outputs.
+          print("\nGenerated Outputs:\n" + "-" * 60)
+          for output in outputs:
+              prompt = output.prompt
+              generated_text = output.outputs[0].text
+              print(f"Prompt:    {prompt!r}")
+              print(f"Output:    {generated_text!r}")
+              print("-" * 60)
+
+
+      if __name__ == "__main__":
+          main()
+<
+
+  chat.py: ~
+
+  >python
+      # SPDX-License-Identifier: Apache-2.0
+      # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
+
+      from vllm import LLM, EngineArgs
+      from vllm.outputs import RequestOutput
+      from vllm.utils.argparse_utils import FlexibleArgumentParser
+
+
+      def create_parser():
+          parser = FlexibleArgumentParser()
+          # Add engine args
+          EngineArgs.add_cli_args(parser)
+          parser.set_defaults(model="meta-llama/Llama-3.2-1B-Instruct")
+          # Add sampling params
+          sampling_group = parser.add_argument_group("Sampling parameters")
+          sampling_group.add_argument("--max-tokens", type=int)
+          sampling_group.add_argument("--temperature", type=float)
+          sampling_group.add_argument("--top-p", type=float)
+          sampling_group.add_argument("--top-k", type=int)
+          # Add example params
+          parser.add_argument("--chat-template-path", type=str)
+
+          return parser
+
+
+      def main(args: dict):
+          # Pop arguments not used by LLM
+          max_tokens = args.pop("max_tokens")
+          temperature = args.pop("temperature")
+          top_p = args.pop("top_p")
+          top_k = args.pop("top_k")
+          chat_template_path = args.pop("chat_template_path")
+
+          # Create an LLM
+          llm = LLM(**args)
+
+          # Create sampling params object
+          sampling_params = llm.get_default_sampling_params()
+          if max_tokens is not None:
+              sampling_params.max_tokens = max_tokens
+          if temperature is not None:
+              sampling_params.temperature = temperature
+          if top_p is not None:
+              sampling_params.top_p = top_p
+          if top_k is not None:
+              sampling_params.top_k = top_k
+
+          def print_outputs(outputs: list[RequestOutput], prompts: list):
+              assert len(outputs) == len(prompts)
+              print("\nGenerated Outputs:\n" + "-" * 80)
+              for i, output in enumerate(outputs):
+                  generated_text = output.outputs[0].text
+                  print(f"Prompt: {prompts[i]!r}\n")
+                  print(f"Generated text: {generated_text!r}")
+                  print("-" * 80)
+
+          print("=" * 80)
+
+          # In this script, we demonstrate how to pass input to the chat method:
+          conversation = [
+              {"role": "system", "content": "You are a helpful assistant"},
+              {"role": "user", "content": "Hello"},
+              {"role": "assistant", "content": "Hello! How can I assist you today?"},
+              {
+                  "role": "user",
+                  "content": "Write an essay about the importance of higher education.",
+              },
+          ]
+          outputs = llm.chat(conversation, sampling_params, use_tqdm=False)
+          print_outputs(
+              outputs,
+              [
+                  conversation,
+              ],
+          )
+
+          # You can run batch inference with llm.chat API
+          conversations = [conversation for _ in range(10)]
+
+          # We turn on tqdm progress bar to verify it's indeed running batch inference
+          outputs = llm.chat(conversations, sampling_params, use_tqdm=True)
+          print_outputs(outputs, conversations)
+
+          # A chat template can be optionally supplied.
+          # If not, the model will use its default chat template.
+          if chat_template_path is not None:
+              with open(chat_template_path) as f:
+                  chat_template = f.read()
+
+              outputs = llm.chat(
+                  conversations,
+                  sampling_params,
+                  use_tqdm=False,
+                  chat_template=chat_template,
+              )
+              print_outputs(outputs, conversations)
+
+
+      if __name__ == "__main__":
+          parser = create_parser()
+          args: dict = vars(parser.parse_args())
+          main(args)
+<
+
+  classify.py: ~
+
+  >python
+      # SPDX-License-Identifier: Apache-2.0
+      # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
+
+      from argparse import Namespace
+
+      from vllm import LLM, EngineArgs
+      from vllm.utils.argparse_utils import FlexibleArgumentParser
+
+
+      def parse_args():
+          parser = FlexibleArgumentParser()
+          parser = EngineArgs.add_cli_args(parser)
+          # Set example specific arguments
+          parser.set_defaults(
+              model="jason9693/Qwen2.5-1.5B-apeach",
+              runner="pooling",
+              enforce_eager=True,
+          )
+          return parser.parse_args()
+
+
+      def main(args: Namespace):
+          # Sample prompts.
+          prompts = [
+              "Hello, my name is",
+              "The president of the United States is",
+              "The capital of France is",
+              "The future of AI is",
+          ]
+
+          # Create an LLM.
+          # You should pass runner="pooling" for classification models
+          llm = LLM(**vars(args))
+
+          # Generate logits. The output is a list of ClassificationRequestOutputs.
+          outputs = llm.classify(prompts)
+
+          # Print the outputs.
+          print("\nGenerated Outputs:\n" + "-" * 60)
+          for prompt, output in zip(prompts, outputs):
+              probs = output.outputs.probs
+              probs_trimmed = (str(probs[:16])[:-1] + ", ...]") if len(probs) > 16 else probs
+              print(
+                  f"Prompt: {prompt!r} \n"
+                  f"Class Probabilities: {probs_trimmed} (size={len(probs)})"
+              )
+              print("-" * 60)
+
+
+      if __name__ == "__main__":
+          args = parse_args()
+          main(args)
+<
+
+  embed.py: ~
+
+  >python
+      # SPDX-License-Identifier: Apache-2.0
+      # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
+
+      from argparse import Namespace
+
+      from vllm import LLM, EngineArgs
+      from vllm.utils.argparse_utils import FlexibleArgumentParser
+      from vllm.utils.print_utils import print_embeddings
+
+
+      def parse_args():
+          parser = FlexibleArgumentParser()
+          parser = EngineArgs.add_cli_args(parser)
+          # Set example specific arguments
+          parser.set_defaults(
+              model="intfloat/e5-small",
+              runner="pooling",
+              enforce_eager=True,
+          )
+          return parser.parse_args()
+
+
+      def main(args: Namespace):
+          # Sample prompts.
+          prompts = [
+              "Hello, my name is",
+              "The president of the United States is",
+              "The capital of France is",
+              "The future of AI is",
+          ]
+
+          # Create an LLM.
+          # You should pass runner="pooling" for embedding models
+          llm = LLM(**vars(args))
+
+          # Generate embedding. The output is a list of EmbeddingRequestOutputs.
+          outputs = llm.embed(prompts)
+
+          # Print the outputs.
+          print("\nGenerated Outputs:\n" + "-" * 60)
+          for prompt, output in zip(prompts, outputs):
+              embeds = output.outputs.embedding
+              print(f"Prompt: {prompt!r}")
+              print_embeddings(embeds)
+              print("-" * 60)
+
+
+      if __name__ == "__main__":
+          args = parse_args()
+          main(args)
+<
+
+  generate.py: ~
+
+  >python
+      # SPDX-License-Identifier: Apache-2.0
+      # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
+
+      from vllm import LLM, EngineArgs
+      from vllm.utils.argparse_utils import FlexibleArgumentParser
+
+
+      def create_parser():
+          parser = FlexibleArgumentParser()
+          # Add engine args
+          EngineArgs.add_cli_args(parser)
+          parser.set_defaults(model="meta-llama/Llama-3.2-1B-Instruct")
+          # Add sampling params
+          sampling_group = parser.add_argument_group("Sampling parameters")
+          sampling_group.add_argument("--max-tokens", type=int)
+          sampling_group.add_argument("--temperature", type=float)
+          sampling_group.add_argument("--top-p", type=float)
+          sampling_group.add_argument("--top-k", type=int)
+
+          return parser
+
+
+      def main(args: dict):
+          # Pop arguments not used by LLM
+          max_tokens = args.pop("max_tokens")
+          temperature = args.pop("temperature")
+          top_p = args.pop("top_p")
+          top_k = args.pop("top_k")
+
+          # Create an LLM
+          llm = LLM(**args)
+
+          # Create a sampling params object
+          sampling_params = llm.get_default_sampling_params()
+          if max_tokens is not None:
+              sampling_params.max_tokens = max_tokens
+          if temperature is not None:
+              sampling_params.temperature = temperature
+          if top_p is not None:
+              sampling_params.top_p = top_p
+          if top_k is not None:
+              sampling_params.top_k = top_k
+
+          # Generate texts from the prompts. The output is a list of RequestOutput
+          # objects that contain the prompt, generated text, and other information.
+          prompts = [
+              "Hello, my name is",
+              "The president of the United States is",
+              "The capital of France is",
+              "The future of AI is",
+          ]
+          outputs = llm.generate(prompts, sampling_params)
+          # Print the outputs.
+          print("-" * 50)
+          for output in outputs:
+              prompt = output.prompt
+              generated_text = output.outputs[0].text
+              print(f"Prompt: {prompt!r}\nGenerated text: {generated_text!r}")
+              print("-" * 50)
+
+
+      if __name__ == "__main__":
+          parser = create_parser()
+          args: dict = vars(parser.parse_args())
+          main(args)
+<
+
+  score.py: ~
+
+  >python
+      # SPDX-License-Identifier: Apache-2.0
+      # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
+
+      from argparse import Namespace
+
+      from vllm import LLM, EngineArgs
+      from vllm.utils.argparse_utils import FlexibleArgumentParser
+
+
+      def parse_args():
+          parser = FlexibleArgumentParser()
+          parser = EngineArgs.add_cli_args(parser)
+          # Set example specific arguments
+          parser.set_defaults(
+              model="BAAI/bge-reranker-v2-m3",
+              runner="pooling",
+              enforce_eager=True,
+          )
+          return parser.parse_args()
+
+
+      def main(args: Namespace):
+          # Sample prompts.
+          query = "What is the capital of France?"
+          documents = [
+              "The capital of Brazil is Brasilia.",
+              "The capital of France is Paris.",
+          ]
+
+          # Create an LLM.
+          # You should pass runner="pooling" for cross-encoder models
+          llm = LLM(**vars(args))
+
+          # Generate scores. The output is a list of ScoringRequestOutputs.
+          outputs = llm.score(query, documents)
+
+          # Print the outputs.
+          print("\nGenerated Outputs:\n" + "-" * 60)
+          for document, output in zip(documents, outputs):
+              score = output.outputs.score
+              print(f"Pair: {[query, document]!r} \nScore: {score}")
+              print("-" * 60)
+
+
+      if __name__ == "__main__":
+          args = parse_args()
+          main(args)
+<
+
+----------------------------------------------------------------------------
+Async LLM Streaming                *vllm-deployment-async_llm_streaming-index*
+
+Source
+https://github.com/vllm-project/vllm/blob/main/examples/deployment/async_llm_streaming.py.
+
+>python
+    # SPDX-License-Identifier: Apache-2.0
+    # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
+    """Simple example demonstrating streaming offline inference with AsyncLLM (V1 engine).
+
+    This script shows the core functionality of vLLM's AsyncLLM engine for streaming
+    token-by-token output in offline inference scenarios. It demonstrates DELTA mode
+    streaming where you receive new tokens as they are generated.
+
+    Usage:
+        python examples/deployment/async_llm_streaming.py
+    """
+
+    import asyncio
+
+    from vllm import SamplingParams
+    from vllm.engine.arg_utils import AsyncEngineArgs
+    from vllm.sampling_params import RequestOutputKind
+    from vllm.v1.engine.async_llm import AsyncLLM
+
+
+    async def stream_response(engine: AsyncLLM, prompt: str, request_id: str) -> None:
+        """Stream response from AsyncLLM and display tokens as they arrive.
+
+        This function demonstrates the core streaming pattern:
+        1. Create SamplingParams with DELTA output kind
+        2. Call engine.generate() and iterate over the async generator
+        3. Print new tokens as they arrive
+        4. Handle the finished flag to know when generation is complete
+        """
+        print(f"\n🚀 Prompt: {prompt!r}")
+        print("💬 Response: ", end="", flush=True)
+
+        # Configure sampling parameters for streaming
+        sampling_params = SamplingParams(
+            max_tokens=100,
+            temperature=0.8,
+            top_p=0.95,
+            seed=42,  # For reproducible results
+            output_kind=RequestOutputKind.DELTA,  # Get only new tokens each iteration
+        )
+
+        try:
+            # Stream tokens from AsyncLLM
+            async for output in engine.generate(
+                request_id=request_id, prompt=prompt, sampling_params=sampling_params
+            ):
+                # Process each completion in the output
+                for completion in output.outputs:
+                    # In DELTA mode, we get only new tokens generated since last iteration
+                    new_text = completion.text
+                    if new_text:
+                        print(new_text, end="", flush=True)
+
+                # Check if generation is finished
+                if output.finished:
+                    print("\n✅ Generation complete!")
+                    break
+
+        except Exception as e:
+            print(f"\n❌ Error during streaming: {e}")
+            raise
+
+
+    async def main():
+        print("🔧 Initializing AsyncLLM...")
+
+        # Create AsyncLLM engine with simple configuration
+        engine_args = AsyncEngineArgs(
+            model="meta-llama/Llama-3.2-1B-Instruct",
+            enforce_eager=True,  # Faster startup for examples
+        )
+        engine = AsyncLLM.from_engine_args(engine_args)
+
+        try:
+            # Example prompts to demonstrate streaming
+            prompts = [
+                "The future of artificial intelligence is",
+                "In a galaxy far, far away",
+                "The key to happiness is",
+            ]
+
+            print(f"🎯 Running {len(prompts)} streaming examples...")
+
+            # Process each prompt
+            for i, prompt in enumerate(prompts, 1):
+                print(f"\n{'=' * 60}")
+                print(f"Example {i}/{len(prompts)}")
+                print(f"{'=' * 60}")
+
+                request_id = f"stream-example-{i}"
+                await stream_response(engine, prompt, request_id)
+
+                # Brief pause between examples
+                if i < len(prompts):
+                    await asyncio.sleep(0.5)
+
+            print("\n🎉 All streaming examples completed!")
+
+        finally:
+            # Always clean up the engine
+            print("🔧 Shutting down engine...")
+            engine.shutdown()
+
+
+    if __name__ == "__main__":
+        try:
+            asyncio.run(main())
+        except KeyboardInterrupt:
+            print("\n🛑 Interrupted by user")
+<
+
+----------------------------------------------------------------------------
+LoRA                                                *vllm-features-lora-index*
+
+Source
+https://github.com/vllm-project/vllm/tree/main/examples/features/lora.
+
+                          *features-lora-index-lora-with-quantization-offline*
+LORA WITH QUANTIZATION OFFLINE
+
+>python
+    # SPDX-License-Identifier: Apache-2.0
+    # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
+    """This example shows how to use LoRA with different quantization techniques
+    for offline inference.
+
+    Requires HuggingFace credentials for access.
+    The bitsandbytes example also requires installing vllm-bnb-plugin.
+    """
+
+    import gc
+
+    import torch
+    from huggingface_hub import snapshot_download
+
+    from vllm import EngineArgs, LLMEngine, RequestOutput, SamplingParams
+    from vllm.lora.request import LoRARequest
+
+
+    def create_test_prompts(
+        lora_path: str,
+    ) -> list[tuple[str, SamplingParams, LoRARequest | None]]:
+        return [
+            # this is an example of using quantization without LoRA
+            (
+                "My name is",
+                SamplingParams(temperature=0.0, logprobs=1, max_tokens=128),
+                None,
+            ),
+            # the next three examples use quantization with LoRA
+            (
+                "my name is",
+                SamplingParams(temperature=0.0, logprobs=1, max_tokens=128),
+                LoRARequest("lora-test-1", 1, lora_path),
+            ),
+            (
+                "The capital of USA is",
+                SamplingParams(temperature=0.0, logprobs=1, max_tokens=128),
+                LoRARequest("lora-test-2", 1, lora_path),
+            ),
+            (
+                "The capital of France is",
+                SamplingParams(temperature=0.0, logprobs=1, max_tokens=128),
+                LoRARequest("lora-test-3", 1, lora_path),
+            ),
+        ]
+
+
+    def process_requests(
+        engine: LLMEngine,
+        test_prompts: list[tuple[str, SamplingParams, LoRARequest | None]],
+    ):
+        """Continuously process a list of prompts and handle the outputs."""
+        request_id = 0
+
+        while test_prompts or engine.has_unfinished_requests():
+            if test_prompts:
+                prompt, sampling_params, lora_request = test_prompts.pop(0)
+                engine.add_request(
+                    str(request_id), prompt, sampling_params, lora_request=lora_request
+                )
+                request_id += 1
+
+            request_outputs: list[RequestOutput] = engine.step()
+            for request_output in request_outputs:
+                if request_output.finished:
+                    print("----------------------------------------------------")
+                    print(f"Prompt: {request_output.prompt}")
+                    print(f"Output: {request_output.outputs[0].text}")
+
+
+    def initialize_engine(
+        model: str, quantization: str, lora_repo: str | None
+    ) -> LLMEngine:
+        """Initialize the LLMEngine."""
+        engine_args = EngineArgs(
+            model=model,
+            quantization=quantization,
+            enable_lora=True,
+            max_lora_rank=64,
+            max_loras=4,
+        )
+        return LLMEngine.from_engine_args(engine_args)
+
+
+    def main():
+        """Main function that sets up and runs the prompt processing."""
+        test_configs = [
+            # QLoRA (https://arxiv.org/abs/2305.14314)
+            {
+                "name": "qlora_inference_example",
+                "model": "huggyllama/llama-7b",
+                "quantization": "bitsandbytes",
+                "lora_repo": "timdettmers/qlora-flan-7b",
+            },
+            {
+                "name": "AWQ_inference_with_lora_example",
+                "model": "TheBloke/TinyLlama-1.1B-Chat-v0.3-AWQ",
+                "quantization": "awq",
+                "lora_repo": "jashing/tinyllama-colorist-lora",
+            },
+            {
+                "name": "GPTQ_inference_with_lora_example",
+                "model": "TheBloke/TinyLlama-1.1B-Chat-v0.3-GPTQ",
+                "quantization": "gptq",
+                "lora_repo": "jashing/tinyllama-colorist-lora",
+            },
+        ]
+
+        for test_config in test_configs:
+            print(f"~~~~~~~~~~~~~~~~ Running: {test_config['name']} ~~~~~~~~~~~~~~~~")
+            engine = initialize_engine(
+                test_config["model"], test_config["quantization"], test_config["lora_repo"]
+            )
+            lora_path = snapshot_download(repo_id=test_config["lora_repo"])
+            test_prompts = create_test_prompts(lora_path)
+            process_requests(engine, test_prompts)
+
+            # Clean up the GPU memory for the next test
+            del engine
+            gc.collect()
+            torch.accelerator.empty_cache()
+
+
+    if __name__ == "__main__":
+        main()
+<
+
+MULTILORA OFFLINE                      *features-lora-index-multilora-offline*
+
+>python
+    # SPDX-License-Identifier: Apache-2.0
+    # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
+    """This example shows how to use the multi-LoRA functionality
+    for offline inference.
+
+    Requires HuggingFace credentials for access to Llama2.
+    """
+
+    from huggingface_hub import snapshot_download
+
+    from vllm import EngineArgs, LLMEngine, RequestOutput, SamplingParams
+    from vllm.lora.request import LoRARequest
+
+
+    def create_test_prompts(
+        lora_path: str,
+    ) -> list[tuple[str, SamplingParams, LoRARequest | None]]:
+        """Create a list of test prompts with their sampling parameters.
+
+        2 requests for base model, 4 requests for the LoRA. We define 2
+        different LoRA adapters (using the same model for demo purposes).
+        Since we also set `max_loras=1`, the expectation is that the requests
+        with the second LoRA adapter will be run after all requests with the
+        first adapter have finished.
+        """
+        return [
+            (
+                "A robot may not injure a human being",
+                SamplingParams(temperature=0.0, logprobs=1, max_tokens=128),
+                None,
+            ),
+            (
+                "To be or not to be,",
+                SamplingParams(
+                    temperature=0.8, top_k=5, presence_penalty=0.2, max_tokens=128
+                ),
+                None,
+            ),
+            (
+                "[user] Write a SQL query to answer the question based on the table schema.\n\n context: CREATE TABLE table_name_74 (icao VARCHAR, airport VARCHAR)\n\n question: Name the ICAO for lilongwe international airport [/user] [assistant]",  # noqa: E501
+                SamplingParams(temperature=0.0, logprobs=1, max_tokens=128),
+                LoRARequest("sql-lora", 1, lora_path),
+            ),
+            (
+                "[user] Write a SQL query to answer the question based on the table schema.\n\n context: CREATE TABLE table_name_74 (icao VARCHAR, airport VARCHAR)\n\n question: Name the ICAO for lilongwe international airport [/user] [assistant]",  # noqa: E501
+                SamplingParams(temperature=0.0, logprobs=1, max_tokens=128),
+                LoRARequest("sql-lora2", 2, lora_path),
+            ),
+        ]
+
+
+    def process_requests(
+        engine: LLMEngine,
+        test_prompts: list[tuple[str, SamplingParams, LoRARequest | None]],
+    ):
+        """Continuously process a list of prompts and handle the outputs."""
+        request_id = 0
+
+        print("-" * 50)
+        while test_prompts or engine.has_unfinished_requests():
+            if test_prompts:
+                prompt, sampling_params, lora_request = test_prompts.pop(0)
+                engine.add_request(
+                    str(request_id), prompt, sampling_params, lora_request=lora_request
+                )
+                request_id += 1
+
+            request_outputs: list[RequestOutput] = engine.step()
+
+            for request_output in request_outputs:
+                if request_output.finished:
+                    print(request_output)
+                    print("-" * 50)
+
+
+    def initialize_engine() -> LLMEngine:
+        """Initialize the LLMEngine."""
+        # max_loras: controls the number of LoRAs that can be used in the same
+        #   batch. Larger numbers will cause higher memory usage, as each LoRA
+        #   slot requires its own preallocated tensor.
+        # max_lora_rank: controls the maximum supported rank of all LoRAs. Larger
+        #   numbers will cause higher memory usage. If you know that all LoRAs will
+        #   use the same rank, it is recommended to set this as low as possible.
+        # max_cpu_loras: controls the size of the CPU LoRA cache.
+        engine_args = EngineArgs(
+            model="meta-llama/Llama-3.2-3B-Instruct",
+            enable_lora=True,
+            max_loras=1,
+            max_lora_rank=8,
+            max_cpu_loras=2,
+            max_num_seqs=256,
+        )
+        return LLMEngine.from_engine_args(engine_args)
+
+
+    def main():
+        """Main function that sets up and runs the prompt processing."""
+        engine = initialize_engine()
+        lora_path = snapshot_download(repo_id="jeeejeee/llama32-3b-text2sql-spider")
+        test_prompts = create_test_prompts(lora_path)
+        process_requests(engine, test_prompts)
+
+
+    if __name__ == "__main__":
+        main()
+<
+
+ vim:tw=78:ts=8:ft=help:norl:

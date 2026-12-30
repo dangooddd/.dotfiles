@@ -6,6 +6,249 @@ DATA                                                       *verl-section-data*
 
 
 ----------------------------------------------------------------------------
+AIME Variants                                        *verl-data-aime_variants*
+
+Last updated: 12/07/2026.
+
+AIME (American Invitational Mathematics Examination) is a standard
+validation benchmark for math RL recipes in `verl`. Upstream Hugging Face
+repositories publish AIME 2024, 2025, and 2026 (including I/II sessions) as
+raw `(problem, answer)` tables. `examples/data_preprocess/aime.py` verifies
+their SHA-256 digests and converts them into `verl`'s `RLHFDataset` Parquet
+format.
+
+AIME validation datasets are kept separate from
+|verl-data-dapo_math_variants|.
+
+ * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
+
+                    *data-aime_variants-primary-upstream-hugging-face-sources*
+PRIMARY UPSTREAM HUGGING FACE SOURCES
+
+Hugging Face    Scope   Rows     Raw Schema    Declared         Community
+Dataset                                        License          Harness
+                                                                Alignment
+--------------  ------  -------  ------------  ---------------  --------------
+HuggingFaceH4/  2024    30       id, problem,  Not declared in  Problem texts,
+aime_2024       (I +             solution,     pinned card      IDs (60..89),
+                II)              answer, url,                   and answers
+                                 year                           match Harbor's
+                                                                test2024.jsonl
+                                                                and
+                                                                MathArena/
+                                                                aime_2024_I
+                                                                / _II.
+MathArena/      2025    30 (15   problem_idx,  cc-by-nc-sa-4.0  Answers and
+aime_2025       (I +    + 15)    problem,                       2025-II texts
+(_I / _II)      II)              answer                         match Harbor's
+                                                                test2025-{I,
+                                                                II}.jsonl;
+                                                                2025-I retains
+                                                                full
+                                                                TikZ/Asymptote
+                                                                diagrams on
+                                                                Q2/Q10/Q11.
+MathArena/      2026    30 (_I:  problem_idx,  cc-by-nc-sa-4.0  Pinned at
+aime_2026       (I +    15)      problem,                       commit
+(_I)            II)              answer                         d2de22f3...
+                                                                (used by
+                                                                MathArena and
+                                                                DeepMind
+                                                                gbench);
+                                                                retains
+                                                                regional II
+                                                                #10 variant
+                                                                (850, see
+                                                                discussion
+                                                                #2).
+
+ * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
+
+*data-aime_variants-preparing-20242026-datasets-with-examples-data-preprocess-aime-py*
+PREPARING 2024--2026 DATASETS WITH `examples/data_preprocess/aime.py`
+
+`examples/data_preprocess/aime.py` builds 15-problem session splits,
+30-problem yearly splits, and the combined 90-problem 2024--2026 suite.
+Generated `data_source` tags (`aime2024-I`..`aime2026-II`) route
+automatically to `math_dapo.compute_score`:
+
+>bash
+    # Default: boxed suffix ("\n\nLet's think step by step and output the final answer within \boxed{}.")
+    python examples/data_preprocess/aime.py --output-dir ~/data/aime
+
+    # Minerva / DAPO "Answer: $Answer" wrapper
+    python examples/data_preprocess/aime.py \
+        --prompt-format dapo_answer \
+        --output-dir ~/data/aime-dapo-answer
+
+    # Clean problem text without instruction wrapper (when using system prompt / chat template)
+    python examples/data_preprocess/aime.py \
+        --prompt-format clean \
+        --output-dir ~/data/aime-clean
+<
+
+Generated files under `--output-dir`:
+
+- Per-session splits (`15` rows each): `aime2024-I.parquet`,
+  `aime2024-II.parquet`, `aime2025-I.parquet`, `aime2025-II.parquet`,
+  `aime2026-I.parquet`, `aime2026-II.parquet`.
+- Per-year splits (`30` rows each): `aime2024.parquet`, `aime2025.parquet`,
+  `aime2026.parquet`.
+- Combined 3-year suite (`90` rows): `aime2024-2026.parquet` and
+  `manifest.json`. See |verl-algo-score_centering| for offline
+  `VAL_ONLY=True` evaluation and `--summarize-eval`
+  `Mean@32 / Pass@32 / Maj@32` aggregation.
+
+For multi-turn tool-integrated AIME 2024 evaluation (`code_interpreter`),
+see `examples/data_preprocess/aime2024_multiturn_w_tool.py`.
+
+                    *data-aime_variants-verification-offline-cache-provenance*
+VERIFICATION, OFFLINE CACHE & PROVENANCE
+
+- Pinned revisions & cross-verification: Each upstream file's commit SHA,
+  byte length, and SHA-256 are verified before loading. Answers and problem
+  sets are cross-checked across session sources, and `default_compute_score`
+  is validated on every row.
+- Legacy files & offline cache: `--existing-aime2024` and
+  `--existing-aime2025` validate and reuse existing 30-row Parquet files
+  while adding `year`, `session`, and `problem_number`. `--source-dir` loads
+  an offline cache (`<publisher>--<dataset>/data/...`) with full byte and
+  hash verification.
+- Licensing: MathArena sources declare `CC BY-NC-SA 4.0`.
+  `HuggingFaceH4/aime_2024` does not declare a license (`manifest.json`
+  records `license: null`). Generated Parquet files do not inherit `verl`'s
+  Apache-2.0 license; check each source's terms independently.
+
+----------------------------------------------------------------------------
+DAPO-Math Variants                              *verl-data-dapo_math_variants*
+
+Last updated: 12/07/2026.
+
+Math RL recipes in `verl` (DAPO, SimpleTIR, OTB, DPPO, Score Centering,
+ReTool) commonly train on `BytedTsinghua-SIA/DAPO-Math-17k`
+https://huggingface.co/datasets/BytedTsinghua-SIA/DAPO-Math-17k or its
+filtered derivatives. This page lists the primary public Hugging Face
+releases, including solve-rate filtered splits that require offline rollout
+curation.
+
+Validation benchmarks such as |verl-data-aime_variants| are kept separate
+from DAPO-Math training datasets.
+
+ * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
+
+                *data-dapo_math_variants-primary-public-hugging-face-datasets*
+PRIMARY PUBLIC HUGGING FACE DATASETS
+
+Hugging Face    Parquet Path   Rows           Curation / Why    Prompt Format
+Dataset                                       Use It
+--------------  -------------  -------------  ----------------  --------------
+BytedTsinghua-  data/dapo-     1,791,700      Official          Answer:
+SIA/DAPO-Math-  math-17k.                     release: 100×     $Answer
+17k             parquet                       repeats of        wrapper
+                                              17,917 UUIDs
+                                              (17,398 unique
+                                              prompts)
+open-r1/DAPO-   all/ / en/ /   17,398 (en:    Prompt-           Plain str
+Math-17k-       cn/            14,116, cn:    deduplicated      (prompt: str)
+Processed                      3,282)         and split by
+                                              language (en /
+                                              cn)
+aaabiao/dapo_   train.parquet  13,044         Offline           \boxed{}
+filter                                        solve-rate        suffix
+                                              filtered
+                                              (SimpleTIR);
+                                              12,691 unique
+                                              prompts + 353
+                                              duplicates
+Jiawei415/      train/dapo_    12,691         aaabiao/dapo_     \boxed{}
+DPAO_filter     filter.                       filter            suffix
+                parquet                       +
+                                              first-occurrence
+                                              prompt dedup
+                                              (OTB)
+
+Hugging Face Dataset           Raw data_source  Direct verl CLI Usage
+-----------------------------  ---------------  ------------------------------
+BytedTsinghua-SIA/DAPO-Math-   "math_dapo"      Ready out of the box
+17k                                             (default_compute_score routes
+                                                "math_dapo" to
+                                                math_dapo.compute_score).
+open-r1/DAPO-Math-17k-         "math_dapo"      Wrap prompt into [{"role":
+Processed                                       "user", "content": ...}]
+                                                before loading with
+                                                RLHFDataset.
+aaabiao/dapo_filter            "dapo_filter"    Zero-edit with
+                                                reward.preset=math_dapo
+                                                (prefer Jiawei415/DPAO_filter
+                                                for deduplicated prompts).
+Jiawei415/DPAO_filter          "dapo_filter"    Zero-edit with
+                                                reward.preset=math_dapo.
+                                                Ignore test/aime24.parquet &
+                                                test/aime25.parquet
+                                                (byte-identical).
+
+ * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
+
+*data-dapo_math_variants-lineage-of-aaabiao-dapo-filter-and-jiawei415-dpao-filter*
+LINEAGE OF `aaabiao/dapo_filter` AND `Jiawei415/DPAO_filter`
+
+The `dapo_filter` splits rely on offline rollout filtering and cannot be
+rebuilt by text preprocessing alone:
+
+1. Base pool (`BytedTsinghua-SIA/DAPO-Math-17k`): Contains `17,917` UUIDs
+   (`17,398` unique prompts) repeated `100` times (`1,791,700` rows) with
+   the `Answer: $Answer` wrapper.
+2. Solve-rate filtering (`aaabiao/dapo_filter`, `13,044` rows): Curated in
+   SimpleTIR https://arxiv.org/abs/2509.02479 by dropping overly easy or
+   hard problems using initial-model rollouts. Prompts end with
+   `\n\nLet's think step by step and output the final answer within \boxed{}.`
+   (`data_source="dapo_filter"`). It retains `12,691` unique prompts plus
+   `353` duplicate-prompt rows.
+3. Prompt deduplication (`Jiawei415/DPAO_filter`, `12,691` rows): Used in
+   OTB https://arxiv.org/abs/2602.07078 (`docs/algo/otb.md`). Applies
+   first-occurrence `prompt` deduplication to `aaabiao/dapo_filter`,
+   removing the `353` duplicate rows while keeping IDs, answers, and order
+   unchanged.
+
+ * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
+
+ZERO-EDIT USAGE IN `verl`    *data-dapo_math_variants-zero-edit-usage-in-verl*
+
+Pass `reward.preset=math_dapo` so `data_source="dapo_filter"` routes
+directly to `math_dapo.compute_score` without editing the Parquet file.
+Built-in validation `data_source` tags (such as `aime*`) continue using
+their native scorers:
+
+>bash
+    hf download Jiawei415/DPAO_filter train/dapo_filter.parquet \
+        --repo-type dataset \
+        --revision d4bb0f1f83c32cfa06424eee48bf0e4b90990ebd \
+        --local-dir ~/data/dapo_filter
+
+    echo "47a9806fdb10be56336651384f0c1a7d2c7de6be2883b1b64a7d559bf6f9e39c  $HOME/data/dapo_filter/train/dapo_filter.parquet" | sha256sum -c -
+
+    python3 -m verl.trainer.main_ppo \
+        data.train_files=~/data/dapo_filter/train/dapo_filter.parquet \
+        reward.preset=math_dapo \
+        ...
+<
+
+For multi-turn tool-integrated reasoning (`code_interpreter`), see
+`examples/data_preprocess/dapo_multiturn_w_tool.py`.
+
+               *data-dapo_math_variants-validation-separation-licensing-notes*
+VALIDATION SEPARATION & LICENSING NOTES
+
+- Keep training and validation separate: Do not use `test/aime24.parquet` or
+  `test/aime25.parquet` from `Jiawei415/DPAO_filter`. Both files are
+  byte-identical (`3fc9f2a8...`) and contain AIME 2024. Build AIME
+  validation splits via |verl-data-aime_variants|
+  (`examples/data_preprocess/aime.py`).
+- Licensing: `BytedTsinghua-SIA/DAPO-Math-17k` declares `apache-2.0`.
+  `aaabiao/dapo_filter` and `Jiawei415/DPAO_filter` do not declare a
+  license; check each dataset's terms before redistribution.
+
+----------------------------------------------------------------------------
 TransferQueue Data System                           *verl-data-transfer_queue*
 
 Last updated: 10/10/2026.
@@ -166,7 +409,7 @@ Currently, we support the following storage backends:
 - SimpleStorage: A basic CPU memory storage with minimal data format
   constraints and ease of use.
 - Yuanrong https://gitee.com/openeuler/yuanrong-datasystem (usage guide
-  https://verl.readthedocs.io/en/latest/data/transfer_queue.html#docs/storage_backends/openyuanrong_datasystem.md,
+  https://verl.readthedocs.io/en/latest/data/docs/storage_backends/openyuanrong_datasystem.md,
   beta, #PR107 https://github.com/TransferQueue/TransferQueue/pull/107,
   #PR96 https://github.com/TransferQueue/TransferQueue/pull/96): An Ascend
   native data system that provides hierarchical storage interfaces including

@@ -1,0 +1,3077 @@
+*sglang-api.txt*	SGLang Python library API: api
+Version 493fe054b13d — https://github.com/sgl-project/sglang
+
+==============================================================================
+API                                                       *sglang-section-api*
+
+
+----------------------------------------------------------------------------
+Python API                                             *sglang-api-python_api*
+
+SGLANG.ENGINE                                                  *sglang.Engine*
+
+>python
+    from sglang import Engine
+<
+
+|sglang.Engine.__init__| · |sglang.Engine.generate| ·
+|sglang.Engine.async_generate| · |sglang.Engine.shutdown|
+
+The entry point to the inference engine.
+
+The engine consists of three components:
+
+1. TokenizerManager: Tokenizes the requests and sends them to the scheduler.
+2. Scheduler (subprocess): Receives requests from the Tokenizer Manager,
+   schedules batches, forwards them, and sends the output tokens to the
+   Detokenizer Manager.
+3. DetokenizerManager (subprocess): Detokenizes the output tokens and sends
+   the result back to the Tokenizer Manager.
+
+Note: ~
+
+1. The HTTP server, Engine, and TokenizerManager all run in the main
+   process.
+2. Inter-process communication is done through IPC (each process uses a
+   different port) via the ZMQ library.
+
+SGLANG.ENGINE.__INIT__                                *sglang.Engine.__init__*
+
+>python
+    def __init__(self, **kwargs):
+<
+
+The arguments of this function is the same as
+`sglang/srt/server_args.py::ServerArgs`. Please refer to `ServerArgs` for
+the documentation.
+
+Selected keyword arguments: |sglang.ServerArgs|
+
+SGLANG.ENGINE.GENERATE                                *sglang.Engine.generate*
+
+>python
+    def generate(
+        self,
+        prompt: Optional[Union[List[str], str]] = None,
+        sampling_params: Optional[Union[List[Dict], Dict]] = None,
+        input_ids: Optional[Union[List[List[int]], List[int]]] = None,
+        image_data: Optional[MultimodalDataInputFormat] = None,
+        audio_data: Optional[MultimodalDataInputFormat] = None,
+        video_data: Optional[MultimodalDataInputFormat] = None,
+        mm_hashes: Optional[Union[List[str], List[List[str]]]] = None,
+        mm_routing_labels: Optional[Union[List[str], List[List[str]]]] = None,
+        mm_content_hashes: Optional[
+            Union[List[Optional[str]], List[List[Optional[str]]]]
+        ] = None,
+        return_logprob: Optional[Union[List[bool], bool]] = False,
+        logprob_start_len: Optional[Union[List[int], int]] = None,
+        top_logprobs_num: Optional[Union[List[int], int]] = None,
+        token_ids_logprob: Optional[Union[List[List[int]], List[int]]] = None,
+        lora_path: Optional[List[Optional[str]]] = None,
+        custom_logit_processor: Optional[Union[List[str], str]] = None,
+        require_reasoning: bool = False,
+        return_hidden_states: Union[
+            ReturnHiddenStatesMode, List[ReturnHiddenStatesMode]
+        ] = False,
+        return_routed_experts: bool = False,
+        routed_experts_start_len: int = 0,
+        stream: bool = False,
+        bootstrap_host: Optional[Union[List[str], str]] = None,
+        bootstrap_port: Optional[Union[List[int], int]] = None,
+        bootstrap_room: Optional[Union[List[int], int]] = None,
+        routed_dp_rank: Optional[int] = None,
+        disagg_prefill_dp_rank: Optional[int] = None,
+        kv_hints: Optional[Dict] = None,
+        external_trace_header: Optional[Dict] = None,
+        rid: Optional[Union[List[str], str]] = None,
+        session_params: Optional[Dict] = None,
+        priority: Optional[int] = None,
+        session_id: Optional[str] = None,
+        *,
+        cache_salt: Optional[Union[List[str], str]] = None,
+    ) -> Union[Dict, Iterator[Dict]]:
+<
+
+The arguments of this function is the same as
+`sglang/srt/managers/io_struct.py::GenerateReqInput`. Please refer to
+`GenerateReqInput` for the documentation.
+
+|sglang.GenerateReqInput| · |sglang.SamplingParams| ·
+|sglang-docs-basic_usage-offline_engine_api|
+
+SGLANG.ENGINE.ASYNC_GENERATE                    *sglang.Engine.async_generate*
+
+>python
+    async def async_generate(
+        self,
+        prompt: Optional[Union[List[str], str]] = None,
+        sampling_params: Optional[Union[List[Dict], Dict]] = None,
+        input_ids: Optional[Union[List[List[int]], List[int]]] = None,
+        image_data: Optional[MultimodalDataInputFormat] = None,
+        audio_data: Optional[MultimodalDataInputFormat] = None,
+        video_data: Optional[MultimodalDataInputFormat] = None,
+        mm_hashes: Optional[Union[List[str], List[List[str]]]] = None,
+        mm_routing_labels: Optional[Union[List[str], List[List[str]]]] = None,
+        mm_content_hashes: Optional[
+            Union[List[Optional[str]], List[List[Optional[str]]]]
+        ] = None,
+        return_logprob: Optional[Union[List[bool], bool]] = False,
+        logprob_start_len: Optional[Union[List[int], int]] = None,
+        top_logprobs_num: Optional[Union[List[int], int]] = None,
+        token_ids_logprob: Optional[Union[List[List[int]], List[int]]] = None,
+        lora_path: Optional[List[Optional[str]]] = None,
+        custom_logit_processor: Optional[Union[List[str], str]] = None,
+        require_reasoning: bool = False,
+        return_hidden_states: Union[
+            ReturnHiddenStatesMode, List[ReturnHiddenStatesMode]
+        ] = False,
+        return_routed_experts: bool = False,
+        routed_experts_start_len: int = 0,
+        stream: bool = False,
+        bootstrap_host: Optional[Union[List[str], str]] = None,
+        bootstrap_port: Optional[Union[List[int], int]] = None,
+        bootstrap_room: Optional[Union[List[int], int]] = None,
+        routed_dp_rank: Optional[int] = None,
+        disagg_prefill_dp_rank: Optional[int] = None,
+        kv_hints: Optional[Dict] = None,
+        external_trace_header: Optional[Dict] = None,
+        rid: Optional[Union[List[str], str]] = None,
+        session_params: Optional[Dict] = None,
+        priority: Optional[int] = None,
+        session_id: Optional[str] = None,
+        *,
+        cache_salt: Optional[Union[List[str], str]] = None,
+    ) -> Union[Dict, AsyncIterator[Dict]]:
+<
+
+The arguments of this function is the same as
+`sglang/srt/managers/io_struct.py::GenerateReqInput`. Please refer to
+`GenerateReqInput` for the documentation.
+
+|sglang.GenerateReqInput| · |sglang.SamplingParams| ·
+|sglang-docs-basic_usage-offline_engine_api|
+
+SGLANG.ENGINE.ENCODE                                    *sglang.Engine.encode*
+
+>python
+    def encode(
+        self,
+        prompt: Optional[Union[str, List[str], List[Dict], List[List[Dict]]]] = None,
+        image_data: Optional[MultimodalDataInputFormat] = None,
+        audio_data: Optional[MultimodalDataInputFormat] = None,
+        video_data: Optional[MultimodalDataInputFormat] = None,
+        dimensions: Optional[int] = None,
+        encoding_format: Optional[str] = None,
+        lora_path: Optional[Union[List[Optional[str]], Optional[str]]] = None,
+        embed_override_token_id: Optional[int] = None,
+        embed_overrides: Optional[List[List[torch.Tensor]]] = None,
+        external_trace_header: Optional[Dict] = None,
+        rid: Optional[Union[List[str], str]] = None,
+        input_ids: Optional[Union[List[List[int]], List[int]]] = None,
+    ) -> Dict:
+<
+
+The arguments of this function is the same as
+`sglang/srt/managers/io_struct.py::EmbeddingReqInput`. Please refer to
+`EmbeddingReqInput` for the documentation.
+
+|sglang.EmbeddingReqInput|
+
+SGLANG.ENGINE.ASYNC_ENCODE                        *sglang.Engine.async_encode*
+
+>python
+    async def async_encode(
+        self,
+        prompt: Optional[Union[str, List[str], List[Dict], List[List[Dict]]]] = None,
+        image_data: Optional[MultimodalDataInputFormat] = None,
+        audio_data: Optional[MultimodalDataInputFormat] = None,
+        video_data: Optional[MultimodalDataInputFormat] = None,
+        dimensions: Optional[int] = None,
+        encoding_format: Optional[str] = None,
+        lora_path: Optional[Union[List[Optional[str]], Optional[str]]] = None,
+        embed_override_token_id: Optional[int] = None,
+        embed_overrides: Optional[List[List[torch.Tensor]]] = None,
+        external_trace_header: Optional[Dict] = None,
+        rid: Optional[Union[List[str], str]] = None,
+        input_ids: Optional[Union[List[List[int]], List[int]]] = None,
+    ) -> Dict:
+<
+
+Asynchronous version of encode method.
+
+The arguments of this function is the same as
+`sglang/srt/managers/io_struct.py::EmbeddingReqInput`. Please refer to
+`EmbeddingReqInput` for the documentation.
+
+|sglang.EmbeddingReqInput|
+
+SGLANG.ENGINE.RERANK                                    *sglang.Engine.rerank*
+
+>python
+    def rerank(
+        self,
+        prompt: Union[List[List[str]]],
+    ) -> Dict:
+<
+
+The arguments of this function is the same as
+`sglang/srt/managers/io_struct.py::EmbeddingReqInput`. Please refer to
+`EmbeddingReqInput` for the documentation.
+
+|sglang.EmbeddingReqInput|
+
+SGLANG.ENGINE.SHUTDOWN                                *sglang.Engine.shutdown*
+
+>python
+    def shutdown(self):
+<
+
+Shutdown the engine; block until the scheduler subprocess releases its GPU
+context so the caller can immediately reallocate on the same device.
+
+SGLANG.ENGINE.FLUSH_CACHE                          *sglang.Engine.flush_cache*
+
+>python
+    def flush_cache(self):
+<
+
+SGLANG.ENGINE.OPEN_SESSION                        *sglang.Engine.open_session*
+
+>python
+    def open_session(
+        self,
+        capacity_of_str_len: int,
+        session_id: Optional[str] = None,
+        streaming: bool = False,
+        timeout: Optional[float] = None,
+        attention_eviction: bool = False,
+    ) -> str:
+<
+
+Open a session for multi-turn conversation with shared context.
+
+Args: ~
+
+- capacity_of_str_len: Maximum string length capacity for the session.
+- session_id: Optional session ID. If not provided, a UUID will be
+  generated.
+- streaming: Use low-overhead path for realtime streaming (append-only
+  mode).
+- timeout: If set, the session is automatically closed after being inactive
+  for this many seconds. Inactivity is measured from session open or the
+  most recent request submission.
+- attention_eviction: Enable selective full-attention KV eviction while
+  retaining linear-attention recurrent state (requires streaming=True).
+
+Returns: The session ID (either the provided one or a newly generated UUID).
+
+SGLANG.ENGINE.CLOSE_SESSION                      *sglang.Engine.close_session*
+
+>python
+    def close_session(self, session_id: str) -> None:
+<
+
+Close a session and release its resources.
+
+Args: ~
+
+- session_id: The session ID to close.
+
+SGLANG.ENGINE.GET_MODEL_INFO                    *sglang.Engine.get_model_info*
+
+>python
+    def get_model_info(self):
+<
+
+What this engine is serving right now.
+
+`get_server_info` answers with the record: the launch configuration, parsers
+included -- `auto` resolves into the record before the config is published.
+This surface adds what the control plane changed after publication: the
+model a weight update swapped in, its load format, an operator-set weight
+version. The HTTP and gRPC model-info endpoints answer with the same fields.
+
+SAMPLINGPARAMS                                         *sglang.SamplingParams*
+
+>python
+    from sglang.srt.sampling.sampling_params import SamplingParams
+<
+
+Keyword-only fields. See |sglang.Engine.generate| and
+|sglang-docs-basic_usage-offline_engine_api| for usage.
+
+>python
+    max_new_tokens: Optional[int] = 128
+    stop: Optional[Union[str, List[str]]] = (
+        None  # API input alias, copied to stop_strs then cleared in normalize()
+    )
+    stop_token_ids: Optional[Set[int]] = None
+    stop_regex: Optional[Union[str, List[str]]] = (
+        None  # API input alias, copied to stop_regex_strs then cleared in normalize()
+    )
+    temperature: float = 1.0
+    top_p: float = 1.0
+    top_k: int = TOP_K_ALL
+    min_p: float = 0.0
+    frequency_penalty: float = 0.0
+    presence_penalty: float = 0.0
+    repetition_penalty: float = 1.0
+    min_new_tokens: int = 0
+    n: int = 1
+    # beam_width > 1 turns the request into a beam search request; n then means
+    # "number of returned sequences" rather than parallel samples (n <= beam_width).
+    beam_width: Optional[int] = None
+    json_schema: Optional[str] = None
+    regex: Optional[str] = None
+    ebnf: Optional[str] = None
+    structural_tag: Optional[str] = None
+    ignore_eos: bool = False
+    skip_special_tokens: bool = True
+    spaces_between_special_tokens: bool = True
+    no_stop_trim: bool = False
+    ignore_stop_in_reasoning: bool = False
+    stream_interval: Optional[int] = None
+    logit_bias: Optional[Dict[str, float]] = None
+    sampling_seed: Optional[int] = None
+    custom_params: Optional[Dict[str, CustomParamValue]] = None
+    watermark: Optional[WatermarkRequestConfig] = None
+    stop_token_ids_only: bool = False
+<
+
+GENERATEREQINPUT                                     *sglang.GenerateReqInput*
+
+>python
+    # Request ID(s). If omitted, generated during normalization. For batch
+    # requests, a string is expanded to per-item IDs using it as a prefix.
+    rid: Optional[Union[str, List[str]]] = field(default=None, kw_only=True)
+<
+
+>python
+    # Stable identity shared by requests in the same session. Unlike
+    # session_params, this does not alter or reconstruct the prompt.
+    session_id: Optional[str] = field(default=None, kw_only=True)
+<
+
+>python
+    # The input prompt. It can be a single prompt or a batch of prompts.
+    text: Optional[Union[List[str], str]] = None
+<
+
+>python
+    # The token ids for text.
+    # Use C-loop validator to replace Pydantic per-element type check for efficiency.
+    input_ids: Annotated[
+        Optional[Union[List[List[int]], List[int]]],
+        PlainValidator(validate_optional_list_i64_1d_2d),
+    ] = None
+<
+
+>python
+    # The embeddings for input_ids; one can specify either text or input_ids or input_embeds.
+    input_embeds: Optional[
+        Annotated[
+            Union[
+                Annotated[List[List[float]], Tag("single")],
+                Annotated[List[List[List[float]]], Tag("batch")],
+            ],
+            Discriminator(input_embeds_union_tag),
+        ]
+    ] = None
+<
+
+>python
+    # The image input. It can be an image instance, file name, URL, or base64 encoded string.
+    # Can be formatted as:
+    # - Single image for a single request
+    # - List of images (one per request in a batch)
+    # - List of lists of images (multiple images per request)
+    # See also python/sglang/srt/utils.py:load_image for more details.
+    image_data: Optional[MultimodalDataInputFormat] = None
+<
+
+>python
+    # The video input. Like image data, it can be a file name, a url, or base64 encoded string.
+    video_data: Optional[MultimodalDataInputFormat] = None
+<
+
+>python
+    # The audio input. Like image data, it can be a file name, a url, or base64 encoded string.
+    audio_data: Optional[MultimodalDataInputFormat] = None
+<
+
+>python
+    # Optional per-image hashes the caller has already computed (hex strings).
+    # Single request: one hash per image. Batch request: either one hash per
+    # request when each request has one image, or one list of hashes per request.
+    # Legacy routing hints, ignored for cache identity. The server identifies
+    # actual content, shape, dtype, and processor configuration independently;
+    # identical caller hashes cannot authorize sharing between different media.
+    mm_hashes: Optional[Union[List[str], List[List[str]]]] = None
+<
+
+>python
+    # Optional caller routing labels, one opaque string per media input: the
+    # image_data labels first, then video_data, then audio_data, each in input
+    # order. The count must equal the request's media inputs. An empty string
+    # leaves an input unlabeled. Labels are matched to processed items within
+    # each media type, since each type's inputs fill its placeholders in
+    # order; a type whose processing does not yield one item per input stays
+    # unlabeled. Each label is at most
+    # MAX_MM_ROUTING_LABEL_BYTES in UTF-8. Batch request: one list per request,
+    # or one string for a request with one input. Routing metadata only: they
+    # never affect identity, caching or reuse. KV events in the "dynamo"
+    # format report them back as `mm_routing_spans` on BlockStored; other
+    # formats ignore them.
+    mm_routing_labels: Optional[Union[List[str], List[List[str]]]] = None
+<
+
+>python
+    # Optional `sha256:<64-hex>` identities verified against original media
+    # contents. They do not replace the embedding/prefix-cache identity.
+    mm_content_hashes: Optional[
+        Union[List[Optional[str]], List[List[Optional[str]]]]
+    ] = None
+<
+
+>python
+    # Whether to extract and process audio from video inputs.
+    use_audio_in_video: bool = False
+<
+
+>python
+    # Optional request-scoped video processor configuration.
+    video_config: Optional[Dict[str, Any]] = None
+<
+
+>python
+    # The sampling_params. See descriptions below.
+    sampling_params: Optional[Union[List[Dict[str, Any]], Dict[str, Any]]] = None
+<
+
+>python
+    watermark: Any = None
+<
+
+>python
+    # Whether to return logprobs.
+    return_logprob: Optional[Union[List[bool], bool]] = None
+<
+
+>python
+    # If return logprobs, the start location in the prompt for returning logprobs.
+    # By default, this value is "-1", which means it will only return logprobs for output tokens.
+    logprob_start_len: Optional[Union[List[int], int]] = None
+<
+
+>python
+    # If return logprobs, the number of top logprobs to return at each position.
+    top_logprobs_num: Optional[Union[List[int], int]] = None
+<
+
+>python
+    # If return logprobs, the token ids to return logprob for.
+    token_ids_logprob: Optional[Union[List[List[int]], List[int]]] = None
+<
+
+>python
+    # Like token_ids_logprob, but one list of token ids per scored input position.
+    token_ids_logprob_rows: Optional[List[List[int]]] = None
+<
+
+>python
+    # Whether to return each output token's sampling support and behavior logprob.
+    return_sampling_mask: Optional[Union[List[bool], bool]] = None
+<
+
+>python
+    # Return either the selected token's behavior logprob or behavior logprobs for
+    # the full sampling support. When omitted, selected mode is used if
+    # return_sampling_mask is enabled.
+    sampling_logprobs_mode: Optional[
+        Union[List[Optional[SamplingLogprobsMode]], SamplingLogprobsMode]
+    ] = None
+<
+
+>python
+    # Whether to detokenize tokens in text in the returned logprobs.
+    return_text_in_logprobs: bool = False
+<
+
+>python
+    # Return prompt top logprobs as flat arrays plus shape metadata instead of
+    # the nested per-position [logprob, token_id, text] lists.
+    return_flat_raw_top_logprobs: bool = False
+<
+
+>python
+    # Return output top logprobs the same way, on the finished response only.
+    return_flat_raw_output_top_logprobs: bool = False
+<
+
+>python
+    # Base64-encode the flat arrays. Requires one of the two flags above.
+    return_flat_raw_top_logprobs_b64: bool = False
+<
+
+>python
+    # Return output sampling masks as flat arrays plus row lengths instead of the
+    # nested per-token lists, on the finished response only. Requires
+    # return_sampling_mask.
+    return_flat_raw_sampling_mask: bool = False
+<
+
+>python
+    # Base64-encode those arrays. Requires return_flat_raw_sampling_mask.
+    return_flat_raw_sampling_mask_b64: bool = False
+<
+
+>python
+    # Whether to stream output.
+    stream: bool = False
+<
+
+>python
+    # Whether to log metrics for this request (e.g. health_generate calls do not log metrics)
+    log_metrics: bool = True
+<
+
+>python
+    # Whether to return hidden states
+    return_hidden_states: Union[
+        List[ReturnHiddenStatesMode], ReturnHiddenStatesMode
+    ] = False
+<
+
+>python
+    # Whether to return captured routed experts
+    return_routed_experts: bool = False
+<
+
+>python
+    # Absolute start position for returned routings; response covers
+    # `[routed_experts_start_len, seqlen - 1)`. Must be in [0, prompt_tokens]
+    # or -1. 0 = full sequence. -1 = prompt_tokens - 1, i.e. one row per
+    # generated token, with prompt_tokens counted after multimodal expansion.
+    routed_experts_start_len: int = 0
+<
+
+>python
+    return_indexer_topk: bool = False
+<
+
+>python
+    # The modalities of the image data [image, multi-images, video]
+    modalities: Optional[List[str]] = None
+<
+
+>python
+    # Session info for continual prompting
+    session_params: Optional[Dict[str, Any]] = None
+<
+
+>python
+    # The path to the LoRA adaptors
+    lora_path: Optional[Union[List[Optional[str]], str]] = None
+<
+
+>python
+    # The uid of LoRA adaptors, should be initialized by tokenizer manager
+    lora_id: Optional[Union[List[Optional[str]], str]] = None
+<
+
+>python
+    # Custom logit processor for advanced sampling control. Must be a serialized instance
+    # of `CustomLogitProcessor` in python/sglang/srt/sampling/custom_logit_processor.py
+    # Use the processor's `to_str()` method to generate the serialized string.
+    custom_logit_processor: Optional[Union[List[Optional[str]], str]] = None
+<
+
+>python
+    # Embedding overrides to place at specific token positions.
+    # Runtime type: Optional[Union[PositionalEmbeds, List[Optional[PositionalEmbeds]]]]
+    # Typed as Any to avoid Pydantic/FastAPI schema errors (PositionalEmbeds contains torch.Tensor).
+    positional_embed_overrides: Any = None
+<
+
+>python
+    # Nemotron Decision shared prefix length followed by question lengths.
+    decision_layout: Optional[Union[List[int], List[Optional[List[int]]]]] = None
+<
+
+>python
+    # For disaggregated inference
+    bootstrap_host: Optional[Union[List[Optional[str]], str]] = None
+<
+
+>python
+    bootstrap_port: Optional[Union[List[Optional[int]], int]] = None
+<
+
+>python
+    bootstrap_room: Optional[Union[List[Optional[int]], int]] = None
+<
+
+>python
+    bootstrap_pair_key: Optional[Union[List[Optional[str]], str]] = None
+<
+
+>python
+    decode_tp_size: Optional[Union[List[Optional[int]], int]] = None
+<
+
+>python
+    # For DP routing — external router assigns a specific DP worker
+    routed_dp_rank: Optional[int] = None
+<
+
+>python
+    # For PD disagg — hint telling decode which prefill DP worker has the KV cache
+    disagg_prefill_dp_rank: Optional[int] = None
+<
+
+>python
+    # Routing key for routing-key schedule policy
+    routing_key: Optional[str] = None
+<
+
+>python
+    # Conversation id used for tracking requests
+    conversation_id: Optional[str] = None
+<
+
+>python
+    # Internal IPC endpoint of the HTTP/tokenizer worker that owns this request.
+    # Used to route outputs back in multi-tokenizer mode.
+    http_worker_ipc: Optional[str] = field(default=None, kw_only=True)
+<
+
+>python
+    # For background responses (OpenAI responses API)
+    background: bool = False
+<
+
+>python
+    # Require reasoning for the request (hybrid reasoning model only)
+    require_reasoning: bool = False
+<
+
+>python
+    # Single-source initial reasoning state computed at serving ingress
+    # ("closed" | "open" | "self_opened"); None falls back to require_reasoning.
+    initial_reasoning_state: Optional[InitialReasoningStateType] = None
+<
+
+>python
+    # Per-request thinking budget. Requires strict thinking so the runtime can
+    # enforce the limit rather than silently treating it as metadata.
+    max_thinking_tokens: Optional[int] = None
+<
+
+>python
+    # Priority for the request
+    priority: Optional[int] = None
+<
+
+>python
+    # Extra cache key for caller-defined request classification.
+    extra_key: Optional[Union[List[str], str]] = None
+<
+
+>python
+    # Whether to disallow logging for this request (e.g. due to ZDR)
+    no_logs: bool = False
+<
+
+>python
+    # For custom metric labels
+    custom_labels: Optional[Dict[str, str]] = None
+<
+
+>python
+    # (Internal) Whether to return bytes for image generation
+    return_bytes: bool = False
+<
+
+>python
+    # Whether to return entropy
+    return_entropy: bool = False
+<
+
+>python
+    # Whether to return prompt token IDs without computing logprobs
+    return_prompt_token_ids: bool = False
+<
+
+>python
+    # Propagates trace context via Engine.generate/async_generate
+    external_trace_header: Optional[Dict[str, Any]] = None
+<
+
+>python
+    received_time: Optional[float] = None
+<
+
+>python
+    # For EPD-disaggregated inference
+    need_wait_for_mm_inputs: Optional[bool] = None
+<
+
+>python
+    num_items_assigned: Optional[Dict[Modality, List[int]]] = None
+<
+
+>python
+    # Snapshot of encoder URLs at the time tokenizer-side computed
+    # ``num_items_assigned``.
+    encoder_urls: Optional[List[str]] = None
+<
+
+>python
+    # The encoder an external router selected. Only the Rust server's private
+    # listener consumes it; this ingress dispatches to encoders itself.
+    encoder_handoff: Optional[dict] = None
+<
+
+>python
+    # Multimodal tiling controls (extensions)
+    max_dynamic_patch: Optional[int] = None
+<
+
+>python
+    min_dynamic_patch: Optional[int] = None
+<
+
+>python
+    image_max_dynamic_patch: Optional[int] = None
+<
+
+>python
+    video_max_dynamic_patch: Optional[int] = None
+<
+
+>python
+    # For Unlimited-OCR
+    images_config: Optional[dict] = None
+<
+
+>python
+    mm_processor_kwargs: Optional[dict] = None
+<
+
+>python
+    # Pre-computed delimiter indices for multi-item scoring.
+    # Batch-level: List[List[int]] (one per request). After __getitem__: List[int].
+    multi_item_delimiter_indices: Optional[Union[List[List[int]], List[int]]] = None
+<
+
+>python
+    # Token positions for setwise pooling readout (CausalLM: label-token logprobs
+    # are read AT these positions instead of the last token).
+    # Batch-level: List[List[int]] (one per request). After __getitem__: List[int].
+    token_indices_to_pool: Optional[Union[List[List[int]], List[int]]] = None
+<
+
+>python
+    # Cache namespace used to isolate otherwise-identical prefixes.
+    cache_salt: Optional[Union[List[str], str]] = None
+<
+
+>python
+    # Versioned KV-hint envelope, set by a trusted orchestrator after worker
+    # selection and never by an application client. Passed through untouched to
+    # HiCache storage backends that opt in via HiCacheStorage.consumes_kv_hints(),
+    # each of which reads only the action types it implements. Other backends
+    # never see it. Accepts a plain dict from HTTP/gRPC; normalization converts it
+    # to KvHintsEnvelope. A hint describes one request's prefix, so a batch
+    # carries one envelope per request.
+    kv_hints: Optional[
+        Union[List[Optional[Union[Dict, KvHintsEnvelope]]], Dict, KvHintsEnvelope]
+    ] = None
+<
+
+>python
+    # Block-bidirectional attention boundary for decision models; None/-1 = causal.
+    # Strict, so a JSON false or a null entry is refused, not read as 0 or causal.
+    bidir_prefix_len: Optional[Union[List[StrictInt], StrictInt]] = field(
+        default=None, kw_only=True
+    )
+<
+
+EMBEDDINGREQINPUT                                   *sglang.EmbeddingReqInput*
+
+>python
+    # Request ID(s). If omitted, generated during normalization. For batch
+    # requests, a string is expanded to per-item IDs using it as a prefix.
+    rid: Optional[Union[str, List[str]]] = field(default=None, kw_only=True)
+<
+
+>python
+    # The input prompt. It can be a single prompt or a batch of prompts.
+    text: Optional[Union[List[List[str]], List[str], str]] = None
+<
+
+>python
+    # The token ids for text; one can either specify text or input_ids.
+    input_ids: Optional[Union[List[List[int]], List[int]]] = None
+<
+
+>python
+    # Dummy input embeds for compatibility
+    input_embeds: Optional[Union[List[List[List[float]]], List[List[float]]]] = None
+<
+
+>python
+    # The image input. It can be an image instance, file name, URL, or base64 encoded string.
+    # Can be formatted as:
+    # - Single image for a single request
+    # - List of images (one per request in a batch)
+    # - List of lists of images (multiple images per request)
+    # See also python/sglang/srt/utils.py:load_image for more details.
+    image_data: Optional[MultimodalDataInputFormat] = None
+<
+
+>python
+    # The video input. Like image data, it can be a file name, a url, or base64 encoded string.
+    video_data: Optional[MultimodalDataInputFormat] = None
+<
+
+>python
+    # The audio input. Like image data, it can be a file name, a url, or base64 encoded string.
+    audio_data: Optional[MultimodalDataInputFormat] = None
+<
+
+>python
+    # Placeholder token ID used to locate embedding override positions in input token IDs.
+    embed_override_token_id: Optional[int] = None
+<
+
+>python
+    # Unresolved embedding overrides: per-input list of tensors.
+    # Position resolution happens in the tokenizer manager after tokenization.
+    # Shape: [num_inputs][num_replacements] where each entry is a torch.Tensor of [hidden_size].
+    # Per-input entry may be None when only some inputs in a batch need overrides.
+    # Runtime type: Optional[List[Optional[List[torch.Tensor]]]]
+    # Typed as Any to avoid Pydantic/FastAPI schema errors (contains torch.Tensor).
+    embed_overrides: Any = None
+<
+
+>python
+    # Dummy sampling params for compatibility
+    sampling_params: Optional[Union[List[Dict[str, Any]], Dict[str, Any]]] = None
+<
+
+>python
+    # Whether to log metrics for this request (e.g. health_generate calls do not log metrics)
+    log_metrics: bool = True
+<
+
+>python
+    # The modalities of the image data [image, multi-images, video]
+    modalities: Optional[List[str]] = None
+<
+
+>python
+    # For cross-encoder requests
+    is_cross_encoder_request: bool = False
+<
+
+>python
+    # The path to the LoRA adaptors
+    lora_path: Optional[Union[List[Optional[str]], str]] = None
+<
+
+>python
+    # The uid of LoRA adaptors, should be initialized by tokenizer manager
+    lora_id: Optional[Union[List[Optional[str]], str]] = None
+<
+
+>python
+    # Resolved embedding overrides with positions (set by tokenizer manager or score mixin).
+    # Runtime type: Optional[Union[PositionalEmbeds, List[Optional[PositionalEmbeds]]]]
+    positional_embed_overrides: Any = None
+<
+
+>python
+    # Routing key for routing-key schedule policy
+    routing_key: Optional[str] = None
+<
+
+>python
+    # Internal IPC endpoint of the HTTP/tokenizer worker that owns this request.
+    # Used to route outputs back in multi-tokenizer mode.
+    http_worker_ipc: Optional[str] = field(default=None, kw_only=True)
+<
+
+>python
+    # For background responses (OpenAI responses API)
+    background: bool = False
+<
+
+>python
+    # Priority for the request
+    priority: Optional[int] = None
+<
+
+>python
+    # The number of dimensions the resulting output embeddings should have. It is applicable for Matryoshka Embeddings.
+    dimensions: Optional[int] = None
+<
+
+>python
+    # "float" (default / None) returns list[float]; "tensor" returns the raw
+    # torch.Tensor at the engine's native compute dtype.
+    encoding_format: Optional[str] = None
+<
+
+>python
+    # Request-scoped embedding input budget. None preserves legacy/native behavior.
+    # Applied after multimodal processing, before the request reaches the scheduler.
+    embedding_truncate: Optional[Literal["END", "START", "NONE"]] = None
+<
+
+>python
+    embedding_max_tokens: Optional[int] = None
+<
+
+>python
+    # Templates already contain special tokens; raw text keeps tokenizer defaults.
+    embedding_add_special_tokens: Optional[bool] = None
+<
+
+>python
+    # Whether to return pooled hidden states (pre-head transformer output)
+    return_pooled_hidden_states: bool = False
+<
+
+>python
+    # Whether to return prompt token IDs without computing logprobs
+    return_prompt_token_ids: bool = False
+<
+
+>python
+    # Propagates trace context via Engine.encode/async_encode
+    external_trace_header: Optional[Dict[str, Any]] = None
+<
+
+>python
+    received_time: Optional[float] = None
+<
+
+>python
+    # Pre-computed delimiter indices for multi-item scoring.
+    # Batch-level: List[List[int]] (one per request). After __getitem__: List[int].
+    multi_item_delimiter_indices: Optional[Union[List[List[int]], List[int]]] = None
+<
+
+>python
+    # Token positions the pooler reads out AT (head / hidden states), instead of
+    # the default LAST/CLS pooling. Generic multi-position primitive (setwise
+    # scoring today). Unlike MIS, pooling is AT the position (no delimiter - 1).
+    # Batch-level: List[List[int]] (one per request). After __getitem__: List[int].
+    token_indices_to_pool: Optional[Union[List[List[int]], List[int]]] = None
+<
+
+>python
+    # Question and option spans that a Clef checkpoint's joint schema head
+    # scores, as packed by layers.joint_schema_head.pack_decision_layout.
+    # Batch-level: List[List[int]] (one per request). After __getitem__: List[int].
+    decision_layout: Optional[Union[List[List[int]], List[int]]] = None
+<
+
+ENGINE KEYWORD ARGUMENTS (SELECTED GROUPS)                 *sglang.ServerArgs*
+
+|sglang.ServerArgs.model| · |sglang.ServerArgs.device| ·
+|sglang.ServerArgs.parallel| · |sglang.ServerArgs.memory| ·
+|sglang.ServerArgs.schedule| · |sglang.ServerArgs.lora| ·
+|sglang.ServerArgs.mm|
+
+model                                                *sglang.ServerArgs.model*
+
+>python
+    model_path: str
+<
+
+The path of the model weights. This can be a local folder or a Hugging Face
+repo ID.
+
+>python
+    load_format: str = 'auto'
+<
+
+The format of the model weights to load. "auto" will try to load the weights
+in the safetensors format and fall back to the pytorch bin format if
+safetensors format is not available. "pt" will load the weights in the
+pytorch bin format. "safetensors" will load the weights in the safetensors
+format. "instanttensor" will load Safetensors weights using InstantTensor's
+high-performance distributed loader. "npcache" will load the weights in
+pytorch format and store a numpy cache to speed up the loading. "dummy" will
+initialize the weights with random values, which is mainly for
+profiling."gguf" will load the weights in the gguf format. "expert_pack" is
+experimental and loads only the validated DeepSeek-V4-Flash-0731 MXFP4 or
+text-only Kimi-K3 Q2_K GGUF model with routed experts stored in an SSD
+expert pack. "bitsandbytes" will load the weights using bitsandbytes
+quantization."layered" loads weights layer by layer so that one can quantize
+a layer before loading another to make the peak memory envelope
+smaller."presharded" performs a normal first-time load (with quantization),
+then dumps a per-rank/per-tensor sharded checkpoint with content
+deduplication into <model_path>/presharded/<parallelism+quant subfolder>/.
+Subsequent runs with the same parallelism+quantization config load directly
+from this presharded checkpoint and skip re-quantization. The dump directory
+must be on a shared filesystem across all ranks/nodes. Optional
+model_loader_extra_config roots: presharded_path (target) and
+draft_presharded_path (speculative draft); each replaces
+<model_path>/presharded and still gets a config subfolder appended. Use a
+writable path when model_path is read-only (e.g. HF cache mounts).
+
+>python
+    model_loader_extra_config: str = '{}'
+<
+
+Extra config for model loader. This will be passed to the model loader
+corresponding to the chosen load_format. For load_format=presharded, JSON
+may include presharded_path (target cache root), draft_presharded_path
+(draft cache root), max_file_bytes, hash_num_threads, and verify_on_load.
+
+>python
+    trust_remote_code: bool = False
+<
+
+Whether or not to allow for custom models defined on the Hub in their own
+modeling files.
+
+>python
+    context_length: Optional[int] = None
+<
+
+>python
+    is_embedding: bool = False
+<
+
+Whether to use a CausalLM as an embedding model.
+
+>python
+    disable_normalize_embedding: bool = False
+<
+
+Disable the L2 normalization the embedding Pooler applies after pooling,
+returning the raw pooled vector. Only affects models whose Pooler is built
+with normalize=True; custom poolers (cross-encoder, BERT pooler, vision
+pooler) are unaffected.
+
+>python
+    revision: Optional[str] = None
+<
+
+The specific model version to use. It can be a branch name, a tag name, or a
+commit id. If unspecified, will use the default version.
+
+>python
+    model_impl: str = 'auto'
+<
+
+Which implementation of the model to use. * "auto" will try to use the
+SGLang implementation if it exists and fall back to the Transformers
+implementation if no SGLang implementation is available. * "sglang" will use
+the SGLang model implementation. * "transformers" will use the Transformers
+model * "mindspore" will use the MindSpore model implementation.
+
+>python
+    model_config_parser: str = 'auto'
+<
+
+Which model-config parser to use. "auto" picks "mistral" via the
+is_mistral_model name heuristic or when the checkpoint ships params.json
+with no config.json or with Mistral-native consolidated weights, else "hf"
+(AutoConfig over config.json). Plugins can register additional parsers via
+@register_model_config_parser.
+
+>python
+    json_model_override_args: str = '{}'
+<
+
+A dictionary in JSON string format used to override default model
+configurations.
+
+>python
+    training_free_loop: Optional[str] = None
+<
+
+Training-free looped transformer (arXiv:2605.23872), as a JSON object:
+iterate decoder layers [start, end) k times at inference with the anchored
+damped-Euler update. Keys: start, end, k (default 2), mode ("block": the
+window per iteration, default; "layer": each layer k times), anchor_beta
+(default 0.0), decode_mode ("full": decode steps loop too, default;
+"bypass": prefill only) and cache_strategy (the K/V the cache keeps:
+"first"; "last"; "last_iteration", default). Example:
+'{"start":12,"end":15,"k":2,"anchor_beta":0.35}'. Supported for GptOss,
+Llama, Qwen2, Qwen3 and Qwen3Moe causal LMs; other models fail at startup.
+Default: off.
+
+>python
+    inkling2_loop_num_passes: Optional[int] = None
+<
+
+Number of loop passes for an inkling2_loop checkpoint with
+loop_config.is_varloop=true. Default: the checkpoint's num_passes.
+
+>python
+    inkling2_loop_share_cache: bool = False
+<
+
+Share one K/V cache per loop core layer across passes for an inkling2_loop
+checkpoint with loop_config.is_varloop=true. Every pass writes the shared
+cache, so later tokens read the last pass's K/V. By default each pass keeps
+its own cache.
+
+>python
+    inkling2_tool_call_author_name_mode: Optional[Literal['tool_name', 'independent', 'drop_name']] = None
+<
+
+The tool-call header an inkling2 checkpoint writes, which chat prompts
+render past tool calls with, between <|message_model|> and
+<|content_invoke_tool_json|>. 'tool_name': the tool's name (Inkling-2-Mini,
+Inkling-2-Small). 'independent': the assistant message's own name, empty
+when it has none. 'drop_name': assistant message names are dropped, so the
+header is always empty. Default: the checkpoint's config.json
+text_config.tool_call_author_name_mode, else 'tool_name', as Inkling-2-Mini
+and Inkling-2-Small. Other models ignore it.
+
+>python
+    dtype: str = 'auto'
+<
+
+Data type for model weights and activations. * "auto" will use FP16
+precision for FP32 and FP16 models, and BF16 precision for BF16 models. *
+"half" for FP16. Recommended for AWQ quantization. * "float16" is the same
+as "half". * "bfloat16" for a balance between precision and range. * "float"
+is shorthand for FP32 precision. * "float32" for FP32 precision.
+
+>python
+    quantization: Optional[str] = None
+<
+
+The quantization method.
+
+>python
+    quantization_param_path: Optional[str] = None
+<
+
+Path to the JSON file containing the KV cache scaling factors. This should
+generally be supplied, when KV cache dtype is FP8. Otherwise, KV cache
+scaling factors default to 1.0, which may cause accuracy issues.
+
+>python
+    kv_cache_dtype: str = 'auto'
+<
+
+Data type for kv cache storage. "auto" resolves per model and hardware: the
+model data type, unless the checkpoint declares an FP8 KV cache or the model
+sets its own default. On CUDA, DeepSeek sparse-attention (DSA) models
+resolve to fp8_e4m3 on SM100 and newer when the checkpoint allows FP8 KV and
+has no attention sinks, and to bfloat16 otherwise. Pin a dtype when
+comparing precision. "bf16" or "bfloat16" for BF16 KV cache. "fp8_e5m2" and
+"fp8_e4m3" are supported for CUDA 11.8+. "mxfp8" is supported by the FA4
+backend. "nvfp4" selects the NVFP4 FP4 E2M1 KV cache recipe;
+"fp4_mx_block16" selects the MX-style block-size-16 FP4 E2M1 KV cache
+recipe; "fp4_e4m3_block16" selects the DeepSeek-V4.1 block-size-16 FP4 E2M1
+recipe with E4M3 scales and no global scale (Qwen4-Exp QSA on Blackwell
+only; "auto" selects it for Qwen4 checkpoints there). All require CUDA 12.8+
+and PyTorch 2.8.0+. On Ascend NPUs, "int8" stores the DSA MLA KV as a packed
+INT8 record and is supported only for DSA models on A2. On Cambricon MLUs,
+"int8" is supported for MHA, GQA, and dense MLA. Out-of-tree platform
+plugins can register further values for KV cache formats that only their KV
+pool implements; in-tree platforms reject them.
+
+>python
+    kv_cache_dtype_skip_layers: Optional[List[str]] = None
+<
+
+Layers that keep the model data type in the KV cache while the other layers
+use --kv-cache-dtype. Accepts "sliding_window", or the 0-based indices of
+exactly the sliding-window layers of a hybrid sliding-window model. Requires
+--kv-cache-dtype fp8_e4m3 and the trtllm_mha attention backend on NVIDIA
+Blackwell (SM100).
+
+>python
+    indexer_kv_cache_dtype: Optional[str] = None
+<
+
+Quantization recipe for the DSA lightning-indexer KV cache (Ascend NPU
+only). None inherits from --kv-cache-dtype: an FP8 KV cache uses block-32
+MXFP8 with E8M0 scales (quant_lightning_indexer quant_mode 3, the default
+behavior); an INT8 KV cache uses the INT8 indexer (v1
+npu_quant_lightning_indexer, quant_mode 0); any other KV cache dtype leaves
+the quantized indexer disabled. "int8" stores the indexer keys in INT8 with
+FP16 scales and requires a non-FP8 main KV cache (e.g. the A2 INT8 DSA
+record); "fp8_e4m3" selects token-wise FP8 E4M3 with FP32 scales (quant_mode
+1); "mxfp8" selects block-32 MXFP8 with E8M0 scales (quant_mode 3);
+"fp4_e2m1" selects block-32 MXFP4 with E8M0 scales (quant_mode 5). The
+fp8_e4m3/mxfp8/fp4_e2m1 recipes require an arch35 NPU; they pair with
+--kv-cache-dtype=fp8_e4m3 and may also be combined with a bf16 main cache,
+where only the indexer cache is quantized.
+
+>python
+    qsa_indexer_dtype: str = 'auto'
+<
+
+Storage dtype of the compressed QSA indexer cache and index query
+(Qwen4-Exp). "fp8_e4m3" stores them as plain e4m3 and scores blocks with fp8
+GEMMs (CUDA SM90+). The main KV cache is unaffected.
+
+>python
+    modelopt_quant: Optional[Union[str, Dict]] = None
+<
+
+The ModelOpt quantization configuration. Supported values: 'fp8',
+'int4_awq', 'w4a8_awq', 'nvfp4', 'nvfp4_awq'. This requires the NVIDIA Model
+Optimizer library to be installed: pip install nvidia-modelopt
+
+>python
+    modelopt_checkpoint_restore_path: Optional[str] = None
+<
+
+Path to restore a previously saved ModelOpt quantized checkpoint. If
+provided, the quantization process will be skipped and the model will be
+loaded from this checkpoint.
+
+>python
+    modelopt_checkpoint_save_path: Optional[str] = None
+<
+
+Path to save the ModelOpt quantized checkpoint after quantization. This
+allows reusing the quantized model in future runs.
+
+>python
+    modelopt_export_path: Optional[str] = None
+<
+
+Path to export the quantized model in HuggingFace format after ModelOpt
+quantization. The exported model can then be used directly with SGLang for
+inference. If not provided, the model will not be exported.
+
+>python
+    quantize_and_serve: bool = False
+<
+
+Quantize the model with ModelOpt and immediately serve it without exporting.
+This is useful for development and prototyping. For production, it's
+recommended to use separate quantization and deployment steps.
+
+>python
+    rl_quant_profile: Optional[str] = None
+<
+
+Path to the FlashRL quantization profile. Required when using --load-format
+flash_rl.
+
+>python
+    startup_weight_load_mode: Literal['serial', 'overlap'] = 'serial'
+<
+
+Control startup weight loading relative to CUDA graph capture. 'serial'
+preserves the existing startup order; 'overlap' stages checkpoint files
+while CUDA graphs are captured and commits the real weights afterward.
+
+>python
+    custom_weight_loader: Optional[List[str]] = None
+<
+
+The custom dataloader which used to update the model. Should be set with a
+valid import path, such as my_package.weight_load_func
+
+>python
+    weight_loader_disable_mmap: bool = False
+<
+
+Disable mmap while loading weight using safetensors.
+
+>python
+    weight_loader_prefetch_checkpoints: Optional[bool] = None
+<
+
+Prefetch checkpoint files into OS page cache before loading. Each rank
+prefetches a fraction of the shards, reducing total network I/O on shared
+filesystems from N*checkpoint to 1*checkpoint. When unset, auto-enables on
+shared filesystems when the checkpoint fits in available RAM; pass
+--weight-loader-prefetch-checkpoints or
+--no-weight-loader-prefetch-checkpoints to override. When enabled,
+multi-threaded safetensors loading is disabled by default; set
+enable_multithread_load=true in --model-loader-extra-config to keep it.
+
+>python
+    weight_loader_prefetch_num_threads: int = 4
+<
+
+Number of threads per rank for checkpoint prefetching (default: 4).
+
+>python
+    weight_loader_drop_cache_after_load: bool = False
+<
+
+Call posix_fadvise(DONTNEED) on each safetensors shard after loading it.
+
+>python
+    remote_instance_weight_loader_seed_instance_ip: Optional[str] = None
+<
+
+The ip of the seed instance for loading weights from remote instance.
+
+>python
+    remote_instance_weight_loader_seed_instance_service_port: Optional[int] = None
+<
+
+The service port of the seed instance for loading weights from remote
+instance.
+
+>python
+    remote_instance_weight_loader_send_weights_group_ports: Optional[List[int]] = None
+<
+
+The communication group ports for loading weights from remote instance.
+
+>python
+    remote_instance_weight_loader_backend: Literal['transfer_engine', 'nccl', 'modelexpress'] = 'nccl'
+<
+
+The backend for loading weights from remote instance. Can be
+'transfer_engine', 'nccl', or 'modelexpress'. Default is 'nccl'.
+
+>python
+    remote_instance_weight_loader_start_seed_via_transfer_engine: bool = False
+<
+
+Start seed server via transfer engine backend for remote instance weight
+loader.
+
+>python
+    engine_info_bootstrap_port: int = 6789
+<
+
+Port for the engine info bootstrap server. Default is 6789. Must be set
+explicitly when running multiple instances on the same node.
+
+>python
+    modelexpress_config: Optional[str] = None
+<
+
+JSON config for ModelExpress P2P weight loading. Keys: "url" (optional gRPC
+host:port override), "transport" ("nixl" or "transfer_engine"). Example:
+'{"url": "localhost:8001", "transport": "nixl"}'
+
+>python
+    download_dir: Optional[str] = None
+<
+
+Model download directory for huggingface.
+
+>python
+    model_checksum: Optional[str] = None
+<
+
+Model file integrity verification. If provided without value, uses
+model-path as HF repo ID. Otherwise, provide checksums JSON file path or
+HuggingFace repo ID.
+
+>python
+    delete_ckpt_after_loading: bool = False
+<
+
+Delete the model checkpoint after loading the model.
+
+>python
+    decrypted_config_file: Optional[str] = None
+<
+
+The path of the decrypted config file.
+
+>python
+    decrypted_draft_config_file: Optional[str] = None
+<
+
+The path of the decrypted draft config file.
+
+>python
+    checkpoint_engine_wait_weights_before_ready: bool = False
+<
+
+If set, the server will wait for initial weights to be loaded via
+checkpoint-engine or other update methods before serving inference requests.
+
+>python
+    weight_cache_mode: str = 'off'
+<
+
+Weight cache mode. 'off': normal disk loading. 'daemon': launch weight cache
+daemon (holds weights in GPU memory). Engine-spawned daemons are co-terminal
+with the engine and do NOT persist across restarts, so this alone does not
+speed up restart (the first start is slower). For fast recovery, run the
+standalone daemon (python -m sglang.srt.weight_cache.daemon) and connect
+with 'client'. 'client': connect to existing daemon and load via IPC.
+
+>python
+    weight_cache_socket: Optional[str] = None
+<
+
+Unix socket path for weight cache daemon (client mode).If not set, derives
+the path from SGLANG_WEIGHT_CACHE_SOCKET_TEMPLATE using the caller's
+physical GPU UUID.
+
+>python
+    weight_cache_timeout: int = 1800
+<
+
+Timeout in seconds for weight cache daemon readiness (default: 1800).
+
+>python
+    weight_cache_transport: str = 'auto'
+<
+
+How the weight cache daemon shares weights with engines: 'torch_ipc' (CUDA
+IPC handles; the engine dies with the daemon) or 'vmm_fd' (CUDA or HIP VMM
+allocations passed as file descriptors; the engine maps them at addresses it
+reserves and keeps them if the daemon exits). The daemon's setting picks the
+transport, and 'auto' means torch_ipc there for now. On an engine, 'auto'
+accepts whatever the daemon serves, while 'torch_ipc' or 'vmm_fd' refuses a
+daemon serving the other.
+
+device                                              *sglang.ServerArgs.device*
+
+>python
+    device: Optional[str] = None
+<
+
+The device to use ('cuda', 'xpu', 'hpu', 'npu', 'cpu', 'musa'). Defaults to
+auto-detection if not specified.
+
+>python
+    base_gpu_id: int = 0
+<
+
+The base GPU ID to start allocating GPUs from. Useful when running multiple
+instances on the same machine.
+
+>python
+    gpu_id_step: int = 1
+<
+
+The delta between consecutive GPU IDs that are used. For example, setting it
+to 2 will use GPU 0,2,4,...
+
+>python
+    random_seed: Optional[int] = None
+<
+
+The random seed.
+
+>python
+    mlx_enable_sampling: bool = False
+<
+
+MLX backend only: sample decode tokens (temperature / top-k / top-p / min-p)
+instead of greedy argmax. Sampling runs inside the lazy MLX graph, so it
+works with the overlap scheduler; first tokens from prefill/extend are
+sampled too. Greedy requests keep exact argmax behavior. Also enables on the
+MLX path: grammar vocab masks and custom logit processors (these break
+decode chaining per step; custom processors run on pure-decode steps only),
+logit_bias, output logprobs (sampled token / top-k / token_ids; prompt input
+logprobs are not computed), NaN sanitization (SGLANG_SANITIZE_NAN_LOGITS),
+and per-request sampling_seed under --enable-deterministic-inference
+(deterministic within MLX only). Penalties are not applied.
+
+>python
+    watchdog_timeout: float = 300
+<
+
+Set watchdog timeout in seconds. If a forward batch takes longer than this,
+the server will crash to prevent hanging.
+
+>python
+    soft_watchdog_timeout: Optional[float] = None
+<
+
+Set soft watchdog timeout in seconds. If a forward batch takes longer than
+this, the server will dump information for debugging.
+
+>python
+    sleep_on_idle: bool = False
+<
+
+Reduce CPU usage when sglang is idle.
+
+>python
+    use_ray: bool = False
+<
+
+Use Ray actors for scheduler process management.
+
+>python
+    numa_node: Optional[List[int]] = None
+<
+
+Sets the numa node for the subprocesses. i-th element corresponds to i-th
+subprocess. If unset, will be automatically detected on NUMA systems.
+
+>python
+    gc_threshold: Optional[List[int]] = None
+<
+
+Set the garbage collection thresholds (the collection frequency). Accepts 1
+to 3 integers.
+
+>python
+    gc_freeze_on_idle_secs: float = 0.0
+<
+
+After the scheduler has been idle this many seconds, run a full garbage
+collection and freeze the surviving objects, so later collections do not
+scan them. Runs once per idle period. A cache flush or PD role switch
+unfreezes the heap until the next idle check. Any request, including a
+/health or /health_generate probe, restarts the idle timer. At most every 10
+minutes, an idle freeze also unfreezes first, so frozen garbage is freed and
+logged. Set to 0 to disable.
+
+>python
+    gc_freeze_after_batches: int = 0
+<
+
+Once the scheduler has launched this many forward batches, collect the young
+garbage-collection generations and freeze the surviving objects, so full
+collections stop scanning the long-lived heap. Unlike
+--gc-freeze-on-idle-secs it needs no idle time, so it also works on a
+scheduler that is never idle. Frozen objects are never cycle-collected, so
+every this many batches after the first freeze, a full pass unfreezes the
+heap and runs one full collection before freezing again: this bounds the
+cyclic garbage kept frozen, costs one full-GC pause over the whole
+long-lived heap, and can trigger the --gc-warning-threshold-secs warning.
+This value is therefore also the full-pass period: choose one past warm-up
+whose batches span minutes, since a small value means frequent full-GC
+pauses. Each full pass walks the whole heap, frozen startup objects
+included, so it costs much more than a young freeze. A cache flush or PD
+role switch unfreezes the heap, runs one full collection and freezes it
+again while the queues are empty. Each rank counts its own launched batches.
+Set to 0 to disable.
+
+>python
+    gc_freeze_every_batches: int = 0
+<
+
+With --gc-freeze-after-batches, also freeze every this many batches between
+the full passes, so objects that became long-lived since are frozen too; a
+few tens to a few hundred batches keeps each freeze short. Set to 0 to
+freeze only at the full passes.
+
+parallel                                          *sglang.ServerArgs.parallel*
+
+>python
+    nccl_port: Optional[int] = None
+<
+
+The port for NCCL distributed environment setup. Defaults to a random port.
+
+>python
+    dist_timeout: Optional[int] = None
+<
+
+Set timeout for torch.distributed initialization.
+
+>python
+    dist_init_addr: Optional[str] = None
+<
+
+The host address for initializing distributed backend (e.g.,
+`192.168.0.2:25000`).
+
+>python
+    gated_launch_port: Optional[int] = None
+<
+
+The port of the gated launch control server. When set, every rank blocks
+right after the distributed environment is initialized, before any sizable
+GPU allocation, until `POST /gate/activate` is sent to this port on the host
+of the first rank. This lets an external orchestrator defer the memory
+hungry part of startup to a safe window. Defaults to None, which disables
+the gate.
+
+>python
+    nnodes: int = 1
+<
+
+The number of nodes.
+
+>python
+    node_rank: int = 0
+<
+
+The node rank.
+
+>python
+    tp_size: int = 1
+<
+
+The tensor parallelism size.
+
+>python
+    dcp_size: int = 1
+<
+
+The decode context parallelism size.
+
+>python
+    pp_size: int = 1
+<
+
+The pipeline parallelism size.
+
+>python
+    pp_max_micro_batch_size: Optional[int] = None
+<
+
+The maximum micro batch size in pipeline parallelism.
+
+>python
+    pp_async_batch_depth: int = 0
+<
+
+The async batch depth of pipeline parallelism.
+
+>python
+    pp_transport_backend: str = 'auto'
+<
+
+How a pipeline stage sends its hidden states to the next. 'auto' is
+currently 'nccl'. 'copy_engine' uses copy engines on a PD prefill server on
+NVIDIA CUDA with attention TP size 1 when every pipeline rank reaches the
+others over NVLink, and NCCL otherwise. It takes a staging buffer the size
+of the largest prefill chunk's stage message on every rank, before the KV
+cache is sized, so the KV cache is slightly smaller. It can raise prefill
+throughput on long prompts and lower it on short ones, so measure it on your
+workload.
+
+>python
+    dp_size: int = 1
+<
+
+The number of data-parallel replicas of the model.
+
+>python
+    attn_dp_size: int = 1
+<
+
+The attention data parallelism size: the number of data-parallel attention
+groups inside the TP group, one scheduler each, while the FFN stays tensor
+parallel.
+
+>python
+    load_balance_method: str = 'auto'
+<
+
+The load balancing strategy for data parallelism.
+
+>python
+    attn_cp_size: int = 1
+<
+
+The attention context parallelism size.
+
+>python
+    moe_dp_size: int = 1
+<
+
+The moe data parallelism size.
+
+>python
+    dwdp_size: int = 1
+<
+
+DWDP group size for the MoE (sparse) weights: each rank keeps its tokens and
+prefetches peer experts over NVLink instead of a token all-to-all. Must
+equal tp_size; PD prefill or non-PD only.
+
+>python
+    dcp_comm_backend: Optional[str] = None
+<
+
+Communication backend for the decode context-parallel (DCP) attention
+reduction: 'ag_rs' (AllGather + ReduceScatter), 'a2a' (one All-to-All
+exchange of output+LSE, then a local LSE combine), or 'fi_a2a' (FlashInfer
+MNNVL All-to-All kernel; requires Blackwell and a DCP group within one MNNVL
+domain). Unset resolves to 'fi_a2a' where supported, else 'a2a' on
+CUDA/ROCm/XPU/NPU, else 'ag_rs'.
+
+>python
+    dcp_replicate_q_proj: Optional[bool] = None
+<
+
+For MLA decode context parallelism with the a2a/fi_a2a backend: replicate
+the Q projection so each DCP rank computes the full-head query locally
+(redundant projection compute), eliminating the per-layer head-dim
+all-gather of Q. Trades a small amount of extra GEMM for one fewer
+collective per layer. Use --no-dcp-replicate-q-proj to disable the
+model-specific default.
+
+>python
+    enable_prefill_cp: bool = False
+<
+
+Enable context parallelism for the prefill phase. Select the compute
+strategy with --cp-strategy.
+
+>python
+    cp_strategy: Optional[str] = None
+<
+
+Sharding strategy for prefill CP. 'zigzag' assigns each rank one early and
+one late sequence block; 'interleave' assigns token indices modulo the CP
+size.
+
+>python
+    cp_kv_layout: Optional[str] = None
+<
+
+KV storage layout for prefill CP; omitted keeps replicated KV storage.
+
+>python
+    enable_cp_tp_group_sharing: bool = False
+<
+
+(Derived) CP-TP group sharing: prefill CP for hybrid linear-attention models
+where the CP group is the TP group; the residual stream, attention and
+indexer are CP-sharded while MoE and linear attention keep TP. Resolved from
+the model architecture.
+
+>python
+    enable_dsa_cache_layer_split: bool = False
+<
+
+Split DSA (DeepSeek Sparse Attention) GPU KV/indexer cache layers across
+context-parallel ranks to reduce per-rank KV memory. Currently only
+supported with the mooncake transfer backend (mooncake / mooncake_tcp);
+mori/nixl support will be added later by the community.
+
+>python
+    cp_decode_attn_mode: Optional[str] = None
+<
+
+Decode and verify attention under prefill CP. Omit to keep the default CP
+behavior. 'tp' shards attention weights. 'dp' shards query rows and
+replicates KV on SM90 DeepSeek-V4.1. DSpark draft attention still uses TP in
+'dp' mode.
+
+>python
+    enable_kv_cache_sharding: bool = False
+<
+
+Shard at-rest KV cache storage at page granularity across the group that
+currently replicates it (attention-CP ranks for GQA models under prefill CP;
+attention-TP ranks for MLA models), multiplying the group's unique KV
+capacity. Prefill workers of PD disaggregation only.
+
+>python
+    enable_dp_attention_local_control_broadcast: bool = False
+<
+
+With DP-attention, send control messages to every DP group leader and
+broadcast within attn_tp_group instead of the full tp_group. Eliminates a
+costly all-ranks gloo sync on every scheduler iteration.
+
+>python
+    enable_dp_lm_head: bool = False
+<
+
+Enable vocabulary parallel across the attention TP group to avoid all-gather
+across DP groups, optimizing performance under DP attention.
+
+>python
+    enable_tp_lm_head_all_to_all: Optional[bool] = None
+<
+
+Use all-to-all instead of TP all-gather followed by DP scatter for the
+TP-sharded LM head under DP attention. By default this is enabled only on
+decode-only PD nodes with pure DP attention (tp_size == attn_dp_size > 1 and
+attn_cp_size == 1), and disabled on prefill-only and colocated nodes. Pass
+--no-enable-tp-lm-head-all-to-all to opt out. The path is incompatible with
+--enable-dp-lm-head; batches without an equal padded row count fall back to
+the existing all-gather path.
+
+>python
+    lm_head_vp_size: int = 1
+<
+
+Split the LM head's vocabulary across groups of this many consecutive GPUs,
+so each GPU holds and computes only its slice. Currently DeepSeek-V4 only.
+Must divide the TP size, and must divide or be a multiple of TP size /
+attention DP size, the GPUs of one attention replica. A multiple makes each
+group span several replicas, which then exchange hidden states. Default 1
+(off).
+
+>python
+    enable_attn_tp_input_scattered: bool = False
+<
+
+Allow input of attention to be scattered when only using tensor parallelism,
+to reduce the computational load of operations such as qkv latent.
+
+>python
+    enable_shared_experts_attn_tp: bool = False
+<
+
+Deprecated. Use --shared-experts-tp-size instead.
+
+>python
+    shared_experts_tp_size: Optional[int] = None
+<
+
+Shared-expert TP size for Kimi-K3 with an expert-parallel all-to-all
+backend, and for Ergo. Must divide attention TP size, or attention TP x CP
+size with interleave prefill CP; never crosses attention DP replicas. Ergo
+accepts 1 or the attention TP size. 1 replicates the weights.
+
+>python
+    shared_experts_dwdp_size: Optional[int] = None
+<
+
+DWDP group size for the Kimi-K3 shared experts without attention DP: each
+rank keeps 1/N and gathers a layer over NVLink before it runs. PD prefill
+only, with an expert-parallel all-to-all backend and replicated shared
+experts (--shared-experts-tp-size 1); N consecutive TP ranks form a group.
+
+>python
+    enable_dense_mlp_attn_tp: bool = False
+<
+
+Shard dense MLP weights across the attention TP group under DP attention.
+
+>python
+    dense_dwdp_size: Optional[int] = None
+<
+
+DWDP group size for the dense weights (attention projections, shared
+experts): each rank keeps 1/N and gathers a layer via NVLink (CUDA) or CANN
+VMM (Ascend NPU) before it runs. Kimi-K3 PD prefill with attention DP only;
+must divide the attention-DP size.
+
+>python
+    enable_layernorm_sp: bool = False
+<
+
+Enable Megatron-style sequence parallelism (arXiv:2205.05198) for the
+LayerNorm/residual regions under pure tensor parallelism: the row-parallel
+all-reduce becomes reduce-scatter + all-gather, so LayerNorm runs on
+sequence-sharded activations with no extra communication volume. Prefill
+only; supports Qwen3 dense, Qwen4Exp, Kimi-K3 without attention DP or CP,
+GLM-5.3-Flash without MoE A2A, and Muse Spark ModelOpt NVFP4 with TP4/EP4 or
+TP8/EP8 with FlashInfer A2A or MegaMoE. Muse Spark requires the FlashInfer
+TRT-LLM MoE runner and NVLink/NVSwitch.
+
+>python
+    layernorm_sp_min_tokens: int = 0
+<
+
+With --enable-layernorm-sp, run a pass sequence-parallel only above this
+token count; smaller passes take the replicated path. 0 (the default) runs
+every extend sequence-parallel, as today. The SP collectives cost the same
+per layer whatever the pass size, so small extends -- short follow-up turns,
+small chunks, prefix-cache hits -- can be slower sequence-parallel than
+replicated while large chunks are faster. The crossover is
+deployment-specific: measure extend passes of a few sizes on both paths.
+Must be a captured prefill CUDA graph bucket, or at or above the largest
+one.
+
+>python
+    enable_megamoe_for_layernorm_sp: Optional[bool] = None
+<
+
+Use fused MegaMoE for Muse Spark NVFP4 TP4/EP4 or TP8/EP8 LayerNorm-SP
+prefill, including BF16 excluded layers. Decode retains the FlashInfer
+TRT-LLM MoE runner and all-reduce, sharing expert weights with prefill.
+Requires --enable-layernorm-sp, DeepGEMM with post-expert normalization, and
+NVLink/NVSwitch. Enabled by default for Muse Spark NVFP4 on data-center
+Blackwell when LayerNorm-SP is enabled, EP equals TP and exceeds 1, and
+disaggregation mode is not decode. Use --no-enable-megamoe-for-layernorm-sp
+to opt out. No FlashInfer A2A backend is required when enabled.
+
+>python
+    disable_attn_tp_gather: bool = False
+<
+
+Disable scheduler-side attn_tp_gather (the upstream SP path that pads
+num_tokens to attn_tp_size and pre-allocates a gathered buffer). Use for
+models that manage SP scatter/gather at the model level (e.g., perform their
+own all_gather/reduce_scatter inside attention) and do not consume the
+upstream gathered_buffer. Without this, the cuda graph runner pads
+num_tokens to attn_tp_size, which can cause kernel autotuners to select
+wrong-sized variants at small batches.
+
+>python
+    enable_p2p_check: bool = False
+<
+
+Enable P2P check for GPU access, otherwise the p2p access is allowed by
+default.
+
+>python
+    ep_size: int = 1
+<
+
+The expert parallelism size.
+
+>python
+    moe_dense_tp_size: Optional[int] = None
+<
+
+TP size for MoE dense MLP layers. This flag is useful when, with large TP
+size, there are errors caused by weights in MLP layers having dimension
+smaller than the min dimension GEMM supports.
+
+>python
+    ep_join_rank_offset: int = 0
+<
+
+Global rank offset of an elastic EP joining group. Scale joiners must set
+this to the current effective EP size.
+
+>python
+    elastic_ep_initial_size: Optional[int] = None
+<
+
+EP size used to define the immutable per-rank expert storage layout. Scale
+joiners must use the primary deployment's launch-time EP size.
+
+>python
+    max_ep_size: Optional[int] = None
+<
+
+Maximum EP size the server can scale to at runtime. Pre-allocates
+active-rank state and backend buffers to this size. Defaults to the
+launch-time world size.
+
+memory                                              *sglang.ServerArgs.memory*
+
+>python
+    radix_eviction_policy: str = 'lru'
+<
+
+The eviction policy of radix trees. 'lru' stands for Least Recently Used,
+'lfu' stands for Least Frequently Used, 'slru' stands for Segmented Least
+Recently Used, 'priority' evicts lower-priority requests first, and 'tlru'
+stands for Tail-Optimized LRU (arXiv:2510.15152), which evicts the part of a
+conversation that cannot affect tail TTFT before falling back to LRU.
+'joint_lru' evicts full-attention and SWA KV in one shared
+least-recently-used order on a full/SWA hybrid model with
+--enable-unified-memory, and acts as 'lru' elsewhere. 'state_cost' evicts
+cached recurrent-state checkpoints on hybrid models by the prefill each one
+saves, aged by an eviction watermark (state-only, inspired by FlashStates:
+paper https://www.alphaxiv.org/abs/2611.flashstate, code
+https://github.com/FutureMLS-Lab/FlashStates, project page
+https://flashstates.ai), and acts as 'lru' on other models. See
+https://docs.sglang.io/docs/advanced_features/radix_eviction_policy for what
+each policy optimizes for.
+
+>python
+    _radix_eviction_policy_explicitly_set: bool = False
+<
+
+>python
+    radix_eviction_policy_config: Optional[Dict[str, Any]] = None
+<
+
+Tuning parameters for --radix-eviction-policy, as a json object passed to
+the policy as keyword arguments. 'slru' takes protected_threshold (int,
+default 2), e.g. '{"protected_threshold": 4}'; 'tlru' takes threshold and
+next_prompt_estimate (ints, tokens), e.g. '{"threshold": 4096,
+"next_prompt_estimate": 512}'; 'state_cost' takes the prefill cost
+coefficients d and e (floats, only their ratio matters), e.g. '{"d":
+1.862e-5, "e": 3.33e-6}'. An unrecognized key fails at startup, naming the
+key and the policy. See
+https://docs.sglang.io/docs/advanced_features/radix_eviction_policy#policy-parameters
+for the full parameter list.
+
+>python
+    disable_radix_cache: bool = False
+<
+
+Disable RadixAttention for prefix caching.
+
+>python
+    enable_page_major_kv_layout: bool = False
+<
+
+Store the Mamba state and full/SWA KV caches as one entry per token slot,
+holding every layer's state, in a single page-granular buffer instead of one
+buffer per layer. Implied by --enable-unified-memory, and currently
+supported only with it.
+
+>python
+    enable_unified_memory: bool = False
+<
+
+Replace the statically-partitioned hybrid-model pools (full-attn KV +
+SWA/Mamba state) with one byte buffer split dynamically between sub-pools.
+Requires stride-aware attention, linear-attention and Mamba backends; the
+allowed backends and the supported PD-disaggregation and
+speculative-decoding configurations are validated at startup.
+
+>python
+    enable_session_radix_cache: bool = False
+<
+
+Track per-session references on UnifiedRadixCache KV: eviction consumes
+unreferenced entries before referenced ones, and closing a session only
+dereferences its KV.
+
+>python
+    radix_cache_backend: Optional[str] = None
+<
+
+Name of a radix-cache backend previously registered via
+register_radix_cache_backend. Omit this flag to use the built-in default
+cache selection chain.
+
+>python
+    enable_hierarchical_cache: bool = False
+<
+
+Enable hierarchical cache
+
+>python
+    hicache_host_memory_mode: Optional[str] = None
+<
+
+Whether host memory is a persistent HiCache tier (cache) or a transient
+staging buffer between GPU and the storage backend (buffer_only).
+buffer_only requires --hicache-storage-backend. Defaults to cache, or to
+buffer_only on a GPU that shares memory with the host (e.g. GB10) when a
+storage backend is set.
+
+>python
+    hicache_ratio: Optional[float] = None
+<
+
+The ratio of the size of host KV cache memory pool to the size of device
+pool. Defaults to 2.0 in cache mode, 1.2 in buffer_only mode, or 0.2 for
+backup-only host-pool decode retraction.
+
+>python
+    hicache_size: int = 0
+<
+
+The size of host KV cache memory pool in gigabytes. Overrides
+--hicache-ratio in either host memory mode.
+
+>python
+    hicache_host_memory_fraction: Optional[float] = 0.8
+<
+
+Fraction of the available host memory, bounded by visible cgroup
+memory.max/memory.high or v1 memory limits (after a 10 GiB reserve) that the
+HiCache host pools of all ranks on this machine may use. Applies only when
+neither --hicache-ratio nor --hicache-size is set: the default ratio is then
+reduced until the pools fit. Lower it when several engines share a memory
+cgroup.
+
+>python
+    hicache_write_policy: str = 'write_through'
+<
+
+The write policy of hierarchical cache.
+
+>python
+    hicache_io_backend: str = 'kernel'
+<
+
+The IO backend for KV cache transfer between CPU and GPU
+
+>python
+    hicache_mem_layout: str = 'page_first'
+<
+
+The layout of host memory pool for hierarchical cache.
+
+>python
+    hicache_mamba_dtype: str = 'auto'
+<
+
+Storage dtype for Mamba/GDN temporal state in HiCache host memory and L3
+storage. 'auto' keeps the active device dtype; 'int8' applies per-(head,
+k-channel) symmetric int8 quantization (~3.6x smaller for FP32 GDN states)
+on D2H and dequantizes back on H2D.
+
+>python
+    hicache_storage_backend: Optional[str] = None
+<
+
+The storage backend for hierarchical KV cache. Built-in backends: file,
+fast_file, mooncake, kvcr, npu_memcache, hf3fs, nixl, aibrix, tensorcast,
+seaweedfs. For dynamic backend, use --hicache-storage-backend-extra-config
+to specify: backend_name (custom name), module_path (Python module path),
+class_name (backend class name).
+
+>python
+    hicache_storage_prefetch_policy: str = 'timeout'
+<
+
+Control when prefetching from the storage backend should stop.
+
+>python
+    hicache_storage_backend_extra_config: Optional[str] = None
+<
+
+A dictionary in JSON string format, or a string starting with a leading '@'
+and a config file in JSON/YAML/TOML format, containing extra configuration
+for the storage backend.
+
+>python
+    hicache_storage_prefetch_retry_poll_interval: int = 8
+<
+
+Scheduling passes a queued request waits before its storage availability
+check is re-issued, when the prefetch found nothing and a backup may still
+be committing (under load the first check can run before it does). A
+re-issue that waits on staging or a moved match instead goes out on the next
+pass. Only passes that reach prefill scheduling count. 0 disables miss
+retries; known-hit deferrals are always re-issued.
+
+>python
+    hicache_storage_prefetch_retry_max_attempts: int = 8
+<
+
+Storage availability re-issues a queued request may make, paced miss polls
+and immediate re-issues alike; past the cap it is admitted with whatever the
+device holds. 0 disables re-issues.
+
+>python
+    hicache_storage_key_scheme: str = 'rank-suffix'
+<
+
+How L3 storage object keys encode what an object holds. 'rank-suffix'
+(legacy): keys carry the writer's tp/pp/cp rank, so only a bit-identical
+topology can reuse the cache. 'unified': keys carry topology-free grid
+coordinates (a namespace digest plus absolute layer and head-group indices),
+so any topology whose shards tile the same grid shares one cache. HiCache
+uses page_unified and kernel I/O. For dense MHA/MLA, the file and Mooncake
+backends store one object per head/layer chunk. Ordinary DSA KV + indexer
+and DeepSeek V4/V4.1 native pools require the file backend and store
+complete pages per global owner layer. These pools require CP=1, DCP=1 and
+no draft sidecars. The Mooncake and Mori direct linkers support dense
+MHA/MLA. Only Mooncake supports multiple MHA head groups per rank.
+
+>python
+    hicache_storage_head_partition: Optional[int] = None
+<
+
+KV heads per L3 chunk under --hicache-storage-key-scheme unified. A
+FLEET-WIDE agreement, not a local tuning knob: it fixes chunk boundaries,
+and the boundaries are part of the key namespace. Set it to total_kv_heads
+divided by the lcm of the attention-TP sizes in the fleet, so every member's
+local head count is a whole number of chunks. Unset, each deployment keys to
+its own head count and shares only with its own TP size. MLA-family models
+replicate KV across ranks and ignore it. DSA and DeepSeek V4/V4.1 native
+pools require unset or 1.
+
+>python
+    hicache_storage_layer_partition: Optional[int] = None
+<
+
+Layers per L3 chunk under --hicache-storage-key-scheme unified; the
+pipeline-parallel counterpart of --hicache-storage-head-partition and
+equally fleet-wide. Every stage must START on a multiple of it; only the
+final stage may end short, and that remainder forms the last chunk. Unset,
+each stage stores its own layer range and shares only with an identical
+split. DSA and DeepSeek V4/V4.1 native pools require unset or 1 and store
+each global owner layer separately.
+
+>python
+    enable_unified_cache_external_linker: bool = False
+<
+
+Connect UnifiedRadixCache to peer GPU caches (L1) or external storage (L3)
+without a host cache tier.
+
+>python
+    unified_cache_external_linker_backend: str = 'mooncake'
+<
+
+Linker backend. Use supernode for peer L1 sharing with optional L3 fallback.
+
+>python
+    unified_cache_external_linker_config: Optional[Dict[str, Any]] = None
+<
+
+JSON configuration for the selected linker backend. Common options include
+load_mode (layer_wise or prefetch) and prefetch_policy (best_effort,
+wait_complete, or timeout). The default policy is timeout. Built-in storage
+backends accept storage options directly. Supernode requires prefetch and
+defaults to prefetch_async_lookup=true. Its peer.transport selects
+nvlink_ipc (default, alias ipc) or nvlink_fabric (alias fabric). Selecting
+nvlink_fabric allocates exportable local KV memory at startup. The dynamic
+backend requires linker (class name) and linker_module_path (Python module).
+Its linker_extra_config object is optional. The configuration may be
+supplied while the linker is disabled.
+
+>python
+    enable_linker_mla_dedup: bool = False
+<
+
+Load replicated MLA KV on rank 0 and broadcast each layer with the Mooncake
+linker.
+
+>python
+    enable_hisparse: bool = False
+<
+
+Enable hierarchical sparse attention
+
+>python
+    hisparse_config: Optional[str] = None
+<
+
+A dictionary in JSON string format for hierarchical sparse attention
+configuration. Example: '{"top_k": 2048, "device_buffer_size": 4096,
+"host_to_device_ratio": 2}'
+
+>python
+    enable_hi_engram: bool = False
+<
+
+Enable HiCache Engram storage. Configure the backend through
+--hi-engram-config.
+
+>python
+    hi_engram_config: Optional[str] = None
+<
+
+A dictionary in JSON string format for hierarchical Engram storage. Example:
+{"backend": "local", "local_dir": "/dev/shm/sglang-engram"}
+
+>python
+    enable_lmcache: bool = False
+<
+
+Using LMCache as an alternative hierarchical cache solution
+
+>python
+    lmcache_config_file: Optional[str] = None
+<
+
+Path to the LMCache YAML configuration file
+
+>python
+    enable_flexkv: bool = False
+<
+
+Route the default RadixCache through FlexKV's KVManager for host-tier (CPU /
+SSD / Remote) KV cache offload. Equivalent to --radix-cache-backend=flexkv
+but also participates in the auto-selection chain alongside
+--enable-lmcache.
+
+>python
+    flexkv_config_file: Optional[str] = None
+<
+
+Path to the FlexKV YAML / JSON configuration file. Equivalent to setting the
+FLEXKV_CONFIG_PATH environment variable.
+
+schedule                                          *sglang.ServerArgs.schedule*
+
+>python
+    mem_fraction_static: Optional[float] = None
+<
+
+The fraction of the memory used for static allocation (model weights and KV
+cache memory pool). Use a smaller value if you see out-of-memory errors.
+
+>python
+    max_running_requests: Optional[int] = None
+<
+
+The maximum number of running requests.
+
+>python
+    max_running_requests_cap: Optional[int] = None
+<
+
+A lower cap on the running requests, e.g. to meet a latency SLO. Like
+--max-running-requests it is global and split across the attention-DP ranks,
+while memory stays sized by --max-running-requests. It can be changed at
+runtime through /set_internal_state, where null lifts it. None means no
+extra cap. Not supported with pipeline parallelism.
+
+>python
+    _max_running_requests_explicitly_set: Optional[bool] = None
+<
+
+>python
+    max_queued_requests: Optional[int] = None
+<
+
+The maximum number of queued requests. This option is ignored when using
+disaggregation-mode.
+
+>python
+    max_total_tokens: Optional[int] = None
+<
+
+>python
+    chunked_prefill_size: Optional[int] = None
+<
+
+The maximum number of tokens in a chunk for the chunked prefill. Setting
+this to -1 means disabling chunked prefill.
+
+>python
+    prefill_decode_interval: Optional[int] = None
+<
+
+The number of decode rounds to run after a prefill batch before scheduling
+the next prefill. By default, this is disabled except for profiled Qwen3-VL
+serving configurations on Hopper. Without data-parallel attention, the
+interval is skipped while no request is decoding. In data-parallel attention
+mode, the interval is synchronized across all DP ranks. Set to 0 to disable.
+
+>python
+    prefill_decode_interval_min_bs: int = 0
+<
+
+Apply --prefill-decode-interval only while the running batch holds at least
+this many requests. Below it, prefill is admitted every round so the batch
+fills quickly. In data-parallel attention mode, each rank compares its own
+running batch. Set to 0 to apply the interval at any batch size.
+
+>python
+    enable_dynamic_chunking: bool = False
+<
+
+Enable dynamic chunk size adjustment for pipeline parallelism. When enabled,
+chunk sizes are dynamically calculated based on fitted function to maintain
+consistent execution time across chunks.
+
+>python
+    max_prefill_tokens: Optional[int] = None
+<
+
+>python
+    prefill_max_requests: Optional[int] = None
+<
+
+The maximum number of requests in a prefill batch. If not specified, there
+is no limit.
+
+>python
+    max_mm_patch_tokens_per_request: Optional[int] = None
+<
+
+Maximum raw image/video ViT patches per request, excluding precomputed
+embeddings.
+
+>python
+    max_prefill_mm_patch_tokens: Optional[int] = None
+<
+
+Maximum raw ViT patches per prefill batch. Oversized requests are rejected.
+
+>python
+    prefill_chunk_share_min_tokens: int = 0
+<
+
+While a prompt is prefilled in chunks, waiting requests whose uncached
+prefill fits share each prefill batch with it, in queue order, passing over
+longer ones; the chunked prompt keeps at least this many tokens of each
+batch. Cuts the wait of short requests behind a long uncached prompt. Not
+for --schedule-policy uniboost, which reserves room for shorter prefills
+itself. With --schedule-policy shortest-prefill-first it only sets the
+chunked prompt's floor, and only when --shortest-prefill-small-bypass-tokens
+or --shortest-prefill-age-cap-s is set; that policy reserves room for
+shorter prefills itself. 0 disables.
+
+>python
+    schedule_policy: str = 'fcfs'
+<
+
+The scheduling policy of the requests.
+
+>python
+    shortest_prefill_aging_factor: float = 0.0
+<
+
+With --schedule-policy shortest-prefill-first, each prefill token processed
+while a request waits lowers its rank by this many tokens, bounding its wait
+to about its uncached length divided by the factor, in processed tokens. 0
+disables aging.
+
+>python
+    shortest_prefill_small_bypass_tokens: int = 0
+<
+
+With --schedule-policy shortest-prefill-first, requests with at most this
+many uncached tokens form a small class that is admitted shortest first
+ahead of the rest, behind only requests waiting at least the hard age cap; a
+prompt prefilled in chunks also leaves them room in each batch. 0 disables.
+
+>python
+    shortest_prefill_age_cap_s: Optional[float] = None
+<
+
+With --schedule-policy shortest-prefill-first, requests that waited in the
+prefill queue at least this many seconds go oldest first, after the small
+class (--shortest-prefill-small-bypass-tokens) and ahead of the other
+requests, so no request waits unboundedly. The wait is measured on a clock
+every rank of the attention group agrees on. Unset: 240 with
+shortest-prefill-first (at most --shortest-prefill-hard-age-cap-s), and off
+with --shortest-prefill-aging-factor, pipeline parallelism or
+--dllm-algorithm, or with another policy. 0 disables.
+
+>python
+    shortest_prefill_hard_age_cap_s: Optional[float] = None
+<
+
+With --shortest-prefill-age-cap-s, requests that waited at least this many
+seconds go oldest first ahead of every other request, the small class
+included. Once one is prefilled in chunks, small requests share each batch
+with it only beyond --prefill-chunk-share-min-tokens, or beyond half the
+batch when that is 0. Unset: twice --shortest-prefill-age-cap-s.
+
+>python
+    uniboost_gamma: float = 10.0
+<
+
+Boost decay rate gamma (1/s) for --schedule-policy uniboost. Larger values
+behave more like fcfs, smaller values more like shortest-job-first. With
+--enable-uniboost-gamma-ada this is the starting value. Must be > 0.
+
+>python
+    enable_uniboost_gamma_ada: bool = False
+<
+
+Adapt --uniboost-gamma online to the observed latency tail (gamma-Ada): a
+heavy tail lowers gamma, a flat tail raises it. Incompatible with
+--enable-priority-scheduling.
+
+>python
+    enable_priority_scheduling: bool = False
+<
+
+Enable priority scheduling. Requests with higher priority integer values
+will be scheduled first by default. Supported with --schedule-policy fcfs,
+lof, lpm, shortest-prefill-first, uniboost, dfs-weight, random, and
+routing-key.
+
+>python
+    disable_priority_preemption: bool = False
+<
+
+Disable priority scheduling preemption.
+
+>python
+    default_priority_value: Optional[int] = None
+<
+
+Default priority for requests without explicit priority.
+
+>python
+    abort_on_priority_when_disabled: bool = False
+<
+
+If set, abort requests that specify a priority when priority scheduling is
+disabled.
+
+>python
+    schedule_low_priority_values_first: bool = False
+<
+
+If specified with --enable-priority-scheduling, the scheduler will schedule
+requests with lower priority integer values first.
+
+>python
+    priority_scheduling_preemption_threshold: int = 10
+<
+
+Minimum difference in priorities for an incoming request to have to preempt
+running request(s).
+
+>python
+    retraction_policy: str = 'length'
+<
+
+The decode retraction policy to use when the KV cache is full. 'length'
+preserves the existing behavior and retracts short-output, long-input
+requests first. 'priority' retracts lower-priority requests first, using the
+same priority direction as priority scheduling.
+
+>python
+    schedule_conservativeness: float = 1.0
+<
+
+How conservative the schedule policy is. A larger value means more
+conservative scheduling. Use a larger value if you see requests being
+retracted frequently. With --enable-dp-attention the value is multiplied by
+0.3 at startup.
+
+>python
+    page_size: Optional[int] = None
+<
+
+The number of tokens in a page.
+
+>python
+    c128_page_size: int = 16
+<
+
+The physical page size of the NPU DSV4 C128 KV cache. Must be a positive
+multiple of 16.
+
+>python
+    swa_full_tokens_ratio: Optional[float] = None
+<
+
+The ratio of SWA layer KV tokens / full layer KV tokens, regardless of the
+number of swa:full layers. It should be between 0 and 1. E.g. 0.5 means if
+each swa layer has 50 tokens, then each full layer has 100 tokens.
+
+>python
+    _swa_full_tokens_ratio_explicitly_set: Optional[bool] = None
+<
+
+>python
+    swa_prefix_tails: Optional[int] = None
+<
+
+When the SWA KV pool is sized from the request cap (DeepSeek-V4 family), how
+many radix-cached prefix tails it keeps room for. Each tail is one sliding
+window plus one page. Default: 4 x max_running_requests per attention-DP
+rank, multiplied by num_layers // draft_layers under encoder SWA bounded
+replay with DSpark (only draft layers are paged there); 0 when the radix
+cache is disabled.
+
+>python
+    disable_hybrid_swa_memory: bool = False
+<
+
+Disable the hybrid SWA memory pool.
+
+>python
+    prefill_only_disable_kv_cache: bool = False
+<
+
+Skip the physical KV cache allocation for embedding-mode prefill-only
+workloads. Currently only valid with --is-embedding,
+--chunked-prefill-size=-1, --disable-radix-cache, an FA prefill backend, and
+non-FP4 KV cache so the fa_skip_kv_cache path is active (no layer reads or
+writes the cache). Other prefill-only workloads such as scoring/MIS may
+benefit from this later once their attention paths stop using paged KV.
+Scheduler admission accounting is unchanged; per-layer K/V tensors are sized
+to (page_size, head_num, head_dim) placeholders so GPU memory is not wasted.
+
+>python
+    disable_chunked_prefix_cache: bool = False
+<
+
+Disable chunked prefix cache feature for deepseek, which should save
+overhead for short sequences.
+
+>python
+    disable_overlap_schedule: bool = False
+<
+
+Disable the overlap scheduler, which overlaps the CPU scheduler with GPU
+model worker.
+
+>python
+    num_continuous_decode_steps: Optional[int] = None
+<
+
+Deprecated. Has no effect.
+
+>python
+    scheduler_recv_interval: int = 1
+<
+
+The interval to poll requests in scheduler. Can be set to >1 to reduce the
+overhead of this.
+
+>python
+    enable_mixed_chunk: bool = False
+<
+
+Enabling mixing prefill and decode in a batch when using chunked prefill.
+
+>python
+    max_mamba_cache_size: Optional[int] = None
+<
+
+The maximum size of the mamba cache.
+
+>python
+    mamba_full_memory_ratio: Optional[float] = None
+<
+
+The ratio of mamba state memory to full kv cache memory.
+
+>python
+    enable_prefill_delayer: bool = False
+<
+
+Enable prefill delayer for DP attention to reduce idle time.
+
+>python
+    prefill_delayer_max_delay_passes: int = 30
+<
+
+Maximum forward passes to delay prefill.
+
+>python
+    prefill_delayer_token_usage_low_watermark: Optional[float] = None
+<
+
+Token usage low watermark for prefill delayer.
+
+>python
+    prefill_delayer_forward_passes_buckets: Optional[List[float]] = None
+<
+
+Custom buckets for prefill delayer forward passes histogram. 0 and
+max_delay_passes-1 will be auto-added.
+
+>python
+    prefill_delayer_wait_seconds_buckets: Optional[List[float]] = None
+<
+
+Custom buckets for prefill delayer wait seconds histogram. 0 will be
+auto-added.
+
+>python
+    prefill_delayer_queue_min_ratio: Optional[float] = None
+<
+
+Opt-in to the adaptive queue-based delay trigger (independent of the
+slot-based one). Delays prefill until the waiting queue reaches
+min(running_req * ratio, prefill_max_requests), falling back to the observed
+    max_prefill_bs when no request limit is set. Unset (default) keeps the
+    original slot-only behavior. Typical: 0.1 ~ 0.5.
+
+>python
+    prefill_delayer_max_delay_ms: Optional[float] = None
+<
+
+Wall-clock cap (ms) on a single queue-trigger delay; once exceeded, prefill
+is force-released to bound worst-case TTFT. Only consulted when
+--prefill-delayer-queue-min-ratio is set. Typical: 1000 ~ 5000; defaults to
+5000 if unset.
+
+>python
+    prefill_delayer_mode: str = 'legacy'
+<
+
+'legacy': delay by slot / queue triggers inside the prefill adder.
+'coalesce': negotiate once a pass after the waiting queue is ranked; hold
+prefill for --prefill-decode-interval passes after any DP rank prefilled
+(while decode exists), then until every rank has prefill work and the
+group's pending tokens fill --prefill-delayer-fill-ratio of the chunk,
+bounded by stall / TTFT / KV-pressure releases. In coalesce mode the delayer
+owns --prefill-decode-interval.
+
+>python
+    prefill_delayer_fill_ratio: float = 0.9
+<
+
+Coalesce mode: release once pending tokens >= ratio x chunk x prefillable
+ranks.
+
+>python
+    prefill_delayer_stall_ticks: int = 10
+<
+
+Coalesce mode: release after this many passes in which the group's prefill
+work did not grow.
+
+>python
+    prefill_delayer_ttft_ticks: int = 200
+<
+
+Coalesce mode: release after holding a prefill-ready group this many passes.
+
+>python
+    prefill_delayer_kv_high_watermark: float = 0.9
+<
+
+Coalesce mode: release at once when any prefillable rank's KV usage reaches
+this.
+
+>python
+    min_free_slots_delay: Optional[int] = None
+<
+
+Hold new prefills until at least N running-request slots have freed up, so
+they are admitted in one batch instead of one at a time. When every waiting
+request already fits in the free slots, they are held only a few scheduling
+rounds. Useful when each admission is disproportionately expensive, e.g.
+speculative decoding with a separate draft prefill pass. An explicit value
+always wins, but 1, or a value at or above a DP rank's running-request limit
+(its share of --max-running-requests, lowered by
+--max-running-requests-cap), disables it. When unset, DFlash workloads
+auto-enable the formula; other workloads stay disabled. Not supported with
+pipeline parallelism.
+
+lora                                                  *sglang.ServerArgs.lora*
+
+>python
+    enable_lora: Optional[bool] = None
+<
+
+Enable LoRA support for the model. This argument is automatically set to
+True if `--lora-paths` is provided for backward compatibility.
+
+>python
+    enable_lora_overlap_loading: Optional[bool] = None
+<
+
+Enable asynchronous LoRA weight loading in order to overlap H2D transfers
+with GPU compute. This should be enabled if you find that your LoRA
+workloads are bottlenecked by adapter weight loading, for example when
+frequently loading large LoRA adapters.
+
+>python
+    max_lora_rank: Optional[int] = None
+<
+
+The maximum rank of LoRA adapters. If not specified, it will be
+automatically inferred from the adapters provided in --lora-paths.
+
+>python
+    lora_target_modules: Optional[Union[set[str], List[str]]] = None
+<
+
+The union set of all target modules where LoRA should be applied. If not
+specified, it will be automatically inferred from the adapters provided in
+--lora-paths. If 'all' is specified, all supported modules will be targeted.
+
+>python
+    dsv41_lora_can_fuse_wqa_wkv: bool = False
+<
+
+>python
+    lora_paths: Optional[Union[dict[str, str], List[dict[str, str]], List[str], List[LoRARef]]] = None
+<
+
+The list of LoRA adapters to load. Each adapter must be specified in one of
+the following formats: <PATH> | <NAME>=<PATH> | JSON with schema
+{"lora_name":str,"lora_path":str,"pinned":bool}
+
+>python
+    max_host_loras: Optional[int] = None
+<
+
+Maximum number of LoRA adapters held in host (CPU) memory at a time; beyond
+it, the least recently used unpinned adapter is unloaded when another is
+loaded. Must be >= `--max-device-loras`. Unset means no limit.
+
+>python
+    max_device_loras: int = 8
+<
+
+GPU LoRA pool size in adapter slots, including the slot for base-model
+requests: a batch holds at most this many distinct adapters, and pinned
+adapters keep their slots. Must be <= `--max-host-loras`. With pipeline
+parallelism, shared across all in-flight microbatches.
+
+>python
+    device_lora_eviction_policy: str = 'lru'
+<
+
+Eviction policy of the GPU LoRA pool when it is full. 'lru': Least Recently
+Used (default, better cache efficiency). 'fifo': First-In-First-Out. The
+host tier (`--max-host-loras`) is always LRU.
+
+>python
+    lora_backend: str = 'csgmv'
+<
+
+Choose the kernel backend for multi-LoRA serving.
+
+>python
+    max_lora_chunk_size: Optional[int] = 16
+<
+
+Maximum chunk size for the ChunkedSGMV LoRA backend. Only used when
+--lora-backend is 'csgmv'. Choosing a larger value might improve
+performance.
+
+>python
+    experts_shared_outer_loras: Optional[bool] = None
+<
+
+Require shared MoE outer factors (expert_dim=1 for w1/w3 lora_A and w2
+lora_B). Use --no-experts-shared-outer-loras to require per-expert factors.
+By default, infer the layout from preloaded adapters or fall back to
+per-expert factors. Hot-loaded adapters must match the selected layout.
+
+>python
+    lora_use_virtual_experts: bool = False
+<
+
+Enable virtual expert computation for MoE models. When set, the model will
+use virtual expert computation.
+
+>python
+    lora_strict_loading: bool = False
+<
+
+Enable strict loading for LoRA adapters. When set, mismatched or missing
+keys in the adapter weights will raise an error.
+
+>python
+    lora_drain_wait_threshold: float = 0.0
+<
+
+For LoRA adapters whose requests wait longer than this threshold (seconds)
+and need a slot, selectively drain unpinned running adapters to make room.
+Draining is best effort: freed slots are not reserved and waiting time is
+not bounded. Set to 0 to disable draining (default).
+
+mm                                                      *sglang.ServerArgs.mm*
+
+>python
+    enable_multimodal: Optional[bool] = None
+<
+
+Enable the multimodal functionality for the served model. If the model being
+served is not multimodal, nothing will happen
+
+>python
+    disable_multimodal: bool = False
+<
+
+Disable the multimodal functionality to serve a multimodal model as
+text-only. Cannot be combined with --enable-multimodal.
+
+>python
+    mm_attention_backend: Optional[str] = None
+<
+
+Set multimodal attention backend. `auto` (CUDA) times the platform default
+against the other kernels this GPU runs in a vision model's first forward,
+normally the startup warmup, on representative image, video and window
+layouts, and per shape bucket switches only to a kernel at least 5 percent
+faster back to back and no slower on the GPU, also at the bucket's extremes.
+A bucket first met later runs the default until the next start; decisions
+are kept in SGLANG_VISION_ATTENTION_AUTO_CACHE_DIR. Multi-rank DP encoders
+keep the platform default. `fa2` is PyTorch's bundled FlashAttention-2.
+
+>python
+    enable_broadcast_mm_inputs_process: bool = False
+<
+
+Enable broadcast mm-inputs process in scheduler.
+
+>python
+    enable_prefix_mm_cache: bool = False
+<
+
+Enable prefix multimodal cache. Currently only supports mm-only.
+
+>python
+    mm_enable_dp_encoder: Optional[bool] = None
+<
+
+Enabling data parallelism for mm encoder. The dp size will be set to the tp
+size automatically.
+
+>python
+    mm_process_config: Optional[Dict[str, Any]] = None
+<
+
+Multimodal preprocessing config, a json config contains keys: `image`,
+`video`, `audio`, and `video_preprocessing_device`, the device the
+token-space processor decodes and preprocesses a video request on (e.g.
+`{"video_preprocessing_device": "cpu"}`)
+
+>python
+    enable_token_space_processor: bool = False
+<
+
+Enable token-space multimodal preprocessing for supported models.
+Unsupported models keep their existing processor. Not supported with
+--encoder-only or --language-only.
+
+>python
+    mm_processor_worker_num: int = 0
+<
+
+Number of threads for multimodal processor calls. 0 selects the
+model-specific default. Only processors with isolated-worker support can use
+more than one thread.
+
+>python
+    mm_io_worker_num: int = 0
+<
+
+Number of threads for multimodal data loading and decoding. 0 selects the
+model-specific default. SGLANG_IO_WORKERS remains supported as an
+environment override when this argument is 0.
+
+>python
+    mm_decode_slots: int = 0
+<
+
+Maximum number of requests whose decoded media may be held at once, whether
+decoding or waiting for the multimodal processor. A higher value overlaps
+decoding with processing at the cost of up to one more decoded set in memory
+per slot. 0 selects the default: the processor worker count, plus one when
+the processor's GPU temporaries are freed between calls. Applies to video
+requests of the Qwen-VL processors, Intern-S1-Pro included (2 with the CPU
+feature transport, 1 with CUDA IPC; not used with
+--enable-token-space-processor), and of the MiniMax-M3 processor (which
+preprocesses video on the CPU and so defaults to one slot per processor
+worker).
+
+>python
+    allowed_media_domains: List[str] = msgspec.field(default_factory=list)
+<
+
+Restrict client-supplied HTTP(S) image, video, and audio URLs to these exact
+hostnames. Redirect destinations are checked against the same allowlist, and
+an allowlisted host may resolve to a private address. When unset, any host
+that resolves only to public addresses is allowed (see
+--allow-private-media-hosts).
+
+>python
+    allow_private_media_hosts: bool = False
+<
+
+Allow client-supplied HTTP(S) media URLs to resolve to private, loopback, or
+link-local IP addresses (including cloud metadata endpoints such as
+169.254.169.254). Disabled by default; enable only when the server
+intentionally fetches media from a private network. An explicitly
+allowlisted domain is exempt regardless.
+
+>python
+    allowed_local_media_paths: Optional[List[str]] = None
+<
+
+Python frontend only. Restrict client-supplied local media files and file://
+URIs to these allowed directories or files. When unset and
+allowed_media_domains is set, local media access is disabled. Paths are
+resolved to their canonical real paths.
+
+>python
+    media_url_max_file_size_mb: int = 64
+<
+
+Maximum size in MiB for one client-supplied remote media download. The limit
+is enforced while streaming; set to 0 to disable it.
+
+>python
+    media_url_timeout: Optional[float] = None
+<
+
+Seconds to download one client-supplied media URL, redirects and body
+included, for every media type; a server that sends the body slowly is cut
+off when the budget runs out. When unset, REQUEST_TIMEOUT applies, else each
+loader's default.
+
+>python
+    allow_local_media_files: bool = True
+<
+
+Allow client media to name local files (paths or file:// URLs). Enabled by
+default; use --no-allow-local-media-files to reject them.
+
+>python
+    mm_preprocess_cache_size_mb: Optional[int] = None
+<
+
+CPU memory budget for content-addressed multimodal preprocessing artifacts.
+Unset selects a model-specific default (256 MiB for Kimi-K3 and Muse Spark;
+off for others); 0 disables the cache. The budget is divided across
+tokenizer workers, counts the bytes of the stored tensors, and does not
+reserve GPU memory. Single-frame Qwen-VL images (4x smaller than BF16, 8x
+smaller than FP32) and DeepSeek-V4.1 images (2x smaller than BF16) are
+stored as lossless packed uint8 patches and unpacked on the encoder device.
+On single-node single-tokenizer-worker colocated Linux deployments using CPU
+shared-memory transport, admitted CPU features are also promoted once into
+read-only /dev/shm segments (capped at 25 percent of /dev/shm and shared 1x
+across all TP scheduler ranks) so subsequent hits transfer only a tiny key
+reference with zero per-request copy. Only processors that support the cache
+use it (Qwen-VL family, Kimi-K3, Muse Spark, DeepSeek-V4.1).
+
+>python
+    mm_preprocess_cache_admission: Literal['reuse', 'all'] = 'reuse'
+<
+
+Which preprocessed media the cache keeps. 'reuse' keeps an input seen
+before, or one sent with an input the cache has seen (a conversation
+resending its history), so one-off media never displace reused media. 'all'
+keeps every input on first sight.
+
+>python
+    mm_feature_shm_budget_mb: int = 0
+<
+
+MiB that multimodal features sent through /dev/shm (CPU feature transport)
+may hold at once; a request's features count until it finishes. A request
+that does not fit waits, and one larger than the budget runs alone. Under a
+budget, large multi-segment writes move off the tokenizer's event loop; a
+single segment and small multi-segment writes still block it. 0 selects half
+of /dev/shm, or no budget when /dev/shm is under 1 GiB or missing; -1 turns
+the budget off. Divided across tokenizer workers. A waiting request also
+counts against --max-queued-requests per worker; that check only
+pre-screens, as the scheduler enforces the limit process-wide.
+
+>python
+    trust_mm_content_hashes: bool = False
+<
+
+Trust caller-provided multimodal SHA-256 content hashes. This can skip
+reading media on a hot metadata-cache hit; only enable it when the caller
+guarantees that hashes identify immutable media bytes.
+
+>python
+    limit_mm_data_per_request: Optional[Union[str, Dict[str, int]]] = None
+<
+
+Limit the number of multimodal inputs per request. e.g. '{"image": 1,
+"video": 1, "audio": 1}'
+
+>python
+    enable_mm_global_cache: bool = False
+<
+
+Enable global multimodal embedding cache to skip redundant ViT inference.
+
+>python
+    image_processor_backend: Literal['auto', 'torchvision', 'pil'] = 'auto'
+<
+
+Image processor backend. 'auto' lets Transformers select the best available
+backend.
+
+>python
+    mm_preprocessing_device: Literal['auto', 'cpu', 'cuda'] = 'auto'
+<
+
+Device for fast visual (image and video) preprocessing, which runs in the
+tokenizer process. 'auto' preserves platform defaults. 'cpu' runs shared HF
+preprocessing and JPEG and video decode on CPU without changing the image
+processor backend. 'cuda' selects the serving GPU and cannot be combined
+with --rl-on-policy-target. Model-specific video placement still takes
+precedence. Custom processors and GPU feature transports may still use CUDA;
+this is not a VRAM limit.
+
+>python
+    mm_global_cache_backend: str = 'mooncake'
+<
+
+Storage backend for the multimodal global embedding cache. Used when
+--enable-mm-global-cache is set.
+
+>python
+    mm_feature_transport: Optional[Literal['cpu', 'cuda_ipc', 'cuda_vmm']] = None
+<
+
+Transport multimodal features through CPU memory, a bounded CUDA IPC pool,
+or a bounded CUDA VMM pool. Unset uses cpu except for validated multi-node
+GB200/GB300 MNNVL models, which use cuda_vmm when an IMEX channel is
+available. Select cuda_ipc explicitly for single-node GPU transport. GPU
+transports reserve SGLANG_MM_FEATURE_CACHE_MB (default 1024 MiB) on the base
+GPU and fall back to CPU transport when the pool is full.
+
+ vim:tw=78:ts=8:ft=help:norl:

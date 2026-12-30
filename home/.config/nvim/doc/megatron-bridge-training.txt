@@ -1,5 +1,5 @@
 *megatron-bridge-training.txt*	Megatron Bridge documentation: training
-Version 0.7.1 — https://docs.nvidia.com/nemo/megatron-bridge/0.7.1/
+Version 0.8.0 — https://docs.nvidia.com/nemo/megatron-bridge/0.8.0/
 
 ==============================================================================
 TRAINING                                    *megatron-bridge-section-training*
@@ -145,6 +145,8 @@ COMMON TRAINING SCENARIOS   *bridge-training-README-common-training-scenarios*
                             *bridge-training-README-first-time-training-setup*
 🆕 First-Time Training Setup
 
+*bridge-training-README-first-time-training-setup-2*
+
 1. |bridge-training-config-container-overview| - Understand the
    configuration system
 2. |bridge-training-data-preparation| - Choose the right dataset format
@@ -156,6 +158,8 @@ COMMON TRAINING SCENARIOS   *bridge-training-README-common-training-scenarios*
 
 ⚡ Performance Optimization   *bridge-training-README-performance-optimization*
 
+*bridge-training-README-performance-optimization-2*
+
 1. |bridge-performance-guide| - Comprehensive optimization strategies
 2. |bridge-training-mixed-precision| - Enable mixed precision training
 3. |bridge-training-communication-overlap| - Optimize distributed
@@ -165,12 +169,16 @@ COMMON TRAINING SCENARIOS   *bridge-training-README-common-training-scenarios*
 
 💾 Production Training             *bridge-training-README-production-training*
 
+*bridge-training-README-production-training-2*
+
 1. |bridge-training-checkpointing| - Reliable checkpoint management
 2. |bridge-training-resiliency| - Handle failures gracefully
 3. |bridge-training-logging| - Comprehensive monitoring
 4. |bridge-training-profiling| - Performance analysis
 
 🔧 Customization                         *bridge-training-README-customization*
+
+*bridge-training-README-customization-2*
 
 1. |bridge-training-peft| - Parameter-efficient fine-tuning
 2. |bridge-modelopt-distillation| - Knowledge distillation
@@ -285,7 +293,7 @@ When training with pipeline parallelism:
   pipeline stages
 
 Activation Recomputation Methods
-https://docs.nvidia.com/nemo/megatron-bridge/0.7.1/_images/activation-recomputation-example-1.jpg
+https://docs.nvidia.com/nemo/megatron-bridge/0.8.0/_images/activation-recomputation-example-1.jpg
 Figure 1: Scheme of uniform and block checkpointing method (full
 checkpointing granularity)
 
@@ -305,10 +313,12 @@ is often lower than recomputing the larger projection-heavy parts of the
 layer.
 
 Activation Recomputation Granularity
-https://docs.nvidia.com/nemo/megatron-bridge/0.7.1/_images/activation-recomputation-example-2.jpg
+https://docs.nvidia.com/nemo/megatron-bridge/0.8.0/_images/activation-recomputation-example-2.jpg
 Figure 2: Scheme of full and selective checkpointing granularity
 
 Configuration                   *bridge-training-activation-recomputation-id1*
+
+*bridge-training-activation-recomputation-configuration-1*
 
 Self-attention recomputation is enabled using selective granularity:
 
@@ -542,6 +552,8 @@ Transformer models. These methods improve the efficiency and
 effectiveness of attention mechanisms.
 
 Overview                         *bridge-training-attention-optimizations-id1*
+
+*bridge-training-attention-optimizations-overview-1*
 
 Multi-query Attention (MQA)
 
@@ -1591,6 +1603,8 @@ formats, or organization-specific checkpointing workflows.
 
 Configuration                              *bridge-training-checkpointing-id1*
 
+*bridge-training-checkpointing-configuration-1*
+
 Parameter             Type        Default  Description
 --------------------  ----------  -------  -----------------------------------
 custom_manager_class  str | None  None     Fully qualified class name for a
@@ -2008,7 +2022,7 @@ RELATED DOCS              *bridge-training-communication-overlap-related-docs*
 - |bridge-skills-nemo-mbridge-perf-expert-parallel-overlap-SKILL|
 - |bridge-skills-nemo-mbridge-perf-moe-comm-overlap-SKILL|
 - skills/nemo-mbridge-perf-moe-comm-overlap/card.yaml
-  https://docs.nvidia.com/nemo/megatron-bridge/0.7.1/_downloads/4d0967f2b400fd2137f57a4fbf54e661/card.yaml
+  https://docs.nvidia.com/nemo/megatron-bridge/0.8.0/_downloads/4d0967f2b400fd2137f57a4fbf54e661/card.yaml
 - |bridge-skills-nemo-mbridge-perf-tp-dp-comm-overlap-SKILL|
 
 ----------------------------------------------------------------------------
@@ -2511,6 +2525,22 @@ Scope names follow real module types. `mamba` applies to Mamba layers;
 it is not a generic label for linear attention. Qwen3.5 Gated DeltaNet
 (GDN) lives under `self_attention`, so its applicable TE scope is
 `attn`, not `mamba`.
+
+Hybrid models such as Qwen3.5 run each decoder block as two positions,
+the mixer (attention or GDN) and its MoE or MLP, so TE-scoped graphs
+launch separate graphs for the two positions of every block. Megatron
+Core's `cuda_graph_pair_hybrid_layers` option captures each mixer and
+the feed-forward position after it as one graph instead, which halves
+the graph launches of the decoder blocks. The same option also captures
+the layers of a Hybrid model's MTP block, such as Qwen3.5's MTP layer,
+which per-position graphs leave eager. They stay eager with
+`keep_mtp_in_bf16` in FP8 or FP4 training, and with
+`mtp_use_repeated_layer` over more than one MTP depth. Losses and
+gradients do not change. The Qwen3.5-VL GB300 and VRNVL72 recipes that
+capture attention graphs turn it on whenever the pinned Megatron Core
+provides it, except the GB300 MXFP8 recipes: they run their MoE layers
+on the MoK megakernel and keep one graph per position, because pairing
+has not been validated with the megakernel.
 
 WHAT PROBLEM IT SOLVES    *bridge-training-cuda-graphs-what-problem-it-solves*
 
@@ -3653,12 +3683,10 @@ data-parallel ranks, and with dynamic CP it also picks a
 context-parallel group for each packed bin from the pool of
 `data_parallel_size x context_parallel_size` ranks.
 
-Dynamic CP needs the Megatron-Core `dev` submodule pin:
-
->bash
-    ./scripts/switch_mcore.sh dev && uv sync
-<
-
+Dynamic CP needs a Megatron-Core with dynamic context parallelism.
+Models with Gated DeltaNet layers, such as Qwen3.5, also need the
+runtime CP group propagated through those layers (Megatron-LM #7048
+https://github.com/NVIDIA/Megatron-LM/pull/7048).
 `ConfigContainer.validate` reports what an older pin is missing.
 
 WHEN TO USE IT       *bridge-training-dynamic-context-parallel-when-to-use-it*
@@ -3719,28 +3747,195 @@ Validation applies every global-batch packing rule and adds these:
   the pool.
 - `dist.use_decentralized_pg=False`, because Megatron-Core resolves
   dynamic groups from its global parallel state.
-- The pool times `max_seqlen_per_dp_cp_rank` covers `seq_length`.
+- The pool times `max_seqlen_per_dp_cp_rank` covers `seq_length`, and
+  the offline packed row length when the dataset is offline packed.
+- For models with Gated DeltaNet layers, the pool size divides the Gated
+  DeltaNet key and value head counts per tensor-parallel rank.
+  Megatron-Core splits those heads across a bin's group, and the largest
+  group is the whole pool: Qwen3.5-35B-A3B has 16 key heads, so its pool
+  is at most 16 ranks.
+
+Evaluation uses the same scheduler and does not cycle the validation
+split: a run needs
+`(train_iters // eval_interval + 1) x eval_iters x eval_global_batch_size`
+validation samples (rows, with offline packing), and data loading fails
+up front when the split holds fewer.
+
+Fixed-Width Bins   *bridge-training-dynamic-context-parallel-fixed-width-bins*
+
+A packed bin holds whatever its sequences add up to, so nearly every
+microbatch gives a rank a token count it has not run before. Kernels on
+the training path are specialized per sequence length: Megatron-Core's
+fused Gated DeltaNet kernels are autotuned for each new length, and CuTe
+DSL kernels are compiled for it. Each new length then costs seconds on
+one rank while the ranks it communicates with wait, and with many ranks
+most steps contain one.
+
+>python
+    cfg.model.pad_packed_seq_alignment = "max"
+<
+
+pads every bin to its group's full capacity with a masked dummy
+sequence, so a rank always runs exactly `max_seqlen_per_dp_cp_rank`
+tokens. The padding is computed but not trained on; what remains is a
+one-time setup per CP group size. Use it when the model's kernels are
+length-specialized, as for the Qwen3.5 recipe below; an integer value
+pads to a multiple instead.
+
+                *bridge-training-dynamic-context-parallel-offline-packed-rows*
+Offline Packed Rows
+
+Dynamic CP also runs on offline packed data. Set
+`enable_offline_packing` with `offline_packing_specs` next to
+`enable_global_batch_packing`: each packed row then yields one sample
+per sequence it holds, and the scheduler re-bins those sequences and
+picks a CP group for every bin, exactly as for unpacked samples.
+`train.global_batch_size` counts packed rows, so offline packing only
+decides which sequences share a step. Each sequence is re-padded to the
+dynamic-CP alignment, `2 x dp x cp`, whatever `pad_seq_to_mult` the rows
+were prepared with. See
+|bridge-training-packed-sequences-offline-packed-rows|.
 
 REFERENCE RECIPE   *bridge-training-dynamic-context-parallel-reference-recipe*
 
 `qwen35_text_35b_a3b_sft_8gpu_gb200_bf16_dynamic_cp_config` fine-tunes
 Qwen3.5-35B-A3B on CoderForge-Preview SWE-Rebench trajectories with TP1,
-PP1, CP4, and EP8 on eight GB200 GPUs and a 32K-token cap.
-`examples/training_features/long_context/qwen35_35b_a3b_dynamic_cp.py`
-launches it. Add these overrides for the static-CP baseline on the same
-packing path:
+PP1, CP4, and EP8 on eight GB200 GPUs and a 32K-token cap. Launch it
+with the recipe runner and a converted pretrained checkpoint:
+
+>bash
+    uv run python -m torch.distributed.run --nproc_per_node=8 scripts/training/run_recipe.py \
+      --recipe qwen35_text_35b_a3b_sft_8gpu_gb200_bf16_dynamic_cp_config --mode sft \
+      checkpoint.pretrained_checkpoint=/path/to/megatron/qwen3.5-35b-a3b \
+      train.train_iters=20 logger.log_interval=1
+<
+
+Add these overrides for the static-CP baseline on the same packing path:
 
 >python
     model.dynamic_context_parallel=false model.sequence_packing_scheduler=dp_balanced
 <
 
-On the recipe's own data, about nine in ten CoderForge trajectories
-exceed the 32K cap, so nearly every packed sequence needs the full CP4
-group. There, dynamic CP runs within noise of static CP4: a median step
-of 88 s against 83 s, at about 90 model TFLOP/s per GPU. The example's
-README lists the measurements, including the effect of loader workers
-and recompute choices. Expect gains on streams where a meaningful share
-of sequences is short enough to run on one GPU or a small group.
+      *bridge-training-dynamic-context-parallel-measured-on-the-recipe-s-data*
+Measured on the recipe's data
+
+*bridge-training-dynamic-context-parallel-measured-on-the-recipes-data*
+
+Eight GB200 GPUs (two four-GPU nodes in one NVL72 rack), NeMo 26.10
+container, Megatron-Core with Megatron-LM #7048
+https://github.com/NVIDIA/Megatron-LM/pull/7048, random initialization,
+the first 4,000 SWE-Rebench trajectories
+(`dataset.hf_dataset.split='SWE_Rebench[:4000]'`), and 12 steps of which
+the first four are dropped. Throughput is Bridge's model TFLOP/s per
+GPU; memory is the peak allocated on rank 0 over the first two steps.
+
+Configuration         Median step  Median TFLOP/s per    Peak allocated per
+                                   GPU                   GPU
+--------------------  -----------  --------------------  ---------------------
+Recipe: dynamic CP,   79 s         100                   100 GB
+full recompute, 16
+loader workers
+Static CP4            75 s         106                   99 GB
+(dp_balanced),
+otherwise identical
+Recipe with 2 loader  261 s        30                    99 GB
+workers
+Recipe with           58 s         132                   150 GB
+selective recompute
+of moe_act and
+layernorm
+
+- About nine in ten of these trajectories are longer than the 32K cap,
+  so nearly every packed sequence needs the full CP4 group and dynamic
+  CP has no short sequences to place on smaller groups. Its median step
+  is 5% slower than static CP4 here, within the step-to-step noise of
+  12-step runs on different node pairs. Dynamic CP pays off on streams
+  with a meaningful share of short sequences; see the mock-data
+  measurements of the 16-GPU recipe below.
+- GPT-SFT tokenizes each trajectory lazily, which takes seconds per
+  sample here, and the packing scheduler pulls a whole step's samples at
+  once. With two loader workers the GPUs wait on data; the recipe uses
+  16.
+- Selective recompute runs about 26% faster per step and completed all
+  12 steps, but it peaks at 150 GB allocated per GPU. On an earlier
+  container the same setting failed with NCCL out of memory when dynamic
+  CP created a communicator for a new group size, so the recipe keeps
+  full recompute's headroom.
+
+*bridge-training-dynamic-context-parallel-recipe-at-a-128k-context-on-16-gpus*
+RECIPE AT A 128K CONTEXT ON 16 GPUS
+
+`qwen35_text_35b_a3b_sft_long_context_16gpu_gb200_fp8mx_dynamic_cp_config`
+fine-tunes the full Qwen3.5-35B-A3B plus one MTP layer on
+CoderForge-Preview SWE-Rebench trajectories at a 131,072-token context
+on 16 GPUs. It is the static recipe
+`qwen35_text_35b_a3b_sft_long_context_16gpu_gb200_fp8mx_config` (TP1,
+base CP8, EP16, offline packed rows, 32 rows per step, MXFP8, selective
+recompute, NCCL EP) with global-batch packing and dynamic CP switched
+on, and three settings changed for it:
+
+- `model.pad_packed_seq_alignment="max"`, for fixed-width bins as above.
+- `validation.eval_iters=2` instead of 8, so that the evaluations of a
+  run fit the 5% validation split without cycling.
+- `model.gdn_pre_gated_delta_rule_fusion=false`. A bin can run on the
+  whole 16-rank pool, where each rank holds one Gated DeltaNet key head
+  and two value heads; the fused pre-delta-rule kernels need the
+  channels a rank holds to be a multiple of 8 and fail there. The
+  unfused path is a few percent slower.
+
+>bash
+    srun --nodes=4 --ntasks-per-node=4 --gpus-per-node=4 bash -c '
+      CUDA_VISIBLE_DEVICES=$SLURM_LOCALID uv run python scripts/training/run_recipe.py \
+      --recipe qwen35_text_35b_a3b_sft_long_context_16gpu_gb200_fp8mx_dynamic_cp_config --mode sft \
+      checkpoint.pretrained_checkpoint=/path/to/megatron/qwen3.5-35b-a3b-text'
+<
+
+Add `model.dynamic_context_parallel=false` for static CP8 on the same
+packing path. Prepare the data before training as `examples/agentic_sft`
+describes; otherwise rank 0 tokenizes the whole split while the other
+ranks wait.
+
+Measured on four GB300 nodes of one NVL72 rack with the NeMo 26.10.01
+container, one GPU visible per rank. CoderForge: the pretrained text
+checkpoint, the first 8,000 SWE-Rebench trajectories, 100 steps of 32
+rows. Mock data: the same recipe on `MockGPTSFTDatasetConfig` samples of
+mixed lengths (40% of them fit one GPU), from random weights. Throughput
+is runtime tokens per second over the steps from 11 on:
+
+Data                                 Static CP8  Dynamic CP  Dynamic vs static
+-----------------------------------  ----------  ----------  -----------------
+CoderForge rows, 32 per step         152,732     145,985     −4.4%
+Mock samples, 64 per step, packed    119,375     147,069     +23.2%
+online
+Mock samples packed offline into     164,872     140,111     −15.0%
+rows, 32 per step
+
+- The unchanged static recipe reaches 146,651 tokens/s on the same
+  CoderForge rows, so static CP8 through global-batch packing costs
+  nothing, and dynamic CP is level with the static recipe (−0.5%, 95%
+  interval −4.8% to +3.1%).
+- Both modes train the same model. On identical CoderForge rows from the
+  same checkpoint, the loss is 0.19822 with static CP8 and 0.19820 with
+  dynamic CP at step 1 and 0.13327 and 0.13341 at step 100; the
+  validation loss is 0.13190 and 0.13189 at step 100.
+- With fixed-width bins the cost of a step follows its number of
+  microbatches. On CoderForge, where almost no trajectory fits one GPU,
+  the scheduler forms 17.7 microbatches per step with dynamic CP against
+  16 with static CP8. On the mock samples packed online it forms 8.1
+  against 9.5, and dynamic CP is 23.2% faster (95% interval +17.1% to
+  +29.1%). Rows packed offline are full, so static CP8 runs each as one
+  bin and dynamic CP has nothing to gain.
+- The first microbatch on each group size takes about a minute. Peak
+  device memory is 153 GiB per GPU with dynamic CP against 140 GiB with
+  static CP8.
+- The recipe carries the GB200 name of the static recipe it extends. All
+  of these measurements are from GB300 GPUs; it has not been run on
+  GB200 hardware.
+- Without fixed-width bins, the same mock run takes 40--66 s per step at
+  32 samples per step, against 4--13 s with them.
+
+`examples/agentic_sft` has the full tables, the commands, and the
+launcher that runs the recipe on mock data.
 
    *bridge-training-dynamic-context-parallel-models-with-wide-attention-heads*
 MODELS WITH WIDE ATTENTION HEADS
@@ -3767,6 +3962,10 @@ PRACTICAL CAVEATS
 
 - The first step that uses a new group size pays communicator and kernel
   setup, so expect a few slow early steps.
+- Variable-length bins also give each rank token counts it has not seen
+  before, and length-specialized kernels are tuned or compiled on first
+  use. Pad the bins to a fixed width when the model has such kernels;
+  see |bridge-training-dynamic-context-parallel-fixed-width-bins|.
 - The scheduler may place short sequences on larger groups to keep every
   rank busy, so fewer sequences run on one GPU than the length histogram
   suggests.
@@ -4149,7 +4348,7 @@ RELATED DOCS      *bridge-training-hierarchical-context-parallel-related-docs*
 - |bridge-training-communication-overlap|
 - |bridge-skills-nemo-mbridge-perf-hierarchical-context-parallel-SKILL|
 - Hierarchical CP skill card
-  https://docs.nvidia.com/nemo/megatron-bridge/0.7.1/_downloads/e902137c49317401f4013207289308c0/card.yaml
+  https://docs.nvidia.com/nemo/megatron-bridge/0.8.0/_downloads/e902137c49317401f4013207289308c0/card.yaml
 
 ----------------------------------------------------------------------------
 Logging and Monitoring                               *bridge-training-logging*
@@ -4176,6 +4375,8 @@ during training and how they are aggregated and logged.
 
 timing_log_level
 
+*bridge-training-logging-timing_log_level*
+
 Controls which timers are recorded during execution:
 
 - Level 0: Logs only the overall iteration time.
@@ -4188,6 +4389,8 @@ Controls which timers are recorded during execution:
 
 timing_log_option
 
+*bridge-training-logging-timing_log_option*
+
 Specifies how timer values are aggregated across ranks. Valid options:
 
 - `"max"`: Logs the maximum value across ranks.
@@ -4196,6 +4399,8 @@ Specifies how timer values are aggregated across ranks. Valid options:
 
                            *bridge-training-logging-log-timers-to-tensorboard*
 `log_timers_to_tensorboard`
+
+*bridge-training-logging-log_timers_to_tensorboard*
 
 When enabled, the framework records timer metrics to supported backends
 such as TensorBoard.
@@ -4297,7 +4502,11 @@ Example with additional metrics enabled:
 
 Weights & Biases (W&B)            *bridge-training-logging-weights-biases-w-b*
 
+*bridge-training-logging-weights-biases-wb*
+
 What Gets Logged                                 *bridge-training-logging-id1*
+
+*bridge-training-logging-what-gets-logged-1*
 
 When enabled, W&B automatically mirrors the scalar metrics logged to
 TensorBoard.
@@ -4305,6 +4514,8 @@ In addition, the full run configuration is synced at initialization,
 allowing for reproducibility and experiment tracking.
 
 Enable W&B Logging                *bridge-training-logging-enable-w-b-logging*
+
+*bridge-training-logging-enable-wb-logging*
 
 1. Install W&B (if not already available):
 
@@ -4342,6 +4553,8 @@ Enable W&B Logging                *bridge-training-logging-enable-w-b-logging*
            *bridge-training-logging-w-b-configuration-with-nemo-run-launching*
 W&B Configuration with NeMo Run Launching
 
+*bridge-training-logging-wb-configuration-with-nemo-run-launching*
+
 For users launching training scripts with NeMo Run, W&B can be
 optionally configured using the
 |bridge.recipes.run_plugins.WandbPlugin|.
@@ -4363,6 +4576,8 @@ Megatron Bridge can log metrics and artifacts to MLFlow, following the
 same pattern as the W&B integration.
 
 What Gets Logged                                 *bridge-training-logging-id2*
+
+*bridge-training-logging-what-gets-logged-2*
 
 When enabled, MLFlow receives:
 
@@ -4408,6 +4623,8 @@ Megatron Bridge can log metrics and experiment metadata to Comet ML,
 following the same pattern as the W&B and MLFlow integrations.
 
 What Gets Logged                                 *bridge-training-logging-id3*
+
+*bridge-training-logging-what-gets-logged-3*
 
 When enabled, Comet ML receives:
 
@@ -4707,7 +4924,12 @@ anchors, and verification commands, see
 WHAT IT IS                          *bridge-training-megatron-fsdp-what-it-is*
 
 Megatron FSDP is the Megatron-Core custom FSDP implementation exposed in
-Bridge through `use_megatron_fsdp`.
+Bridge through `ddp.use_megatron_fsdp`.
+
+Replace the removed `dist.use_megatron_fsdp` setting in existing
+configurations with `ddp.use_megatron_fsdp`. Set this flag only on
+`DistributedDataParallelConfig`; `DistributedInitConfig` no longer
+accepts it.
 
 Compared with other data-parallel strategies:
 
@@ -4747,7 +4969,7 @@ STABLE REQUIREMENTS        *bridge-training-megatron-fsdp-stable-requirements*
 
 Megatron FSDP in Bridge requires:
 
-- `use_megatron_fsdp` to be enabled
+- `ddp.use_megatron_fsdp` to be enabled
 - checkpoint format `fsdp_dtensor`
 - standard rank initialization order
 
@@ -4767,7 +4989,8 @@ rank-initialization order that conflicts with FSDP sharding.
 
 Important stable constraints:
 
-- `use_megatron_fsdp` and `use_torch_fsdp2` are mutually exclusive
+- `ddp.use_megatron_fsdp` and `dist.use_torch_fsdp2` are mutually
+  exclusive
 - `use_tp_pp_dp_mapping` is not supported with Megatron FSDP
 - legacy checkpoint formats such as `torch_dist` and `zarr` are not
   valid for Megatron FSDP save/load
@@ -4818,7 +5041,7 @@ RELATED DOCS                      *bridge-training-megatron-fsdp-related-docs*
 - |bridge-performance-guide|
 - |bridge-skills-nemo-mbridge-perf-megatron-fsdp-SKILL|
 - skills/nemo-mbridge-perf-megatron-fsdp/card.yaml
-  https://docs.nvidia.com/nemo/megatron-bridge/0.7.1/_downloads/9ef30aa61d3508731a9d8ae1750a3ec7/card.yaml
+  https://docs.nvidia.com/nemo/megatron-bridge/0.8.0/_downloads/9ef30aa61d3508731a9d8ae1750a3ec7/card.yaml
 
 ----------------------------------------------------------------------------
 Theoretical Memory Estimator                *bridge-training-memory-estimator*
@@ -5218,6 +5441,15 @@ leverage speedups from FP8. For a more detailed overview, refer to the
 TE documentation
 https://docs.nvidia.com/deeplearning/transformer-engine/index.html,
 specifically the FP8 format and recipe.
+
+Mixed precision presets apply their settings to the model, optimizer,
+and DDP before validation. When configuring these sections manually
+(`mixed_precision=None`), Bridge follows Megatron-LM's precedence for
+FP8: `model.fp8_recipe` overrides `optimizer.fp8_recipe`, and
+`optimizer.reuse_grad_buf_for_mxfp8_param_ag` overrides the DDP copy,
+including when it is `False`. To enable MXFP8 gradient-buffer reuse
+manually, set the optimizer flag to `True`. Megatron FSDP disables reuse
+in both sections because it does not support this optimization.
 
                 *bridge-training-mixed-precision-fp8-configuration-parameters*
 FP8 Configuration Parameters
@@ -6157,7 +6389,7 @@ During training, you'll see losses for each MTP depth logged separately:
 Interpreting Loss Values
 
 MTP Loss Curves
-https://docs.nvidia.com/nemo/megatron-bridge/0.7.1/_images/mtp_loss.png
+https://docs.nvidia.com/nemo/megatron-bridge/0.8.0/_images/mtp_loss.png
 
 The figure above shows typical training curves for MTP-enabled training:
 
@@ -6188,7 +6420,7 @@ Red Flags:
 MTP vs Non-MTP Comparison:
 
 MTP Loss Comparison
-https://docs.nvidia.com/nemo/megatron-bridge/0.7.1/_images/mtp_loss_comparison.png
+https://docs.nvidia.com/nemo/megatron-bridge/0.8.0/_images/mtp_loss_comparison.png
 
 The figure above compares `lm loss` between MTP-enabled (blue) and
 non-MTP (red) training runs on Qwen3-30B-A3B. The curves do not differ
@@ -6198,6 +6430,8 @@ where the non-MTP run exhibits more pronounced spikes.
 
       *bridge-training-multi-token-prediction-tensorboard-wandb-visualization*
 TensorBoard/WandB Visualization
+
+*bridge-training-multi-token-prediction-tensorboardwandb-visualization*
 
 MTP losses are automatically logged to TensorBoard and/or WandB. Look
 for:
@@ -6294,24 +6528,26 @@ standalone MTP it is the stage containing `m`.
 
 ADDITIONAL RESOURCES              *bridge-training-multi-token-prediction-id1*
 
+*bridge-training-multi-token-prediction-additional-resources-1*
+
 Code Examples           *bridge-training-multi-token-prediction-code-examples*
 
 - DeepSeek-V3 Recipe:
   `src/megatron/bridge/recipes/deepseek/deepseek_v3.py`
-  https://docs.nvidia.com/nemo/megatron-bridge/0.7.1/_downloads/992d661c78d2490b98296c6fbb296a29/deepseek_v3.py
+  https://docs.nvidia.com/nemo/megatron-bridge/0.8.0/_downloads/992d661c78d2490b98296c6fbb296a29/deepseek_v3.py
 
   - Example of MTP with large-scale MoE model
   - Predefined pipeline layouts for PP + MTP
 
 - Qwen3-Next Recipe: `src/megatron/bridge/recipes/qwen/qwen3_next.py`
-  https://docs.nvidia.com/nemo/megatron-bridge/0.7.1/_downloads/3c6ca4ba9a522ecab4de43c3ccacb599/qwen3_next.py
+  https://docs.nvidia.com/nemo/megatron-bridge/0.8.0/_downloads/3c6ca4ba9a522ecab4de43c3ccacb599/qwen3_next.py
 
   - Clean example of MTP configuration for dense models
   - Good starting point for custom recipes
 
 - MTP Core Implementation:
   `3rdparty/Megatron-LM/megatron/core/transformer/multi_token_prediction.py`
-  https://docs.nvidia.com/nemo/megatron-bridge/0.7.1/_downloads/a21fd80d71728eef0098529a217e3a1b/multi_token_prediction.py
+  https://docs.nvidia.com/nemo/megatron-bridge/0.8.0/_downloads/a21fd80d71728eef0098529a217e3a1b/multi_token_prediction.py
 
   - Low-level MTP layer implementation
   - Loss computation and logging helpers
@@ -6394,6 +6630,77 @@ overlap_grad_reduce        bool   Overlap gradient reduction with computation
 overlap_param_gather       bool   Overlap parameter gathering with computation
 bf16                       bool   Use BF16 precision for training
 fp16                       bool   Use FP16 precision for training
+
+DISTRIBUTED MUON        *bridge-training-optimizer-scheduler-distributed-muon*
+
+Use Bridge's `OptimizerConfig` to select Muon and distribute whole
+parameter tensors:
+
+>python
+    from megatron.bridge.training.config import OptimizerConfig
+
+    cfg.optimizer = OptimizerConfig(
+        optimizer="muon",
+        use_layer_wise_distributed_optimizer=True,
+        lr=1e-3,
+        bf16=True,
+    )
+<
+
+When changing an existing distributed Adam recipe to Muon, Bridge also
+accepts `use_distributed_optimizer=True` on the optimizer or DDP
+configuration and resolves it to layer-wise optimizer distribution
+before constructing the model. The legacy `optimizer="dist_muon"`
+spelling resolves to the same mode. Adam and SGD continue to use their
+ordinary distributed optimizer. To run replicated Muon, disable both
+distributed optimizer flags and the DDP distributed flag.
+
+Parameter-gather overlap can be configured through `CommOverlapConfig`
+for layer-wise Muon. The current Core implementation requires one
+distributed optimizer instance and does not support
+`overlap_param_gather_with_optimizer_step` or either FSDP implementation
+with Muon.
+
+Runtime setup applies explicit communication-overlap overrides before
+validating the effective optimizer settings. For LayerWise optimizers,
+an unspecified `CommOverlapConfig.bucket_size` preserves
+`ddp.bucket_size`; when that is also unset, Core selects its
+DP-dependent bucket size. An explicit overlap bucket size still takes
+precedence. Likewise, an unspecified `overlap_grad_reduce` preserves the
+DDP setting, including at DP=1 where CP ranks may still reduce
+gradients. Explicit gradient-overlap overrides take precedence. Adam/SGD
+retain the ordinary distributed-optimizer presets.
+
+By default, `use_layer_wise_param_layout=False` retains compact DDP
+buffers and LayerWise's variable-size parameter synchronization path.
+This preserves the optimizer representation of existing Muon checkpoints
+while retaining the configured parameter-gather behavior. Set it to
+`True` to opt into shard-aligned buffers for a compatible model and
+optimizer.
+
+The current Core full-layout path does not support Lion/SOAP matrices
+marked `use_muon=False`, expert-parallel scalar fallback parameters
+(such as MoE expert biases), or optimizer domains whose trainable
+parameters all use the scalar fallback (such as bias-only tuning or a
+scalar-only MIMO component). Keep compact layout for these cases. Also
+retain the checkpoint's layout when resuming optimizer state: loading an
+older compact Muon checkpoint into the full-layout optimizer
+representation is not supported.
+
+Existing Kimi recipes keep the compact layout and parameter-gather
+overlap disabled until their MoE and pipeline-parallel configurations
+are validated with the shard-aligned layout; other recipes can opt in
+independently. They also retain Core-selected bucket sizes and
+gradient-reduce overlap, including DP=1 with CP>1 and the H100 Kimi K2
+performance recipes. Explicit user overrides remain supported.
+
+Resuming Muon training restores Muon optimizer state. When changing
+optimization algorithms between runs, load model weights with fresh
+optimizer state using `checkpoint.load_optim=False` or the appropriate
+finetuning configuration; Bridge does not convert Adam moments into Muon
+optimizer state. Checkpoints created before distributed-optimizer
+metadata was recorded retain the historical model-space sharding
+fallback when that metadata key is absent.
 
 SCHEDULERCONFIG          *bridge-training-optimizer-scheduler-schedulerconfig*
 
@@ -6546,6 +6853,8 @@ Decay   Learning rate decays to minimum LR using a specified style (e.g.,
 
 WEIGHT DECAY SCHEDULING              *bridge-training-optimizer-scheduler-id1*
 
+*bridge-training-optimizer-scheduler-weight-decay-scheduling-1*
+
 These scheduling options control how the weight decay coefficient
 changes over time, allowing for regularization strategies that adapt to
 different training phases:
@@ -6651,6 +6960,31 @@ Packed sequences are usually not the right answer when:
   is often the main technique
 - your model family or recipe explicitly opts out of packed-sequence
   support
+
+            *bridge-training-packed-sequences-document-masking-in-pretraining*
+DOCUMENT MASKING IN PRETRAINING
+
+For Core `GPTDataset` pretraining (`GPTDatasetConfig`),
+`dataset.inter_document_masking=True` makes the Bridge GPT step
+(`megatron.bridge.training.gpt_step`) and the DSv4 step pass each row's
+document boundaries to attention as THD metadata, on every pipeline
+stage. The feature carries attention boundaries only. The token labels,
+the next-token objective and the loss mask remain the dataset's: for
+example, `eod_mask_loss` still decides whether the last token of a
+document is trained to predict the first token of the next one.
+
+- The two steps support micro-batch size 1 and context-parallel size 1,
+  for training and evaluation, and reject CUDA graphs that capture
+  attention. Other forward steps receive the dataset's padded
+  `cu_seqlens` unchanged and must convert them themselves.
+- A config that builds the FIM dataset (a `GPTFIMDatasetConfig` that is
+  not a mock config) is rejected, because the FIM dataset does not
+  return the per-document lengths.
+- Masked DSv4 rows take Megatron Core's packed DSv4 path, which requires
+  `model.dsa_kernel_backend="cudnn"`. The H100 DSv4 recipe sets
+  `"none"`, which Core rejects for packed input. On SM90, when the
+  ratio-4 CSA indexer is active with the cuDNN backend and a positive
+  indexer-loss coefficient, set `dsa_indexer_use_sparse_loss=True`.
 
            *bridge-training-packed-sequences-choosing-the-offline-pack-length*
 CHOOSING THE OFFLINE PACK LENGTH
@@ -6860,6 +7194,27 @@ the alignment multiple. Use a `single` or `cyclic` dataloader. Dataset
 configs declare the capability through `yields_unpacked_samples`, which
 validation checks.
 
+Offline Packed Rows     *bridge-training-packed-sequences-offline-packed-rows*
+
+Offline packing and global-batch packing combine. With both
+`enable_offline_packing` and `enable_global_batch_packing` set on a
+`GPTSFTDatasetConfig`, each offline packed row (Parquet or `.npy`)
+yields one unpacked sample per sequence it holds, and the scheduler
+re-bins the sequences of the whole global batch. The global batch then
+counts packed rows, so offline packing decides which sequences share a
+step: a step carries a nearly constant number of tokens instead of a
+fixed number of samples of varying total length.
+
+- Each sequence keeps its own next-token labels and loss mask.
+- Its offline alignment padding is replaced by the global-batch
+  alignment multiple, so rows prepared with any `pad_seq_to_mult` work.
+- `pad_cu_seqlens` is not supported: it serves CUDA graphs, which
+  global-batch packing does not run with.
+- The bin capacity must also cover `packed_sequence_size`.
+
+The same applies under dynamic context parallelism; see
+|bridge-training-dynamic-context-parallel|.
+
 Configuration                 *bridge-training-packed-sequences-configuration*
 
 >python
@@ -6883,13 +7238,20 @@ parallelism. It also requires:
 - a `single` or `cyclic` dataloader;
 - an explicit `model.max_seqlen_per_dp_cp_rank` whose product with
   `context_parallel_size` covers the longest sample;
-- no virtual pipeline parallelism, Mamba hybrid models, or Megatron
-  FSDP;
-- no other packing path on the same dataset;
+- no virtual pipeline parallelism or Megatron FSDP;
+- no in-batch or Energon packing on the same dataset (offline packing
+  combines with it; see
+  |bridge-training-packed-sequences-offline-packed-rows|);
 - a dataset config that declares `yields_unpacked_samples`.
 
 Validation also checks that the pinned Megatron-Core registers the
 requested scheduler, and reports what is missing before training starts.
+
+A bin is as long as its sequences add up to, so its token count per rank
+changes from microbatch to microbatch. When the model's kernels are
+tuned or compiled per sequence length, set
+`model.pad_packed_seq_alignment` to give every bin the same width; see
+|bridge-training-dynamic-context-parallel-fixed-width-bins|.
 
 When It Helps                 *bridge-training-packed-sequences-when-it-helps*
 
@@ -6956,7 +7318,7 @@ RELATED DOCS                   *bridge-training-packed-sequences-related-docs*
   https://github.com/NVIDIA-NeMo/Megatron-Bridge/blob/main/tutorials/data/energon/README.md
 - |bridge-skills-nemo-mbridge-perf-sequence-packing-SKILL|
 - skills/nemo-mbridge-perf-sequence-packing/card.yaml
-  https://docs.nvidia.com/nemo/megatron-bridge/0.7.1/_downloads/4771699721a217e9fed4e83161258b69/card.yaml
+  https://docs.nvidia.com/nemo/megatron-bridge/0.8.0/_downloads/4771699721a217e9fed4e83161258b69/card.yaml
 
 ----------------------------------------------------------------------------
 Parameter-Efficient Fine-Tuning (PEFT)                  *bridge-training-peft*
@@ -7224,6 +7586,54 @@ hooks before the first step; otherwise the wrapper's first call does).
 The fallback cannot cover fused weight-gradient accumulation and logs a
 warning in that case.
 
+                            *bridge-training-peft-nvfp4-resident-experts-beam*
+NVFP4-resident experts (Beam)
+
+Beam models can keep their routed experts in the layout of an
+experts-only ModelOpt NVFP4 export (`hf_quant_config.json`:
+`quant_algo: NVFP4`, `group_size: 16`) instead of bf16: packed fp4 e2m1
+codes (two per byte), one `float8_e4m3fn` scale per 16 values and one
+fp32 scale per tensor, about 0.56 bytes per parameter. Set
+`expert_weight_format="nvfp4"` on the Beam model config
+(`cfg.model.expert_weight_format = "nvfp4"`, a field of
+`BeamTransformerConfig`) and point `checkpoint.pretrained_checkpoint` at
+the export. The layer spec then builds `NVFP4GroupedLinear` experts
+(`megatron.bridge.models.common.nvfp4_grouped_linear`) in place of
+Transformer Engine's grouped linears, so the bf16 experts are never
+allocated; the HF import maps the export's per-expert `weight` /
+`weight_scale` / `weight_scale_2` tensors onto the packed parameters bit
+for bit, and the grouped GEMMs dequantize one expert at a time in
+forward and again in backward (no FP4 tensor cores: bf16 GEMMs on Hopper
+or Blackwell). Per-expert LoRA (`share_expert_adapters=False`) wraps the
+packed linears like any grouped expert linear and trains in bf16 on top
+of exactly the expert weights an NVFP4 inference engine serves. For
+Beam-1.0-501B-A23B at EP=8 the experts take about 32 GiB per GPU instead
+of about 115 GiB, which fits a rank-128 per-expert LoRA on one 8xH200
+node (`beam_peft_8gpu_h200_nvfp4_config`). The four-node recipes
+`beam_peft_32gpu_h200_nvfp4_config` and
+`beam_peft_32gpu_h200_bf16_config` run the same LoRA at EP=32 on packed
+NVFP4 and on bf16 experts, the latter being the bf16 control of the
+comparison.
+
+Constraints of this version:
+
+- A LoRA run with plain DDP (no Megatron-FSDP, no Torch FSDP2),
+  `moe_grouped_gemm=True`, `expert_tensor_parallel_size=1`, bf16 mixed
+  precision without an fp8/fp4 recipe, and without the TE op fuser,
+  grouped tensors, GLU interleaving or virtual expert slots. DoRA is
+  refused: its magnitude is initialized from the base weight, which
+  packed experts do not hold. Every Megatron-Core token dispatcher
+  works; the packed linears take the expert token counts as given.
+- `pretrained_checkpoint` must be the HF directory of the export; its
+  quantization metadata and the safetensors headers of every
+  routed-expert projection are validated before the import. A bf16
+  checkpoint is refused, and so is quantize-on-load.
+- Checkpoints hold the adapters only, as for every PEFT run; resume
+  loads the HF base again and the adapter checkpoint on top. A merged or
+  full HF export of a model with packed experts is refused: save the
+  adapter (`also_save_hf_checkpoint=True` writes the HF PEFT directory)
+  and merge it onto the bf16 or the dequantized base for serving.
+
 LoRA+                                              *bridge-training-peft-lora*
 
 LoRA+ https://arxiv.org/abs/2402.12354 trains the B matrix
@@ -7282,7 +7692,7 @@ Canonical LoRA runs three adapters sequentially, while performant LoRA
 runs one adapter.
 
 Figure source
-https://docs.nvidia.com/nemo/megatron-bridge/0.7.1/_images/canonical_lora.png
+https://docs.nvidia.com/nemo/megatron-bridge/0.8.0/_images/canonical_lora.png
 
 >text
     Canonical LoRA
@@ -7304,7 +7714,7 @@ https://docs.nvidia.com/nemo/megatron-bridge/0.7.1/_images/canonical_lora.png
 <
 
 Figure source
-https://docs.nvidia.com/nemo/megatron-bridge/0.7.1/_images/performant_lora.png
+https://docs.nvidia.com/nemo/megatron-bridge/0.8.0/_images/performant_lora.png
 
 >text
     Performant LoRA
@@ -7349,25 +7759,19 @@ tied in `linear_fc1`.
   Then: ~
 
   >math
-      [query  key  value]
-        = [W_q x + B_q A_q x
-           W_k x + B_k A_k x
-           W_v x + B_v A_v x]  (canonical formulation)
-        = [W_q x + B_q(A_(qkv) x)
-           W_k x + B_k(A_(qkv) x)
-           W_v x + B_v(A_(qkv) x)]
-        = [W_q  W_k  W_v] x + [B_q  B_k  B_v] A_(qkv) x
-        = W_(qkv) x + B_(qkv) A_(qkv) x  (performant formulation)
+      [query  key  value] = [W_qx + B_qA_qx  Wₖx + BₖAₖx  Wᵥx + BᵥAᵥx]    (canonical formulation)
+                          = [W_qx + B_q(A_(qkv)x)  Wₖx + Bₖ(A_(qkv)x)  Wᵥx + Bᵥ(A_(qkv)x)]
+                          = [W_q  Wₖ  Wᵥ]x + [B_q  Bₖ  Bᵥ]A_(qkv)x
+                          = W_(qkv)x + B_(qkv)A_(qkv)x    (performant formulation)
 <
 
   Note: dimensions of weight matrices are as follows:
 
   >math
-             W                       A       B
-      q      n_q d × h               r × h   n_q d × r
-      k      n_(kv) d × h            r × h   n_(kv) d × r
-      v      n_(kv) d × h            r × h   n_(kv) d × r
-      qkv    (n_q + 2n_(kv))d × h     r × h   (n_q + 2n_(kv))d × r
+          W_q:   n_qd × h                   A_q:   r × h          B_q:   n_qd × r
+           Wₖ:   nₖᵥd × h                    Aₖ:   r × h           Bₖ:   nₖᵥd × r
+           Wᵥ:   nₖᵥd × h                    Aᵥ:   r × h           Bᵥ:   nₖᵥd × r
+      W_(qkv):   (n_q + 2nₖᵥ)d × h      A_(qkv):   r × h      B_(qkv):   (n_q + 2nₖᵥ)d × r
 <
 
   Where:
@@ -7401,6 +7805,8 @@ Using Canonical LoRA               *bridge-training-peft-using-canonical-lora*
 `share_expert_adapters` controls as `LoRA` for MoE expert layers.
 
 Key Parameters                                      *bridge-training-peft-id1*
+
+*bridge-training-peft-key-parameters-1*
 
 Parameter           Type                Default             Description
 ------------------  ------------------  ------------------  ------------------
@@ -7487,6 +7893,8 @@ variants.
 <
 
 Key Parameters                                      *bridge-training-peft-id2*
+
+*bridge-training-peft-key-parameters-2*
 
 The following parameters define how LoRA is applied to your model. They
 control which modules are targeted, the adaptation rank, scaling
@@ -7926,6 +8334,8 @@ performance falls below configurable thresholds.
 
 When to Use It                                *bridge-training-resiliency-id1*
 
+*bridge-training-resiliency-when-to-use-it-1*
+
 Straggler detection is useful when:
 
 - training at scale where one slow node degrades overall throughput
@@ -7933,6 +8343,8 @@ Straggler detection is useful when:
 - you need to identify persistent hardware issues
 
 Stable Constraints                            *bridge-training-resiliency-id2*
+
+*bridge-training-resiliency-stable-constraints-1*
 
 - Requires `nvidia-resiliency-ext`
 - Overhead is minimal but can be tuned via `profiling_interval`
@@ -7947,6 +8359,8 @@ before exiting to preserve training progress.
 
 When to Use It                                *bridge-training-resiliency-id3*
 
+*bridge-training-resiliency-when-to-use-it-2*
+
 Preemption is important when:
 
 - running on shared clusters with job time limits
@@ -7954,6 +8368,8 @@ Preemption is important when:
 - you want to minimize lost work on job termination
 
 Stable Constraints                            *bridge-training-resiliency-id4*
+
+*bridge-training-resiliency-stable-constraints-2*
 
 - The `PreemptionPlugin` is Slurm-specific
 - Direct configuration via `exit_signal_handler` works on any cluster
@@ -7968,12 +8384,16 @@ completes.
 
 When to Use It                                *bridge-training-resiliency-id5*
 
+*bridge-training-resiliency-when-to-use-it-3*
+
 Async save is valuable when:
 
 - checkpoint save time is a significant fraction of step time
 - you are using `torch_dist` checkpoint format
 
 Stable Constraints                            *bridge-training-resiliency-id6*
+
+*bridge-training-resiliency-stable-constraints-3*
 
 - Requires `ckpt_format="torch_dist"`
 - Other formats (zarr, fsdp_dtensor) do not support async save
@@ -7987,6 +8407,8 @@ latency of writing to shared network storage during the critical path.
 
 When to Use It                                *bridge-training-resiliency-id7*
 
+*bridge-training-resiliency-when-to-use-it-4*
+
 Local checkpointing is useful when:
 
 - shared-storage checkpoint writes are the bottleneck in your checkpoint
@@ -7996,6 +8418,8 @@ Local checkpointing is useful when:
 - training at scale where network-storage contention is common
 
 Stable Constraints                            *bridge-training-resiliency-id8*
+
+*bridge-training-resiliency-stable-constraints-4*
 
 - Node-local storage must have sufficient capacity for at least one
   checkpoint
@@ -8013,12 +8437,16 @@ by re-running computations on the same and different GPUs.
 
 When to Use It                                *bridge-training-resiliency-id9*
 
+*bridge-training-resiliency-when-to-use-it-5*
+
 Consider the re-run state machine when:
 
 - you need automated NaN detection and attribution
 - you want to distinguish hardware faults from training instability
 
 Stable Constraints                           *bridge-training-resiliency-id10*
+
+*bridge-training-resiliency-stable-constraints-5*
 
 - Alpha-level feature; full integration is limited
 - Three modes: `disabled`, `validate_results`,
@@ -8041,6 +8469,8 @@ contexts.
 
 When to Use It                               *bridge-training-resiliency-id11*
 
+*bridge-training-resiliency-when-to-use-it-6*
+
 In-process restart is appropriate when:
 
 - software faults (exceptions, deadlocks) are more common than hardware
@@ -8049,6 +8479,8 @@ In-process restart is appropriate when:
 - you can accept the experimental status and compatibility constraints
 
 Stable Constraints                           *bridge-training-resiliency-id12*
+
+*bridge-training-resiliency-stable-constraints-6*
 
 - Requires PyTorch >= 2.5.1 and NCCL >= 2.26.2
 - Not compatible with NeMo-Run or Slurm preemption plugins
@@ -8076,9 +8508,11 @@ RELATED DOCS                         *bridge-training-resiliency-related-docs*
 - |bridge-performance-guide|
 - |bridge-skills-nemo-mbridge-resiliency-SKILL|
 - skills/nemo-mbridge-resiliency/card.yaml
-  https://docs.nvidia.com/nemo/megatron-bridge/0.7.1/_downloads/669026a75f4b921b62f76a20683de26f/card.yaml
+  https://docs.nvidia.com/nemo/megatron-bridge/0.8.0/_downloads/669026a75f4b921b62f76a20683de26f/card.yaml
 - NVIDIA Resiliency Extension
   https://github.com/NVIDIA/nvidia-resiliency-ext
+- In-Process Restart Guide
+  https://github.com/NVIDIA/nvidia-resiliency-ext/blob/v0.4.1/docs/source/inprocess/index.rst
 - NVRx Fault Tolerance Usage Guide
   https://nvidia.github.io/nvidia-resiliency-ext/fault_tolerance/usage_guide.html
 

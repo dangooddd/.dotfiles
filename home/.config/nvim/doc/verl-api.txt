@@ -336,6 +336,12 @@ class verl.single_controller.ray.RayWorkerGroup(resource_pool:
             - worker_names -- Names of existing workers to attach to
             - ray_wait_register_center_timeout -- Timeout for waiting on
               register center
+            - master_addr -- Master address of the workers' communication
+              group. Given together with `master_port`, it replaces the
+              lookup on the first placement group bundle, and
+              `master_port_range` is not used.
+            - master_port -- Master port of the workers' communication
+              group.
             - **kwargs -- Additional keyword arguments
 
                       *verl.single_controller.ray.create_colocated_worker_cls*
@@ -461,54 +467,39 @@ verl.trainer.ppo.core_algos.kl_penalty(logprob: FloatTensor, ref_logprob:
     Returns: ~
         kl_estimate
 
-                                 *verl.trainer.ppo.reward.load_reward_manager*
+             *verl.experimental.reward_loop.reward_manager.NaiveRewardManager*
 
-verl.trainer.ppo.reward.load_reward_manager(config: DictConfig, tokenizer:
-    Any, **reward_kwargs: Any) → RewardManagerBase
-
-    Load and initialize a reward manager based on the configuration.
-
-    Parameters: ~
-        - config -- PPO trainer configuration object containing reward_model
-          fields.
-        - tokenizer -- Tokenizer object used for processing text.
-        - **reward_kwargs -- Additional keyword arguments for the reward
-          manager.
-
-    Returns: ~
-        An instance of the specified reward manager class.
-
-                              *verl.workers.reward_manager.NaiveRewardManager*
-
-class verl.workers.reward_manager.NaiveRewardManager(tokenizer, num_examine,
-    compute_score=None, reward_fn_key='data_source',
-    compute_score_timeout=None)
+class
+verl.experimental.reward_loop.reward_manager.NaiveRewardManager(config,
+    tokenizer, compute_score, reward_router_address=None,
+    reward_model_tokenizer=None)
 
     The reward manager.
 
-                               *verl.workers.reward_manager.DAPORewardManager*
-class verl.workers.reward_manager.DAPORewardManager(tokenizer, num_examine,
-    compute_score=None, reward_fn_key='data_source', max_resp_len=None,
-    overlong_buffer_cfg=None)
+              *verl.experimental.reward_loop.reward_manager.DAPORewardManager*
 
-    The reward manager.
+class verl.experimental.reward_loop.reward_manager.DAPORewardManager(config,
+    tokenizer, compute_score, reward_router_address=None,
+    reward_model_tokenizer=None)
+
+    DAPO Reward Manager.
 
 ----------------------------------------------------------------------------
-Utilities                            *verl.utils.py_functional.append_to_dict*
+Utilities                       *verl.utils.misc.py_functional.append_to_dict*
 
 Last updated: 05/19/2025 (API docstrings are auto-generated).
 
 This section documents the utility functions and classes in the VERL
 library.
 
-PYTHON FUNCTIONAL UTILITIES        *api-utils-module-verl.utils.py_functional*
+PYTHON FUNCTIONAL UTILITIES   *api-utils-module-verl.utils.misc.py_functional*
 
 *api-utils-python-functional-utilities*
 
 Contain small python utility functions
 
-verl.utils.py_functional.append_to_dict(data: dict, new_data: dict, prefix:
-    str = '')
+verl.utils.misc.py_functional.append_to_dict(data: dict, new_data: dict,
+    prefix: str = '')
 
     Append values from new_data to lists in data.
 
@@ -526,16 +517,16 @@ verl.utils.py_functional.append_to_dict(data: dict, new_data: dict, prefix:
     Return type: ~
         None
 
-FILE SYSTEM UTILITIES                         *api-utils-module-verl.utils.fs*
+FILE SYSTEM UTILITIES                    *api-utils-module-verl.utils.misc.fs*
 
 *api-utils-file-system-utilities*
 
 File-system agnostic IO APIs
 
-                                                 *verl.utils.fs.copy_to_local*
-
-verl.utils.fs.copy_to_local(src: str, cache_dir=None, filelock='.file.lock',
-    verbose=False, always_recopy=False, use_shm: bool = False) → str
+                                            *verl.utils.misc.fs.copy_to_local*
+verl.utils.misc.fs.copy_to_local(src: str, cache_dir=None,
+    filelock='.file.lock', verbose=False, always_recopy=False, use_shm: bool =
+    False) → str
 
     Copy files/directories from HDFS to local cache with validation.
 
@@ -557,15 +548,15 @@ verl.utils.fs.copy_to_local(src: str, cache_dir=None, filelock='.file.lock',
     Return type: ~
         str
 
-TRACKING UTILITIES                      *api-utils-module-verl.utils.tracking*
+TRACKING UTILITIES               *api-utils-module-verl.utils.logger.tracking*
 
 *api-utils-tracking-utilities*
 
 A unified tracking interface that supports logging data to different backend
 
-                                                *verl.utils.tracking.Tracking*
+                                         *verl.utils.logger.tracking.Tracking*
 
-class verl.utils.tracking.Tracking(project_name, experiment_name,
+class verl.utils.logger.tracking.Tracking(project_name, experiment_name,
     default_backend: str | list[str] = 'console', config=None)
 
     A unified tracking interface for logging experiment data to multiple
@@ -575,26 +566,29 @@ class verl.utils.tracking.Tracking(project_name, experiment_name,
     parameters, and artifacts to various tracking backends including WandB,
     MLflow, SwanLab, TensorBoard, and console.
 
-    supported_backend *verl.utils.tracking.Tracking.supported_backend*
+    supported_backend
+    *verl.utils.logger.tracking.Tracking.supported_backend*
 
         List of supported tracking backends.
 
-    logger *verl.utils.tracking.Tracking.logger*
+    logger *verl.utils.logger.tracking.Tracking.logger*
 
         Dictionary of initialized logger instances for each backend.
 
     finish(exit_code: int = 0)
-    *verl.utils.tracking.Tracking.finish*
+    *verl.utils.logger.tracking.Tracking.finish*
 
         Flush and finalize every configured backend exactly once.
 
-METRICS UTILITIES                         *api-utils-module-verl.utils.metric*
+METRICS UTILITIES                  *api-utils-module-verl.utils.logger.metric*
 
 *api-utils-metrics-utilities*
 
-                                            *verl.utils.metric.reduce_metrics*
-verl.utils.metric.reduce_metrics(metrics: dict[str, Metric | list[Any]]) →
-    dict[str, Any]
+Metrics utils.
+
+                                     *verl.utils.logger.metric.reduce_metrics*
+verl.utils.logger.metric.reduce_metrics(metrics: dict[str, Metric |
+    list[Any]]) → dict[str, Any]
 
     Reduces a dictionary of metric lists by computing the mean, max, or min
     of each list. The reduce operation is determined by the key name: - If
@@ -622,35 +616,22 @@ verl.utils.metric.reduce_metrics(metrics: dict[str, Metric | list[Any]]) →
         {"loss": 2.0, "accuracy": 0.8, "max_reward": 8.0, "min_error": 0.05}
 <
 
-                   *api-utils-module-verl.utils.checkpoint.checkpoint_manager*
+                     *api-utils-module-verl.workers.engine.checkpoint_manager*
 CHECKPOINT MANAGEMENT
 
 *api-utils-checkpoint-management*
 
-              *verl.utils.checkpoint.checkpoint_manager.find_latest_ckpt_path*
+                *verl.workers.engine.checkpoint_manager.find_latest_ckpt_path*
 
-verl.utils.checkpoint.checkpoint_manager.find_latest_ckpt_path(path,
+verl.workers.engine.checkpoint_manager.find_latest_ckpt_path(path,
     directory_format='global_step_{}')
 
     Return the most recent checkpoint directory based on a tracker file.
 
-    Parameters: ~
-        - path (str) -- Base directory containing the checkpoint tracker.
-        - directory_format (str) -- Template for checkpoint subfolders with
-          one placeholder for the iteration number (default
-          “global_step_{}”).
-
-    Returns: ~
-        Full path to the latest checkpoint directory, or None if the tracker
-        or checkpoint folder is missing.
-
-    Return type: ~
-        str or None
-
-         *verl.utils.checkpoint.fsdp_checkpoint_manager.FSDPCheckpointManager*
+     *verl.workers.engine.fsdp.utils.checkpoint_manager.FSDPCheckpointManager*
 
 class
-verl.utils.checkpoint.fsdp_checkpoint_manager.FSDPCheckpointManager(model:
+verl.workers.engine.fsdp.utils.checkpoint_manager.FSDPCheckpointManager(model:
     FullyShardedDataParallel, optimizer: Optimizer | None = None, lr_scheduler:
     LRScheduler | None = None, processing_class: PythonBackend | ProcessorMixin
     = None, checkpoint_config: DictConfig = None, trust_remote_code: bool =
@@ -689,7 +670,7 @@ verl.utils.checkpoint.fsdp_checkpoint_manager.FSDPCheckpointManager(model:
 
     load_checkpoint(local_path: str, hdfs_path: str = None,
     del_local_after_load=False)
-    *verl.utils.checkpoint.fsdp_checkpoint_manager.FSDPCheckpointManager.load_checkpoint*
+    *verl.workers.engine.fsdp.utils.checkpoint_manager.FSDPCheckpointManager.load_checkpoint*
 
         Load an FSDP checkpoint for this rank.
 
@@ -703,7 +684,7 @@ verl.utils.checkpoint.fsdp_checkpoint_manager.FSDPCheckpointManager(model:
         - hdfs_path -- Unused (for API compatibility).
         - del_local_after_load -- Remove local files after loading.
 
-*verl.utils.checkpoint.fsdp_checkpoint_manager.FSDPCheckpointManager.save_checkpoint*
+*verl.workers.engine.fsdp.utils.checkpoint_manager.FSDPCheckpointManager.save_checkpoint*
 
 save_checkpoint(local_path: str, hdfs_path: str = None, global_step: int =
     0, max_ckpt_to_keep=None)
@@ -815,15 +796,16 @@ verl.utils.dataset.rl_dataset.collate_fn(data_list: list[dict]) → dict
         (batch_size, *dims) and non-tensor entries are converted to
         np.ndarray of dtype object with shape (batch_size,).
 
-TORCH FUNCTIONAL UTILITIES      *api-utils-module-verl.utils.torch_functional*
+                         *api-utils-module-verl.utils.tensor.torch_functional*
+TORCH FUNCTIONAL UTILITIES
 
 *api-utils-torch-functional-utilities*
 
 Contain small torch utilities
 
-               *verl.utils.torch_functional.get_constant_schedule_with_warmup*
+        *verl.utils.tensor.torch_functional.get_constant_schedule_with_warmup*
 
-verl.utils.torch_functional.get_constant_schedule_with_warmup(optimizer:
+verl.utils.tensor.torch_functional.get_constant_schedule_with_warmup(optimizer:
     Optimizer, num_warmup_steps: int, last_epoch: int = -1)
 
     Create a constant LR schedule with a linear warmup phase.
@@ -842,9 +824,9 @@ verl.utils.torch_functional.get_constant_schedule_with_warmup(optimizer:
     Return type: ~
         LambdaLR
 
-                            *verl.utils.torch_functional.logprobs_from_logits*
+                     *verl.utils.tensor.torch_functional.logprobs_from_logits*
 
-verl.utils.torch_functional.logprobs_from_logits(logits, labels,
+verl.utils.tensor.torch_functional.logprobs_from_logits(logits, labels,
     inplace_backward=True, batch_invariant=False, temperature=None)
 
     Compute per-token log-probabilities for the given labels.
@@ -865,9 +847,10 @@ verl.utils.torch_functional.logprobs_from_logits(logits, labels,
         - batch_invariant (bool) -- If True, compute the log-probabilities
           the way the vLLM sampler reports them: fp32 logits divided by the
           fp32 per-row `temperature` (unscaled when `None` or below 1e-5),
-          fp32 log_softmax over the full vocabulary, then gather. Returns
-          float32 regardless of the logits dtype, and `inplace_backward` is
-          unused.
+          fp32 log_softmax over the full vocabulary, then gather. On a GPU
+          the temperature and log-prob kernels of vLLM's V2 sampler, the
+          only sampler since vLLM 0.34, compute them. Returns float32
+          regardless of the logits dtype, and `inplace_backward` is unused.
         - temperature (Tensor, optional) -- Per-row temperature for the
           `batch_invariant` path, which takes unscaled logits. The other
           paths expect logits that are already scaled.
@@ -878,9 +861,9 @@ verl.utils.torch_functional.logprobs_from_logits(logits, labels,
     Return type: ~
         Tensor
 
-                                     *verl.utils.torch_functional.masked_mean*
+                              *verl.utils.tensor.torch_functional.masked_mean*
 
-verl.utils.torch_functional.masked_mean(values, mask, axis=None)
+verl.utils.tensor.torch_functional.masked_mean(values, mask, axis=None)
 
     Compute the mean of values over elements selected by mask.
 
@@ -897,9 +880,9 @@ verl.utils.torch_functional.masked_mean(values, mask, axis=None)
     Return type: ~
         Tensor
 
-                                   *verl.utils.torch_functional.masked_whiten*
-
-verl.utils.torch_functional.masked_whiten(values, mask, shift_mean=True)
+                            *verl.utils.tensor.torch_functional.masked_whiten*
+verl.utils.tensor.torch_functional.masked_whiten(values, mask,
+    shift_mean=True)
 
     Whiten values by normalizing with mean and variance computed over mask.
 
@@ -916,13 +899,14 @@ verl.utils.torch_functional.masked_whiten(values, mask, shift_mean=True)
     Return type: ~
         torch.Tensor
 
-SEQUENCE LENGTH BALANCING       *api-utils-module-verl.utils.seqlen_balancing*
+                         *api-utils-module-verl.utils.tensor.seqlen_balancing*
+SEQUENCE LENGTH BALANCING
 
 *api-utils-sequence-length-balancing*
 
-                                 *verl.utils.seqlen_balancing.get_reverse_idx*
+                          *verl.utils.tensor.seqlen_balancing.get_reverse_idx*
 
-verl.utils.seqlen_balancing.get_reverse_idx(idx_map)
+verl.utils.tensor.seqlen_balancing.get_reverse_idx(idx_map)
 
     Build the inverse of an index mapping.
 
@@ -935,12 +919,13 @@ verl.utils.seqlen_balancing.get_reverse_idx(idx_map)
     Return type: ~
         List[int]
 
-                         *verl.utils.seqlen_balancing.rearrange_micro_batches*
+                  *verl.utils.tensor.seqlen_balancing.rearrange_micro_batches*
 
-verl.utils.seqlen_balancing.rearrange_micro_batches(batch, max_token_len,
-    dp_group=None, num_batches_divided_by=None, same_micro_num_in_dp=True,
-    min_num_micro_batch=None, use_dynamic_bsz_balance=True,
-    force_group_size=1)
+verl.utils.tensor.seqlen_balancing.rearrange_micro_batches(batch,
+    max_token_len, dp_group=None, num_batches_divided_by=None,
+    same_micro_num_in_dp=True, min_num_micro_batch=None,
+    use_dynamic_bsz_balance=True, force_group_size=1,
+    sequence_length_alignment=1, batch_length_alignment=1)
 
     Split a batch into micro-batches by total token count, with optional DP
     sync and padding.
@@ -961,6 +946,10 @@ verl.utils.seqlen_balancing.rearrange_micro_batches(batch, max_token_len,
           computational workload between micro-batches
         - force_group_size (int, optional) -- force consecutive samples to
           be in the same micro-batch (for RM training).
+        - sequence_length_alignment (int) -- Round each sample's token cost
+          up to this multiple.
+        - batch_length_alignment (int) -- Reserve room for rounding the
+          packed micro-batch to this multiple.
 
     Returns: ~
         the micro-batches. List[List[int]]: index lists mapping each
@@ -969,7 +958,7 @@ verl.utils.seqlen_balancing.rearrange_micro_batches(batch, max_token_len,
     Return type: ~
         List[TensorDict]
 
-ULYSSES UTILITIES                        *api-utils-module-verl.utils.ulysses*
+ULYSSES UTILITIES    *api-utils-module-verl.workers.engine.fsdp.utils.ulysses*
 
 *api-utils-ulysses-utilities*
 
@@ -977,11 +966,11 @@ Utilities for DeepSpeed Ulysses Sequence Parallelism. DeepSpeed Ulysses
 Paper: https://arxiv.org/abs/2309.14509 Inspired from:
 https://github.com/deepspeedai/DeepSpeed/blob/master/deepspeed/sequence/layer.py
 
-                                 *verl.utils.ulysses.gather_outputs_and_unpad*
+             *verl.workers.engine.fsdp.utils.ulysses.gather_outputs_and_unpad*
 
-verl.utils.ulysses.gather_outputs_and_unpad(x: Tensor, gather_dim: int,
-    unpad_dim: int = None, padding_size: int = 0, grad_scaler: bool = True,
-    group: ProcessGroup | None = None)
+verl.workers.engine.fsdp.utils.ulysses.gather_outputs_and_unpad(x: Tensor,
+    gather_dim: int, unpad_dim: int = None, padding_size: int = 0,
+    grad_scaler: bool = True, group: ProcessGroup | None = None)
 
     Gather a tensor across a process group and optionally unpad its padded
     elements.
@@ -1005,10 +994,10 @@ verl.utils.ulysses.gather_outputs_and_unpad(x: Tensor, gather_dim: int,
     Return type: ~
         Tensor
 
-                             *verl.utils.ulysses.ulysses_pad_and_slice_inputs*
+         *verl.workers.engine.fsdp.utils.ulysses.ulysses_pad_and_slice_inputs*
 
-verl.utils.ulysses.ulysses_pad_and_slice_inputs(input_ids_rmpad: Tensor,
-    position_ids_rmpad: Tensor | None = None, sp_size: int = 1,
+verl.workers.engine.fsdp.utils.ulysses.ulysses_pad_and_slice_inputs(input_ids_rmpad:
+    Tensor, position_ids_rmpad: Tensor | None = None, sp_size: int = 1,
     skip_position_ids_rmpad: bool = False, pad_value=0)
 
     Pad and slice input_ids to be divisible by sp_size Pad position_ids to
@@ -1033,13 +1022,14 @@ verl.utils.ulysses.ulysses_pad_and_slice_inputs(input_ids_rmpad: Tensor,
     Return type: ~
         torch.Tensor
 
-FSDP UTILITIES                        *api-utils-module-verl.utils.fsdp_utils*
+FSDP UTILITIES    *api-utils-module-verl.workers.engine.fsdp.utils.fsdp_utils*
 
 *api-utils-fsdp-utilities*
 
-                                  *verl.utils.fsdp_utils.get_fsdp_wrap_policy*
-verl.utils.fsdp_utils.get_fsdp_wrap_policy(module, config=None,
-    is_lora=False)
+              *verl.workers.engine.fsdp.utils.fsdp_utils.get_fsdp_wrap_policy*
+
+verl.workers.engine.fsdp.utils.fsdp_utils.get_fsdp_wrap_policy(module,
+    config=None, is_lora=False)
 
     Get FSDP wrap policy for the module.
 

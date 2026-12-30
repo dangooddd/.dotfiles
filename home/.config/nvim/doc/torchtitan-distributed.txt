@@ -1,0 +1,1910 @@
+*torchtitan-distributed.txt*	TorchTitan documentation: distributed
+Version 23b730648d70 — https://github.com/pytorch/torchtitan
+
+==============================================================================
+DISTRIBUTED                                   *torchtitan-section-distributed*
+
+
+----------------------------------------------------------------------------
+Accelerator graphs                  *torchtitan-distributed-accelerator_graph*
+
+Accelerator graph capture is optional. An accelerator graph records GPU work
+once and replays it with fixed tensor addresses. Tensor input values can
+change between replays. Input shapes and structure must stay fixed.
+
+Capture runs the Python function and records its GPU work. It does not
+execute that GPU work. The wrapper immediately replays the graph once. A
+call that captures therefore counts as one real run. Replay does not call
+the Python function again.
+
+Before capture, TorchTitan runs the work without a graph to initialize its
+state. These are warmup calls. Each warmup call is a real run. Its results
+and state changes are kept. This document uses "eager" for execution without
+an accelerator graph and "eval" for validation. A training step is one
+optimizer update.
+
+CONFIGURATION         *torchtitan-distributed-accelerator_graph-configuration*
+
+A microbatch group is one local forward/backward call without pipeline
+parallelism (PP), or one PP schedule call with its microbatches. All groups
+in a training step contribute to the same optimizer update.
+
+Training capture requires `training.disable_accelerator_graphs=False`.
+
+Setting                             Captured work
+----------------------------------  ------------------------------------------
+training.accelerator_graph_per_     Forward and backward for all microbatch
+microbatch_group=False              groups in one optimizer update
+training.accelerator_graph_per_     Forward and backward for one microbatch
+microbatch_group=True               group, replayed for each group
+optim.enable_accelerator_graph=     Gradient clipping, finite checks, and
+True                                optimizer update
+training.disable_accelerator_       One validation microbatch group, if
+graphs=False                        validation is configured
+
+An eval microbatch group contains one microbatch without PP. With PP, it
+contains the microbatches for one eval schedule call. A full validation pass
+runs the configured number of groups and reports one validation loss.
+
+With `accelerator_graph_per_microbatch_group=False`, one graph captures all
+microbatch groups. Each replay runs all groups for one update. The number of
+groups and their input structure must stay fixed across updates.
+
+With `accelerator_graph_per_microbatch_group=True`, one graph captures one
+microbatch group. Each group replays that graph. Groups must have the same
+input structure, tensor shapes, dtypes, devices, and set of parameters
+receiving gradients. The number of groups can change between updates. Each
+group reduces gradients separately. With hybrid sharded data parallelism
+(HSDP), this can change results because eager accumulation reduces replicas
+once per update.
+
+Training and validation use the same capture flag. Disabling training
+capture also disables validation capture. Optimizer capture requires
+training capture to be enabled. Learning rate scheduling and exponential
+moving average (EMA) updates run outside the optimizer graph. Optimizer
+capture uses tensor learning rates so each replay reads the current learning
+rate.
+
+Capture requires NVIDIA CUDA. During capture, the CPU cannot wait for GPU
+results, even at fixed points. This includes `.item()` and
+`torch.cuda.synchronize()`. CPU waits must run outside capture. GPU stream
+waits are allowed under CUDA capture rules. DistMoE supports expert
+parallelism (EP) capture. PP requires a schedule that supports the requested
+training or eval work. FluxValidator, GraphTrainer, and TorchFT keep
+validation eager and warn when training capture is enabled.
+
+      *torchtitan-accelerator_graph-shared-pool-and-capture-order*
+SHARED POOL AND CAPTURE ORDER
+
+`AcceleratorGraphManager` owns one memory pool, one capture stream, and the
+graph wrappers. The module exposes one instance,
+`accelerator_graph_manager`. Training, optimizer, and validation graphs
+share its pool. They run one at a time.
+
+During capture, the allocator can reuse storage after its tensor is
+released. This includes temporary tensors from another graph in the pool.
+Storage still held by a live tensor is not available for a capture
+allocation.
+
+`AcceleratorGraphWrapper` handles warmup, capture, and replay. Training and
+optimizer wrappers each use two eager warmup calls. The first initializes
+state, such as optimizer tensors. The second runs with that state in place.
+This is TorchTitan's warmup policy, not a requirement that accelerator
+graphs always need two warmup calls.
+
+The eval wrapper uses one eager warmup call. Eval has a separate forward
+path: models use eval mode, autograd is disabled, and PP runs without
+backward. Training warmup does not warm this path. The full first validation
+pass stays eager, even if it contains several groups.
+
+When eval capture is enabled, validation blocks first capture for all
+wrappers. Their warmup calls still run on the shared stream. Validation runs
+after each training update until eval captures. Each call runs one full
+validation pass.
+
+The first pass warms eval. A later pass allows capture once all registered
+wrappers have finished warmup. Its first group captures and replays eval.
+The remaining groups replay that graph. Training and optimizer can capture
+on their next calls. Later validation follows its configured frequency.
+
+With one training wrapper call per update and optimizer capture enabled:
+
+>text
+    Step 1: Training warmup 1 -> optimizer warmup 1 -> eager eval
+    Step 2: Training warmup 2 -> optimizer warmup 2 -> eval capture/replay
+    Step 3: Training capture/replay -> optimizer capture/replay -> eval if due
+<
+
+Warmup counts wrapper calls, not training steps. With capture per microbatch
+group, several training warmup calls can occur in one update. The capture
+gate keeps later groups eager until eval captures. Wrappers register on
+their first call. `all_wrappers_warmed_up` checks those registered wrappers.
+`capture_allowed` controls capture of wrappers that do not have a graph. It
+does not block replay of existing graphs.
+
+The first process-local validation pass stays eager on resumed runs too. A
+run that ends before capture still reports its validation results. With
+training capture disabled, validation follows its configured schedule.
+
+Each validation pass builds its own loader. No warmup result is discarded.
+RNG state and model buffers are not restored. Startup validation can change
+later training results if eval uses RNG or changes model buffers. Numerical
+comparisons must use the same validation schedule.
+
+Before returning, eval releases model outputs and tensors saved by the PP
+schedule. It also finishes fully sharded data parallel (FSDP) cleanup. The
+wrapper keeps only the loss result.
+
+PP schedules rebuild metadata when switching between eval and training.
+`prepare_pipeline_schedule_for_accelerator_graph()` prepares metadata for
+the requested mode. It can exchange metadata with other ranks and cannot run
+inside capture. A wrapper's `prepare_for_capture` callback runs this setup
+once on the shared stream, outside capture. Warmup uses the eager schedule's
+own initialization.
+
+With training capture enabled, capturing eval before training warmup ends
+can raise peak memory. The graph pool stays reserved while eager training
+allocates from the normal pool. Waiting until warmup finishes avoids this
+overlap during training warmup. The shared stream also avoids separate eager
+caches for training and eval.
+
+Each capture starts with `torch.cuda.graph` (or `torch.accelerator.Graph`),
+which synchronizes the device and calls `empty_cache()`. This releases
+unused normal cache. It cannot release storage held by live tensors or live
+graph pools. Replay does not call it.
+
+*torchtitan-use-with-and-without-_acceleratorgraphgradientstate*
+MEMORY USE WITH AND WITHOUT `_AcceleratorGraphGradientState`
+
+The figures show possible reuse of one GPU address range in the shared pool.
+Each row shows when its tensor values are needed. They do not show total
+memory use or promise that every temporary tensor shares gradient storage.
+
+"Temporary" means a tensor that is released before the next use of that
+address range. Activations needed by backward must stay live until backward
+consumes them. Parameters and optimizer state also stay live. The optimizer
+updates their values, but temporary tensors cannot use their storage.
+
+The figures use one forward/backward call. With several microbatch groups or
+interleaved PP calls, gradients from earlier backward calls must stay intact
+during later forward calls.
+
+*torchtitan-without-_acceleratorgraphgradientstate*
+Without `_AcceleratorGraphGradientState`
+
+`zero_grad(set_to_none=False)` keeps the gradient buffers allocated during
+eager warmup. These buffers are outside the graph pool. They stay allocated
+through forward, backward, optimizer, and eval. The graph allocator cannot
+reuse their storage. Eval and training can still share temporary storage
+inside the graph pool:
+
+>text
+    Capture phase       eval            forward         backward        optimizer
+    Eager grad storage  [======================================================] ...
+    Eval temporary      [==========]
+    Forward temporary                   [==========]
+    Backward temporary                                  [==========]
+    Shared range        [eval temp]     [forward temp]  [backward temp]
+<
+
+Replay keeps the eager gradient buffer separate from temporary storage:
+
+>text
+    Replay phase        forward         backward        optimizer       eval
+    Eager grad storage  [======================================================] ...
+    Gradient values                     [========================]
+    Forward temporary   [==========]
+    Backward temporary                  [==========]
+    Eval temporary                                                      [==========]
+    Shared range        [forward temp]  [backward temp]                  [eval temp]
+<
+
+Capture per microbatch group uses this approach. It clears gradients with
+`set_to_none=False` once per update and accumulates them across group
+replays.
+
+Using `set_to_none=True` without saving and restoring gradient references
+fails. Replay does not repeat autograd's assignment to `param.grad`. After
+that reference is cleared, the optimizer sees `param.grad is None` and skips
+the parameter update.
+
+*torchtitan-accelerator_graph-with-_acceleratorgraphgradientstate*
+With `_AcceleratorGraphGradientState`
+
+Capturing all microbatch groups together uses
+`_AcceleratorGraphGradientState` to save and restore gradient references.
+Before training capture, `zero_grad(set_to_none=True)` releases eager
+gradient buffers. Parameter gradients are absent when the first forward
+starts. Autograd creates them during backward inside the graph pool. It can
+use storage released by forward tensors.
+
+Eval capture runs first and releases its temporary tensors before training
+capture. This lets the same address range serve eval, forward, and
+gradients:
+
+>text
+    Capture phase       eval            forward         backward        optimizer
+    Eval temporary      [==========]
+    Forward temporary                   [==========]
+    Gradient values                                     [======================]
+    Shared range        [eval temp]     [forward temp]  [gradient               ]
+<
+
+After capture, the state keeps references to the gradient tensors. Before
+each training replay, `zero_grad(set_to_none=True)` clears `param.grad`. The
+saved references keep the storage alive. Replay writes fresh gradients at
+the captured addresses. The state then restores `param.grad` so the
+optimizer can read them.
+
+Capture chose addresses for forward temporary tensors before allocating
+gradients. Replay uses those addresses without asking the allocator for new
+storage. Forward kernels can write temporary data to saved gradient storage
+when gradient values are not needed. Eval can also write to it after the
+optimizer reads the gradients because eval was captured first:
+
+>text
+    Replay phase        forward         backward        optimizer       eval           next forward
+    Gradient values                     [========================]
+    Forward temporary   [==========]                                                   [==========]
+    Eval temporary                                                      [==========]
+    Shared range        [forward temp]  [gradient               ]       [eval temp]    [forward temp]
+<
+
+The gradient tensors still exist outside the "Gradient values" interval. The
+next backward writes fresh gradients. Eval must not run between backward and
+the optimizer update. It must not overlap training or optimizer GPU work.
+
+Forward and eval can share temporary storage. They use separate graphs. The
+training graph contains backward work as well as forward work. Eval uses
+eval mode and disables autograd. PP and FSDP can also use different
+communication.
+
+            *torchtitan-distributed-accelerator_graph-why-eval-captures-first*
+Why eval captures first
+
+CUDA allows eval capture after training and optimizer capture. That order
+can use more memory with `_AcceleratorGraphGradientState`. The state holds
+gradient tensors until teardown. Clearing `param.grad` or finishing the
+optimizer update does not release the saved references. A later eval capture
+cannot allocate tensors in that live storage. Other released training
+storage remains available.
+
+When eval captures first, it releases its temporary tensors before training
+capture allocates gradients. The allocator can assign the same storage to
+those gradients. During replay, eval and forward use their recorded
+addresses. They can write to that storage when gradient values are not
+needed.
+
+         *torchtitan-distributed-accelerator_graph-inputs-outputs-and-cleanup*
+INPUTS, OUTPUTS, AND CLEANUP
+
+`post_validate_fsdp_for_accelerator_graph()` finishes pending grouped
+forwards and reshards full parameters so later capture can reuse their
+storage. With chunked loss, the model skips `lm_head`, then the loss calls
+it outside the root forward. The FSDP group containing `norm` and `lm_head`
+can still have `norm` pending. Validation has no backward callback to clear
+that state. Eager and captured validation use the same cleanup.
+
+Before replay, the wrapper copies tensor input values into the buffers used
+for capture. Inputs marked as static are not copied. Their addresses must
+stay fixed. Non-tensor input values and tensor shapes, dtypes, and devices
+must also stay fixed. `AcceleratorGraphInputSpec` exposes tensors stored in
+`BlockMask` so replay can update them.
+
+Graph outputs point into storage owned by the graph. Read or clone results
+before a later replay can overwrite them. Another graph sharing the pool may
+also overwrite that storage.
+
+`accelerator_graph_teardown()` destroys all registered graphs and clears
+saved inputs, outputs, and gradient references. `TrainingEngine.close()`
+finishes pending work before teardown. Gradient storage remains live until
+those references are released.
+
+For memory checks, compare peak allocated memory, peak reserved memory, and
+shared-pool size. Reserved memory includes unused cache. Check warmup as
+well as replay. CUDA and communication libraries also use device memory
+outside the PyTorch allocator.
+
+----------------------------------------------------------------------------
+                                     *torchtitan-distributed-activation_remat*
+`torch_remat` activation rematerialization
+
+Activation rematerialization (remat), also known as activation
+checkpointing, trades compute for memory: a transformer block keeps only
+some activations from its forward and recomputes the rest during backward.
+TorchTitan's remat policies use `torch_remat` to checkpoint each transformer
+block. Operations outside saved regions are recomputed during backward.
+
+MOTIVATION                *torchtitan-distributed-activation_remat-motivation*
+
+Model code identifies semantic compute and communication regions, while the
+remat policy chooses which region outputs to retain.
+
+This requires small, explicit annotations in model code. In return, the
+policy surface is visible next to the operations it controls, and
+configurations refer to stable model concepts such as attention projections
+instead of individual ATen operators.
+
+The policies are configs, set as the trainer's `activation_remat` field, and
+applied to every transformer block with `config.apply(model)`:
+
+- `ActivationRematConfig` saves the regions matching `save_regions`, except
+  those matching `recompute_regions`, and recomputes everything else.
+- `FullActivationRematConfig` is a fixed policy with `save_regions=[]`. It
+  recomputes every block operation except the regions model code always
+  retains with `recompute=False`, such as routing decisions and trailing
+  adds.
+- `DefaultActivationRematConfig` is the trainer's default policy:
+  `save_regions=["*"]` and `recompute_regions=["*routed_experts.w13.*"]`.
+  Its regions may change as measurements improve; use
+  `ActivationRematConfig` with explicit regions for a fixed policy. It
+  retains every model-declared region except the routed-expert `w13` grouped
+  projection, and recomputes operations outside those regions. Routed-expert
+  grouped matmul activations scale with top-k and dominate MoE activation
+  memory. `w2` stays saved: its saved input is the activation output, which
+  replay rebuilds anyway, so recomputing it would cost time without freeing
+  memory. EP token-dispatcher communication regions stay retained, as the
+  former policy saved all-to-all outputs. A model that declares no regions
+  gets full recomputation under this policy.
+
+The former operator-level SelectiveAC policy and its
+`force_recompute_mm_shapes_by_fqns` option have been removed. Use
+`ActivationRematConfig` when a policy needs finer control than the fixed
+policies.
+
+           *torchtitan-distributed-activation_remat-configuring-saved-regions*
+CONFIGURING SAVED REGIONS
+
+`ActivationRematConfig.save_regions` contains shell-style patterns relative
+to a transformer block. For example:
+
+>python
+    ActivationRematConfig(
+        save_regions=[
+            "attention.qkv_linear.wqkv.linear",
+            "attention.wo.linear",
+        ]
+    )
+<
+
+`ActivationRematConfig.recompute_regions` uses the same pattern syntax and
+wins over `save_regions`. Starting from no AC, save everything and list the
+few regions to recompute until the model fits its memory budget:
+
+>python
+    ActivationRematConfig(
+        save_regions=["*"],
+        recompute_regions=["moe.routed_experts.w13.grouped_mm"],
+    )
+<
+
+Wildcards such as `attention.*` are supported. Unmatched patterns are
+currently ignored; validation must eventually account for regions across all
+pipeline stages.
+
+                  *torchtitan-distributed-activation_remat-per-block-policies*
+Per-block policies
+
+The policy applies to every transformer block unless `block_overrides`
+changes it for selected blocks. A uniform policy pays the same price in
+every block: if recomputing one expensive region in two blocks is enough to
+fit, the uniform choice is to recompute it in all of them. An override names
+blocks and replaces any of `save_regions`, `recompute_regions`,
+`offload_block_input`, `offload_regions` and `quantization` for them; a
+field it leaves `None` keeps the base value:
+
+>python
+    ActivationRematConfig(
+        save_regions=["*"],
+        block_overrides=[
+            # Recompute the attention core only in the first two blocks.
+            BlockRematOverride(
+                blocks=["layers.0", "layers.1"],
+                recompute_regions=["attention.inner_attention"],
+            ),
+        ],
+    )
+<
+
+Block names are exact FQNs in the original model, `<container fqn>.<id>`:
+`layers.<id>` for decoder blocks, `mtp_layers.<id>` for multi-token
+prediction blocks and `<encoder>.layers.<id>` (e.g.
+`vision_encoder.layers.3`) for encoder blocks. Each model lists its block
+containers in `BaseModel._remat_block_container_fqns`, and `parallelize`
+passes them to `apply(model, block_container_fqns=...)`. Pipeline splitting
+keeps original layer ids, so an override follows its block to whichever
+stage holds it. Empty overrides and a block named by two overrides raise at
+config time; a name the model lacks is not detected, since each pipeline
+stage holds only some blocks. Within a block's result, `recompute_regions`
+still wins over `save_regions`, so an override that sets only `save_regions`
+cannot retain a region the base recomputes; override `recompute_regions`
+too. The fixed presets accept overrides that set only the offload and
+quantization fields; use `ActivationRematConfig` to change what they retain.
+
+                  *torchtitan-distributed-activation_remat-saved-tensor-hooks*
+SAVED-TENSOR HOOKS
+
+A checkpointed block keeps a few tensors alive from its forward to its
+backward: its inputs, which recompute replays from, and the tensors its save
+regions keep. torch_remat's saved-tensor hooks see exactly those: `pack`
+replaces each with a payload and `unpack` rebuilds it when recompute or
+backward needs it. Inside `pack`,
+`torch_remat.current_saved_tensor_info().kind` says why a tensor is
+retained: `CHECKPOINT_INPUT` for a block input, `SAVE_OUTPUT` and `BACKWARD`
+for tensors kept by save regions. `pack` runs at block entry, before the
+forward reads its inputs, so it must not free or overwrite their storage;
+unpacks need not run in reverse pack order; and torch_remat rejects the
+hooks when the checkpoint runs under `torch.compile`. See torch_remat's
+offloading guide
+https://github.com/meta-pytorch/remat/blob/main/docs/offloading.md.
+
+TorchTitan uses them for CPU offloading and quantized storage, driven by the
+remat policy: `offload_block_input` and `offload_regions` choose which
+retained tensors go to CPU, `quantization` which are stored quantized, and
+`apply` then installs the activation store, which runs the copies overlapped
+with compute. See ACTIVATION_STORE.md
+|torchtitan-distributed-activation_store|.
+
+     *torchtitan-activation_remat-diagnosing-the-effective-policy*
+DIAGNOSING THE EFFECTIVE POLICY
+
+After applying a remat policy, use `torch_remat`'s trace collector around
+the forward that you want to inspect:
+
+>python
+    import torch_remat as remat
+
+    with remat.collect_trace() as trace:
+        output = model(inputs, **model_kwargs)
+
+    print(trace.format())
+<
+
+For example, a trace may look like:
+
+>text
+    torch_remat trace
+    attention.qkv_linear.wqkv.tp_gather: recompute
+    attention.qkv_linear.wqkv.linear: save
+    attention.inner_attention: recompute
+    attention.wo.linear: save
+    attention.wo.tp_reduce: save
+    feed_forward.w13.tp_gather: recompute
+    feed_forward.w13.linear: recompute
+    feed_forward.w2.linear: save
+    feed_forward.w2.tp_reduce: save
+<
+
+The trace lists the regions actually exercised, in execution order, and
+whether each region was saved or recomputed. A full-model forward may
+contain repeated region names from different transformer blocks. This
+diagnostic is explicitly controlled by the caller, so it can be scoped to
+the model input, batch, or block under investigation without changing the
+training config.
+
+        *torchtitan-distributed-activation_remat-adding-regions-to-model-code*
+ADDING REGIONS TO MODEL CODE
+
+Model code defines a region at the operation being controlled:
+
+>python
+    out = remat.region(
+        self.inner_attention,
+        self.remat_region_name("inner_attention"),
+        recompute=self.remat_should_recompute("inner_attention"),
+    )(q, k, v)
+<
+
+The remat policy configures each module with its name relative to the
+transformer block and its save patterns. The helpers above therefore resolve
+`inner_attention` to a qualified name such as `attention.inner_attention`
+and select whether it is saved or recomputed. Without an enclosing
+`remat.checkpoint`, `remat.region` does not change execution.
+
+Every `Linear` declares its own regions, so model code calls it directly:
+
+- `<fqn>.linear` is the local projection. It covers every `Linear` subclass,
+  including quantized and LoRA linears, which override only the local
+  compute. LoRA adapters run inside the base projection's region rather than
+  declaring their own, since a region nested in a saved region cannot be
+  recomputed.
+- `GroupedLinear` declares `<fqn>.grouped_mm` around its grouped matmul the
+  same way, e.g. `moe.routed_experts.w13.grouped_mm`.
+- `ColumnParallelLinear` adds `<fqn>.tp_gather` before the projection: an
+  input all-gather under sequence parallelism, and otherwise a forward no-op
+  whose backward all-reduces. Saving the projection while recomputing the
+  gather keeps only the sequence shard: backward replays the all-gather for
+  the weight gradient instead of retaining the gathered input.
+- `RowParallelLinear` adds `<fqn>.tp_reduce` after the projection,
+  controlled separately. Saving `linear` while recomputing `tp_reduce` keeps
+  the TP-times larger partial output for the replayed reduction; saving both
+  avoids it.
+
+For example, the fused attention projection is
+`attention.qkv_linear.wqkv.linear`. Do not wrap a `Linear` call in another
+region: a saved outer region cannot contain a recomputed inner region.
+
+When several plain `Linear` projections share one TP input, the module
+gathers it once at their common boundary with
+`maybe_gather_tp_input(self, x)`, which declares `<module fqn>.tp_gather`
+with the same semantics as the `ColumnParallelLinear` gather. Every
+attention module wraps its kernel in `<module fqn>.inner_attention`.
+
+*torchtitan-activation_remat-declaring-recomputation-dependencies*
+DECLARING RECOMPUTATION DEPENDENCIES
+
+During the original forward, `torch_remat` determines whether an output from
+a saved region will be needed during recomputation. It can infer this
+dependency when the output is consumed by an explicit
+`remat.region(..., recompute=True)`.
+
+If the consumer is not inside such a region, call
+`remat.recompute_needs_tensor(...)` immediately before the output is
+consumed:
+
+>python
+    gate_up = self.w13(x)  # declares feed_forward.w13.linear
+    gate, up = gate_up.unbind(-2)
+    remat.recompute_needs_tensor(gate, up)
+    hidden = F.silu(gate) * up
+<
+
+Without this marker, a tensor required by ordinary recomputed operations may
+not be retained. Place the marker on the consumer side, immediately before
+the bare operation that reads the tensor, rather than immediately after the
+region that produced it. This ensures the output is retained only when that
+consumer actually runs. Views may be passed because `torch_remat` resolves
+them to their producing region by storage. View operations themselves
+(`view`, `unbind`, `split`, `transpose`, a `contiguous` or `reshape` that
+does not copy) need no marker, even on a saved region's output: replaying a
+view is metadata-only.
+
+When one bare operation consumes multiple region outputs, pass all of them
+to one call, as in the example above. Keep separate calls for separate
+consumers. Do not add a marker when the output is consumed only by another
+`remat.region`; that dependency is inferred automatically.
+
+The marker can be omitted when a region's output is returned directly from
+the checkpointed transformer block and no operation inside the block reads
+its data. Being the last region in a submodule is not sufficient: for
+example, an attention output may still be consumed by a residual addition in
+the enclosing transformer block. If the consumer lives outside the helper
+that owns the region, place the marker as close to that call-site consumer
+as the module boundary permits.
+
+Trailing adds          *torchtitan-distributed-activation_remat-trailing-adds*
+
+`torch.utils.checkpoint` stops replay once every tensor saved under the
+checkpoint has been recomputed, so it never reruns trailing operations that
+save nothing, such as the residual add at the end of a block.
+`remat.checkpoint` replays the whole block, so a bare trailing add would
+need a marker that keeps its inputs (e.g. the MoE combine output) alive from
+the forward until replay. Instead, the end-of-block residual add
+(`ffn_residual`) and the shared-expert add (`moe.shared_add`) are fixed
+`recompute=False` regions: they save nothing for backward, so a saved add
+keeps nothing resident, its inputs need no marker, and replay skips it. Only
+the adds are wrapped; a trailing norm, such as Muse Glimmer's post-norm,
+stays a bare operation with a marker on its input.
+
+RANDOM STATE            *torchtitan-distributed-activation_remat-random-state*
+
+All policies require `preserve_rng_state=False`. Random state that can
+advance inside a saved region must instead be managed with an explicit
+`torch_remat.RecomputeStateHook`.
+
+DETERMINISM CHECK  *torchtitan-distributed-activation_remat-determinism-check*
+
+`determinism_check` selects how recomputed tensors are checked against the
+original forward; see the PyTorch checkpoint documentation
+https://docs.pytorch.org/docs/stable/checkpoint.html. The policies do not
+support `debug=True`; use the trace collector described in
+|torchtitan-activation_remat-diagnosing-the-effective-policy| to
+inspect which regions are saved or recomputed.
+
+                *torchtitan-distributed-activation_remat-forward-side-effects*
+FORWARD SIDE EFFECTS
+
+State accumulated for logging or optimizer-step updates must advance only on
+the original forward. The always-retained MoE `routing_decision` region owns
+expert selection and quantile-histogram observation, while token-count
+accumulation explicitly ignores checkpoint replay. Both reuse the routing
+map built for dispatch and auxiliary loss. Kimi K2.7 QK-clipping statistics
+also ignore replay. Auxiliary-loss accumulation uses an always-retained
+region.
+
+The currently supported transformer blocks do not advance RNG state inside
+their forwards, so they do not require a `RecomputeStateHook`. Any future
+dropout, stochastic rounding counter, or other external RNG state must add a
+hook before it can be used safely with these policies.
+
+           *torchtitan-distributed-activation_remat-saving-expensive-moe-work*
+SAVING EXPENSIVE MOE WORK
+
+Avoiding replay of expensive MoE work requires retaining both its compute
+and communication regions:
+
+- Routed-expert `w13` and `w2` grouped projections (`w13.grouped_mm`,
+  `w2.grouped_mm`).
+- With the all-to-all dispatcher (EP > 1), `dispatch` and `combine` are
+  separate regions. `dispatch` sorts tokens by expert, exchanges counts,
+  copies the splits to the host, exchanges tokens and groups the received
+  rows by expert. `combine` reverses the grouping and returns the rows to
+  their source ranks. It then gathers each token's rows in router order and
+  sums the score-weighted outputs in FP32 before casting to the input dtype.
+- For DeepEP and HybridEP, `ep_communication` controls replay of
+  `ep_communication.dispatch` only. Both dispatchers always save
+  `ep_communication.combine`, including local unpermutation. Backward reuses
+  the forward dispatch handle. To preserve token order during replay, DeepEP
+  uses a deterministic buffer that sorts each dispatch. HybridEP derives
+  token positions from prefix scans. See router-score absorption
+  |torchtitan-moe-router_score_absorption-checkpoint-dependencies|
+  for W2 replay conditions.
+- Shared-expert linear regions. The shared `w2.tp_reduce` region is the
+  `Partial -> Shard(0)` reduce-scatter when sequence parallelism is enabled;
+  save it together with `w2.linear`.
+- `tp_output_reduction`, which controls the final TP all-reduce when
+  sequence parallelism is disabled. In batch-invariant mode with shared
+  experts, the routed output has its own TP all-reduce,
+  `tp_routed_reduction`.
+
+For a common MoE module named `moe`, the corresponding policy is:
+
+>python
+    ActivationRematConfig(
+        save_regions=[
+            "moe.routed_experts.w13.grouped_mm",
+            "moe.routed_experts.w2.grouped_mm",
+            "moe.routed_experts.token_dispatcher.dispatch",
+            "moe.routed_experts.token_dispatcher.combine",
+            "moe.shared_experts.*",
+            "moe.tp_output_reduction",
+            "moe.tp_routed_reduction",
+        ]
+    )
+<
+
+Without EP, local dispatch and the same FP32 weighted sum run outside the
+saved regions. Checkpoint replay recomputes them. Routing decisions are
+retained separately to keep expert selection identical during replay.
+
+----------------------------------------------------------------------------
+Activation store                     *torchtitan-distributed-activation_store*
+
+`ActivationStore` (`activation_store.py`) keeps the activations remat
+retains for backward: on GPU or CPU, in their dtype or quantized. Activation
+offloading lowers peak memory by copying activations from GPU HBM to CPU
+DRAM during forward and back during backward; quantizing them to FP8 halves
+their bytes. This doc covers how TorchTitan implements both, how they
+compose with remat (ACTIVATION_REMAT.md
+|torchtitan-distributed-activation_remat|), FSDP2, pipeline parallelism and
+CUDA graphs, and what they cost.
+
+WHAT IS OFFLOADED  *torchtitan-distributed-activation_store-what-is-offloaded*
+
+The store works on saved tensors, the tensors autograd keeps from forward
+for backward, through saved-tensor hooks: `pack` runs when a tensor is
+saved, `unpack` when backward reads it.
+
+Offloading always runs under remat. The store installs
+`torch_remat.saved_tensors_hooks` around each transformer block's remat
+checkpoint, so it sees only what remat keeps (anything remat recomputes is
+never packed), and for each tensor why it is kept (`SavedTensorInfo.kind`)
+and by which save region (`SavedTensorInfo.region`):
+
+- `CHECKPOINT_INPUT`: the block input, where the backward replay starts;
+- `SAVE_OUTPUT`: a save region's output, reused by the replay;
+- `BACKWARD`: tensors a save region's ops keep for their own gradient.
+
+Offloading is part of the remat policy: each retained region is kept on GPU
+or sent to CPU, in `ActivationRematConfig`:
+
+Field                Default  Selects
+-------------------  -------  ------------------------------------------------
+offload_block_input  False    each block's input hidden state
+                              (CHECKPOINT_INPUT that requires grad); under
+                              full remat, the whole stash
+offload_regions      []       glob patterns over retained save-region names,
+                              e.g. ["attention.*"]; ["*"] is everything save
+                              regions retain
+
+Both can differ per block through `block_overrides` (ACTIVATION_REMAT.md
+|torchtitan-distributed-activation_remat-per-block-policies|), e.g. to
+offload only some blocks, or to keep some on GPU (below). Offloading in
+place of recomputing is `save_regions=["*"]` plus offload: only the cheap
+code outside regions is recomputed. Tensors recomputation needs but no
+region retains (`recompute_needs_tensor`) stay on GPU; the first-forward
+summary lists them as "outside any region", and a large amount there points
+at a missing region.
+
+When the policy offloads or quantizes anything
+(|torchtitan-distributed-activation_store-quantized-storage|),
+`ActivationRematConfig.apply` checkpoints the blocks and installs an
+`ActivationStore` on the model part; its forward hooks keep it alive, so
+nothing holds a handle to it. Offloading requires CUDA: `apply` raises on
+other accelerators. Every block `apply` checkpoints is offloaded according
+to its policy; no block is special-cased.
+
+Keeping a block on GPU. Give it a block override that turns off every
+offload field the base policy sets. The usual case is the block that runs
+last (see |torchtitan-distributed-activation_store-the-last-block|):
+
+>python
+    num_layers = len(model_config.layers)
+    config.activation_remat = DefaultActivationRematConfig(
+        offload_block_input=True,
+        offload_regions=["attention.*"],
+        block_overrides=[
+            BlockRematOverride(
+                blocks=[f"layers.{num_layers - 1}"],
+                offload_block_input=False,
+                offload_regions=[],
+            ),
+        ],
+    )
+<
+
+- Clear both offload fields if the base policy sets both; an override
+  changes only the fields it sets.
+- A block can be named by only one override: if it already has one (e.g. for
+  `save_regions`), add the offload fields to that override.
+- Name the block that runs last: with an MTP head that is its last block,
+  not `layers.N`. Encoder blocks never run last.
+- Under PP each stage has its own last block, which depends on the stage
+  split: list all of them (`blocks=["layers.7", "layers.15", ...]`; names
+  not in a stage are ignored) and update the list when the split changes.
+
+`torchtitan_recipes.models.llama3.llama3_8b_activation_offload` is a
+complete recipe.
+
+Encoders and MTP. `apply` runs once per model part and checkpoints the
+blocks of every container the model lists in `_remat_block_container_fqns`
+(e.g. `vision_encoder.layers`, `layers`, `mtp_layers`). It records the full
+FQN of every block (e.g. `vision_encoder.layers.0`), and at the model part's
+first forward the one store hooks every recorded block under it; block
+overrides name encoder and MTP blocks by that FQN. Groups chain in the order
+blocks run, so an encoder's blocks chain into the decoder blocks that
+follow: its last group is freed at the end of decoder block 0's forward and
+reloaded when that block's output gets its gradient.
+
+Never offloaded, whatever the config:
+
+- parameters, including the inner tensors of subclass parameters (the qdata
+  and scales of FSDP2's unsharded MXFP8 weights, which MXFP8 Dist-MoE
+  saves): the module holds them, so nothing is freed, and under FSDP2 the
+  copy would race with resharding;
+- storages shared with the model part's input: the caller (e.g. a pipeline
+  stage) holds them;
+- tensors that are not plain CUDA tensors;
+- storages under 1 MiB (routing metadata, loss scalars): no measurable
+  saving.
+
+A storage that something other than autograd frees before the free point
+(e.g. FSDP2 data the checks above miss) raises there, since the copy may
+have read reused memory.
+
+In-place updates. Autograd records the version of each tensor saved for
+backward (`save_for_backward`) and checks it when backward reads it
+(`saved_tensors`), so a tensor modified in place after it was saved raises
+instead of producing wrong gradients. Autograd skips this check when
+saved-tensor hooks pack the tensor, so the store records the version at
+`pack` and runs the same check at `unpack`.
+
+QUANTIZED STORAGE  *torchtitan-distributed-activation_store-quantized-storage*
+
+`quantization` stores what its `regions` retain in a quantized format,
+picked by the config's type. The one format so far,
+`Float8Blockwise128Quantizer`, stores `float8_e4m3fn` with one float32 scale
+per 128 consecutive elements of a storage, about half the bytes of bf16.
+`regions` takes glob patterns like `offload_regions`, `block_overrides` can
+replace it per block, and it is independent of where the tensor goes:
+
+Region matches             Stored
+-------------------------  ---------------------------------------------------
+neither                    original dtype, on GPU
+offload_regions only       original dtype, on CPU
+quantization.regions only  quantized, on GPU
+both                       quantized, on CPU: the copy and the pinned buffer
+                           are half the size
+
+>python
+    fp8 = Float8Blockwise128Quantizer.Config
+
+    # dense: the SwiGLU input
+    DefaultActivationRematConfig(quantization=fp8(regions=["feed_forward.w13.*"]))
+
+    # MoE: what the feed-forward retains; the preset recomputes the routed experts' w13
+    DefaultActivationRematConfig(quantization=fp8(regions=["feed_forward.*"]))
+<
+
+Tensors other than bf16 and fp16 keep their dtype: the fp32 attention
+log-sum-exp (in FP8 it made a Llama 3 run diverge), integer routing data,
+and the MXFP8 inputs `MXFP8Linear` already saves. The first-forward summary
+lists the bytes quantized per region.
+
+Quantized storage changes numerics. A storage is quantized once, at its
+first save, and every later save of it reads that copy. Two rules follow:
+
+1. One storage has one format. If two regions save it, select both or
+   neither, or `pack` raises naming both, in either order. For example,
+   `attention.wo.linear` saves the attention output that
+   `attention.inner_attention` also saves, and MLA's `wkv_b` output is saved
+   whole by `attention.inner_attention.wkv_b.linear` and in part (`v`) by
+   `attention.inner_attention`. So a storage is never kept in both bf16 and
+   FP8.
+2. The whole storage is quantized, even when its first save is only a slice
+   of it. Kimi K3's KDA attention saves `q`, `k` and `v` as slices of one
+   convolution output: the save of `q` quantizes the whole output, and the
+   saves of `k` and `v` read that copy. Bytes that nothing writes are
+   quantized too: non-blocking HybridEP never writes the rows of its output
+   past the routed tokens, so config validation requires its `pad_multiple`
+   times each expert row width to be a multiple of 128, which starts those
+   rows on a block boundary.
+
+`Float8Blockwise128Quantizer` is only verified on NVIDIA GPUs from SM89, and
+raises on other hardware.
+
+TODO: if a consumer reads the FP8 payload directly, such as an FP8 backward
+GEMM that skips dequantizing, the layout has to match that kernel's.
+
+HOW IT WORKS            *torchtitan-distributed-activation_store-how-it-works*
+
+Queuing a copy saves no memory; dropping the GPU copy does, and that is only
+safe once the copy has finished. In backward, a tensor must be back before
+it is read. So everything turns on two points, and the trade-off is how much
+compute each copy gets to overlap with:
+
+- the free point, where the compute stream waits for a group's D2H copies
+  and drops the GPU copies. Later means more copy time but higher peak
+  memory; a copy still running there stalls compute.
+- the reload trigger, which starts a group's H2D copies ahead of use. A copy
+  still running when `unpack` needs it stalls compute.
+
+All waits are GPU-side event waits between streams; the CPU never blocks.
+
+Activation offload timeline
+https://github.com/pytorch/torchtitan/blob/main/assets/images/activation_offload_timeline.svg
+
+Term             Code                         Meaning
+---------------  ---------------------------  --------------------------------
+offload group    _OffloadGroup                the storages packed by one call
+                                              of one transformer block; freed
+                                              and reloaded together
+copy-done event  group.copy_done_event        recorded on the offload stream
+                                              when the block's forward
+                                              returns; completes after all of
+                                              the group's D2H copies
+reload event     _PackedStorage.reload_event  recorded on the reload stream
+                                              after one storage's H2D copy
+
+Forward, block `i`:
+
+1. Block `i`'s pre-forward hook opens group `i` and enters the saved-tensor
+   hooks.
+2. `pack` queues each selected storage's D2H copy on the offload stream,
+   which first waits on the compute stream so the copy starts after the
+   tensor is produced. A storage is copied once even if several saves view
+   it (e.g. q, k and v slices of a fused QKV output); each save is rebuilt
+   as a view of the reloaded storage.
+3. When block `i` returns, `copy_done_event` is recorded.
+4. When block `i + 1` returns, group `i`'s free point runs: the compute
+   stream waits on its `copy_done_event`, then its GPU copies are dropped.
+   Group `i`'s copies overlap block `i + 1`'s forward, and at most two
+   groups are on the GPU at once. The last group is freed when the model
+   part's forward returns.
+
+Backward:
+
+1. Block `i + 1`'s output gradient is ready: its reload trigger queues group
+   `i`'s H2D copies on the reload stream, each into a GPU buffer allocated
+   on the compute stream (so it is freed in compute-stream order), and
+   records each storage's `reload_event`. The model part's output triggers
+   the last group.
+2. Group `i`'s reloads overlap block `i + 1`'s backward, roughly 2x its
+   forward (more with the replay), so a volume that does not stall the
+   forward rarely stalls the backward.
+3. Block `i`'s `unpack` makes the compute stream wait on the storage's
+   `reload_event`. Each reloaded copy is freed with autograd's saved tensor.
+   A storage no trigger reloaded (its block's output got no gradient) raises
+   at `unpack`.
+
+Reloads are queued in pack order, which suits the replay: it reads the block
+input and the `SAVE_OUTPUT`s first, the `BACKWARD` saves only in the
+gradient pass. Queuing `BACKWARD` saves last would help only when reloads
+barely finish in time (TODO).
+
+DESIGN CHOICES        *torchtitan-distributed-activation_store-design-choices*
+
+Offload around remat, at remat's granularity. The nesting that works is
+`offload(remat(block))`: the block's checkpoint runs inside the store's
+saved-tensor hooks, so remat first decides what the block keeps (its inputs,
+and what its save regions retain) and `pack` sees exactly that. Offloading
+attention and MLP apart under block remat reverses it to
+`remat(offload(sub-block))`, and the store no longer sees what remat keeps.
+For example, remat packs the block input when the checkpoint is entered,
+before any sub-block's hooks are active, so it would never be offloaded.
+
+So offload and remat share a granularity, offload outside. We align with
+today's remat boundary: one transformer block per offload group. Finer
+groups need finer remat checkpoints (Megatron does both per submodule).
+
+The last block        *torchtitan-distributed-activation_store-the-last-block*
+
+Only the loss runs between the last block's forward and its backward, so
+offloading it pays two transfers to free memory for almost no time: its free
+point waits on copies just queued, and its backward waits on its reload. The
+store treats it like any other block, since which block runs last depends on
+the model (an MTP head, a pipeline stage split). To keep it on GPU, give it
+a block override ("Keeping a block on GPU" in
+|torchtitan-distributed-activation_store-what-is-offloaded|). Offloading it
+pays off only when the peak falls between its forward and backward, e.g. a
+large-vocabulary loss: its activations are freed before the logits are
+allocated. Its reload is queued before the previous block's, since its
+backward runs first.
+
+Under PP every stage has this problem, at every stage boundary: the forward
+leaves the stage right after its last block, and that block's backward
+starts as soon as the gradient arrives. Keeping each stage's last block on
+GPU takes an override naming each stage's last block.
+
+BANDWIDTH                  *torchtitan-distributed-activation_store-bandwidth*
+
+Measured on GB300 with nvbandwidth on an idle host (GB/s; two GPUs per Grace
+CPU, 900 GB/s of NVLink-C2C per Grace, so 225 per GPU per direction on
+paper):
+
+Traffic                    Per GPU, each direction                 Grace total
+-------------------------  --------------------------------------  -----------
+one GPU, one direction     212 host-to-device, 194 device-to-host
+one GPU, both directions   ~170                                    ~340
+two GPUs, one direction    ~175 host-to-device, ~183               350-365
+                           device-to-host
+two GPUs, both directions  ~85                                     ~340
+
+Each GPU's link carries about 200 GB/s each way, but all host traffic of a
+Grace, in either direction and from either GPU, shares about 350 GB/s. CPU
+memory traffic on that Grace (a CPU optimizer step, data loading, FSDP2 CPU
+parameter offload) draws on the same budget; a CPU memory copy roughly
+halves it. So:
+
+- Without PP, offloads (in forward) and reloads (in backward) get about 180
+  GB/s per GPU.
+- With PP, one microbatch's offloads and another's reloads can overlap;
+  while they do, each gets about 85 GB/s per GPU.
+- A block's offloads are hidden when its offloaded bytes at that rate take
+  no longer than the next block's forward; its reloads, when they take no
+  longer than the following block's backward.
+
+FSDP2                          *torchtitan-distributed-activation_store-fsdp2*
+
+The design borrows FSDP2's structure: per-block hooks, one stream per
+transfer direction, event waits between streams, and a backward prefetch one
+block ahead, triggered by a hook on the block's output gradient.
+
+Why not inside FSDP2. Offload must understand torch_remat (what is saved vs
+recomputed, save-region names, `is_recomputing()`); torch_remat is a
+separate package, and remat concepts do not belong in pytorch/pytorch's
+FSDP2. (It should also work without FSDP, a weaker reason: degree 1 FSDP
+would do.)
+
+Hook order. `parallelize` applies remat, and with it offloading, before
+`fully_shard`. FSDP2 registers its pre-forward hook with `prepend=True`, so
+it still runs first. The store registers its block hooks at the model part's
+first forward, after `fully_shard`, and prepends its block post-forward
+hook, so it still runs before FSDP2's:
+
+When                      First                      Then
+------------------------  -------------------------  -------------------------
+block pre-forward         FSDP2: unshard parameters  offload: open the group,
+                                                     enter the saved-tensor
+                                                     hooks
+block post-forward        offload: close the group,  FSDP2: reshard; register
+                          free the previous group,   pre-backward on the
+                          register the reload        output
+                          trigger
+block output gradient     FSDP2: unshard this        offload: reload the
+ready                     block, prefetch the        previous block's group
+                          previous block
+
+The post-forward hooks do not depend on each other: offload never touches
+parameters, and the reload trigger is not ordered by registration (below).
+
+In backward the order holds however they were applied: FSDP2's pre-backward
+is a tensor hook on the output, the reload trigger a pre-hook on the
+output's autograd node, and autograd runs a node's tensor hooks first. It
+matters: unsharding runs the all-gather copy-out on the compute stream,
+which starts with a small H2D copy of `split_with_sizes_copy`'s metadata.
+The reload stream waits on the compute stream, so the reload queues behind
+that copy; issued before it, the small copy could wait in the copy engine
+for the whole reload, delaying a block that does not read it (seen on H100
+in pytorch/torchtitan#467; not reproduced on GB300).
+
+FSDP2 CPU parameter offload (`CPUOffloadPolicy`) is the one FSDP2 traffic on
+the CPU-GPU link: parameter shards host-to-device in each unshard's copy-in,
+gradient shards device-to-host after each reduce-scatter. In forward, its
+copies run opposite to the offloads but share the Grace's bandwidth (see
+|torchtitan-distributed-activation_store-bandwidth|). In block `i`'s
+backward, block `i - 1`'s parameter shards and activations go the same
+direction, and the parameters load first: FSDP2's pre-backward queues their
+copy-in on `all_gather_copy_in_stream` just before the reload trigger runs,
+and each reload waits on that stream
+(`FSDPModule.get_all_gather_copy_in_stream()`) as well as on the compute
+stream. The parameters still need the all-gather after their copy, the
+activations nothing more, so the all-gather overlaps the reload. Sharing the
+bandwidth instead, both would finish after `(P + A) / BW` and the all-gather
+would start only then; parameters first saves up to
+`min(all-gather, A / BW)` (P, A: parameter and activation bytes; BW: link
+bandwidth).
+
+FSDP2 default streams at a backward block boundary
+https://github.com/pytorch/torchtitan/blob/main/assets/images/activation_offload_fsdp_streams.png
+
+Under `set_unshard_in_current_stream` (TorchTitan's
+`parallelism.storage_sharding.unshard_in_current_stream`) or a single rank,
+FSDP2 runs the copy-in on the compute stream, so the compute-stream wait
+already orders the reload after the parameters, and the copy-in stream is
+idle:
+
+FSDP2 unshard_in_current_stream at a backward block boundary
+https://github.com/pytorch/torchtitan/blob/main/assets/images/activation_offload_fsdp_streams_current_stream.png
+
+                *torchtitan-distributed-activation_store-pipeline-parallelism*
+PIPELINE PARALLELISM
+
+Basic PP needs no changes: each stage is a model part with its own store,
+and groups are per block call, kept alive by each forward's autograd graph,
+so several microbatches can be in flight per stage. The cost is each stage's
+last block (see |torchtitan-distributed-activation_store-the-last-block|).
+Offloading it needs the schedule to drive the stage boundary, as it drives
+FSDP's UNSHARD/RESHARD: free each microbatch's last group one action after
+its forward and reload it ahead of its backward (pytorch/torchtitan#6022).
+
+  *torchtitan-activation_store-pinned-host-memory-and-cuda-graphs*
+PINNED HOST MEMORY AND CUDA GRAPHS
+
+Why pinned. Mainly so the copies do not block the CPU. A `non_blocking` copy
+to or from pageable memory returns only after the data has moved, so the CPU
+thread that also queues the forward and backward kernels would stall on
+every transfer. Pinned memory also works under CUDA graph capture, which
+rejects copies from or to pageable memory.
+
+Why a pool. Allocating a pinned buffer per offload and dropping it after the
+reload would let PyTorch's caching host allocator recycle it, except under
+CUDA graphs, which TorchTitan uses for the whole step by default: the
+allocator never reuses a block allocated during capture, so every captured
+microbatch would hold fresh pinned memory for the life of the process. Each
+store keeps its own pool (`_PinnedBufferPool`):
+
+1. An offload takes a free buffer of the storage's size rounded up to a
+   power of two, or allocates one. The caching host allocator rounds to that
+   size anyway, and rounding lets storages whose size changes every step
+   (the tokens routed to an EP rank) share buffers.
+2. When a reload's H2D copy is queued, its buffer returns with the copy's
+   `reload_event`.
+3. The next offload into it makes the offload stream wait on that event, so
+   reuse is ordered on the GPU.
+
+Size. The pool grows to the most bytes offloaded and not yet reloaded at
+once: one microbatch's worth per rank with gradient accumulation, times the
+microbatches in flight under PP, times the rounding (none for power-of-two
+sizes, e.g. a bf16 32K x 8192 block input is 512 MiB; under 2x in general).
+Buffers live as long as the store.
+
+Capture. The hooks run once, during capture, and the copies, free points and
+reload triggers replay unchanged (static shapes). Every cross-stream
+dependency is an event wait and every GPU copy is allocated on the compute
+stream, so all of it is capturable, and the pool keeps the host addresses
+baked into the graph valid. A unit test checks a captured two-microbatch
+step is bitwise equal to eager and shares buffers with eager steps.
+
+Graph boundary. Reuse inside a graph is correct only if the graph holds both
+the offload and the reload of every transfer: a replay reuses the host
+addresses recorded at capture, and nothing picks a new buffer. Both
+TorchTitan graph modes do:
+
+Mode                      One graph holds            Pinned memory
+------------------------  -------------------------  -------------------------
+default                   the whole                  the eager peak
+                          forward_backward: every
+                          accumulation microbatch,
+                          with PP the whole
+                          schedule
+accelerator_graph_per_    one microbatch group       one group's peak; replays
+microbatch_group          (with PP, one schedule     run one after another
+                          step), replayed per group
+
+Separate forward and backward graphs with several microbatches in flight
+(e.g. PP 1F1B) would break it: replaying the forward for microbatch 2
+overwrites buffers microbatch 1's backward has not reloaded. That needs a
+buffer set per in-flight microbatch. Eager mode is unaffected, so a failure
+only with CUDA graphs points here. Not enforced yet (TODO in
+`_PinnedBufferPool`).
+
+                  *torchtitan-distributed-activation_store-other-compositions*
+OTHER COMPOSITIONS
+
+- Remat. Offload hooks are forward hooks on the block (`__call__`), so they
+  enclose `remat.checkpoint`; the backward replay re-runs the block's
+  forward and is skipped (`remat.is_recomputing()`).
+- Dist-MoE. Expert intermediates live in Dist-MoE's own buffers, not in
+  autograd saves, so offload cannot reach them (28.95 GiB per rank at Muse
+  Spark 816B). The region's output and routing metadata are ordinary saves
+  and are offloaded.
+- GraphTrainer rejects a remat policy that offloads or quantizes: the eager
+  hooks do not run in a traced step, which has its own CPU-offload graph
+  pass.
+
+----------------------------------------------------------------------------
+FlexShard                           *torchtitan-distributed-flex_shard-readme*
+
+FlexShard provides PyTorch-native building blocks for running optimizer
+compute with layouts that differ from persistent DTensor parameter storage
+layouts. It plans packed storage-to-compute redistribution and overlaps
+communication with optimizer work. DistMuon is its initial consumer.
+
+PUBLIC API               *torchtitan-distributed-flex_shard-readme-public-api*
+
+The public API is exported from `torchtitan.distributed.flex_shard`:
+
+- `ComputeLayout` describes temporary optimizer-compute sharding on named
+  `DeviceMesh` axes using PyTorch DTensor placements plus `BlockShard` or
+  `Owned`, and optionally the order in which several axes shard one tensor
+  dimension.
+- `ComputeLayout.compute_dtype` is the dtype the optimizer computes in for
+  that parameter; `None` keeps the storage dtype. DistMuon runs
+  Newton-Schulz in BF16 and accepts only `torch.bfloat16`, so every FP32
+  parameter sets it. Inputs are sent to the compute ranks and directions are
+  sent back in this dtype.
+- `BlockShard` shards complete contiguous blocks along one tensor dimension.
+  It preserves the tensor's rank and global shape and never creates a tensor
+  view.
+- `Owned` assigns a complete subgroup-local logical tensor to one
+  dynamically selected rank for the compute phase.
+- `BucketConfig` groups and orders parameters by fully qualified name for
+  packed redistribution and communication-compute overlap.
+- `BlockShard.block_sizes` is a nonempty tuple describing a repeating
+  sequence of independently shardable block sizes. Use `(R,)` for uniform
+  blocks. For example, `(128, 64)` partitions 384 rows into four blocks of
+  128, 64, 128, and 64 rows. Blocks are distributed by count, so ranks can
+  own different numbers of rows. DistMuon runs Newton-Schulz and the
+  aspect-ratio learning-rate adjustment independently for each block. Kimi's
+  shared `wkv_a` projection uses `(512, 64)` to distribute its KV latent and
+  RoPE key matrices separately.
+- `DistMuon` consumes optimizer-agnostic per-parameter `ComputeLayout`
+  values in `compute_sharding_by_fqn`. DistMuon's `BlockShard` path accepts
+  only a 2D parameter with contiguous local DTensor storage. The placement
+  must target tensor dimension 0; the leading dimension must be nonzero and
+  divisible by the sum of `block_sizes`. With `block_sizes=(R,)`, each
+  consecutive `R` rows forms one independent `[R, C]` matrix. Multiple block
+  sizes allow these matrices to have different row counts. FlexShard routes
+  the flat 2D compute tensor using the block boundaries. DistMuon's planning
+  code constructs zero-copy strided `[M, R, C]` views directly from each
+  rank's compute shape and logical starting row. For `(R,)`, the view is
+  equivalent to unflattening the row dimension. A native matrix batch
+  `[..., R, C]` uses `Shard(0)` to distribute its outermost batch dimension,
+  or `Owned` to assign the complete batch to one rank. A single 2D matrix
+  without `BlockShard` uses whole-matrix compute such as `Owned`. The
+  builder validates named DTensor parameters and plans their
+  storage-to-compute transitions.
+
+Storage placements describe persistent ownership only; they do not define
+Muon matrix boundaries. Flat matrix-batch compute may use `BlockShard` on
+one or more non-unit mesh axes. Callers supply a mesh combining those axes
+into one optimizer transport group (see "Transport meshes"). FlexShard
+routes complete matrices across it and restores the original DTensor storage
+layout after the update. This supports combined DP and TP storage, including
+the strided shards produced when TP and FSDP shard the same tensor
+dimension. Non-transport mesh axes retain their storage placement.
+
+Native `[..., R, C]` parameters can redistribute `Replicate()`, a shard of
+the matrix-row dimension, or a shard of the matrix-column dimension to
+`Shard(0)` compute on one mesh axis, with every other non-unit storage mesh
+axis preserving its existing batch ownership. Changed matrix axes may also
+combine into one transport group; complete matrices are assigned across that
+group. For example, expert storage `Shard(0), Shard(1)` on DP/TP preserves
+each DP rank's expert range while TP redistributes matrix rows to
+whole-expert compute.
+
+Several mesh axes may shard the same tensor dimension. By default they apply
+in storage-mesh order; `shard_order_by_tensor_dim` states a different order,
+outermost axis first. For example, preserving an EP-axis `Shard(0)` while
+repartitioning its local expert domain over a preceding `edp_shard` axis
+uses `Shard(0)` on both axes with
+`shard_order_by_tensor_dim={0: ("ep", "edp_shard")}`. FlexShard derives each
+axis's split factor from the bound mesh, then lowers the `edp_shard`
+placement to subgroup-local `Shard(0)` for optimizer execution.
+
+Compute sharding is construction-time configuration. It is validated and
+frozen when the optimizer is built, but is not stored in its state dict;
+checkpoint restore must rebuild the optimizer with matching values.
+
+Transport meshes   *torchtitan-distributed-flex_shard-readme-transport-meshes*
+
+FlexShard never creates process groups.
+`DistMuon(..., transport_meshes=...)` takes a pool of caller-owned 1D
+meshes. Each bucket uses the pool mesh whose ranks equal the storage ranks
+of its transport axes, in storage order; names are not used. Without a
+match, a transport over one storage axis uses that axis's existing group,
+and a transport over several axes raises.
+
+        *torchtitan-distributed-flex_shard-readme-torchtitan-kimi-integration*
+TORCHTITAN KIMI INTEGRATION
+
+The Kimi test recipes
+https://github.com/pytorch/torchtitan/blob/main/torchtitan_recipes/tests/models/kimi_k2_7.py
+provide the first TorchTitan integration. Their shared optimizer
+configuration:
+
+- Selects matrix parameters from attention, dense MLPs, routed and shared
+  experts, and routers for DistMuon. Other parameters continue to use AdamW.
+- Defines each selected parameter's compute layout, including per-head Muon
+  for compatible attention projections.
+- Groups layers into buckets so compute-ready work can overlap packed
+  redistribution.
+
+The same construction can be used by Kimi-family, Kimi-VL, and Moonlight
+recipes.
+
+     *torchtitan-distributed-flex_shard-triton-local-optimizer-updates*
+TRITON LOCAL OPTIMIZER UPDATES
+
+Enable Triton local momentum preparation, Newton-Schulz normalization, and
+parameter updates on a constructed DistMuon optimizer before training:
+
+>python
+    optimizer._set_kernels("triton")
+<
+
+This private interface is experimental and may change. It works on both
+FlexShard DistMuon and TorchTitan's DistMuon wrapper. The default is PyTorch
+updates. The Triton path requires CUDA FP32 or BF16 storage. New
+shapes/strides incur JIT cost; small models can be slower, so benchmark on
+the intended workload. Norm reduction, NS matrix multiplications, writeback
+and redistribution retain their PyTorch implementations.
+
+PACKAGE BOUNDARY   *torchtitan-distributed-flex_shard-readme-package-boundary*
+
+FlexShard currently lives in TorchTitan while its API matures. We intend to
+annex this directory into a standalone Python package and repository.
+
+Keep this directory self-contained and PyTorch-only. Dependencies should
+flow in one direction:
+
+>text
+    TorchTitan components and models -> FlexShard -> PyTorch
+<
+
+FlexShard must not depend on TorchTitan model or training infrastructure.
+
+----------------------------------------------------------------------------
+FSDP1 -> FSDP2                                   *torchtitan-distributed-fsdp*
+
+WHY FSDP2?                             *torchtitan-distributed-fsdp-why-fsdp2*
+
+PyTorch's fully sharded data parallelism (FSDP) API,
+`FullyShardedDataParallel` https://pytorch.org/docs/stable/fsdp.html, looks
+to offer a performant eager-mode implementation, including communication
+bucketing and communication/computation overlap. It defines a
+`FlatParameter` by flattening and concatenating a group of parameters to
+represent a communication bucket. However, this `FlatParameter` complicates
+applying different behaviors to individual parameters within the
+`FlatParameter`, e.g. parameter freezing, parameter casting, etc., hurting
+composability, and it complicates the internal implementation, e.g. making
+state dict logic thousands of lines and requiring additional communications.
+
+With these limitations in mind, we designed and implemented an FSDP rewrite
+removing the `FlatParameter`. We refer to this rewrite as FSDP2 and the
+original as FSDP1. FSDP2 targets the same use cases as FSDP1 plus more, and
+FSDP2 still strives for good performance in eager mode, using several of the
+same techniques.
+
+Compared to FSDP1:
+
+- FSDP2 represents sharded parameters as `DTensor`s sharded on dim-0,
+  allowing for easy manipulation of individual parameters,
+  communication-free sharded state dicts, and a simpler meta-device
+  initialization flow.
+- FSDP2 implements an improved memory management system that achieves lower
+  and deterministic GPU memory by avoiding `recordStream` and does so
+  without any CPU synchronization.
+
+In the future, FSDP2 will offer an extension point to customize the
+all-gather (e.g. for fp8 all-gather for fp8 linears) and improved
+`torch.compile` support.
+
+We have validated FSDP2 numerics and performance using torchtitan (e.g. see
+this PR https://github.com/pytorch/torchtitan/pull/165). For example, on
+some Llama-7B runs on 8x H100s, FSDP2 achieves higher MFU with 7% lower peak
+memory than FSDP1, matching the same loss curve.
+
+For more details on motivation, API, and system design, refer to here
+https://github.com/pytorch/pytorch/issues/114299. In this README, we try to
+provide more user-facing info and less system design details.
+
+                     *torchtitan-distributed-fsdp-fsdp1-fsdp2-api-differences*
+FSDP1 <> FSDP2 API DIFFERENCES
+
+We go over some API differences between FSDP1 and FSDP2. Overall, we hope to
+minimize the API surface (including the number of arguments) to avoid having
+a monolithic API.
+
+>python
+    @contract(state_cls=FSDPState)
+    def fully_shard(
+      module: nn.Module,
+      *,
+      mesh: Optional[DeviceMesh] = None,
+      reshard_after_forward: Union[bool, int] = True,
+      mp_policy: MixedPrecisionPolicy = MixedPrecisionPolicy(),
+      offload_policy: OffloadPolicy = OffloadPolicy(),
+    ) -> nn.Module:  # returns `module` for `contract` checks
+<
+
+FSDP1                                       FSDP2
+------------------------------------------  ----------------------------------
+module                                      module
+process_group/device_mesh                   mesh
+sharding_strategy                           reshard_after_forward
+cpu_offload                                 offload_policy
+auto_wrap_policy                            removed
+backward_prefetch                           removed
+mixed_precision                             mp_policy
+param_init_fn                               removed
+device_id                                   removed
+sync_module_states                          removed
+forward_prefetch                            not yet implemented
+limit_all_gathers                           removed
+use_orig_params                             removed
+no_sync                                     set_requires_gradient_sync
+ignored_modules, ignored_states             ignored_params
+
+HSDP gradient accumulation uses `set_requires_all_reduce` (not
+`set_requires_gradient_sync`) so the replicate all-reduce runs only on the
+last optimizer-accum microbatch.
+
+- `fully_shard(module)` is similar to `FullyShardedDataParallel(module)`,
+  constructing one communication bucket from `module.parameters()` except
+  those already assigned to a nested
+  `fully_shard`/`FullyShardedDataParallel` call.
+  - `fully_shard(module)` adds an `FSDPState` object on `module`, accessible
+    via `fully_shard.state(module)`, instead of being an `nn.Module`
+    wrapper. This is done via the `@contract` decorator.
+  - Calling `model.named_parameters()` for a `model` with FSDP2 applied
+    returns unchanged parameter names and `DTensor` sharded parameters. This
+    means that the optimizer and gradient norm clipping see `DTensor`s.
+  - `fully_shard(module)` performs a dynamic class swap on `module`. E.g.,
+    if `type(module) is Transformer`, then FSDP2 constructs a new class
+    `FSDPTransformer` that inherits from a class `FSDPModule` and
+    `Transformer` and sets `module.__class__` to be `FSDPTransformer`. This
+    allows us to add new methods and override methods via `FSDPModule`
+    without constructing an `nn.Module` wrapper.
+- FSDP1's `sharding_strategy` and `process_group`/`device_mesh` maps to
+  FSDP2's `mesh` and `reshard_after_forward`.
+  - `mesh` should be 1D for FSDP and 2D for HSDP. For HSDP, we assume
+    replication on the 0th mesh dim and sharding on the 1st mesh dim. If
+    `mesh is None`, then FSDP2 initializes a 1D global mesh over the default
+    process group.
+  - `reshard_after_forward=True` or `False` determines whether parameters
+    are resharded (freed) after forward. If `True`, then they are
+    re-all-gathered in backward. This trades off saving memory at the cost
+    of extra communication.
+  - (Experimental) `reshard_after_forward: int` means that parameters are
+    resharded to a smaller world size after forward (e.g.
+    `reshard_after_forward=8` can mean intra-node) so that the backward
+    all-gather is over a smaller world size.
+  - @@TABLE-SEP@@
+
+    FSDP1                             FSDP2
+    DeepSpeed
+    --------------------------------  --------------------------------
+    ----------
+    1 process_group + FULL_SHARD      1D mesh +                         ZeRO-3
+                                      reshard_after_forward=True
+    1 process_group + SHARD_GRAD_OP   1D mesh +                         ZeRO-2
+                                      reshard_after_forward=False
+    2 process_groups/2D device_mesh   2D mesh +                         MiCS
+    + HYBRID_SHARD                    reshard_after_forward=True
+    2 process_groups/2D device_mesh   2D mesh +                         -
+    + _HYBRID_SHARD_ZERO2             reshard_after_forward=False
+    -                                 1D/2D mesh +
+    ZeRO++ hpZ
+                                      reshard_after_forward=8 (int)
+
+- FSDP2 maps `mixed_precision` to `mp_policy` and `cpu_offload` to
+  `offload_policy`.
+  - For `mp_policy`, we remove `buffer_dtype`, simplify
+    `cast_forward_inputs` and `cast_root_forward_inputs` into just
+    `cast_forward_inputs`, and add an `output_dtype`.
+  - For `offload_policy`, we add a `pin_memory` option to avoid pinning CPU
+    memory. (This feature may not have landed yet.)
+- FSDP2 removes `auto_wrap_policy`, `backward_prefetch`, `param_init_fn`,
+  `device_id`, `sync_module_states`, `limit_all_gathers`, and
+  `use_orig_params`.
+  - `auto_wrap_policy` provides a syntactic sugar for calling
+    `FullyShardedDataParallel` on modules based on a predicate given by the
+    policy and assigning the wrapped module to its parent. FSDP2 is no
+    longer an `nn.Module` wrapper, so there is need to assign the module
+    back to its parent. We prefer for this functionality to exist above
+    `fully_shard`, and we may provide a utility like `auto_wrap_policy` in
+    the future.
+  - FSDP2 always follows `backward_prefetch=BACKWARD_PRE` without option
+    since that is the only way to overlap collectives in backward correctly.
+    `BACKWARD_POST` can prefetch incorrectly
+    https://github.com/pytorch/pytorch/issues/108190 in nested-module cases.
+  - FSDP2 supports a new meta-device initialization flow that does not
+    require materializing a module on GPU before sharding it, removing the
+    need for `param_init_fn`. See
+    |torchtitan-distributed-fsdp-meta-device-initialization| for more
+    details.
+  - FSDP2 always moves managed parameters/buffers to the `mesh`'s
+    corresponding device, removing the need for `device_id`. For example, if
+    `mesh.device_type` is `"cuda"`, then FSDP2 uses the current CUDA device.
+  - FSDP2 uses a new memory management system that preserves
+    communication/computation overlap while achieving deterministic and
+    lower memory usage than FSDP1. This system does not require any CPU
+    synchronization, so there is no need for `limit_all_gathers`.
+  - FSDP2 always "uses the original parameters" since there is no more
+    `FlatParameter`, removing the need for `use_orig_params`.
+- How to implement `forward_prefetch` in FSDP2 is under discussion.
+
+FSDP1                               FSDP2
+----------------------------------  ------------------------------------------
+model.state_dict(): full state      model.state_dict(): sharded state dict (no
+    dict                                communication)
+    optim.state_dict(): local state     optim.state_dict(): sharded state
+    dict (no
+    dict                                communication)
+    summon_full_params()                use DTensor APIs like full_tensor()
+    FSDP.clip_grad_norm_()              nn.utils.clip_grad_norm_()
+    ShardedGradScaler                   amp.grad_scaler.GradScaler
+
+                      *torchtitan-distributed-fsdp-meta-device-initialization*
+META-DEVICE INITIALIZATION
+
+Before with FSDP1:
+
+>python
+    from torch.distributed.fsdp import FullyShardedDataParallel as FSDP
+    with torch.device("meta"):
+        model = Transformer()
+    policy = ModuleWrapPolicy({TransformerBlock})
+    # Call `reset_parameters()` on every module
+    model = FSDP(model, auto_wrap_policy=policy)
+    # Call `param_init_fn` on every module
+    def param_init_fn(module: nn.Module) -> None: ...
+    model = FSDP(model, auto_wrap_policy=policy, param_init_fn=param_init_fn)
+<
+
+After with FSDP2:
+
+>python
+    with torch.device("meta"):
+        model = Transformer()
+    for module in model.modules():
+        if isinstance(module, TransformerBlock):
+            fully_shard(module)
+    fully_shard(model)
+    for tensor in itertools.chain(model.parameters(), model.buffers()):
+        assert tensor.device == torch.device("meta")
+    # Allocate buffers and sharded parameters on GPU
+    model.to_empty(device="cuda")
+    # Run user-defined initializers
+    model.init_weights() # or `model.apply(init_weights)`
+<
+
+FSDP1 requires either `reset_parameters` or `param_init_fn` to materialize a
+module onto GPU immediately before sharding. To do this correctly without
+re-initializing any tensors requires care and can be unwieldy. However,
+FSDP2 allows materializing tensors onto GPU after sharding (taking advantage
+of `DTensor` and a new `swap_tensors` path for `nn.Module._apply` methods).
+
+----------------------------------------------------------------------------
+ParallelismContext mesh axes      *torchtitan-distributed-parallelism_context*
+
+`ParallelismContext`
+https://github.com/pytorch/torchtitan/blob/main/torchtitan/distributed/parallelism_context.py
+builds the `DeviceMesh` views used for training. Axis names live in
+`MeshAxisName`. Degrees come from `ParallelismConfig`.
+
+AXES                         *torchtitan-distributed-parallelism_context-axes*
+
+Axis          Config field                     Role
+------------  -------------------------------  -------------------------------
+pp            pipeline_parallel_degree         Pipeline stages
+dp_replicate  data_parallel_replicate_degree   DDP / HSDP replicate
+dp_shard      data_parallel_shard_degree       FSDP shard on the dense mesh
+dp            derived: dp_replicate *          Folded DP axis on the dense
+              dp_shard                         fwd/bwd mesh
+cp            context_parallel_degree          Context (sequence) parallel
+tp            tensor_parallel_degree           Tensor parallel
+ep            expert_parallel_degree           Expert parallel on the sparse
+                                               mesh
+edp_shard     derived: dp_shard * cp * tp //   FSDP inside the EP region
+              ep
+
+`data_parallel_shard_degree=-1` fills leftover ranks after the other dense
+degrees: `world_size // (dp_replicate * cp * tp * pp)`.
+
+*torchtitan-why-ep-is-not-in-the-world_size-product*
+WHY EP IS NOT IN THE WORLD_SIZE PRODUCT
+
+`ParallelismContext` checks
+
+>text
+    dp_replicate * dp_shard * cp * tp * pp == world_size
+<
+
+EP is not a factor because it does not add GPUs. The dense product already
+covers every rank. EP is a second unflatten of that same 1D world mesh so
+routed experts can regroup those ranks.
+
+HOW EP IS CARVED *torchtitan-distributed-parallelism_context-how-ep-is-carved*
+
+`build_mesh` starts from a 1D world mesh and unflattens three views (last
+axis fastest):
+
+View           Axes                            Degrees
+-------------  ------------------------------  -------------------------------
+Dense storage  pp, dp_replicate, dp_shard,     config degrees
+               cp, tp
+Dense fwd/bwd  pp, dp, cp, tp                  dp = dp_replicate * dp_shard
+Sparse         pp, dp_replicate, edp_shard,    edp_shard = dp_shard * cp * tp
+               ep                              // ep
+
+`pp` and `dp_replicate` stay outer on every view. The inner dense region
+`dp_shard * cp * tp` is the pool EP borrows from:
+
+>text
+    ep must divide (dp_shard * cp * tp)
+<
+
+Equivalently `dp_shard * cp * tp == edp_shard * ep`. Dense modules
+(attention, shared experts, embeddings) stay on the dense mesh. Routed
+experts use the sparse mesh: expert weights `Shard(0)` on `ep`, leftover
+FSDP on `edp_shard`. Placements are in MoE sharding
+|torchtitan-common-moe-sharding|.
+
+WORKED EXAMPLE     *torchtitan-distributed-parallelism_context-worked-example*
+
+Take `tp=2`, `cp=2`, `dp_shard=2`, `pp=1`, `dp_replicate=1`. Then
+`world_size = 8`. The inner dense region is `2 * 2 * 2 = 8`, so both `ep=4`
+and `ep=8` are valid. Size-1 outer axes omitted, ranks `0..7` unflatten as:
+
+Dense `(dp_shard, cp, tp)`:
+
+Rank                dp_shard                              cp         tp
+------------------  ------------------------------------  ---------  ---------
+0                   0                                     0          0
+1                   0                                     0          1
+2                   0                                     1          0
+3                   0                                     1          1
+4                   1                                     0          0
+5                   1                                     0          1
+6                   1                                     1          0
+7                   1                                     1          1
+
+Sparse with `ep=4` (`edp_shard = 8 // 4 = 2`):
+
+Rank                 edp_shard                                       ep
+-------------------  ----------------------------------------------  ---------
+0                    0                                               0
+1                    0                                               1
+2                    0                                               2
+3                    0                                               3
+4                    1                                               0
+5                    1                                               1
+6                    1                                               2
+7                    1                                               3
+
+On a Transformer block those views mean:
+
+- Attention (dense mesh): FSDP on `dp_shard=2` (pairs `(0,4)`, `(1,5)`,
+  `(2,6)`, `(3,7)`), CP splits the sequence on `cp=2` (pairs `(0,2)`,
+  `(1,3)`, `(4,6)`, `(5,7)`), TP shards projections on `tp=2` (pairs
+  `(0,1)`, `(2,3)`, `(4,5)`, `(6,7)`).
+- Routed experts with `ep=4`: 4-way expert parallel on each `edp_shard`
+  slice (`(0,1,2,3)` and `(4,5,6,7)`); leftover FSDP is `edp_shard=2` (same
+  pairs as dense `dp_shard` in this example).
+- Routed experts with `ep=8`: `edp_shard=1`, so every rank holds a different
+  expert shard and there is no leftover FSDP in the EP region. Attention is
+  unchanged; only the sparse view regroups.
+
+Same eight GPUs in every case. Raising EP does not grow `world_size`.
+
+                *torchtitan-distributed-parallelism_context-saving-the-layout*
+SAVING THE LAYOUT
+
+Set `config.parallelism.save_parallelism_folder = "parallelism"` in the
+recipe to have `ParallelismContext.from_config` build the meshes and have
+every rank `r` write `<dump_folder>/parallelism/rank_<r>.json`. All ranks
+write the same fields and no collective is involved. For example, rank 5
+with `pp=2`, `dp_shard=2`, `cp=2`, `ep=2` (indented here for reading):
+
+>json
+    {
+      "host": "node-b",
+      "local_rank": 1,
+      "global_rank": 5,
+      "world_size": 8,
+      "degrees": {"pp": 2, "dp_replicate": 1, "dp_shard": 2, "cp": 2, "tp": 1, "ep": 2},
+      "meshes": {
+        "loss": {"axis_names": ["loss_mesh"], "mesh": [4, 5, 6, 7]},
+        "dense": {
+          "axis_names": ["pp", "dp_replicate", "dp_shard", "cp", "tp"],
+          "mesh": [[[[[0], [1]], [[2], [3]]]], [[[[4], [5]], [[6], [7]]]]]
+        },
+        ...
+      }
+    }
+<
+
+`meshes` holds this rank's view of every mesh in `_global_meshes`: the dense
+storage and sparse views above, and the `loss`, `spmd_dense_for_fwdbwd` and
+`spmd_sparse_for_fwdbwd` meshes sliced from them. A full mesh like `dense`
+is the same in every file. A sliced mesh only holds the submesh containing
+the rank, so `loss` above is `[4, 5, 6, 7]` on ranks 4-7 and `[0, 1, 2, 3]`
+on ranks 0-3; reading all files gives every submesh. A mesh is the nested
+list of global ranks; the ranks that share a group along an axis are the
+ones that differ only in that axis's coordinate.
+
+----------------------------------------------------------------------------
+Pipeline Parallelism                *torchtitan-distributed-pipeline_parallel*
+
+Design notes and tuning knobs for `pipeline_parallel.py`. Pipeline
+parallelism splits the model into stages placed on different ranks; this
+note covers how TorchTitan models are written so stages are easy to cut, how
+stages get a consistent initialization, and how FSDP and send scheduling
+interact with multi-stage schedules.
+
+   *torchtitan-pipeline_parallel-writing-pipeline-friendly-models*
+WRITING PIPELINE-FRIENDLY MODELS
+
+When applying Pipeline Parallelism, you will have to construct nn.Module
+objects representing the portion of the model that runs on a given pipeline
+stage. Whether you plan to manually edit your model code, or use techniques
+like tracing to extract model chunks, a few changes to the original model
+code can go a long way to making this process easier.
+
+*torchtitan-simplifying-the-top-level-model-forward*
+Simplifying the top-level model forward
+
+Most likely, you can write your model in such a way that the top-level
+nn.Module owns a sequence of child modules that it calls during forward,
+delegating most of the complexity to the child module forwards. If you can
+reduce your top level forward to mostly a for-loop over child module calls,
+then you'll simplify the pipeline-partitioning task to choosing the set of
+submodules to keep per stage. If you have non-trivial logic in the top-level
+forward, you'll have to find a way to patch that logic back onto the
+resulting pipeline stage model, which can be annoying.
+
+Example (PR #321 https://github.com/pytorch/torchtitan/pull/321): We used to
+slice the `freqs_cis` buffer by `seq_len` in the top level forward, pass
+that into child modules, and expect that inside the child modules the
+`seq_len` would match up with the size of other local tensors. But we don't
+know about whether TP was applied or not when we consider PP splitting and
+could create a mismatch. Its just as easy to perform the `freqs_cis` slicing
+inside the child submodule, using the runtime-accurate local `seq_len`, and
+this sidesteps the issue at PP slicing time.
+
+Example (PR #322 https://github.com/pytorch/torchtitan/pull/322): We decided
+to actually reuse the top-level model object on every PP stage, just delete
+the layers we don't want, and make sure that the top-level forward would do
+the right thing. This means we don't have to make a separate runtime
+pp_forward that glues together child modules per stage. The first change was
+using a moduledict instead of modulelist to store layers. This preserves
+layer Fully Qualified Names (FQNs) even when deleting some layers - e.g.
+layers.1 stays layers.1 even if you remove layers.0, which isn't true for a
+list- this matters for checkpoint save/load. Preserving FQNs is a
+requirement for using Distributed Checkpointing (DCP) since it uses FQNs as
+globally unique IDs for sharding metadata. The second change was making the
+input and output layers optional- if the layer exists, we run it, otherwise
+we feed the input through to bypass it. With these two changes, we can just
+(meta)-initialize the whole model, delete the unused parts per stage, then
+materialize the remaining part on GPU before loading a checkpoint.
+
+*torchtitan-initializing-stages-from-a-seed-checkpoint*
+INITIALIZING STAGES FROM A SEED CHECKPOINT
+
+Initializing the pipeline-parallel model is challenging because we assume
+the model could be so large as to not fit on local GPU (or possibly, even on
+CPU), and we also want to use the (bitwise) same initialization as we use
+for 1D or 2D parallel models, to ease debugging or comparisons between runs.
+It's not that easy to rewrite the original model's `init_weights` function
+to be tolerant of initializing only some layers, and also serializing
+initialization operations globally for consistent RNG order.
+
+For now, we sidestep all these problems with a simple but brutal solution:
+Initialize the whole model on some CPU instance, save a checkpoint file, and
+then lean on Distributed Checkpointing's "load" functionality to initialize
+the FQNs that are present on a given PP stage after stage creation. For
+future work, we consider adding a more elaborate initialization scheme to
+`torch.pipelining`.
+
+*torchtitan-residency-and-unshard-lookahead-in-pipeline-schedules*
+CONTROLLING FSDP RESIDENCY AND UNSHARD LOOKAHEAD IN PIPELINE SCHEDULES
+
+Looped pipeline schedules can have several local stages backed by FSDP. Two
+separate policies control their parameter lifetime:
+
+- `pp_max_unsharded_active_stages` bounds how many local stages may remain
+  resident. Lowering this value can reduce parameter memory, but it can also
+  introduce additional reshard and later unshard cycles.
+- `pp_num_unshard_lookahead_factor` controls how many upcoming distinct
+  stages may issue their asynchronous all-gathers. It changes only where
+  existing `UNSHARD` actions are issued; it does not change stage residency,
+  `RESHARD` placement, collective counts, or the wait immediately before a
+  stage first consumes its parameters.
+
+The lookahead policy accepts three forms:
+
+Value          Resolved lookahead on PP rank   Intended use
+               r
+-------------  ------------------------------  -------------------------------
+"full"         max_unsharded_stages            Preserve PyTorch's full-window
+                                               behavior by issuing every
+                                               eligible unshard as early as
+                                               the residency window permits.
+"auto"         min(r + 2,                      Avoid a full all-gather burst
+               max_unsharded_stages)           on early PP ranks while leaving
+                                               progressively more lookahead on
+                                               ranks with a pipeline warmup
+                                               window.
+(k0, ..., kN)  kr                              Expert control for asymmetric
+                                               stage cost, parameter size, or
+                                               network behavior.
+
+An explicit tuple must contain one positive integer per PP rank. Every value
+must be no larger than the resolved `pp_max_unsharded_active_stages`. A
+lookahead of one issues an unshard immediately before that stage; a
+lookahead of two keeps one future stage in flight while the current stage
+computes.
+
+PyTorch pipeline schedules default to `"full"` for backward compatibility.
+TorchTitan defaults to `"auto"` because it owns the complete pipeline
+topology and can select the rank-aware policy without recipe-specific
+tuning. Use `"full"` when reproducing the original eager all-gather issue
+pattern, or an explicit tuple when profiling establishes a better
+rank-specific distance:
+
+>python
+    config.parallelism.pp_max_unsharded_active_stages = 4
+    config.parallelism.pp_num_unshard_lookahead_factor = "auto"
+
+    # Equivalent to "full" for a four-rank pipeline with a residency bound of four.
+    config.parallelism.pp_num_unshard_lookahead_factor = (4, 4, 4, 4)
+<
+
+    *torchtitan-pipeline_parallel-bounding-pending-pipeline-sends*
+BOUNDING PENDING PIPELINE SENDS
+
+`pipeline_parallel_max_outstanding_sends` limits the number of forward and
+backward send actions that have not reached their wait on each pipeline
+rank. Each action is identified by its direction, stage, and microbatch and
+may contain several P2P operations. The limit does not count microbatches,
+tensors, operations, or bytes. `None` keeps the schedule's normal causal
+waits without adding a hard limit.
+
+This option applies only to multi-stage schedules. PyTorch lowers those
+schedules to a global communication-action sequence with explicit
+`WAIT_SEND_F` and `WAIT_SEND_B` actions. Single-stage schedules issue
+communication directly and do not expose this sequence for wait placement.
+
+PyTorch's pipeline schedule lowering may move an existing wait earlier to
+meet the limit. This releases the schedule's ownership of sent outputs
+sooner and can reduce peak memory. A small limit can reduce communication
+overlap if the matching receive has not completed.
+
+The lowering pass rejects a move that would create a dependency cycle. For
+example, assume it wants to move the wait for send `S` before local action
+`A`. The wait depends on the peer receive `R`. If the schedule already
+orders `A` before `R`, the move would add the reverse dependency:
+
+>text
+    existing: A -> ... -> R
+    moved wait: R -> A
+    cycle: A -> ... -> R -> A
+<
+
+The pass can prove whether a placement is legal, but it cannot predict the
+fastest limit. A wait may stall based on tensor sizes, topology, NCCL
+timing, and runtime contention. The memory benefit also depends on tensor
+sizes and other owners of the sent storage.
+
+Start with `None`. When memory is constrained, profile smaller values and
+use the smallest value that does not reduce throughput:
+
+>python
+    config.parallelism.pipeline_parallel_max_outstanding_sends = 8
+<
+
+----------------------------------------------------------------------------
+Distributed                                    *torchtitan-distributed-readme*
+
+This package holds the PyTorch-native parallelisms and the training
+techniques that have to compose with them. Not every module issues
+collectives: activation checkpointing, accelerator graphs and local compile
+run per device, but they live here because each one interacts with sharding,
+pipeline schedules or SPMD regions and is applied during model
+parallelization.
+
+                *torchtitan-distributed-readme-parallelisms-and-communication*
+PARALLELISMS AND COMMUNICATION
+
+Module                  Purpose
+----------------------  ------------------------------------------------------
+parallelism_context.py  Device mesh construction and named mesh axes for every
+                        parallelism. See PARALLELISM_CONTEXT.md.
+spmd_types.py           SPMD type annotations for tensor-parallel and other
+                        sharded regions.
+fsdp.py                 FSDP2 / HSDP application. See FSDP.md.
+pipeline_parallel.py    Pipeline stages and schedules. See
+                        PIPELINE_PARALLEL.md.
+context_parallel.py     Context-parallel sequence sharding.
+deepep/                 DeepEP / HybridEP expert-parallel token dispatch.
+flex_shard/             Optimizer-compute layouts that differ from parameter
+                        storage (DistMuon). See flex_shard/README.md.
+utils.py                Process-group initialization, distributed reductions,
+                        determinism, gradient clipping.
+
+      *torchtitan-distributed-techniques-that-compose-with-parallelism*
+TECHNIQUES THAT COMPOSE WITH PARALLELISM
+
+Module                      Purpose
+--------------------------  --------------------------------------------------
+activation_remat.py         Activation remat (activation checkpointing)
+                            configs on torch_remat. See ACTIVATION_REMAT.md.
+activation_store.py         CPU offloading and FP8 storage of the activations
+                            remat retains for backward. See
+                            ACTIVATION_STORE.md.
+activation_quantization.py  Quantized formats for the activations the store
+                            keeps (Float8Blockwise128Quantizer). See
+                            ACTIVATION_STORE.md.
+accelerator_graph.py        Accelerator graph capture and replay of the
+                            training step.
+local_compile.py            torch.compile of named model regions.
+batch_invariant.py          Batch-invariant (bitwise-reproducible) kernels.
+offloading.py               NUMA binding of each rank to the CPU node local to
+                            its GPU.
+
+FIRST OPTIMIZER UPDATE  *torchtitan-distributed-readme-first-optimizer-update*
+
+`Optim.step()` releases unused CUDA cache on its first call, before gradient
+clipping. Each new `Optim` instance tracks its own first call, so a restored
+step number does not skip the release. It waits for GPU work to finish
+before releasing cache. Both calls run outside optimizer accelerator graph
+capture.
+
+NCCL allocates its internal communication buffers outside PyTorch's caching
+allocator. Unused PyTorch cache can block those allocations even when the
+live tensors and NCCL buffers would fit after releasing the cache. See
+issue #5019 https://github.com/pytorch/torchtitan/issues/5019.
+
+This workaround requires:
+
+- Forward and backward to complete successfully.
+- Enough unused CUDA cache that can be released for the NCCL buffers.
+- The affected NCCL allocation to happen during the first optimizer call.
+
+The release keeps live tensors and active accelerator graph pools. It does
+not reduce NCCL buffer sizes or prevent allocation failures during forward
+or backward, or later in the run. It does not release NCCL host shared
+memory.
+
+ENVIRONMENT SETTINGS      *torchtitan-distributed-readme-environment-settings*
+
+`TORCH_NCCL_AVOID_RECORD_STREAMS=1` with tensor parallelism. TP issues async
+collectives to overlap communication with compute. By default the process
+group calls `Tensor.record_stream`
+https://pytorch.org/docs/stable/generated/torch.Tensor.record_stream.html on
+their inputs and outputs, which ties the caching allocator's memory reuse to
+GPU kernel timing: while a collective runs, later allocations cannot reuse
+its tensors' memory even when the ops that need them are ordered after it,
+so memory stacks up. With this variable set, the process group instead holds
+references to the tensors until `wait()` is called. That only regresses
+memory if `wait()` is never called, which is not an expected usage.
+
+`CUDA_DEVICE_MAX_CONNECTIONS` with FSDP2 and native TP. Set it to the number
+of CUDA streams (for example 16 or 32) so compute and NCCL kernels can
+overlap. This is the opposite of Megatron-style TP, which typically requires
+`CUDA_DEVICE_MAX_CONNECTIONS=1`; do not copy that setting.
+
+ vim:tw=78:ts=8:ft=help:norl:

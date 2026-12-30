@@ -1,0 +1,660 @@
+*titanrl-main.txt*	TitanRL documentation: main
+Version 23b730648d70 — https://github.com/pytorch/torchtitan
+
+==============================================================================
+MAIN                                                    *titanrl-section-main*
+
+
+----------------------------------------------------------------------------
+Bitwise Numerics and Batch Invariance                 *titanrl-bitwise_parity*
+
+This document describes the sources of numerical non-determinism in the RL
+training loop and the mechanisms used to eliminate them, with pointers to
+where each mechanism lives in the code. For user-facing setup and run
+instructions, see the "Batch-invariant mode" and "Verifying
+generator/trainer logprob parity" sections of `torchtitan/rl/README.md`.
+
+PROBLEM                                       *titanrl-bitwise_parity-problem*
+
+In RL for LLMs, the generator computes log-probs for completions in one
+batch composition (e.g. 8 completions), while the trainer recomputes them in
+a different batch composition (e.g. 2 completions after DP sharding).
+Without special care, the same input can produce different log-probs in
+different batch contexts due to floating-point accumulation order
+differences in GEMM, softmax, reductions, and collective ops. Even tiny
+drift can flip top-k expert routing in MoE models, so the two paths must
+match op-for-op.
+
+WHERE IT IS WIRED                   *titanrl-bitwise_parity-where-it-is-wired*
+
+Batch-invariant mode is gated by
+`DebugConfig(batch_invariant=True, deterministic=True)` on both the trainer
+and generator configs. The shared toggle is `set_batch_invariance()` in
+`torchtitan/distributed/batch_invariant.py`, called from:
+
+- `torchtitan/rl/trainer/trainer.py` (trainer)
+- `torchtitan/rl/generator/generator.py` (generator)
+- `torchtitan/rl/generate.py` (standalone generation)
+
+                      *titanrl-bitwise_parity-sources-of-non-batch-invariance*
+SOURCES OF NON-BATCH-INVARIANCE
+
+For the same input, the trainer and generator must run the same ops with the
+same accumulation order. Three groups of fixes make that hold.
+
+Shared op overrides -- applied by `set_batch_invariance()`
+(`torchtitan/distributed/batch_invariant.py`), which both actors call:
+
+- `mm` / `addmm` / `_log_softmax` / `mean.dim`: cuBLAS and the default
+  reduction kernels pick tile/block schedules from the input shape, so the
+  accumulation order (and rounding) changes with batch size. Overridden with
+  the upstream `batch_invariant_ops`
+  https://github.com/thinking-machines-lab/batch_invariant_ops Triton
+  kernels, which use a fixed tile iteration order.
+- Flash attention split-k: FA3 picks `num_splits` from the sequence length,
+  changing the partial-sum reduction tree. Forced to `num_splits=1` when
+  `is_in_batch_invariant_mode()` is True
+  (`torchtitan/models/common/attention/attention.py`,
+  `VarlenInnerAttention.forward`); FA2 is already batch-invariant.
+- NCCL collectives: all-reduce may use ring/tree algorithms with varying
+  channel counts, reordering the cross-rank reduction. Forced to
+  single-channel tree (`NCCL_ALGO=allreduce:tree`, `NCCL_MAX_NCHANNELS=1`);
+  must be set before `dist.init_process_group`.
+- Reduced-precision reductions and TF32: disabled
+  (`allow_bf16/fp16_reduced_precision_reduction = False`,
+  `torch.backends.cuda.matmul.allow_tf32 = False`,
+  `torch.backends.cudnn.allow_tf32 = False`).
+
+Generator-only patches (`torchtitan/rl/generator/vllm/batch_invariance.py`)
+-- the generator runs the same model inside vLLM, whose fused kernels must
+be routed back to the trainer's ops:
+
+- Attention (Varlen / Flex / GPT-OSS): the generator must run the same
+  attention kernel as the trainer for whichever backend the config uses.
+  - Varlen (Qwen3, the default): the generator runs torchtitan's own
+    `VarlenInnerAttention` through vLLM's `CUSTOM` backend -- the same FA3
+    varlen kernel as the trainer. The shared `num_splits=1` fix above
+    removes the only batch-dependent split-k, so the two match bitwise. Not
+    yet on H100 at head dim 192 (MLA models such as Kimi K3): FA3 gives the
+    trainer's unpaged call 128-key tiles and the generator's paged calls 96,
+    which likely explains why their logprobs differ there (TODO in
+    `kv_page_size`).
+  - Flex (Qwen3 flex): the generator runs vLLM's `FLEX_ATTENTION` backend.
+    `BatchInvariantFlexTransform` (a `ModelConfigTransform` the recipe
+    applies to both the trainer and generator model configs) pins
+    `BLOCK_M = 16`, `BLOCK_N = 64` and `BACKEND = "TRITON"` on every
+    `FlexInnerAttention` layer, so both sides use the same Triton tile sizes
+    and avoid the `flex_decode` kernel. vLLM tiles keys by its KV cache
+    block size (64 by default), so `BLOCK_N` follows that default.
+  - GPT-OSS (varlen + per-layer sliding window + attention sinks): the same
+    `CUSTOM` varlen path and `num_splits=1` as Varlen, with the
+    sliding-window size baked into each layer's `VarlenInnerAttention`
+    config (identical on both sides). The attention sinks are a post-softmax
+    rescale (`apply_attention_sink_rescale`, `sigmoid(lse - sinks)`); the
+    vLLM wrapper's `_inject_attention_sinks` installs that same rescale as
+    the generator attention's `out_transform`, so the sink math matches the
+    trainer.
+- `force_trainer_logprobs_for_batch_invariance`: vLLM's v2 GPU sampler
+  computes per-token logprobs with a fused Triton kernel that inlines
+  `log(softmax(logits))` and never calls PyTorch ops. Replaced with the
+  trainer's `compute_logprobs`, so both share one logprob code path. The
+  sampler's Triton temperature kernel (`apply_temperature`) is replaced too:
+  its fp32 division differs from PyTorch's by up to 1 ulp.
+
+RoPE cache dtype (`freqs_cis`): `freqs_cis` is stored in fp32 and passed as
+a forward input to each `TransformerBlock`. FSDP2's
+`MixedPrecisionPolicy(cast_forward_inputs=True)` would cast it to bf16 at
+each FSDP boundary, so the bf16 `cos`/`sin` in `apply_rotary_emb_cos_sin`
+lose precision (the multiply promotes back to fp32, but the bf16 rounding
+already happened). torchtitan sets `cast_forward_inputs=False` in the
+canonical `apply_fsdp` (`torchtitan/distributed/fsdp.py`) so `freqs_cis`
+stays fp32 in all paths -- required for bitwise-identical numerics across
+parallelism configs (e.g. TP-only vs FSDP+TP). Safe for LLMs whose float
+inputs are already `param_dtype`; image models (Flux, VLM) with external
+fp32 inputs (e.g. pixel values) may still need `cast_forward_inputs=True`.
+
+PRECISION REQUIREMENTS         *titanrl-bitwise_parity-precision-requirements*
+
+Batch-invariant mode requires bfloat16 computation in both trainer and
+generator so they operate at the same precision
+(`precision.param_dtype="bfloat16"`, the default). The generator computes in
+`precision.param_dtype`. The trainer reaches the same precision with FSDP
+mixed precision: it keeps fp32 master weights and FSDP's
+`MixedPrecisionPolicy` casts them to bf16 before the forward, so the forward
+is numerically identical to the generator's bf16 path. Parameters listed in
+`preserve_dtype_params` stay in their master dtype on both sides. The
+trainer always wraps the model in FSDP (`Decoder._apply_fsdp` applies
+`FullyShardConfig.apply_to_decoder` for the trainer), so this cast happens
+even at `data_parallel_shard_degree=1`, where FSDP acts purely as a
+mixed-precision boundary (the degree-1 all-gather is a no-op but still casts
+to bf16). No extra GPUs are required relative to TP-only. With
+`data_parallel_shard_degree > 1` the same cast happens during the sharded
+all-gather.
+
+The batch-invariant configs keep fp32 master weights (`PrecisionConfig()`
+with default `dtype="float32"`) and rely on FSDP mixed precision for the
+bf16 forward, so the optimizer updates fp32 weights while the forward stays
+bitwise identical to the generator.
+
+CURRENT LIMITATIONS               *titanrl-bitwise_parity-current-limitations*
+
+- Trainer and generator must use the same tensor parallelism degree (logprob
+  bitwise parity is only supported under matched parallelism).
+- Sequence parallelism is not supported in batch-invariant mode because
+  reduce-scatter lacks a tree-based implementation, and the ring-based
+  implementation is non-deterministic.
+
+USAGE                                           *titanrl-bitwise_parity-usage*
+
+Run a batch-invariant config via the RL entrypoint, e.g.:
+
+>bash
+    python -m torchtitan.rl.train \
+        --module torchtitan_recipes.rl.alphabet_sort \
+        --config rl_grpo_qwen3_0_6b_varlen_batch_invariant
+<
+
+Batch-invariant configs in `torchtitan_recipes/rl/alphabet_sort.py` and its
+debug-model counterpart `torchtitan_recipes/tests/rl/alphabet_sort.py` all
+use FSDP mixed precision (fp32 master weights, bf16-cast forward) on the
+trainer:
+
+             *titanrl-bitwise_parity-performance-cost-of-batch-invariant-mode*
+PERFORMANCE: COST OF BATCH-INVARIANT MODE
+
+Batch-invariant mode swaps in deterministic kernels (the
+`batch_invariant_ops` Triton mm/addmm/log_softmax and flash attention forced
+to `num_splits=1`) and disables TF32 + reduced-precision reductions, so the
+raw compute is slower. Whether that slowdown shows up end-to-end depends on
+how compute-bound the workload is.
+
+Experiment setup. Dense Qwen3-8B on the Search-R1 recipe
+(`rl_grpo_qwen3_8b_search_r1` with and without the `_batch_invariant`
+variant), 8xH100, matched TP2/TP2 (trainer `tensor_parallel_degree=2` +
+generator `tensor_parallel_degree=2`), on-policy
+(`target_offpolicy_steps=0`), generator CUDA graph ON (`FULL_DECODE_ONLY`)
+in BOTH runs, 30 training steps, 4 groups x group_size 8 = 32 rollouts/step.
+The two runs differ ONLY in `DebugConfig(batch_invariant=...)`. All values
+are per-step medians.
+
+metric (median)                 BI OFF              BI ON      effect of BI
+------------------------------  ------------------  ---------  ---------------
+wall-clock / step               136.4 s             133.6 s    ~1.0x (no cost)
+generator ITL (per-token)       9.6 ms              22.8 ms    2.4x slower
+generator decode time           177 ms              460 ms     2.6x slower
+trainer fwd/bwd throughput      370 tok/s           127 tok/s  2.9x slower
+trainer full-step throughput    11.1 tok/s          9.2 tok/s  1.2x slower
+kl_div max / logprob_diff max   0.0084 / 1.56 (>0)  0 / 0      bitwise parity
+
+Takeaways.
+
+- Batch-invariant mode makes the raw compute ~2.4-2.9x slower (generator
+  per-token latency and trainer fwd/bwd), the cost of the deterministic
+  kernels.
+- End-to-end wall-clock per step is essentially unchanged (~1.0x) for this
+  workload: a Search-R1 step is dominated by non-compute work -- multi-turn
+  rollout orchestration, CPU retrieval round-trips, and on-policy sync
+  waiting for the slowest straggler rollout -- which masks the compute
+  slowdown. On a compute-bound workload (long generations, little
+  retrieval/orchestration) the ~2.5x would surface in wall-clock.
+- The cost buys exact trainer/generator agreement: `kl_div` and
+  `logprob_diff` are 0 at every step with BI ON, versus > 0 (up to 0.008 /
+  1.56) with BI OFF.
+
+----------------------------------------------------------------------------
+TitanRL                                                       *titanrl-readme*
+
+TitanRL is a hackable RL library built for scaling and debugging experiments
+where correctness and numerics are not optional. Main advantages:
+
+- Unified model definition: Most RL stacks connect a training model to a
+  separate inference implementation. TitanRL runs (mostly) the same
+  TorchTitan model inside the trainer and vLLM (the attention modules
+  differ, but use the same underlying kernels), so new models and kernels
+  generally need to be implemented only once. This makes new architecture
+  research easier and removes a major source of potential training/inference
+  mismatch bugs.
+- Batch invariance: Trainer and inference engines can produce different
+  logits for the same input. In batch-invariant mode, supported
+  configurations produce bitwise-identical log probabilities across
+  different data-parallel layouts. This lets developers debug correctness
+  during on-policy training, where numerical differences would otherwise
+  make bugs difficult to isolate.
+- One stack from pretraining to post-training. Fork TorchTitan once and
+  reuse its model definitions, kernels, and training components across the
+  model lifecycle. This avoids wiring the same model across different
+  libraries and enables faster development.
+
+Together, the unified model, batch-invariant mode, and single training stack
+provide a base that developers can verify, reshape, and optimize for their
+needs.
+
+Note: Unified-model performance varies by model, input shape, and
+parallelism: it can trail native vLLM in inference-only workloads but
+outperform it end to end in some RL configurations. Batch invariance trades
+throughput for exact numerics and can be used for debugging or controlled
+on-policy studies.
+
+|titanrl-readme-test-status| · |titanrl-readme-model-support| ·
+|titanrl-readme-architecture| · |titanrl-readme-write-an-experiment| · DAPO
+Math |titanrl-examples-dapo_math-readme| · Verifiers
+|titanrl-verifiers-dapo_math-readme| · |titanrl-readme-observability| ·
+|titanrl-readme-quick-start|
+
+  Note: TitanRL is under active development. APIs and configurations may
+  change.
+
+TEST STATUS                                       *titanrl-readme-test-status*
+
+Hardware    Integration Tests                                Unit Tests
+----------  -----------------------------------------------  -----------------
+CPU         -                                                RL CPU Unit Tests
+NVIDIA GPU  RL Integration Tests RL H100 Tests RL B200       RL GPU Unit Tests
+            Tests
+
+See the RL test cadence and manual-run instructions
+|torchtitan-tests-readme-running-unit-tests| for the H100/B200 standalone
+checks and daily GRPO suites.
+
+MODEL SUPPORT                                   *titanrl-readme-model-support*
+
+Supported entries completed a two-step end-to-end RL run with a
+representative debug model, including rollout generation, training, and the
+model state dict transfer to the generators. Generator DP and TP were tested
+together at degree 2; EP was tested at degree 4 for MoE models. DeepSeek V3
+and Kimi K3 were tested on H100 with two generators at TP=1 and no EP; their
+MLA decode and KDA kernels need SM90+. Image prompts were run end to end
+with Qwen3.5-0.8B on Geometry3K (`rl_grpo_qwen3_5_0_8b_geometry3k`) and Muse
+Spark 816B-A42B on SLAKE (`rl_muse_spark_816b_a42b_slake_lora_gb300`).
+
+Model                        RL support
+---------------------------  -------------------------------------------------
+Llama 3                      ✅ Supported
+Muse Glimmer                 ✅ Supported
+Muse Glimmer 1.5             ✅ Supported (text and image)
+Muse Spark                   ✅ Supported (text and image)
+Qwen 3                       ✅ Supported
+Qwen 3.5/3.6/3.8             ✅ Supported (text and image)
+GPT-OSS                      ✅ Supported
+DeepSeek V3                  ✅ Supported (SM90+)
+DeepSeek V4                  Support coming soon
+FLUX                         Not supported
+Kimi K2.7                    Not supported
+Kimi K3                      ✅ Supported (SM90+)
+
+ARCHITECTURE                                     *titanrl-readme-architecture*
+
+>text
+    TitanRL async rollout pipeline
+
+    Rollouter: CodingRollouter / MathRollouter / SearchRollouter
+      Dataset             train / val
+      run_group_rollouts  drives rollout
+      MessageEnv          tool calls + steps
+      Rubric              scores group
+
+    Controller loops
+      Dataset ──next sample──▶ data_loop (prefetches data)
+      rollout_loop[N] ──calls──▶ run_group_rollouts
+
+      data_loop       rollout_loop[N]        batcher_loop
+          │            ▲          │                ▲
+          │ add        │ claim    │ finalize       │ take
+          ▼            │          ▼                │
+      ┌──────────────────────────────────────────────────────────────────┐
+      │ RolloutGroupWorkBuffer                                           │
+      │ bounds off-policy:                                               │
+      │   (max_offpolicy_steps + 1) × num_groups_per_train_step          │
+      └──────────────────────────────────────────────────────────────────┘
+          ▲ release slots
+          └────────────────────────────────────────────────── trainer_loop
+      batcher_loop ──▶ batch queue (size 1) ─────────────────▶ trainer_loop
+
+    Meshes & weights
+      run_group_rollouts ──generate──▶ Router ──▶ vLLM 0, vLLM 1, …, vLLM N
+      trainer_loop ──train step──▶ PolicyTrainer (trainer mesh)
+      PolicyTrainer ──push──▶ TorchStore (weight sync) ──pull──▶ vLLM
+<
+
+The pipeline has three layers.
+
+1. Experiment logic. A `Rollouter` composes training/validation data, a
+`MessageEnv`, a rubric, and a function to run rollouts. It should be
+flexible enough to express most custom patterns.
+
+2. Controller and dataflow. Independent loops load data, produce rollouts,
+pack batches, and update the policy. `RolloutGroupWorkBuffer` connects them:
+`target_offpolicy_steps` sets its depth and so the mean policy age,
+`windowed_fifo_batches` bounds how far one slow group may exceed it (`None`,
+the default, leaves it unbounded; `1` is FIFO by batch; see
+controller/WINDOWED_FIFO.md |titanrl-controller-windowed_fifo|). Set
+`target_offpolicy_steps=0` for synchronous execution.
+
+3. Distributed execution. A router picks one of the vLLM generator replicas
+for each request, and the caller sends the request to it directly. `Trainer`
+runs on a separately configured TorchTitan mesh, and
+`ModelStateDictTransport` (see MODEL_STATE_DICT_TRANSPORT.md
+|titanrl-transport-model_state_dict_transport|) publishes new weights back
+to the generators. Training and generation can be scaled independently for
+the workload.
+
+Core and RL each expose a workflow-specific `Trainer`. Both compose the
+shared `torchtitan.training_engine.TrainingEngine`, which owns distributed
+model execution, optimization, checkpointing, profiling, GC, SDC replay, and
+CUDA graphs.
+
+The distributed layer builds on two core components:
+
+- Monarch https://github.com/meta-pytorch/monarch as the controller:
+  orchestrates trainers and generators on separate GPU meshes with
+  asynchronous communication.
+- ModelStateDictTransport |titanrl-transport-model_state_dict_transport| for
+  model state dict transfer: generators read the trainer's model state dict
+  with one-sided RDMA reads over `torch.distributed._transport`.
+
+Package organization                     *titanrl-readme-package-organization*
+
+The package is organized by responsibility and dependency boundary:
+
+- `controller/` contains the controller: the async rollout and training loop
+  (which also schedules the trainer's model state dict push and the
+  generators' pull), the bounded work buffer, and controller metrics.
+- `trainer/` contains the standalone trainer service, its batching,
+  training-sample construction, losses, and the controller state it
+  checkpoints. Each component defines the data types it produces (e.g.
+  `TrainingSample` in `training_sample_builder.py`, `TrainingBatch` in
+  `training_batch_builder.py`).
+- `generator/` contains the standalone generator service (`generator.py`),
+  the SPMD engine loop that drives it (`engine_loop.py`), request dispatch
+  across data-parallel replicas (`dispatcher.py`), the inference engine
+  interface (`engine.py`, `GenerationEngine`), engine-agnostic types
+  (`types.py`), the generator model's build and model state dict loads
+  (`model.py`), and inference parallelism. `generator/vllm/` holds
+  everything vLLM-specific: the `VLLMEngine` implementation and its config
+  (`Generator.Config.engine`), and the model-side adapters that run
+  TorchTitan models in vLLM. `generator/sglang/` holds the same for SGLang
+  (`SGLangEngine`).
+- `rollout/` contains rollout execution (`rollouter.py`), the user extension
+  APIs for environments (`message_env.py`, `token_env.py`) and rewards
+  (`rubric.py`), advantages, data loading, rollout recording, and the
+  rollout data types including the generation contract (`types.py`:
+  `GenerateFn`, `Prompt`, `Completion`). Renderers are shared with SFT and
+  live in core `torchtitan/components/renderer.py`.
+- `routing/` contains request routing across and within generators.
+- `transport/` contains data movement between actors:
+  `ModelStateDictTransport` (`model_state_dict.py`), which moves the
+  trainer's model state dict to the generators, and `RDMAMicrobatch`
+  (`rdma_microbatch.py`), which the training batch builder and trainer use
+  to move microbatches over RDMA.
+- `actors/` contains the `ActorSystem` interface (`system.py`), which places
+  the services on processes and is selected by
+  `Controller.Config.actor_system`, and its implementations;
+  `actors/monarch/` holds the Monarch actor system and actor wrappers. Actor
+  wrappers should contain endpoint adaptation rather than domain behavior.
+  See actors/monarch/README.md |titanrl-actors-monarch-readme|.
+- `observability/` contains the RL metrics library.
+- `examples/` contains datasets, environments, rewards, integrations, and
+  complete configuration recipes. Examples should configure reusable
+  components directly; they should define subclasses only when behavior is
+  actually customized.
+
+Dependencies flow from domain components to standalone services, then to
+actor adapters and the controller. Rollout domain components and standalone
+services must not depend on Monarch, and core TorchTitan must not acquire
+RL-only optional dependencies.
+
+WRITE AN EXPERIMENT                       *titanrl-readme-write-an-experiment*
+
+Most experiments configure four pieces:
+
+- training and validation datasets;
+- a `MessageEnv` for interaction, tools, and termination;
+- a rubric for per-rollout or group reward;
+- a `Rollouter` that composes them.
+
+>python
+    rollouter = Rollouter.Config(
+        training_dataloader=IterableRolloutDataLoader.Config(dataset=MyDataset.Config()),
+        validation_dataset=MyValidationDataset.Config(),
+        worker=MessageEnvRolloutWorker.Config(
+            message_env=MyEnv.Config(),
+            token_env=TokenEnv.Config(),
+            rubric=Rubric.Config(
+                reward_fns=[RewardCorrect.Config(weight=1.0)]
+            ),
+        ),
+    )
+<
+
+Subclass `MessageEnvRolloutWorker` or `Rollouter` only when an experiment
+changes their behavior; a worker whose env isn't a `MessageEnv` subclasses
+`BaseRolloutWorker`. For example, the Verifiers integration keeps a custom
+`VerifiersRolloutWorker` (no `MessageEnv` or `TokenEnv`) because Verifiers
+runs the env and its agent loop.
+
+The default path handles rollout, scoring, batching, training, and model
+state dict transfer.
+
+That's it. Wire the rollouter into a recipe function:
+
+>python
+    # my_project/my_experiment/recipe module
+    def my_experiment() -> Controller.Config:
+        trainer_parallelism = ParallelismConfig(tensor_parallel_degree=2)
+        generator_parallelism = InferenceParallelismConfig(tensor_parallel_degree=4)
+        trainer_model, generator_model = build_rl_model_configs(
+            build_model_config,
+            "0.6B",
+            trainer_parallelism=trainer_parallelism,
+            generator_parallelism=generator_parallelism,
+        )
+        return Controller.Config(
+            rollouter=rollouter,
+            renderer=from_renderers(Qwen3RendererConfig(enable_thinking=False)),
+            trainer=Trainer.Config(
+                model=trainer_model, parallelism=trainer_parallelism, loss=..., ...
+            ),
+            generator=Generator.Config(
+                model=generator_model, parallelism=generator_parallelism, ...
+            ),
+        )
+<
+
+The trainer and generator each own a model config, built and sharded for
+that role's parallelism. They must use the same model class; keeping them
+otherwise aligned (same architecture, same weights layout) is the recipe's
+job, and `build_rl_model_configs` builds both from one call. Per-role
+differences, such as a CUDA-graph-compatible MoE dispatcher for the
+generator, are model config transforms applied to one role
+(`apply_transforms(config.generator, ...)`). `Controller.Config.override`
+applies registered overrides to both models.
+
+Then run it by module and config name. `--output-dir` sets the output
+directory:
+
+>bash
+    python -m torchtitan.rl.train \
+      --module my_project.my_experiment \
+      --config my_experiment \
+      --output-dir outputs/rl/my_experiment
+<
+
+EXPERIMENTS                                       *titanrl-readme-experiments*
+
+                               *titanrl-readme-dapo-math-reference-experiment*
+DAPO Math: reference experiment
+
+Train on verifiable math with DAPO loss and Math-Verify rewards.
+
+Run DAPO Math |titanrl-examples-dapo_math-readme|
+
+                       *titanrl-readme-verifiers-optional-integration-example*
+Verifiers: optional integration example
+
+Run the DAPO Math workload with Verifiers managing the local rollout
+environment.
+
+Run Verifiers |titanrl-verifiers-dapo_math-readme|
+
+Search-R1: multi-turn tool use  *titanrl-readme-search-r1-multi-turn-tool-use*
+
+Train a model to issue search queries, consume tool responses, and answer
+with an exact-match reward.
+
+Run Search-R1 |titanrl-examples-search_r1-readme|
+
+QUICK START                                       *titanrl-readme-quick-start*
+
+Prerequisites                                   *titanrl-readme-prerequisites*
+
+0. Create and activate environment with uv:
+
+>bash
+    pip install uv
+    uv venv --python 3.12 titan-rl
+    source titan-rl/bin/activate
+<
+
+1. Install the RL environment from the TorchTitan repository root:
+
+>bash
+    scripts/install_rl_env.sh
+<
+
+The script installs the core and RL requirements (Monarch, OpenTelemetry,
+...), PyTorch and torchvision CUDA nightlies, a vLLM release,
+batch-invariant ops (git main, without dependencies so it cannot replace the
+nightly torch), Mooncake and NIXL for `ModelStateDictTransport` (NIXL also
+for RDMA microbatches), and the Flash Attention build for the local GPU: FA4
+on Blackwell (SM100+), FA3 on Hopper (SM90). TorchTitan uses the FA2
+implementation bundled with PyTorch on older GPUs such as A100. Flags
+documented in the script header select another CUDA tag (`--cuda`), force
+Flash Attention versions (`--flash-attn`), or install `nvcc` for
+FlashInfer's JIT when no CUDA toolkit is present (`--nvcc`).
+
+Gated DeltaNet (Qwen3.5) runs Attention Gym's warpdrive chunk kernels on the
+GPUs where Attention Gym selects them, and its fused kernels elsewhere.
+TorchTitan's pinned `attn-gym[linear]` dependency installs them.
+
+NOTE: The pinned vLLM release (`vllm_version` in
+`scripts/install_rl_env.sh`) is a CUDA 13 wheel. It pins an older PyTorch,
+but its compiled kernels use only torch's stable ABI, so they load on the
+PyTorch nightly.
+
+2. From the TorchTitan repository root, add the checkout to `PYTHONPATH`.
+   Monarch-spawned RL worker processes inherit this environment variable, so
+   they can import the local `torchtitan` package:
+
+>bash
+    cd {your_local_torchtitan_root_path}
+    export PYTHONPATH="$PWD:${PYTHONPATH:-}"
+<
+
+3. Follow the DAPO Math setup |titanrl-examples-dapo_math-readme-setup| to
+   install Math-Verify and download the Qwen3-4B checkpoint.
+4. Run the DAPO Math reference experiment:
+
+>bash
+    python -m torchtitan.rl.train \
+      --module torchtitan_recipes.rl.dapo_math \
+      --config rl_dapo_qwen3_4b_math_8k
+<
+
+NOTE: The DAPO Math README documents checkpoint paths, expected outputs, and
+configuration variants.
+
+Metrics: W&B is on by default. Run `wandb login` first, or set
+`config.metrics.loggers = []` in your recipe. Append
+`TensorBoardLogger.Config()` to `config.metrics.loggers` to also write
+TensorBoard metrics.
+
+RUN ON SLURM                                     *titanrl-readme-run-on-slurm*
+
+See Launchers |titanrl-actors-monarch-readme-launchers|.
+
+RUN ON INTEL XPU                             *titanrl-readme-run-on-intel-xpu*
+
+The stock RL path runs on Intel GPUs (XPU) with flex attention models. Off
+CUDA, the generator rejects at startup what only CUDA supports: varlen
+attention, MLA with a compressed cache, GDN/KDA linear attention, vLLM CUDA
+graphs (set `cuda_graph.mode="NONE"`) and `debug.batch_invariant`. Flex
+attention on XPU also needs vLLM's XPU platform to accept `FLEX_ATTENTION`
+(vllm-project/vllm#69044). Set
+`PYTORCH_ALLOC_CONF=expandable_segments:False` and
+`PYTORCH_CUDA_ALLOC_CONF=expandable_segments:False` in the launch
+environment: expandable segments invalidate the memory oneCCL registers.
+
+TRAINER/GENERATOR CONSISTENCY    *titanrl-readme-trainergenerator-consistency*
+
+Install the batch-invariant kernels shown in |titanrl-readme-prerequisites|,
+then follow the bitwise parity guide |titanrl-bitwise_parity| for
+configuration, supported layouts, verification, and limitations.
+
+For background, see train/inference mismatch in asynchronous RL
+https://yichuan-w.github.io/blog/GDN-train-inference-mismatch-asyncRL/ and
+Defeating Nondeterminism in LLM Inference
+https://thinkingmachines.ai/blog/defeating-nondeterminism-in-llm-inference/.
+
+OBSERVABILITY                                   *titanrl-readme-observability*
+
+TitanRL exposes four complementary views of a run:
+
+- System timelines. The structured logger emits per-rank JSONL events. Its
+  Gantt generator turns trace spans into a cross-actor timeline for finding
+  idle time, overlap, and bottlenecks. Read the structured logger guide
+  |torchtitan-observability-structured_logger-readme|.
+- Training curves. Typed metrics from the rollout, controller, trainer, and
+  loss are reduced once per step and sent to the console. Read the RL
+  metrics guide |titanrl-observability-metrics-readme|.
+- Inference engine health. vLLM engine metrics can be written to JSONL or
+  exported to an OTLP collector. Read the vLLM engine metrics guide
+  |titanrl-observability-metrics-readme-vllm-engine-metrics|.
+- Rollout inspection. The rollout logger (`RolloutSampleRecorder`) writes
+  selected training and validation rollouts to `rollout_samples.jsonl`.
+  Inspect the rollout recorder
+  https://github.com/pytorch/torchtitan/blob/main/torchtitan/rl/rollout/recorder.py.
+
+Together these answer four different debugging questions: what the
+distributed system was doing, how the run was learning, how the inference
+engine was performing, and what the model actually produced.
+
+Reference recipes enable W&B by default. Run `wandb login` before launch, or
+disable it in the recipe with `config.metrics.loggers = []`. Append
+`TensorBoardLogger.Config()` to `config.metrics.loggers` to also write
+TensorBoard metrics under the output directory.
+
+The trainer supports the core `Profiler.Config`, including Kineto traces and
+memory snapshots. Configure it under `config.trainer.profiler` in the
+recipe.
+
+MONARCH SPECIFICS                           *titanrl-readme-monarch-specifics*
+
+                      *titanrl-readme-actor-endpoints-use-concurrent_endpoint*
+Actor endpoints use `@concurrent_endpoint`
+
+Every endpoint on a Monarch actor, e.g. `TrainerActor`, `GeneratorActor`,
+and `RolloutWorkerActor`, is declared with `@concurrent_endpoint`, not
+`@endpoint`. New endpoints follow the same rule. The standalone `Trainer`
+and `Generator` classes contain no Monarch dependency; their actor
+subclasses are thin transport adapters under `actors/monarch/`.
+
+When messages are sent to an actor, the messages are put on this actor's
+internal queue first, and then dispatched to the corresponding endpoints
+sequentially. When a plain `@endpoint` is processing a message, it will
+block the actor from processing the next next message.
+`@concurrent_endpoint` on the other hand allows the actor to process
+messages concurrently. Under the hood, `@concurrent_endpoint` is a wrapper
+of `@endpoint`, but it runs each message in its own asyncio task, in order
+to avoid the blocking. The caveat is when an actor has both `@endpoint` and
+`@concurrent_endpoint` endpoints, `@endpoint` will block all the other
+endpoints, including `@concurrent_endpoint`. This could lead to surprising
+behaviors. More details can be found in Monarch's documentation
+https://meta-pytorch.org/monarch/stable/actors.html#concurrent-endpoints.
+
+To avoid surprises, and since TorchTitanRL currently does not has a need for
+sequential processing, we require all endpoints to use
+`@concurrent_endpoint`. Note this does not bar us from using `@endpoint` in
+the future, as far as its usage can be justified. When we do that, the
+reason should be clearly stated in the endpoint's docstring.
+
+ vim:tw=78:ts=8:ft=help:norl:

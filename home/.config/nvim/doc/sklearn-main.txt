@@ -1,5 +1,5 @@
 *sklearn-main.txt*	scikit-learn documentation: main
-Version 1.9.1 — https://scikit-learn.org/1.9/
+Version 1.10.0 — https://scikit-learn.org/1.10/
 
 ==============================================================================
 MAIN                                                    *sklearn-section-main*
@@ -24,18 +24,40 @@ the callback API, you can refer to the following sections of the developer's
 guide:
 
 - the Implementing callback support in estimators
-  https://scikit-learn.org/1.9/developers/callback_support.html#callbacks-support
+  https://scikit-learn.org/1.10/developers/callback_support.html#callbacks-support
   section for making estimators compatible with callbacks.
 - the Developing callbacks
-  https://scikit-learn.org/1.9/developers/developing_callbacks.html#developing-callbacks
+  https://scikit-learn.org/1.10/developers/developing_callbacks.html#developing-callbacks
   section for how to implement a new callback.
 
 In scikit-learn, callbacks are objects from the `callback`
-https://scikit-learn.org/1.9/api/sklearn.callback.html#module-sklearn.callback
+https://scikit-learn.org/1.10/api/sklearn.callback.html#module-sklearn.callback
 module that can be registered on an estimator to insert custom logic like
 monitoring progress or metrics, without modifying the underlying learning
 algorithm. The registered callbacks are invoked at specific steps of the
 |sklearn-glossary-term-fitting| process.
+
+The examples in this section require the following imports and data:
+
+>python
+    >>> from sklearn.callback import ProgressBar, ScoringMonitor
+    >>> from sklearn.linear_model import LogisticRegression
+    >>> from sklearn.model_selection import GridSearchCV
+    >>> from sklearn.datasets import load_iris
+    >>> from sklearn.model_selection import train_test_split
+    >>> X, y = load_iris(return_X_y=True)
+    >>> X, X_val, y, y_val = train_test_split(X, y, test_size=0.25, random_state=42)
+<
+
+The examples will use the |sklearn.callback.ScoringMonitor| callback with a
+scorer on the validation data, which requires the Metadata Routing API
+https://scikit-learn.org/1.10/metadata_routing.html#metadata-routing to be
+enabled:
+
+>python
+    >>> import sklearn
+    >>> sklearn.set_config(enable_metadata_routing=True)
+<
 
 7.1. REGISTERING CALLBACKS           *sklearn-callbacks-registering-callbacks*
 
@@ -46,23 +68,19 @@ callbacks on them. The following example shows how to register a
 |sklearn.linear_model.LogisticRegression|:
 
 >python
-    >>> from sklearn.callback import ProgressBar
-    >>> from sklearn.linear_model import LogisticRegression
     >>> progress_bar = ProgressBar()
-    >>> logreg = LogisticRegression(max_iter=200)
+    >>> logreg = LogisticRegression(max_iter=200, solver="lbfgs")
     >>> logreg.set_callbacks(progress_bar)
-    LogisticRegression(max_iter=200)
+    LogisticRegression(max_iter=200, solver='lbfgs')
 <
 
 Now that the progress bar is registered on the estimator, calling its `fit`
 method will display a progress bar:
 
 >python
-    >>> from sklearn.datasets import load_iris
-    >>> X, y = load_iris(return_X_y=True)
     >>> logreg.fit(X, y)
     LogisticRegression - fit ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 100% 0:00:00
-    LogisticRegression(max_iter=200)
+    LogisticRegression(max_iter=200, solver='lbfgs')
 <
 
 Multiple callbacks can be registered on the same estimator, for example a
@@ -70,10 +88,9 @@ Multiple callbacks can be registered on the same estimator, for example a
 the |sklearn.callback.ProgressBar|:
 
 >python
-    >>> from sklearn.callback import ScoringMonitor
-    >>> scoring_monitor = ScoringMonitor(scoring="accuracy")
+    >>> scoring_monitor = ScoringMonitor(scoring_val=("roc_auc_ovr", "accuracy"))
     >>> logreg.set_callbacks(progress_bar, scoring_monitor)
-    LogisticRegression(max_iter=200)
+    LogisticRegression(max_iter=200, solver='lbfgs')
 <
 
 7.2. CALLBACK INVOCATION               *sklearn-callbacks-callback-invocation*
@@ -86,7 +103,7 @@ abstract operations like fitting an estimator, steps of a pipeline,
 cross-validation folds, etc. Within `fit`, tasks are divided into subtasks,
 which can themselves be divided and so on, giving them a natural
 tree structure
-https://scikit-learn.org/1.9/developers/callback_support.html#example-task-tree
+https://scikit-learn.org/1.10/developers/callback_support.html#example-task-tree
 where fitting the estimator is the root task.
 
 This tree structure will usually be reflected in a callback's generated
@@ -98,16 +115,17 @@ information about the tasks. Here's an example of the logs of the
 |sklearn.callback.ScoringMonitor|:
 
 >python
-    >>> logreg.fit(X, y)
+    >>> logreg.fit(X, y, X_val=X_val, y_val=y_val)
     LogisticRegression - fit ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 100% 0:00:00
-    LogisticRegression(max_iter=200)
-    >>> scoring_monitor.get_logs().data_as_pandas[["task_name", "task_id", "accuracy"]]
-          task_name  task_id  accuracy
-    0           fit        0  0.973...
-    1    lbfgs-iter        0  0.333...
-    2    lbfgs-iter        1  0.333...
-    3    lbfgs-iter        2  0.666...
-    4    lbfgs-iter        3  0.926...
+    LogisticRegression(max_iter=200, solver='lbfgs')
+    >>> log = scoring_monitor.get_logs().val_scores_as_pandas
+    >>> log[["task_name", "task_id", "roc_auc_ovr", "accuracy"]]
+         task_name  task_id  roc_auc_ovr  accuracy
+    0          fit        0     1.00...   1.00...
+    1   lbfgs-iter        0     0.82...   0.31...
+    2   lbfgs-iter        1     0.92...   0.31...
+    3   lbfgs-iter        2     0.85...   0.68...
+    4   lbfgs-iter        3     0.87...   0.68...
     ...
 <
 
@@ -138,32 +156,34 @@ monitor the scores of the logistic regression model for each parameter
 combination and each fold of the grid search:
 
 >python
-    >>> from sklearn.model_selection import GridSearchCV
-    >>> scoring_monitor = ScoringMonitor(scoring="accuracy")
-    >>> logreg = LogisticRegression(max_iter=200).set_callbacks(scoring_monitor)
-    >>> grid_search = GridSearchCV(logreg, {"C": [10, 1, 0.1]})
-    >>> grid_search.fit(X, y)
-    GridSearchCV(estimator=LogisticRegression(max_iter=200),
-                 param_grid={'C': [10, 1, 0.1]})
-    >>> log = scoring_monitor.get_logs().data_as_pandas
+    >>> scoring_monitor = ScoringMonitor(scoring_val=("roc_auc_ovr", "accuracy"))
+    >>> logreg = LogisticRegression(max_iter=200, solver="lbfgs")
+    >>> logreg.set_callbacks(scoring_monitor)
+    LogisticRegression(max_iter=200, solver='lbfgs')
+    >>> grid_search = GridSearchCV(logreg, {"alpha": [10, 1, 0.1]})
+    >>> grid_search.fit(X, y, X_val=X_val, y_val=y_val)
+    GridSearchCV(estimator=LogisticRegression(max_iter=200, solver='lbfgs'),
+                 param_grid={'alpha': [10, 1, 0.1]})
+    >>> log = scoring_monitor.get_logs().val_scores_as_pandas
     >>> # show the scores at the end of each fit of the search
-    >>> log[log["parent_task_id_path"] == (0,0)][["task_name", "task_id", "accuracy"]]
-       task_name  task_id  accuracy
-    1        fit        0  0.975...
-    2        fit        1  0.975...
-    3        fit        2  0.991...
-    4        fit        3  0.991...
-    5        fit        4  0.975...
-    6        fit        5  0.966...
-    7        fit        6  0.966...
-    8        fit        7  0.983...
-    9        fit        8  0.983...
-    10       fit        9  0.975...
-    11       fit       10  0.958...
-    12       fit       11  0.958...
-    13       fit       12  0.958...
-    14       fit       13  0.958...
-    15       fit       14  0.941...
+    >>> fit_scores = log[log["parent_task_id_path"] == (0, 0)]
+    >>> fit_scores[["task_name", "task_id", "roc_auc_ovr", "accuracy"]]
+       task_name  task_id  roc_auc_ovr  accuracy
+    1        fit        0          1.0  0.97...
+    2        fit        1          1.0  1.00...
+    3        fit        2          1.0  0.97...
+    4        fit        3          1.0  0.97...
+    5        fit        4          1.0  0.97...
+    6        fit        5          1.0  1.00...
+    7        fit        6          1.0  1.00...
+    8        fit        7          1.0  1.00...
+    9        fit        8          1.0  1.00...
+    10       fit        9          1.0  1.00...
+    11       fit       10          1.0  1.00...
+    12       fit       11          1.0  1.00...
+    13       fit       12          1.0  1.00...
+    14       fit       13          1.0  1.00...
+    15       fit       14          1.0  1.00...
 <
 
 See |sklearn-auto_examples-callbacks-plot_scoring_monitor| for an example of
@@ -199,8 +219,8 @@ search:
 
 >python
     >>> grid_search.set_callbacks(ProgressBar())
-    GridSearchCV(estimator=LogisticRegression(max_iter=200),
-                 param_grid={'C': [10, 1, 0.1]})
+    GridSearchCV(estimator=LogisticRegression(max_iter=200, solver='lbfgs'),
+                 param_grid={'alpha': [10, 1, 0.1]})
     >>> grid_search.fit(X, y)
     GridSearchCV - fit                                                           ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 100% 0:00:00
       GridSearchCV - search #0                                                   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 100% 0:00:00
@@ -220,8 +240,8 @@ search:
         GridSearchCV - candidate-split-evaluation | LogisticRegression - fit #11 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 100% 0:00:00
         GridSearchCV - candidate-split-evaluation | LogisticRegression - fit #14 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 100% 0:00:00
       GridSearchCV - refit-with-best-params | LogisticRegression - fit #1        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 100% 0:00:00
-    GridSearchCV(estimator=LogisticRegression(max_iter=200),
-                 param_grid={'C': [10, 1, 0.1]})
+    GridSearchCV(estimator=LogisticRegression(max_iter=200, solver='lbfgs'),
+                 param_grid={'alpha': [10, 1, 0.1]})
 <
 
   Control the propagation depth: ~
@@ -236,6 +256,12 @@ search:
   propagated to any sub-estimators and will only be invoked for the
   (meta-)estimator it is registered on. If it is set to `None`, it will be
   propagated to all nested levels of the estimator composition.
+
+Finally, we disable the configuration flag for metadata routing:
+
+>python
+    >>> sklearn.set_config(enable_metadata_routing=False)
+<
 
                          *sklearn-callbacks-scikit-learn-s-built-in-callbacks*
 7.4. SCIKIT-LEARN'S BUILT-IN CALLBACKS
@@ -280,9 +306,9 @@ scikit-learn provides a library of
 |sklearn-modules-preprocessing-preprocessing|), reduce (see
 |sklearn-modules-unsupervised_reduction-data-reduction|), expand (see
 Kernel Approximation
-https://scikit-learn.org/1.9/modules/kernel_approximation.html#kernel-approximation)
+https://scikit-learn.org/1.10/modules/kernel_approximation.html#kernel-approximation)
 or generate (see Feature extraction
-https://scikit-learn.org/1.9/modules/feature_extraction.html#feature-extraction)
+https://scikit-learn.org/1.10/modules/feature_extraction.html#feature-extraction)
 feature representations. If these data transforms are used when training a
 model, they also must be used on subsequent datasets, whether it's test data
 or data in a production system. Otherwise, the feature space will change,
@@ -406,7 +432,7 @@ An example of data leakage during preprocessing is detailed below.
   and |sklearn.decomposition.PCA|.
 
 A number of Feature selection
-https://scikit-learn.org/1.9/modules/feature_selection.html#feature-selection
+https://scikit-learn.org/1.10/modules/feature_selection.html#feature-selection
 functions are available in scikit-learn. They can help remove irrelevant,
 redundant and noisy features as well as improve your model build time and
 performance. As with any other type of preprocessing, feature selection
@@ -936,9 +962,9 @@ scikit-learn provides a library of transformers, which may clean (see
 |sklearn-modules-preprocessing-preprocessing|), reduce (see
 |sklearn-modules-unsupervised_reduction-data-reduction|), expand (see
 Kernel Approximation
-https://scikit-learn.org/1.9/modules/kernel_approximation.html#kernel-approximation)
+https://scikit-learn.org/1.10/modules/kernel_approximation.html#kernel-approximation)
 or generate (see Feature extraction
-https://scikit-learn.org/1.9/modules/feature_extraction.html#feature-extraction)
+https://scikit-learn.org/1.10/modules/feature_extraction.html#feature-extraction)
 feature representations.
 
 Like other estimators, these are represented by classes with a `fit` method,
@@ -1031,11 +1057,12 @@ can be used to get datasets depending on the desired type of dataset.
 
 The dataset loaders. They can be used to load small standard datasets,
 described in the Toy datasets
-https://scikit-learn.org/1.9/datasets/toy_dataset.html#toy-datasets section.
+https://scikit-learn.org/1.10/datasets/toy_dataset.html#toy-datasets
+section.
 
 The dataset fetchers. They can be used to download and load larger datasets,
 described in the Real world datasets
-https://scikit-learn.org/1.9/datasets/real_world.html#real-world-datasets
+https://scikit-learn.org/1.10/datasets/real_world.html#real-world-datasets
 section.
 
 Both loaders and fetchers functions return a |sklearn.utils.Bunch| object
@@ -1064,7 +1091,7 @@ the targets `y`.
 
 In addition, there are also miscellaneous tools to load datasets of other
 formats or from other locations, described in the Loading other datasets
-https://scikit-learn.org/1.9/datasets/loading_other_datasets.html#loading-other-datasets
+https://scikit-learn.org/1.10/datasets/loading_other_datasets.html#loading-other-datasets
 section.
 
 - |sklearn-datasets-toy_dataset|
@@ -1138,10 +1165,11 @@ can be used via the BSD 3-Clause License
 https://github.com/scikit-learn/scikit-learn?tab=BSD-3-Clause-1-ov-file for
 your work. Citations of scikit-learn are highly encouraged and appreciated.
 See citing scikit-learn
-https://scikit-learn.org/1.9/about.html#citing-scikit-learn.
+https://scikit-learn.org/1.10/about.html#citing-scikit-learn.
 
 However, the scikit-learn logo is subject to some terms and conditions. See
-Branding & Logos https://scikit-learn.org/1.9/about.html#branding-and-logos.
+Branding & Logos
+https://scikit-learn.org/1.10/about.html#branding-and-logos.
 
 IMPLEMENTATION DECISIONS                *sklearn-faq-implementation-decisions*
 
@@ -1160,7 +1188,7 @@ You can find more information about the addition of GPU support at
 
 Note that scikit-learn currently implements a simple multilayer perceptron
 in `sklearn.neural_network`
-https://scikit-learn.org/1.9/api/sklearn.neural_network.html#module-sklearn.neural_network.
+https://scikit-learn.org/1.10/api/sklearn.neural_network.html#module-sklearn.neural_network.
 We will only accept bug fixes for this module. If you want to implement more
 complex deep learning models, please turn to popular deep learning
 frameworks such as tensorflow https://www.tensorflow.org/, keras
@@ -1351,10 +1379,10 @@ CONTRIBUTING                                        *sklearn-faq-contributing*
 How can I contribute to scikit-learn?
 
 See Contributing
-https://scikit-learn.org/1.9/developers/contributing.html#contributing.
+https://scikit-learn.org/1.10/developers/contributing.html#contributing.
 Before wanting to add a new algorithm, which is usually a major and lengthy
 undertaking, it is recommended to start with known issues
-https://scikit-learn.org/1.9/developers/contributing.html#new-contributors.
+https://scikit-learn.org/1.10/developers/contributing.html#new-contributors.
 Please do not contact the contributors of scikit-learn directly regarding
 contributing to scikit-learn.
 
@@ -1387,15 +1415,15 @@ To help your issue receive attention or improve the likelihood of your pull
 request being reviewed, you can try:
 
 - follow our contribution guidelines
-  https://scikit-learn.org/1.9/developers/contributing.html#contributing, in
-  particular Automated Contributions Policy
-  https://scikit-learn.org/1.9/developers/contributing.html#automated-contributions-policy,
+  https://scikit-learn.org/1.10/developers/contributing.html#contributing,
+  in particular Automated Contributions Policy
+  https://scikit-learn.org/1.10/developers/contributing.html#automated-contributions-policy,
   How to make a good bug report
-  https://scikit-learn.org/1.9/developers/contributing.html#filing-bugs,
+  https://scikit-learn.org/1.10/developers/contributing.html#filing-bugs,
   Stalled pull requests
-  https://scikit-learn.org/1.9/developers/contributing.html#stalled-pull-request
+  https://scikit-learn.org/1.10/developers/contributing.html#stalled-pull-request
   and Stalled and Unclaimed Issues
-  https://scikit-learn.org/1.9/developers/contributing.html#stalled-unclaimed-issues,
+  https://scikit-learn.org/1.10/developers/contributing.html#stalled-unclaimed-issues,
 - complete all sections of the issue or pull request template provided by
   GitHub, including a clear description of the issue or motivation and
   thought process behind the pull request
@@ -1407,9 +1435,9 @@ review:
 
 - ensure your PR addresses an issue for which there is clear consensus on
   the solution (see Issues tagged “Needs Triage”
-  https://scikit-learn.org/1.9/developers/contributing.html#issues-tagged-needs-triage),
+  https://scikit-learn.org/1.10/developers/contributing.html#issues-tagged-needs-triage),
 - ensure the PR satisfies all items in the Pull request checklist
-  https://scikit-learn.org/1.9/developers/contributing.html#pr-checklist,
+  https://scikit-learn.org/1.10/developers/contributing.html#pr-checklist,
 - ensure the changes are minimal and directly relevant to the described
   issue.
 
@@ -1468,7 +1496,7 @@ Also, note that your implementation need not be in scikit-learn to be used
 together with scikit-learn tools. You can implement your favorite algorithm
 in a scikit-learn compatible way, upload it to GitHub and let us know. We
 will be happy to list it under Related Projects
-https://scikit-learn.org/1.9/related_projects.html#related-projects. If you
+https://scikit-learn.org/1.10/related_projects.html#related-projects. If you
 already have a package on GitHub following the scikit-learn API, you may
 also be interested to look at scikit-learn-contrib
 https://scikit-learn-contrib.github.io.
@@ -1498,7 +1526,7 @@ If you are new to scikit-learn, or looking to strengthen your understanding,
 we highly recommend the scikit-learn MOOC (Massive Open Online Course).
 
 See our External Resources, Videos and Talks page
-https://scikit-learn.org/1.9/presentations.html#external-resources for more
+https://scikit-learn.org/1.10/presentations.html#external-resources for more
 details.
 
            *sklearn-faq-what-s-the-best-way-to-get-help-on-scikit-learn-usage*
@@ -1514,7 +1542,7 @@ What's the best way to get help on scikit-learn usage?
 Please make sure to include a minimal reproduction code snippet (ideally
 shorter than 10 lines) that highlights your problem on a toy dataset (for
 instance from `sklearn.datasets`
-https://scikit-learn.org/1.9/api/sklearn.datasets.html#module-sklearn.datasets
+https://scikit-learn.org/1.10/api/sklearn.datasets.html#module-sklearn.datasets
 or randomly generated with functions of `numpy.random` with a fixed random
 seed). Please remove any line of code that is not necessary to reproduce
 your problem.
@@ -1540,7 +1568,7 @@ issue tracker on GitHub https://github.com/scikit-learn/scikit-learn/issues.
 How should I save, export or deploy estimators for production?
 
 See Model persistence
-https://scikit-learn.org/1.9/model_persistence.html#model-persistence.
+https://scikit-learn.org/1.10/model_persistence.html#model-persistence.
 
 How can I create a bunch object? *sklearn-faq-how-can-i-create-a-bunch-object*
 
@@ -1882,7 +1910,7 @@ search over the parameter space of a random forest with a
 over, the |sklearn.model_selection.RandomizedSearchCV| behaves as a
 |sklearn.ensemble.RandomForestRegressor| that has been fitted with the best
 set of parameters. Read more in the User Guide
-https://scikit-learn.org/1.9/modules/grid_search.html#grid-search:
+https://scikit-learn.org/1.10/modules/grid_search.html#grid-search:
 
 >python
     >>> from sklearn.datasets import make_regression
@@ -1924,7 +1952,7 @@ https://scikit-learn.org/1.9/modules/grid_search.html#grid-search:
   Note: ~
 
   In practice, you almost always want to search over a pipeline
-  https://scikit-learn.org/1.9/modules/grid_search.html#composite-grid-search,
+  https://scikit-learn.org/1.10/modules/grid_search.html#composite-grid-search,
   instead of a single estimator. One of the main reasons is that if you
   apply a pre-processing step to the whole dataset without using a pipeline,
   and then perform any kind of cross-validation, you would be breaking the
@@ -1948,7 +1976,7 @@ searches. This guide should give you an overview of some of the main
 features of the library, but there is much more to `scikit-learn`!
 
 Please refer to our User Guide
-https://scikit-learn.org/1.9/user_guide.html#user-guide for details on all
+https://scikit-learn.org/1.10/user_guide.html#user-guide for details on all
 the tools that we provide. You can also find an exhaustive list of the
 public API in the |sklearn-api-index-api-ref|.
 
@@ -1956,7 +1984,7 @@ You can also look at our numerous
 |sklearn-auto_examples-index-general-examples| that illustrate the use of
 `scikit-learn` in many different contexts, or have a look at the
 External Resources, Videos and Talks
-https://scikit-learn.org/1.9/presentations.html#external-resources for
+https://scikit-learn.org/1.10/presentations.html#external-resources for
 learning materials.
 
 ----------------------------------------------------------------------------
@@ -1998,7 +2026,7 @@ API *sklearn-glossary-term-API*
     Scikit-learn and the generalized conventions across types of estimators
     as described in this glossary and
     overviewed in the contributor documentation
-    https://scikit-learn.org/1.9/developers/develop.html#api-overview.
+    https://scikit-learn.org/1.10/developers/develop.html#api-overview.
 
     The specific interfaces that constitute Scikit-learn's public API are
     largely documented in |sklearn-api-index-api-ref|. However, we less
@@ -2219,7 +2247,7 @@ deprecation *sklearn-glossary-term-deprecation*
     instance.
 
     See the Contributors' Guide
-    https://scikit-learn.org/1.9/developers/contributing.html#contributing-deprecation.
+    https://scikit-learn.org/1.10/developers/contributing.html#contributing-deprecation.
 
 dimensionality *sklearn-glossary-term-dimensionality*
     May be used to refer to the number of |sklearn-glossary-term-features|
@@ -2244,7 +2272,7 @@ double underscore notation
     use is when setting parameters through a meta-estimator with
     |sklearn-glossary-term-set_params| and hence in specifying a search grid
     in parameter search
-    https://scikit-learn.org/1.9/modules/grid_search.html#grid-search. See
+    https://scikit-learn.org/1.10/modules/grid_search.html#grid-search. See
     |sklearn-glossary-term-parameter|. It is also used in
     |sklearn.pipeline.Pipeline.fit| for passing
     |sklearn-glossary-term-sample-properties| to the `fit` methods of
@@ -2359,7 +2387,7 @@ examples *sklearn-glossary-term-examples*
       or parameters of the estimator/function. These should also be
       referenced from the User Guide.
     - sometimes in the User Guide
-      https://scikit-learn.org/1.9/user_guide.html#user-guide (built from
+      https://scikit-learn.org/1.10/user_guide.html#user-guide (built from
       `doc/`) alongside a technical description of the estimator.
 
 experimental *sklearn-glossary-term-experimental*
@@ -2372,7 +2400,7 @@ evaluation metric *sklearn-glossary-term-evaluation-metric*
 evaluation metrics *sklearn-glossary-term-evaluation-metrics*
     Evaluation metrics give a measure of how well a model performs. We may
     use this term specifically to refer to the functions in `metrics`
-    https://scikit-learn.org/1.9/api/sklearn.metrics.html#module-sklearn.metrics
+    https://scikit-learn.org/1.10/api/sklearn.metrics.html#module-sklearn.metrics
     (disregarding
     |sklearn-api-sklearn.metrics-module-sklearn.metrics.pairwise|), as
     distinct from the |sklearn-glossary-term-score| method and the
@@ -2391,7 +2419,7 @@ evaluation metrics *sklearn-glossary-term-evaluation-metrics*
 
     Note that some estimators can calculate metrics that are not included in
     `metrics`
-    https://scikit-learn.org/1.9/api/sklearn.metrics.html#module-sklearn.metrics
+    https://scikit-learn.org/1.10/api/sklearn.metrics.html#module-sklearn.metrics
     and are estimator-specific, notably model likelihoods.
 
 estimator tags *sklearn-glossary-term-estimator-tags*
@@ -2405,7 +2433,7 @@ estimator tags *sklearn-glossary-term-estimator-tags*
     through some special attributes on estimator objects:
 
     For more detailed info, see Estimator Tags
-    https://scikit-learn.org/1.9/developers/develop.html#estimator-tags.
+    https://scikit-learn.org/1.10/developers/develop.html#estimator-tags.
 
 feature *sklearn-glossary-term-feature*
 features *sklearn-glossary-term-features*
@@ -2530,9 +2558,9 @@ data leakage *sklearn-glossary-term-data-leakage*
     dataset rather than each training portion in a cross validation split.
 
     We aim to provide interfaces (such as `pipeline`
-    https://scikit-learn.org/1.9/api/sklearn.pipeline.html#module-sklearn.pipeline
+    https://scikit-learn.org/1.10/api/sklearn.pipeline.html#module-sklearn.pipeline
     and `model_selection`
-    https://scikit-learn.org/1.9/api/sklearn.model_selection.html#module-sklearn.model_selection)
+    https://scikit-learn.org/1.10/api/sklearn.model_selection.html#module-sklearn.model_selection)
     that shield the user from data leakage.
 
 memmapping *sklearn-glossary-term-memmapping*
@@ -2572,7 +2600,7 @@ missing values *sklearn-glossary-term-missing-values*
 narrative docs *sklearn-glossary-term-narrative-docs*
 narrative documentation *sklearn-glossary-term-narrative-documentation*
     An alias for User Guide
-    https://scikit-learn.org/1.9/user_guide.html#user-guide, i.e.
+    https://scikit-learn.org/1.10/user_guide.html#user-guide, i.e.
     documentation written in `doc/modules/`. Unlike the
     |sklearn-api-index-api-ref| provided through docstrings, the User Guide
     aims to:
@@ -2769,10 +2797,10 @@ SLEP *sklearn-glossary-term-SLEP*
 SLEPs *sklearn-glossary-term-SLEPs*
     Changes to the API principles and changes to dependencies or supported
     versions happen via a SLEP
-    https://scikit-learn.org/1.9/governance.html#slep and follows the
+    https://scikit-learn.org/1.10/governance.html#slep and follows the
     decision-making process outlined in
     Scikit-learn governance and decision-making
-    https://scikit-learn.org/1.9/governance.html#governance. For all votes,
+    https://scikit-learn.org/1.10/governance.html#governance. For all votes,
     a proposal must have been made public and discussed before the vote.
     Such a proposal must be a consolidated document, in the form of a
     “Scikit-Learn Enhancement Proposal” (SLEP), rather than a long
@@ -3119,15 +3147,15 @@ cross-validation estimator
 *sklearn-glossary-term-cross-validation-estimator*
     An estimator that has built-in cross-validation capabilities to
     automatically select the best hyper-parameters (see the User Guide
-    https://scikit-learn.org/1.9/modules/grid_search.html#grid-search). Some
-    example of cross-validation estimators are
+    https://scikit-learn.org/1.10/modules/grid_search.html#grid-search).
+    Some example of cross-validation estimators are
     |sklearn.linear_model.ElasticNetCV| and
     |sklearn.linear_model.LogisticRegressionCV|. Cross-validation estimators
     are named `EstimatorCV` and tend to be roughly equivalent to
     `GridSearchCV(Estimator(), ...)`. The advantage of using a
     cross-validation estimator over the canonical
     |sklearn-glossary-term-estimator| class along with grid search
-    https://scikit-learn.org/1.9/modules/grid_search.html#grid-search is
+    https://scikit-learn.org/1.10/modules/grid_search.html#grid-search is
     that they can take advantage of warm-starting by reusing precomputed
     results in the previous steps of the cross-validation process. This
     generally leads to speed improvements. An exception is the
@@ -3182,8 +3210,8 @@ router *sklearn-glossary-term-router*
     |sklearn-glossary-term-CV-splitter|.
 
 Please refer to Metadata Routing User Guide
-https://scikit-learn.org/1.9/metadata_routing.html#metadata-routing for more
-information.
+https://scikit-learn.org/1.10/metadata_routing.html#metadata-routing for
+more information.
 
 CALLBACKS                                         *sklearn-glossary-callbacks*
 
@@ -3233,7 +3261,7 @@ fit tasks *sklearn-glossary-term-fit-tasks*
     structure, with the root task being the whole fitting process itself.
     For a more detailed description of the task tree, see the
     task tree section
-    https://scikit-learn.org/1.9/developers/callback_support.html#callback-task-definition
+    https://scikit-learn.org/1.10/developers/callback_support.html#callback-task-definition
     of the developer documentation on callbacks.
 
 Please refer to the |sklearn-callbacks-callbacks-user| for more information.
@@ -3332,7 +3360,7 @@ multi-output multi-class *sklearn-glossary-term-multi-output-multi-class*
     multiclass multioutput, and integer class labels should be used.
 
     `multioutput`
-    https://scikit-learn.org/1.9/api/sklearn.multioutput.html#module-sklearn.multioutput
+    https://scikit-learn.org/1.10/api/sklearn.multioutput.html#module-sklearn.multioutput
     provides estimators which estimate multi-output problems using multiple
     single-output estimators. This may not fully account for dependencies
     among the different outputs, which methods natively handling the
@@ -3546,7 +3574,7 @@ METHODS                                             *sklearn-glossary-methods*
     Output conventions:
 
     classifier
-        An array of shape `(n_samples,)` `(n_samples, n_outputs)`.
+        An array of shape `(n_samples,)` or `(n_samples, n_outputs)`.
         |sklearn-glossary-term-multilabel| data may be represented as a
         sparse matrix if a sparse matrix was used in fitting. Each element
         should be one of the values in the classifier's
@@ -3636,8 +3664,8 @@ METHODS                                             *sklearn-glossary-methods*
     |sklearn-glossary-term-y|, |sklearn-glossary-term-groups|), where all
     may be optional, and returns an iterator over `(train_idx, test_idx)`
     pairs. Each of {train,test}_idx is a 1d integer array, with values from
-    0 from `X.shape[0] - 1` of any length, such that no values appear in
-    both some `train_idx` and its corresponding `test_idx`.
+    0 to `X.shape[0] - 1` of any length, such that no values appear in both
+    some `train_idx` and its corresponding `test_idx`.
 
 `transform` *sklearn-glossary-term-transform*
     In a |sklearn-glossary-term-transformer|, transforms the input, usually
@@ -3729,7 +3757,7 @@ parameters of functions or non-estimator constructors.
     `kernel` parameter that takes the name of the kernel to use as string or
     a callable kernel function used to compute the kernel matrix. For more
     reference, see the Kernel Approximation
-    https://scikit-learn.org/1.9/modules/kernel_approximation.html#kernel-approximation
+    https://scikit-learn.org/1.10/modules/kernel_approximation.html#kernel-approximation
     and the |sklearn-modules-gaussian_process-gaussian-process| user guides.
 
 `max_iter` *sklearn-glossary-term-max_iter*
@@ -3891,7 +3919,7 @@ parameters of functions or non-estimator constructors.
     When fitting an estimator repeatedly on the same dataset, but for
     multiple parameter values (such as to find the value maximizing
     performance as in grid search
-    https://scikit-learn.org/1.9/modules/grid_search.html#grid-search), it
+    https://scikit-learn.org/1.10/modules/grid_search.html#grid-search), it
     may be possible to reuse aspects of the model learned from the previous
     parameter value, saving time. When `warm_start` is true, the existing
     |sklearn-glossary-term-fitted| model |sklearn-glossary-term-attributes|
@@ -3904,7 +3932,7 @@ parameters of functions or non-estimator constructors.
     number of iterations of the estimator.
 
     For estimators imported from `ensemble`
-    https://scikit-learn.org/1.9/api/sklearn.ensemble.html#module-sklearn.ensemble,
+    https://scikit-learn.org/1.10/api/sklearn.ensemble.html#module-sklearn.ensemble,
     `warm_start` will interact with `n_estimators` or `max_iter`. For these
     models, the number of iterations, reported via `len(estimators_)` or
     `n_iter_`, corresponds the total number of estimators/iterations learnt
@@ -3938,7 +3966,7 @@ See concept |sklearn-glossary-term-attribute|.
 `classes_` *sklearn-glossary-term-classes_*
     A list of class labels known to the |sklearn-glossary-term-classifier|,
     mapping each label to a numerical index used in the model representation
-    our output. For instance, the array output from
+    or output. For instance, the array output from
     |sklearn-glossary-term-predict_proba| has columns aligned with
     `classes_`. For |sklearn-glossary-term-multi-output| classifiers,
     `classes_` should be a list of lists, with one class listing for each
@@ -4021,7 +4049,14 @@ See concept |sklearn-glossary-term-sample-property|.
     a |sklearn-glossary-term-scorer| for model evaluation. These callables
     are said to consume the sample weights while other components of
     scikit-learn can route the weights to the underlying estimators or
-    scorers (see |sklearn-glossary-glossary-metadata-routing|).
+    scorers (see |sklearn-glossary-glossary-metadata-routing|). When
+    metadata routing
+    https://scikit-learn.org/1.10/metadata_routing.html#metadata-routing is
+    enabled, estimators, meta-estimators that also consume weights, and
+    scorers that accept `sample_weight` auto-request it. You then do not
+    need `set_fit_request(sample_weight=True)` or
+    `set_score_request(sample_weight=True)`. See
+    |sklearn-metadata_routing-metadata-routing-auto-request-user|.
 
     Weighting samples can be useful in several contexts. For instance, if
     the training data is not uniformly sampled from the target population,
@@ -4092,7 +4127,7 @@ perfectly reflect the target domain, which is rarely true. In certain
 domains, a model needs a certain level of interpretability before it can be
 deployed. A model that is exhibiting performance issues needs to be debugged
 for one to understand the model's underlying issue. The `sklearn.inspection`
-https://scikit-learn.org/1.9/api/sklearn.inspection.html#module-sklearn.inspection
+https://scikit-learn.org/1.10/api/sklearn.inspection.html#module-sklearn.inspection
 module provides tools to help understand the predictions from a model and
 what affects them. This can be used to evaluate assumptions and biases of a
 model, design a better model, or to diagnose issues with model performance.
@@ -4129,7 +4164,7 @@ There are different ways to install scikit-learn:
   from a pull-request that was recently merged to the main branch); or to
   check whether a bug you encountered has been fixed since the last release.
 - Building the package from source
-  https://scikit-learn.org/1.9/developers/development_setup.html#setup-development-environment.
+  https://scikit-learn.org/1.10/developers/development_setup.html#setup-development-environment.
   This is mainly needed by users who wish to contribute to the project, as
   this allows to install an editable version of the project.
 
@@ -4149,18 +4184,18 @@ https://docs.python.org/3/tutorial/venv.html and install scikit-learn. Note
 that the virtual environment is optional but strongly recommended, in order
 to avoid potential conflicts with other packages.
 
->bash
-    python -m venv sklearn-env
-    sklearn-env\Scripts\activate  # activate
-    pip install -U scikit-learn
+>ps1
+    PS C:\> python -m venv sklearn-env
+    PS C:\> sklearn-env\Scripts\activate  # activate
+    PS C:\> pip install -U scikit-learn
 <
 
 In order to check your installation, you can use:
 
->bash
-    python -m pip show scikit-learn  # show scikit-learn version and location
-    python -m pip freeze             # show all installed packages in the environment
-    python -c "import sklearn; sklearn.show_versions()"
+>ps1
+    PS C:\> python -m pip show scikit-learn  # show scikit-learn version and location
+    PS C:\> python -m pip freeze             # show all installed packages in the environment
+    PS C:\> python -c "import sklearn; sklearn.show_versions()"
 <
 
 conda: ~
@@ -4170,16 +4205,16 @@ https://conda-forge.org/download/ (no administrator permission required).
 Then run:
 
 >bash
-    conda create -n sklearn-env -c conda-forge scikit-learn
-    conda activate sklearn-env
+    $ conda create -n sklearn-env -c conda-forge scikit-learn
+    $ conda activate sklearn-env
 <
 
 In order to check your installation, you can use:
 
->text
-    conda list scikit-learn  # show scikit-learn version and location
-    conda list               # show all installed packages in the environment
-    python -c "import sklearn; sklearn.show_versions()"
+>bash
+    $ conda list scikit-learn  # show scikit-learn version and location
+    $ conda list               # show all installed packages in the environment
+    $ python -c "import sklearn; sklearn.show_versions()"
 <
 
 MacOS: ~
@@ -4196,17 +4231,17 @@ that the virtual environment is optional but strongly recommended, in order
 to avoid potential conflicts with other packages.
 
 >bash
-    python -m venv sklearn-env
-    source sklearn-env/bin/activate  # activate
-    pip install -U scikit-learn
+    $ python -m venv sklearn-env
+    $ source sklearn-env/bin/activate  # activate
+    $ pip install -U scikit-learn
 <
 
 In order to check your installation, you can use:
 
 >bash
-    python -m pip show scikit-learn  # show scikit-learn version and location
-    python -m pip freeze             # show all installed packages in the environment
-    python -c "import sklearn; sklearn.show_versions()"
+    $ python -m pip show scikit-learn  # show scikit-learn version and location
+    $ python -m pip freeze             # show all installed packages in the environment
+    $ python -c "import sklearn; sklearn.show_versions()"
 <
 
 conda: ~
@@ -4216,16 +4251,16 @@ https://conda-forge.org/download/ (no administrator permission required).
 Then run:
 
 >bash
-    conda create -n sklearn-env -c conda-forge scikit-learn
-    conda activate sklearn-env
+    $ conda create -n sklearn-env -c conda-forge scikit-learn
+    $ conda activate sklearn-env
 <
 
 In order to check your installation, you can use:
 
->text
-    conda list scikit-learn  # show scikit-learn version and location
-    conda list               # show all installed packages in the environment
-    python -c "import sklearn; sklearn.show_versions()"
+>bash
+    $ conda list scikit-learn  # show scikit-learn version and location
+    $ conda list               # show all installed packages in the environment
+    $ python -c "import sklearn; sklearn.show_versions()"
 <
 
 Linux: ~
@@ -4235,9 +4270,9 @@ pip: ~
 Python 3 is usually installed by default on most Linux distributions. To
 check if you have it installed, try:
 
->text
-    python3 --version
-    pip3 --version
+>bash
+    $ python3 --version
+    $ pip3 --version
 <
 
 If you don't have Python 3 installed, please install `python3` and
@@ -4249,17 +4284,17 @@ that the virtual environment is optional but strongly recommended, in order
 to avoid potential conflicts with other packages.
 
 >bash
-    python3 -m venv sklearn-env
-    source sklearn-env/bin/activate  # activate
-    pip3 install -U scikit-learn
+    $ python3 -m venv sklearn-env
+    $ source sklearn-env/bin/activate  # activate
+    $ pip3 install -U scikit-learn
 <
 
 In order to check your installation, you can use:
 
 >bash
-    python3 -m pip show scikit-learn  # show scikit-learn version and location
-    python3 -m pip freeze             # show all installed packages in the environment
-    python3 -c "import sklearn; sklearn.show_versions()"
+    $ python3 -m pip show scikit-learn  # show scikit-learn version and location
+    $ python3 -m pip freeze             # show all installed packages in the environment
+    $ python3 -c "import sklearn; sklearn.show_versions()"
 <
 
 conda: ~
@@ -4269,16 +4304,16 @@ https://conda-forge.org/download/ (no administrator permission required).
 Then run:
 
 >bash
-    conda create -n sklearn-env -c conda-forge scikit-learn
-    conda activate sklearn-env
+    $ conda create -n sklearn-env -c conda-forge scikit-learn
+    $ conda activate sklearn-env
 <
 
 In order to check your installation, you can use:
 
->text
-    conda list scikit-learn  # show scikit-learn version and location
-    conda list               # show all installed packages in the environment
-    python -c "import sklearn; sklearn.show_versions()"
+>bash
+    $ conda list scikit-learn  # show scikit-learn version and location
+    $ conda list               # show all installed packages in the environment
+    $ python -c "import sklearn; sklearn.show_versions()"
 <
 
 Using an isolated environment such as pip venv or conda makes it possible to
@@ -4306,16 +4341,16 @@ purpose.
 
 Dependency               Minimum Version   Purpose
 -----------------------  ----------------  -----------------------------------
-numpy                    1.24.1            build, install
-scipy                    1.10.0            build, install
+numpy                    1.26.3            build, install
+scipy                    1.12.0            build, install
 joblib                   1.4.0             install
 narwhals                 2.0.1             install
 threadpoolctl            3.5.0             install
 cython                   3.1.2             build
 meson-python             0.17.1            build
-matplotlib               3.6.1             benchmark, docs, examples, tests
-scikit-image             0.22.0            docs, examples
-pandas                   1.5.0             benchmark, docs, examples, tests
+matplotlib               3.8.0             benchmark, docs, examples, tests
+scikit-image             0.24.0            docs, examples
+pandas                   2.2.0             benchmark, docs, examples, tests
 rich                     14.1.0            docs, examples, tests
 seaborn                  0.13.0            docs, examples
 memory_profiler          0.57.0            benchmark, docs
@@ -4323,26 +4358,25 @@ pytest                   7.1.2             tests
 pytest-cov               2.9.0             tests
 ruff                     0.12.2            tests
 pyrefly                  1.2.0             tests
-cython-lint              0.21              tests
+cython-lint              0.21.1            tests
 sphinx-lint              1.0.2             tests
 codespell                2.4.1             tests
-pyamg                    5.0.0             tests
-polars                   0.20.30           docs, tests
-pyarrow                  13.0.0            tests
+pyamg                    5.1.0             tests
+polars                   1.16.0            docs, tests
+pyarrow                  14.0.0            tests
 sphinx                   7.3.7             docs
 sphinx-copybutton        0.5.2             docs
 sphinx-gallery           0.17.1            docs
 numpydoc                 1.2.0             docs, tests
 Pillow                   12.1.1            docs
 pooch                    1.8.0             docs, examples, tests
-sphinx-prompt            1.4.0             docs
 sphinxext-opengraph      0.9.1             docs
-plotly                   5.22.0            docs, examples
+plotly                   5.24.0            docs, examples
 sphinx-remove-toctrees   1.0.0.post1       docs
 sphinx-design            0.6.0             docs
 pydata-sphinx-theme      0.15.3            docs
 towncrier                24.8.0            docs
-conda-lock               3.0.1             maintenance
+conda-lock               4.0.5             maintenance
 
   Warning: ~
 
@@ -4365,7 +4399,11 @@ conda-lock               3.0.1             maintenance
 
   Scikit-learn 1.6 supported Python 3.9---3.13.
 
-  Scikit-learn 1.7 requires Python 3.10 or newer.
+  Scikit-learn 1.7 supported Python 3.10---3.13.
+
+  Scikit-learn 1.8 supported Python 3.11---3.14.
+
+  Scikit-learn 1.9 requires Python 3.11 or newer.
 
                    *sklearn-install-third-party-distributions-of-scikit-learn*
 THIRD PARTY DISTRIBUTIONS OF SCIKIT-LEARN
@@ -4390,7 +4428,7 @@ https://pkgs.alpinelinux.org/packages?name=py3-scikit-learn as
 command:
 
 >bash
-    sudo apk add py3-scikit-learn
+    $ sudo apk add py3-scikit-learn
 <
 
 Arch Linux                                        *sklearn-install-arch-linux*
@@ -4400,7 +4438,7 @@ https://www.archlinux.org/packages/?q=scikit-learn as `python-scikit-learn`
 for Python. It can be installed by typing the following command:
 
 >bash
-    sudo pacman -S python-scikit-learn
+    $ sudo pacman -S python-scikit-learn
 <
 
 Debian/Ubuntu                                  *sklearn-install-debian-ubuntu*
@@ -4412,7 +4450,7 @@ that scikit-learn requires Python 3, hence the need to use the `python3-`
 suffixed package names. Packages can be installed using `apt-get`:
 
 >bash
-    sudo apt-get install python3-sklearn python3-sklearn-lib python-sklearn-doc
+    $ sudo apt-get install python3-sklearn python3-sklearn-lib python-sklearn-doc
 <
 
 Fedora                                                *sklearn-install-fedora*
@@ -4421,7 +4459,7 @@ The Fedora package is called `python3-scikit-learn` for the python 3
 version, the only one available in Fedora. It can be installed using `dnf`:
 
 >bash
-    sudo dnf install python3-scikit-learn
+    $ sudo dnf install python3-scikit-learn
 <
 
 NetBSD                                                *sklearn-install-netbsd*
@@ -4435,7 +4473,7 @@ The MacPorts package is named `py<XY>-scikit-learn`, where `XY` denotes the
 Python version. It can be installed by typing the following command:
 
 >bash
-    sudo port install py312-scikit-learn
+    $ sudo port install py312-scikit-learn
 <
 
 *sklearn-install-anaconda-and-enthought-deployment-manager-for-all-supported-platforms*
@@ -4455,7 +4493,7 @@ Intel maintains an optimized x86_64 package, available in PyPI (via `pip`),
 and in the `main`, `conda-forge` and `intel` conda channels:
 
 >bash
-    conda install scikit-learn-intelex
+    $ conda install scikit-learn-intelex
 <
 
 This package has an Intel optimized version of many estimators. Whenever an
@@ -4521,8 +4559,8 @@ using the `regedit` tool:
    to 1.
 4. Reinstall scikit-learn (ignoring the previous broken installation):
 
-   >bash
-       pip install --exists-action=i scikit-learn
+   >ps1
+       PS C:\> pip install --exists-action=i scikit-learn
 <
 
 INSTALLING NIGHTLY BUILDS          *sklearn-install-installing-nightly-builds*
@@ -4538,7 +4576,7 @@ You can install the nightly build of scikit-learn using the
 `anaconda.org`:
 
 >bash
-    pip install --pre --extra-index https://pypi.anaconda.org/scientific-python-nightly-wheels/simple scikit-learn
+    $ pip install --pre --extra-index https://pypi.anaconda.org/scientific-python-nightly-wheels/simple scikit-learn
 <
 
 Note that first uninstalling scikit-learn might be required to be able to
@@ -4560,7 +4598,7 @@ next orange arrows are to be read as “if this estimator does not achieve the
 desired outcome, then follow the arrow and try the next one”. Use scroll
 wheel to zoom in and out, and click and drag to pan around. You can also
 download the chart: `ml_map.svg`
-https://scikit-learn.org/1.9/_downloads/b82bf6cd7438a351f19fac60fbc0d927/ml_map.svg.
+https://scikit-learn.org/1.10/_downloads/b82bf6cd7438a351f19fac60fbc0d927/ml_map.svg.
 
 ----------------------------------------------------------------------------
 4. Metadata Routing                                 *sklearn-metadata_routing*
@@ -4590,9 +4628,12 @@ https://scikit-learn.org/1.9/_downloads/b82bf6cd7438a351f19fac60fbc0d927/ml_map.
 
 This guide demonstrates how |sklearn-glossary-term-metadata| can be routed
 and passed between objects in scikit-learn. If you are developing a
-scikit-learn compatible estimator or meta-estimator, you can check our
-related developer guide:
-|sklearn-auto_examples-miscellaneous-plot_metadata_routing|.
+scikit-learn compatible estimator or meta-estimator, check our related
+developer guide:
+|sklearn-auto_examples-miscellaneous-plot_metadata_routing|. For a narrative
+introduction to metadata routing, see this blog post on
+Scikit-learn's Metadata Routing API
+https://blog.probabl.ai/update-on-scikit-learn-metadata-routing-api.
 
 Metadata is data that an estimator, scorer, or CV splitter takes into
 account if the user explicitly passes it as a parameter. For instance,
@@ -4600,9 +4641,14 @@ account if the user explicitly passes it as a parameter. For instance,
 considers it to calculate its centroids. `classes` are consumed by some
 classifiers and `groups` are used in some splitters, but any data that is
 passed into an object's methods apart from X and y can be considered as
-metadata. Prior to scikit-learn version 1.3, there was no single API for
-passing metadata like that if these objects were used in conjunction with
-other objects, e.g. a scorer accepting `sample_weight` inside a
+metadata. The most used metadata in scikit-learn is `sample_weight`. If you
+are new to it and want to understand when `sample_weight` is useful, see
+this tutorial on Improving models via subsets
+https://www.youtube.com/watch?v=REIg5NH2SNc.
+
+Prior to scikit-learn version 1.3, there was no single API for passing
+metadata even if these were used in conjunction with other objects, e.g. a
+scorer accepting `sample_weight` inside a
 |sklearn.model_selection.GridSearchCV|.
 
 With the Metadata Routing API, we can transfer metadata to estimators,
@@ -4617,16 +4663,23 @@ name of the method that requests the metadata. For instance, estimators that
 use the metadata in their `fit()` method would use `set_fit_request()`, and
 scorers would use `set_score_request()`. These methods allow us to specify
 which metadata to request, for instance
-`set_fit_request(sample_weight=True)`.
-
-For grouped splitters such as |sklearn.model_selection.GroupKFold|, a
-`groups` parameter is requested by default. This is best demonstrated by the
-following examples.
+`set_fit_request(sample_weight=True)`. For grouped splitters such as
+|sklearn.model_selection.GroupKFold|, a `groups` parameter is requested by
+default.
 
 4.1. USAGE EXAMPLES                  *sklearn-metadata_routing-usage-examples*
 
-Here we present a few examples to show some common use-cases. Our goal is to
-pass `sample_weight` and `groups` through
+For convenience and a faster start into metadata routing, see
+|sklearn-metadata_routing-metadata-routing-auto-request-user|. For this
+section, we disable auto-requests (which are enabled by default):
+
+>python
+    >>> sklearn.set_config(enable_metadata_auto_requests=False)
+<
+
+The following examples use explicit `set_{method}_request` calls and are
+designed to show some common use-cases. Our goal here is to pass
+`sample_weight` and `groups` through
 |sklearn.model_selection.cross_validate|, which routes the metadata to
 |sklearn.linear_model.LogisticRegressionCV| and to a custom scorer made with
 |sklearn.metrics.make_scorer|, both of which can use the metadata in their
@@ -4668,9 +4721,9 @@ consumers:
 >python
     >>> weighted_acc = make_scorer(accuracy_score).set_score_request(sample_weight=True)
     >>> lr = LogisticRegressionCV(
+    ...     alphas=10,
     ...     cv=GroupKFold(),
     ...     scoring=weighted_acc,
-    ...     use_legacy_attributes=False,
     ... ).set_fit_request(sample_weight=True)
     >>> cv_results = cross_validate(
     ...     lr,
@@ -4709,7 +4762,7 @@ pass the weights along:
 >python
     >>> weighted_acc = make_scorer(accuracy_score).set_score_request(sample_weight=True)
     >>> lr = LogisticRegressionCV(
-    ...     cv=GroupKFold(), scoring=weighted_acc, use_legacy_attributes=False
+    ...     alphas=10, cv=GroupKFold(), scoring=weighted_acc
     ... ).set_fit_request(sample_weight=False)
     >>> cv_results = cross_validate(
     ...     lr,
@@ -4744,7 +4797,7 @@ no request value for `sample_weight` on its instance is set and
 >python
     >>> weighted_acc = make_scorer(accuracy_score).set_score_request(sample_weight=True)
     >>> lr = LogisticRegressionCV(
-    ...     cv=GroupKFold(), scoring=weighted_acc, use_legacy_attributes=False
+    ...     alphas=10, cv=GroupKFold(), scoring=weighted_acc
     ... ).set_fit_request(sample_weight=True)
     >>> sel = SelectKBest(k=2)
     >>> pipe = make_pipeline(sel, lr)
@@ -4772,7 +4825,7 @@ consumers. In this example, we pass `scoring_weight` to the scorer, and
     ...    sample_weight="scoring_weight"
     ... )
     >>> lr = LogisticRegressionCV(
-    ...     cv=GroupKFold(), scoring=weighted_acc, use_legacy_attributes=False
+    ...     alphas=10, cv=GroupKFold(), scoring=weighted_acc
     ... ).set_fit_request(sample_weight="fitting_weight")
     >>> cv_results = cross_validate(
     ...     lr,
@@ -4832,7 +4885,7 @@ specified whether `sample_weight` should be passed to the estimator's scorer
 or not:
 
 >python
-    >>> param_grid = {"C": [0.1, 1]}
+    >>> param_grid = {"alpha": [10, 1]}
     >>> lr = LogisticRegression().set_fit_request(sample_weight=True)
     >>> try:
     ...     GridSearchCV(
@@ -4855,15 +4908,64 @@ The issue can be fixed by explicitly setting the request value:
     ... ).set_score_request(sample_weight=False)
 <
 
-At the end of the Usage Examples section, we disable the configuration flag
-for metadata routing:
+We reset `enable_metadata_auto_requests=True` (its default value) for the
+next section:
+
+>python
+    >>> sklearn.set_config(enable_metadata_auto_requests=True)
+<
+
+                            *sklearn-metadata_routing-auto-requested-metadata*
+4.3. AUTO-REQUESTED METADATA
+
+*sklearn-metadata_routing-metadata-routing-auto-request-user*
+
+|sklearn-glossary-term-consumer| auto-request selected metadata by default
+when metadata routing is enabled.
+
+In scikit-learn, `sample_weight` is auto-requested on estimator methods that
+accept it (typically `fit` and `score`), on meta-estimators that also
+consume it themselves, and on scorers whose metric accepts `sample_weight`
+(for example those from |sklearn.metrics.make_scorer| /
+|sklearn.metrics.get_scorer|). Validation-set metadata (`X_val`, `y_val` and
+`sample_weight_val`) is auto-requested where those arguments are consumed
+(in |sklearn.ensemble.HistGradientBoostingClassifier| and
+|sklearn.ensemble.HistGradientBoostingRegressor|). (`groups` in `Group*Fold`
+is not an auto-request: it is requested by default whether auto-requests are
+on or off, because those splitters raise if `groups` is missing.)
+
+Note that auto-requests are subject to change and stability guarantees
+applied to the rest of the scikit-learn API do not apply here. They may grow
+or change over time.
+
+For most use cases it is enough to enable metadata routing and leave request
+values unchanged. Specifically, you can pass your `sample_weight` through a
+router without calling `set_fit_request` or `set_score_request`. Use
+`set_{method}_request` only when you need to opt out, set an alias, or
+handle a consumer that does not yet auto-request the metadata you pass.
+
+You can still override any auto-request (or default request) with
+`set_{method}_request`. Values set that way take precedence. In particular,
+`set_fit_request(sample_weight=False)` opts out of receiving `sample_weight`
+even when auto-requests are enabled.
+
+If you pass metadata that no consumer requests (including under
+auto-requests), the router still raises an error.
+
+For an end-to-end example on routing a validation set (`X_val`, `y_val`),
+see |sklearn-auto_examples-compose-plot_metadata_routing_validation_set|.
+
+Developers who implement auto-requests should follow
+|sklearn-auto_examples-miscellaneous-plot_metadata_routing-metadata-routing-auto-request|.
+
+Finally, we disable the configuration flag for metadata routing:
 
 >python
     >>> sklearn.set_config(enable_metadata_routing=False)
 <
 
                     *sklearn-metadata_routing-metadata-routing-support-status*
-4.3. METADATA ROUTING SUPPORT STATUS
+4.4. METADATA ROUTING SUPPORT STATUS
 
 *sklearn-metadata_routing-metadata-routing-models*
 
@@ -5387,17 +5489,17 @@ each approach can be summarized as follows:
   - |sklearn-modules-cross_validation-cross-validation-and-model-selection|
   - |sklearn-modules-cross_validation-permutation-test-score|
 - 3.2. Tuning the hyper-parameters of an estimator
-  https://scikit-learn.org/1.9/modules/grid_search.html
+  https://scikit-learn.org/1.10/modules/grid_search.html
   - 3.2.1. Exhaustive Grid Search
-    https://scikit-learn.org/1.9/modules/grid_search.html#exhaustive-grid-search
+    https://scikit-learn.org/1.10/modules/grid_search.html#exhaustive-grid-search
   - 3.2.2. Randomized Parameter Optimization
-    https://scikit-learn.org/1.9/modules/grid_search.html#randomized-parameter-optimization
+    https://scikit-learn.org/1.10/modules/grid_search.html#randomized-parameter-optimization
   - 3.2.3. Searching for optimal parameters with successive halving
-    https://scikit-learn.org/1.9/modules/grid_search.html#searching-for-optimal-parameters-with-successive-halving
+    https://scikit-learn.org/1.10/modules/grid_search.html#searching-for-optimal-parameters-with-successive-halving
   - 3.2.4. Tips for parameter search
-    https://scikit-learn.org/1.9/modules/grid_search.html#tips-for-parameter-search
+    https://scikit-learn.org/1.10/modules/grid_search.html#tips-for-parameter-search
   - 3.2.5. Alternatives to brute force parameter search
-    https://scikit-learn.org/1.9/modules/grid_search.html#alternatives-to-brute-force-parameter-search
+    https://scikit-learn.org/1.10/modules/grid_search.html#alternatives-to-brute-force-parameter-search
 - |sklearn-modules-classification_threshold|
   - |sklearn-modules-classification_threshold-post-tuning-the-decision-threshold|
 - |sklearn-modules-model_evaluation|
@@ -5778,17 +5880,17 @@ User Guide                                                *sklearn-user_guide*
     - |sklearn-modules-cross_validation-cross-validation-and-model-selection|
     - |sklearn-modules-cross_validation-permutation-test-score|
   - 3.2. Tuning the hyper-parameters of an estimator
-    https://scikit-learn.org/1.9/modules/grid_search.html
+    https://scikit-learn.org/1.10/modules/grid_search.html
     - 3.2.1. Exhaustive Grid Search
-      https://scikit-learn.org/1.9/modules/grid_search.html#exhaustive-grid-search
+      https://scikit-learn.org/1.10/modules/grid_search.html#exhaustive-grid-search
     - 3.2.2. Randomized Parameter Optimization
-      https://scikit-learn.org/1.9/modules/grid_search.html#randomized-parameter-optimization
+      https://scikit-learn.org/1.10/modules/grid_search.html#randomized-parameter-optimization
     - 3.2.3. Searching for optimal parameters with successive halving
-      https://scikit-learn.org/1.9/modules/grid_search.html#searching-for-optimal-parameters-with-successive-halving
+      https://scikit-learn.org/1.10/modules/grid_search.html#searching-for-optimal-parameters-with-successive-halving
     - 3.2.4. Tips for parameter search
-      https://scikit-learn.org/1.9/modules/grid_search.html#tips-for-parameter-search
+      https://scikit-learn.org/1.10/modules/grid_search.html#tips-for-parameter-search
     - 3.2.5. Alternatives to brute force parameter search
-      https://scikit-learn.org/1.9/modules/grid_search.html#alternatives-to-brute-force-parameter-search
+      https://scikit-learn.org/1.10/modules/grid_search.html#alternatives-to-brute-force-parameter-search
   - |sklearn-modules-classification_threshold|
     - |sklearn-modules-classification_threshold-post-tuning-the-decision-threshold|
   - |sklearn-modules-model_evaluation|
@@ -5810,6 +5912,7 @@ User Guide                                                *sklearn-user_guide*
     - |sklearn-metadata_routing-unweighted-feature-selection|
     - |sklearn-metadata_routing-different-scoring-and-fitting-weights|
   - |sklearn-metadata_routing-api-interface|
+  - |sklearn-metadata_routing-auto-requested-metadata|
   - |sklearn-metadata_routing-metadata-routing-support-status|
 - |sklearn-inspection|
   - |sklearn-modules-partial_dependence|
@@ -5957,14 +6060,14 @@ User Guide                                                *sklearn-user_guide*
     - |sklearn-modules-array_api-notes|
 - |sklearn-machine_learning_map|
 - 15. External Resources, Videos and Talks
-  https://scikit-learn.org/1.9/presentations.html
+  https://scikit-learn.org/1.10/presentations.html
   - 15.1. The scikit-learn MOOC
-    https://scikit-learn.org/1.9/presentations.html#the-scikit-learn-mooc
-  - 15.2. Videos https://scikit-learn.org/1.9/presentations.html#videos
+    https://scikit-learn.org/1.10/presentations.html#the-scikit-learn-mooc
+  - 15.2. Videos https://scikit-learn.org/1.10/presentations.html#videos
   - 15.3. New to Scientific Python?
-    https://scikit-learn.org/1.9/presentations.html#new-to-scientific-python
+    https://scikit-learn.org/1.10/presentations.html#new-to-scientific-python
   - 15.4. External Tutorials
-    https://scikit-learn.org/1.9/presentations.html#external-tutorials
+    https://scikit-learn.org/1.10/presentations.html#external-tutorials
 
 ----------------------------------------------------------------------------
 6. Visualizations                                     *sklearn-visualizations*
@@ -6017,13 +6120,13 @@ Regression model `from_estimator`:
     X_train, X_test, y_train, y_test = train_test_split(
        X, y, test_size=.8, random_state=42
     )
-    clf = LogisticRegression(random_state=42, C=.01)
+    clf = LogisticRegression(alpha=10)
     clf.fit(X_train, y_train)
 
     clf_disp = RocCurveDisplay.from_estimator(clf, X_test, y_test)
 <
 
-Figure source: https://scikit-learn.org/1.9/_images/visualizations-1.png
+Figure source: https://scikit-learn.org/1.10/_images/visualizations-1.png
 If you already have the prediction values, you could instead use
 `from_predictions` to do the same thing (and save on compute):
 
@@ -6038,7 +6141,7 @@ If you already have the prediction values, you could instead use
     X_train, X_test, y_train, y_test = train_test_split(
        X, y, test_size=.8, random_state=42
     )
-    clf = LogisticRegression(random_state=42, C=.01)
+    clf = LogisticRegression(alpha=10)
     clf.fit(X_train, y_train)
 
     # select the probability of the class that we considered to be the positive label
@@ -6047,7 +6150,7 @@ If you already have the prediction values, you could instead use
     clf_disp = RocCurveDisplay.from_predictions(y_test, y_pred)
 <
 
-Figure source: https://scikit-learn.org/1.9/_images/visualizations-2.png
+Figure source: https://scikit-learn.org/1.10/_images/visualizations-2.png
 The returned `clf_disp` object allows us to add another curve to the already
 computed ROC curve. In this case, the `clf_disp` is a
 |sklearn.metrics.RocCurveDisplay| that stores the computed values as
@@ -6070,7 +6173,7 @@ ROC curve again by using the `plot` method of the `Display` object.
     clf_disp.plot(ax=ax, curve_kwargs={"alpha": 0.8})
 <
 
-Figure source: https://scikit-learn.org/1.9/_images/visualizations-3.png
+Figure source: https://scikit-learn.org/1.10/_images/visualizations-3.png
 Notice that we pass `alpha=0.8` to the plot functions to adjust the alpha
 values of the curves.
 
@@ -6099,7 +6202,7 @@ CalibrationDisplay(prob_true,       reliability diagram) visualization.
     [,
     ...])
     metrics.DetCurveDisplay(*, fpr,     Detection Error Tradeoff (DET) curve
-    fnr[, ...])                         visualization.
+    fnr[, name, ...])                   visualization.
     metrics.                            Precision Recall visualization.
     PrecisionRecallDisplay(precision,
     ...)
@@ -6125,171 +6228,174 @@ this page.
   Subscribe to scikit-learn releases https://libraries.io/pypi/scikit-learn
   on libraries.io to be notified when new versions are released.
 
-- Version 1.9 https://scikit-learn.org/1.9/whats_new/v1.9.html
+- Version 1.10 https://scikit-learn.org/1.10/whats_new/v1.10.html
+  - Version 1.10.0
+    https://scikit-learn.org/1.10/whats_new/v1.10.html#version-1-10-0
+- Version 1.9 https://scikit-learn.org/1.10/whats_new/v1.9.html
   - Version 1.9.1
-    https://scikit-learn.org/1.9/whats_new/v1.9.html#version-1-9-1
+    https://scikit-learn.org/1.10/whats_new/v1.9.html#version-1-9-1
   - Version 1.9.0
-    https://scikit-learn.org/1.9/whats_new/v1.9.html#version-1-9-0
-- Version 1.8 https://scikit-learn.org/1.9/whats_new/v1.8.html
+    https://scikit-learn.org/1.10/whats_new/v1.9.html#version-1-9-0
+- Version 1.8 https://scikit-learn.org/1.10/whats_new/v1.8.html
   - Version 1.8.0
-    https://scikit-learn.org/1.9/whats_new/v1.8.html#version-1-8-0
-- Version 1.7 https://scikit-learn.org/1.9/whats_new/v1.7.html
+    https://scikit-learn.org/1.10/whats_new/v1.8.html#version-1-8-0
+- Version 1.7 https://scikit-learn.org/1.10/whats_new/v1.7.html
   - Version 1.7.2
-    https://scikit-learn.org/1.9/whats_new/v1.7.html#version-1-7-2
+    https://scikit-learn.org/1.10/whats_new/v1.7.html#version-1-7-2
   - Version 1.7.1
-    https://scikit-learn.org/1.9/whats_new/v1.7.html#version-1-7-1
+    https://scikit-learn.org/1.10/whats_new/v1.7.html#version-1-7-1
   - Version 1.7.0
-    https://scikit-learn.org/1.9/whats_new/v1.7.html#version-1-7-0
-- Version 1.6 https://scikit-learn.org/1.9/whats_new/v1.6.html
+    https://scikit-learn.org/1.10/whats_new/v1.7.html#version-1-7-0
+- Version 1.6 https://scikit-learn.org/1.10/whats_new/v1.6.html
   - Version 1.6.1
-    https://scikit-learn.org/1.9/whats_new/v1.6.html#version-1-6-1
+    https://scikit-learn.org/1.10/whats_new/v1.6.html#version-1-6-1
   - Version 1.6.0
-    https://scikit-learn.org/1.9/whats_new/v1.6.html#version-1-6-0
-- Version 1.5 https://scikit-learn.org/1.9/whats_new/v1.5.html
+    https://scikit-learn.org/1.10/whats_new/v1.6.html#version-1-6-0
+- Version 1.5 https://scikit-learn.org/1.10/whats_new/v1.5.html
   - Version 1.5.2
-    https://scikit-learn.org/1.9/whats_new/v1.5.html#version-1-5-2
+    https://scikit-learn.org/1.10/whats_new/v1.5.html#version-1-5-2
   - Version 1.5.1
-    https://scikit-learn.org/1.9/whats_new/v1.5.html#version-1-5-1
+    https://scikit-learn.org/1.10/whats_new/v1.5.html#version-1-5-1
   - Version 1.5.0
-    https://scikit-learn.org/1.9/whats_new/v1.5.html#version-1-5-0
-- Version 1.4 https://scikit-learn.org/1.9/whats_new/v1.4.html
+    https://scikit-learn.org/1.10/whats_new/v1.5.html#version-1-5-0
+- Version 1.4 https://scikit-learn.org/1.10/whats_new/v1.4.html
   - Version 1.4.2
-    https://scikit-learn.org/1.9/whats_new/v1.4.html#version-1-4-2
+    https://scikit-learn.org/1.10/whats_new/v1.4.html#version-1-4-2
   - Version 1.4.1
-    https://scikit-learn.org/1.9/whats_new/v1.4.html#version-1-4-1
+    https://scikit-learn.org/1.10/whats_new/v1.4.html#version-1-4-1
   - Version 1.4.0
-    https://scikit-learn.org/1.9/whats_new/v1.4.html#version-1-4-0
-- Version 1.3 https://scikit-learn.org/1.9/whats_new/v1.3.html
+    https://scikit-learn.org/1.10/whats_new/v1.4.html#version-1-4-0
+- Version 1.3 https://scikit-learn.org/1.10/whats_new/v1.3.html
   - Version 1.3.2
-    https://scikit-learn.org/1.9/whats_new/v1.3.html#version-1-3-2
+    https://scikit-learn.org/1.10/whats_new/v1.3.html#version-1-3-2
   - Version 1.3.1
-    https://scikit-learn.org/1.9/whats_new/v1.3.html#version-1-3-1
+    https://scikit-learn.org/1.10/whats_new/v1.3.html#version-1-3-1
   - Version 1.3.0
-    https://scikit-learn.org/1.9/whats_new/v1.3.html#version-1-3-0
-- Version 1.2 https://scikit-learn.org/1.9/whats_new/v1.2.html
+    https://scikit-learn.org/1.10/whats_new/v1.3.html#version-1-3-0
+- Version 1.2 https://scikit-learn.org/1.10/whats_new/v1.2.html
   - Version 1.2.2
-    https://scikit-learn.org/1.9/whats_new/v1.2.html#version-1-2-2
+    https://scikit-learn.org/1.10/whats_new/v1.2.html#version-1-2-2
   - Version 1.2.1
-    https://scikit-learn.org/1.9/whats_new/v1.2.html#version-1-2-1
+    https://scikit-learn.org/1.10/whats_new/v1.2.html#version-1-2-1
   - Version 1.2.0
-    https://scikit-learn.org/1.9/whats_new/v1.2.html#version-1-2-0
-- Version 1.1 https://scikit-learn.org/1.9/whats_new/v1.1.html
+    https://scikit-learn.org/1.10/whats_new/v1.2.html#version-1-2-0
+- Version 1.1 https://scikit-learn.org/1.10/whats_new/v1.1.html
   - Version 1.1.3
-    https://scikit-learn.org/1.9/whats_new/v1.1.html#version-1-1-3
+    https://scikit-learn.org/1.10/whats_new/v1.1.html#version-1-1-3
   - Version 1.1.2
-    https://scikit-learn.org/1.9/whats_new/v1.1.html#version-1-1-2
+    https://scikit-learn.org/1.10/whats_new/v1.1.html#version-1-1-2
   - Version 1.1.1
-    https://scikit-learn.org/1.9/whats_new/v1.1.html#version-1-1-1
+    https://scikit-learn.org/1.10/whats_new/v1.1.html#version-1-1-1
   - Version 1.1.0
-    https://scikit-learn.org/1.9/whats_new/v1.1.html#version-1-1-0
-- Version 1.0 https://scikit-learn.org/1.9/whats_new/v1.0.html
+    https://scikit-learn.org/1.10/whats_new/v1.1.html#version-1-1-0
+- Version 1.0 https://scikit-learn.org/1.10/whats_new/v1.0.html
   - Version 1.0.2
-    https://scikit-learn.org/1.9/whats_new/v1.0.html#version-1-0-2
+    https://scikit-learn.org/1.10/whats_new/v1.0.html#version-1-0-2
   - Version 1.0.1
-    https://scikit-learn.org/1.9/whats_new/v1.0.html#version-1-0-1
+    https://scikit-learn.org/1.10/whats_new/v1.0.html#version-1-0-1
   - Version 1.0.0
-    https://scikit-learn.org/1.9/whats_new/v1.0.html#version-1-0-0
-- Version 0.24 https://scikit-learn.org/1.9/whats_new/v0.24.html
+    https://scikit-learn.org/1.10/whats_new/v1.0.html#version-1-0-0
+- Version 0.24 https://scikit-learn.org/1.10/whats_new/v0.24.html
   - Version 0.24.2
-    https://scikit-learn.org/1.9/whats_new/v0.24.html#version-0-24-2
+    https://scikit-learn.org/1.10/whats_new/v0.24.html#version-0-24-2
   - Version 0.24.1
-    https://scikit-learn.org/1.9/whats_new/v0.24.html#version-0-24-1
+    https://scikit-learn.org/1.10/whats_new/v0.24.html#version-0-24-1
   - Version 0.24.0
-    https://scikit-learn.org/1.9/whats_new/v0.24.html#version-0-24-0
-- Version 0.23 https://scikit-learn.org/1.9/whats_new/v0.23.html
+    https://scikit-learn.org/1.10/whats_new/v0.24.html#version-0-24-0
+- Version 0.23 https://scikit-learn.org/1.10/whats_new/v0.23.html
   - Version 0.23.2
-    https://scikit-learn.org/1.9/whats_new/v0.23.html#version-0-23-2
+    https://scikit-learn.org/1.10/whats_new/v0.23.html#version-0-23-2
   - Version 0.23.1
-    https://scikit-learn.org/1.9/whats_new/v0.23.html#version-0-23-1
+    https://scikit-learn.org/1.10/whats_new/v0.23.html#version-0-23-1
   - Version 0.23.0
-    https://scikit-learn.org/1.9/whats_new/v0.23.html#version-0-23-0
-- Version 0.22 https://scikit-learn.org/1.9/whats_new/v0.22.html
+    https://scikit-learn.org/1.10/whats_new/v0.23.html#version-0-23-0
+- Version 0.22 https://scikit-learn.org/1.10/whats_new/v0.22.html
   - Version 0.22.2.post1
-    https://scikit-learn.org/1.9/whats_new/v0.22.html#version-0-22-2-post1
+    https://scikit-learn.org/1.10/whats_new/v0.22.html#version-0-22-2-post1
   - Version 0.22.1
-    https://scikit-learn.org/1.9/whats_new/v0.22.html#version-0-22-1
+    https://scikit-learn.org/1.10/whats_new/v0.22.html#version-0-22-1
   - Version 0.22.0
-    https://scikit-learn.org/1.9/whats_new/v0.22.html#version-0-22-0
-- Version 0.21 https://scikit-learn.org/1.9/whats_new/v0.21.html
+    https://scikit-learn.org/1.10/whats_new/v0.22.html#version-0-22-0
+- Version 0.21 https://scikit-learn.org/1.10/whats_new/v0.21.html
   - Version 0.21.3
-    https://scikit-learn.org/1.9/whats_new/v0.21.html#version-0-21-3
+    https://scikit-learn.org/1.10/whats_new/v0.21.html#version-0-21-3
   - Version 0.21.2
-    https://scikit-learn.org/1.9/whats_new/v0.21.html#version-0-21-2
+    https://scikit-learn.org/1.10/whats_new/v0.21.html#version-0-21-2
   - Version 0.21.1
-    https://scikit-learn.org/1.9/whats_new/v0.21.html#version-0-21-1
+    https://scikit-learn.org/1.10/whats_new/v0.21.html#version-0-21-1
   - Version 0.21.0
-    https://scikit-learn.org/1.9/whats_new/v0.21.html#version-0-21-0
-- Version 0.20 https://scikit-learn.org/1.9/whats_new/v0.20.html
+    https://scikit-learn.org/1.10/whats_new/v0.21.html#version-0-21-0
+- Version 0.20 https://scikit-learn.org/1.10/whats_new/v0.20.html
   - Version 0.20.4
-    https://scikit-learn.org/1.9/whats_new/v0.20.html#version-0-20-4
+    https://scikit-learn.org/1.10/whats_new/v0.20.html#version-0-20-4
   - Version 0.20.3
-    https://scikit-learn.org/1.9/whats_new/v0.20.html#version-0-20-3
+    https://scikit-learn.org/1.10/whats_new/v0.20.html#version-0-20-3
   - Version 0.20.2
-    https://scikit-learn.org/1.9/whats_new/v0.20.html#version-0-20-2
+    https://scikit-learn.org/1.10/whats_new/v0.20.html#version-0-20-2
   - Version 0.20.1
-    https://scikit-learn.org/1.9/whats_new/v0.20.html#version-0-20-1
+    https://scikit-learn.org/1.10/whats_new/v0.20.html#version-0-20-1
   - Version 0.20.0
-    https://scikit-learn.org/1.9/whats_new/v0.20.html#version-0-20-0
-- Version 0.19 https://scikit-learn.org/1.9/whats_new/v0.19.html
+    https://scikit-learn.org/1.10/whats_new/v0.20.html#version-0-20-0
+- Version 0.19 https://scikit-learn.org/1.10/whats_new/v0.19.html
   - Version 0.19.2
-    https://scikit-learn.org/1.9/whats_new/v0.19.html#version-0-19-2
+    https://scikit-learn.org/1.10/whats_new/v0.19.html#version-0-19-2
   - Version 0.19.1
-    https://scikit-learn.org/1.9/whats_new/v0.19.html#version-0-19-1
-  - Version 0.19 https://scikit-learn.org/1.9/whats_new/v0.19.html#id1
-- Version 0.18 https://scikit-learn.org/1.9/whats_new/v0.18.html
+    https://scikit-learn.org/1.10/whats_new/v0.19.html#version-0-19-1
+  - Version 0.19 https://scikit-learn.org/1.10/whats_new/v0.19.html#id1
+- Version 0.18 https://scikit-learn.org/1.10/whats_new/v0.18.html
   - Version 0.18.2
-    https://scikit-learn.org/1.9/whats_new/v0.18.html#version-0-18-2
+    https://scikit-learn.org/1.10/whats_new/v0.18.html#version-0-18-2
   - Version 0.18.1
-    https://scikit-learn.org/1.9/whats_new/v0.18.html#version-0-18-1
+    https://scikit-learn.org/1.10/whats_new/v0.18.html#version-0-18-1
   - Version 0.18
-    https://scikit-learn.org/1.9/whats_new/v0.18.html#changes-0-18
-- Version 0.17 https://scikit-learn.org/1.9/whats_new/v0.17.html
+    https://scikit-learn.org/1.10/whats_new/v0.18.html#changes-0-18
+- Version 0.17 https://scikit-learn.org/1.10/whats_new/v0.17.html
   - Version 0.17.1
-    https://scikit-learn.org/1.9/whats_new/v0.17.html#version-0-17-1
+    https://scikit-learn.org/1.10/whats_new/v0.17.html#version-0-17-1
   - Version 0.17
-    https://scikit-learn.org/1.9/whats_new/v0.17.html#changes-0-17
-- Version 0.16 https://scikit-learn.org/1.9/whats_new/v0.16.html
+    https://scikit-learn.org/1.10/whats_new/v0.17.html#changes-0-17
+- Version 0.16 https://scikit-learn.org/1.10/whats_new/v0.16.html
   - Version 0.16.1
-    https://scikit-learn.org/1.9/whats_new/v0.16.html#version-0-16-1
+    https://scikit-learn.org/1.10/whats_new/v0.16.html#version-0-16-1
   - Version 0.16
-    https://scikit-learn.org/1.9/whats_new/v0.16.html#changes-0-16
-- Version 0.15 https://scikit-learn.org/1.9/whats_new/v0.15.html
+    https://scikit-learn.org/1.10/whats_new/v0.16.html#changes-0-16
+- Version 0.15 https://scikit-learn.org/1.10/whats_new/v0.15.html
   - Version 0.15.2
-    https://scikit-learn.org/1.9/whats_new/v0.15.html#version-0-15-2
+    https://scikit-learn.org/1.10/whats_new/v0.15.html#version-0-15-2
   - Version 0.15.1
-    https://scikit-learn.org/1.9/whats_new/v0.15.html#version-0-15-1
+    https://scikit-learn.org/1.10/whats_new/v0.15.html#version-0-15-1
   - Version 0.15
-    https://scikit-learn.org/1.9/whats_new/v0.15.html#changes-0-15
-- Version 0.14 https://scikit-learn.org/1.9/whats_new/v0.14.html
+    https://scikit-learn.org/1.10/whats_new/v0.15.html#changes-0-15
+- Version 0.14 https://scikit-learn.org/1.10/whats_new/v0.14.html
   - Version 0.14
-    https://scikit-learn.org/1.9/whats_new/v0.14.html#changes-0-14
-- Version 0.13 https://scikit-learn.org/1.9/whats_new/v0.13.html
+    https://scikit-learn.org/1.10/whats_new/v0.14.html#changes-0-14
+- Version 0.13 https://scikit-learn.org/1.10/whats_new/v0.13.html
   - Version 0.13.1
-    https://scikit-learn.org/1.9/whats_new/v0.13.html#version-0-13-1
+    https://scikit-learn.org/1.10/whats_new/v0.13.html#version-0-13-1
   - Version 0.13
-    https://scikit-learn.org/1.9/whats_new/v0.13.html#changes-0-13
-- Older Versions https://scikit-learn.org/1.9/whats_new/older_versions.html
+    https://scikit-learn.org/1.10/whats_new/v0.13.html#changes-0-13
+- Older Versions https://scikit-learn.org/1.10/whats_new/older_versions.html
   - Version 0.12.1
-    https://scikit-learn.org/1.9/whats_new/older_versions.html#version-0-12-1
+    https://scikit-learn.org/1.10/whats_new/older_versions.html#version-0-12-1
   - Version 0.12
-    https://scikit-learn.org/1.9/whats_new/older_versions.html#version-0-12
+    https://scikit-learn.org/1.10/whats_new/older_versions.html#version-0-12
   - Version 0.11
-    https://scikit-learn.org/1.9/whats_new/older_versions.html#version-0-11
+    https://scikit-learn.org/1.10/whats_new/older_versions.html#version-0-11
   - Version 0.10
-    https://scikit-learn.org/1.9/whats_new/older_versions.html#version-0-10
+    https://scikit-learn.org/1.10/whats_new/older_versions.html#version-0-10
   - Version 0.9
-    https://scikit-learn.org/1.9/whats_new/older_versions.html#version-0-9
+    https://scikit-learn.org/1.10/whats_new/older_versions.html#version-0-9
   - Version 0.8
-    https://scikit-learn.org/1.9/whats_new/older_versions.html#version-0-8
+    https://scikit-learn.org/1.10/whats_new/older_versions.html#version-0-8
   - Version 0.7
-    https://scikit-learn.org/1.9/whats_new/older_versions.html#version-0-7
+    https://scikit-learn.org/1.10/whats_new/older_versions.html#version-0-7
   - Version 0.6
-    https://scikit-learn.org/1.9/whats_new/older_versions.html#version-0-6
+    https://scikit-learn.org/1.10/whats_new/older_versions.html#version-0-6
   - Version 0.5
-    https://scikit-learn.org/1.9/whats_new/older_versions.html#version-0-5
+    https://scikit-learn.org/1.10/whats_new/older_versions.html#version-0-5
   - Version 0.4
-    https://scikit-learn.org/1.9/whats_new/older_versions.html#version-0-4
+    https://scikit-learn.org/1.10/whats_new/older_versions.html#version-0-4
   - Earlier versions
-    https://scikit-learn.org/1.9/whats_new/older_versions.html#earlier-versions
+    https://scikit-learn.org/1.10/whats_new/older_versions.html#earlier-versions
 
  vim:tw=78:ts=8:ft=help:norl:

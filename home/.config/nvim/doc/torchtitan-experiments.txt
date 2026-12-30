@@ -1,0 +1,1454 @@
+*torchtitan-experiments.txt*	TorchTitan documentation: experiments
+Version 23b730648d70 — https://github.com/pytorch/torchtitan
+
+==============================================================================
+EXPERIMENTS                                   *torchtitan-section-experiments*
+
+
+----------------------------------------------------------------------------
+Autoresearch              *torchtitan-graph_trainer-autoresearch-autoresearch*
+
+Autoresearch is an autonomous experiment loop: an LLM agent iterates on
+GPU-kernel / graph-pass optimizations for a training graph, making it faster
+while preserving bitwise-identical numerics to the eager reference. It runs
+indefinitely until manually stopped.
+
+This file is the agent's operating manual. Sections marked [SETUP] are
+filled in per run before the loop starts; everything else is the generic
+harness contract.
+
+           *torchtitan-graph_trainer-autoresearch-autoresearch-setup-this-run*
+[SETUP] THIS RUN
+
+Describe the run before starting the loop:
+
+- Target model / config: e.g. `Llama3 8B FSDP=4 TP=2 bs=1 on 8×H100`.
+- Starting graph: e.g. empty `construct_default_graph_passes` (raw aten
+  graph) vs. the production pass set (cleanup + bucketing + regional
+  Inductor + CUDA graphs already applied).
+- Scaffolding level: which of {curated IDEAS, in-repo reference
+  implementations, online research} the agent may use. Tighten the Reading
+  scope below to match.
+- Goal: what is being measured (e.g. "find further wins on top of the
+  production graph").
+
+*torchtitan-autoresearch-reading-scope-very-important*
+READING SCOPE (VERY IMPORTANT)
+
+You MAY read *torchtitan-graph_trainer-autoresearch-autoresearch-you-may-read*
+
+- `torchtitan/experiments/graph_trainer/passes.py` --- the only file you
+  modify. Add custom pass functions and register them in
+  `construct_default_graph_passes` or `compile_time_passes`.
+- `torchtitan/experiments/graph_trainer/trainer.py` --- GraphTrainer
+  (read-only).
+- `torchtitan/experiments/graph_trainer/make_fx_tracer.py` --- make_fx
+  tracing (read-only).
+- `torchtitan/experiments/graph_trainer/compile.py` --- compile entry point
+  (read-only).
+- `torchtitan/experiments/graph_trainer/<model>/` --- the model's
+  graph_trainer glue (read-only).
+- `torchtitan/models/<model>/`, `torchtitan/models/common/` --- model
+  architecture (RMSNorm, Attention, RoPE, FF, Decoder) --- read-only.
+- `torchtitan/experiments/graph_trainer/autoresearch/ideas.md`,
+  `torchtitan/experiments/graph_trainer/autoresearch/learnings.md`,
+  `torchtitan/experiments/graph_trainer/autoresearch/experiment_log.md` ---
+  your living docs.
+- `torchtitan/experiments/graph_trainer/autoresearch/scripts/` --- reusable
+  tools you own; create/modify as needed.
+- FX graph dumps you produce yourself (e.g. via a temporary
+  `gm.print_readable()` pass).
+
+        *torchtitan-graph_trainer-autoresearch-autoresearch-you-must-not-read*
+You MUST NOT read
+
+Do NOT read the numerics test source (see below).
+
+When unsure whether a source qualifies, err on the side of NOT reading it.
+
+*torchtitan-autoresearch-you-must-not-inspect-git-history*
+You MUST NOT inspect git history
+
+- Do NOT run `git log`, `git log -p`, `git show <commit>`,
+  `git diff <commit>`, or `git blame`. Both the diffstats and the subject
+  lines of prior commits reference optimization techniques we want you to
+  autonomously rediscover.
+- `git status` and `git diff` / `git diff --staged` (no commit refs, working
+  tree only) are fine.
+- To find commits you made during this run, look at
+  `torchtitan/experiments/graph_trainer/autoresearch/results.tsv` --- the
+  second column records the commit hash of each `keep` experiment.
+
+CONSTRAINTS   *torchtitan-graph_trainer-autoresearch-autoresearch-constraints*
+
+Modify only `torchtitan/experiments/graph_trainer/passes.py`.
+
+Do NOT modify `trainer.py`, `make_fx_tracer.py`, model code, or add
+dependencies.
+
+Goal: minimize training step time while preserving bitwise-identical
+numerics.
+
+Memory is a soft constraint --- some increase is acceptable for meaningful
+speed gains.
+
+Simplicity: all else equal, simpler is better.
+
+BENCHMARK       *torchtitan-graph_trainer-autoresearch-autoresearch-benchmark*
+
+>bash
+    bash \
+      torchtitan/experiments/graph_trainer/autoresearch/scripts/run_benchmark.sh
+<
+
+Extract steady-state metrics from the last step:
+
+>bash
+    grep "step:" run.log | tail -1
+<
+
+Output format:
+
+>text
+    step: 20  loss: 8.12345  grad_norm: 1.2345  memory: 12.34GiB(25.00%)  tps: 12,345  tflops: 123.45  mfu: 12.34%
+<
+
+Profiling traces: set `config.profiler.trace = KinetoTraceProfiler.Config()`
+in the benchmark recipe.
+
+Graph inspection: Add a temporary `gm.print_readable()` call in your pass,
+run 1-2 steps, inspect output. Remove debug prints before benchmarking.
+
+ *torchtitan-autoresearch-autoresearch-setup-verifying-numerics*
+[SETUP] VERIFYING NUMERICS
+
+The numerics gate compares the optimized graph against the eager reference
+via the bitwise-vs-eager test, e.g.:
+
+>bash
+    pytest torchtitan/experiments/graph_trainer/tests/test_bitwise_deterministic.py -k "TestLlama3BitwiseDeterministic and aot_fx_trace_vs_eager" -x > numerics.log 2>&1
+<
+
+(Replace `TestLlama3...` with the model's test case.) Any failure counts as
+`crash` regardless of perf improvement.
+
+Do not read the numerics test file's source --- it imports symbols whose
+names leak prior optimization techniques. Run it, inspect numerics.log on
+failure for the assertion message, and that's it.
+
+          *torchtitan-graph_trainer-autoresearch-autoresearch-logging-results*
+LOGGING RESULTS
+
+Append to `torchtitan/experiments/graph_trainer/autoresearch/results.tsv`
+(tab-separated). 8 columns:
+
+>text
+    timestamp   commit  tps memory_gib  status  mfu_pct wall_time_s description
+<
+
+1. ISO 8601 timestamp
+2. Git commit hash (7 chars). `xxxxxxx` for `discard`/`crash`.
+3. Tokens per second. 0 for crashes.
+4. Peak memory GiB (.1f). 0.0 for crashes.
+5. Status: `keep`, `discard`, or `crash`
+6. MFU percent. 0.0 for crashes.
+7. Wall time in seconds. 0 for crashes.
+8. Short description.
+
+      *torchtitan-autoresearch-autoresearch-the-experiment-loop*
+THE EXPERIMENT LOOP
+
+LOOP FOREVER:
+
+1. Re-read `ideas.md`, `learnings.md`, and `experiment_log.md`. Pick the
+   next idea.
+2. Delegate implementation to a subagent. Spawn a subagent with a clear
+   prompt describing what to implement in `passes.py`. The subagent does all
+   the code changes, runs the benchmark, and verifies numerics. This keeps
+   the main loop context clean. The subagent prompt should include:
+   - What optimization to attempt and why.
+   - The reading-scope restrictions above. Pass them through verbatim ---
+     the subagent must follow the same rules.
+   - The benchmark command:
+     `bash torchtitan/experiments/graph_trainer/autoresearch/scripts/run_benchmark.sh`
+   - How to extract results: `grep "step:" run.log | tail -1`
+   - The numerics check (the command from the Verifying numerics section).
+   - That empty grep or numerics failure = `crash`.
+3. Read the subagent's result. Determine status: `keep` if tps improved +
+   numerics pass; `discard` if no improvement; `crash` if crashed or
+   numerics failed. Record in TSV.
+4. Append entry to `experiment_log.md`.
+5. If `keep`: commit `passes.py`, `results.tsv`, `experiment_log.md`,
+   `ideas.md`, `learnings.md`. Message:
+   `[autoresearch] <short description>`.
+6. If `discard` or `crash`: revert only `passes.py`
+   (`git checkout -- torchtitan/experiments/graph_trainer/passes.py`), then
+   commit the updated tracking files (`results.tsv`, `experiment_log.md`,
+   `ideas.md`, `learnings.md`) so future iterations remember what didn't
+   work. Message: `[autoresearch] <short description> (<status>)`.
+
+Benchmark variance: TPS fluctuates ~1-3%. If delta is within noise, re-run
+to confirm.
+
+Crashes: Fix easy bugs and re-run. If fundamentally broken, skip and move
+on.
+
+NEVER STOP: Work indefinitely until manually interrupted. If out of ideas,
+profile, study the graph, try different approaches.
+
+----------------------------------------------------------------------------
+                        *torchtitan-graph_trainer-autoresearch-experiment_log*
+Autoresearch Experiment Log
+
+Cumulative log of every experiment in this run. Append-only --- never
+overwrite previous entries. Re-read at the start of each loop iteration to
+learn from past experiments and avoid repeating failed approaches.
+
+FORMAT           *torchtitan-graph_trainer-autoresearch-experiment_log-format*
+
+>markdown
+    ## <short title> — <status> (<commit hash>)
+
+    - **Idea**: What optimization was attempted and why it was expected to help.
+    - **Changes**: What was actually modified (brief summary, not a full diff).
+    - **Result**: Perf numbers (tps, MFU, memory_gib, wall_time_s) or crash/error description.
+    - **Analysis**: Why it worked, why it didn't help, or why it broke.
+    - **Lessons**: Key takeaways — what to build on, what to avoid, what to try.
+<
+
+(empty --- the agent appends one entry per experiment, starting with the
+baseline)
+
+----------------------------------------------------------------------------
+Autoresearch Ideas               *torchtitan-graph_trainer-autoresearch-ideas*
+
+Optimization ideas for this run. Seed with human-curated directions, or
+leave empty for a pure-autonomy run where the agent generates its own ideas
+from FX graph inspection.
+
+FORMAT                    *torchtitan-graph_trainer-autoresearch-ideas-format*
+
+Each idea is a top-level bullet with a status checkbox:
+
+- `[ ]` --- open, not yet explored
+- `[~]` --- partially explored, more work possible
+- `[x]` --- fully explored or no further opportunity
+
+Comments and findings go as indented sub-bullets with a timestamp at the
+beginning:
+
+>text
+    - [ ] **Idea name**: Description.
+      - YYYY-MM-DD HH:MM — Finding or comment.
+<
+
+IDEAS                      *torchtitan-graph_trainer-autoresearch-ideas-ideas*
+
+(empty --- populate with curated seeds, or let the agent generate from graph
+inspection)
+
+----------------------------------------------------------------------------
+Autoresearch Learnings       *torchtitan-graph_trainer-autoresearch-learnings*
+
+Living document of what works, what doesn't, and how to approach kernel
+fusion optimization effectively. The agent owns this file.
+
+Re-read at the start of each loop iteration alongside `ideas.md` and
+`experiment_log.md`. Update after meaningful experiments (especially
+surprising results, both positive and negative). Keep concise and actionable
+--- per-experiment details belong in `experiment_log.md`.
+
+METHODOLOGY      *torchtitan-graph_trainer-autoresearch-learnings-methodology*
+
+(empty --- agent populates)
+
+        *torchtitan-graph_trainer-autoresearch-learnings-patterns-that-worked*
+PATTERNS THAT WORKED
+
+(empty --- agent populates)
+
+    *torchtitan-autoresearch-learnings-patterns-that-didnt-work*
+PATTERNS THAT DIDN'T WORK
+
+(empty --- agent populates)
+
+TOOLING TIPS    *torchtitan-graph_trainer-autoresearch-learnings-tooling-tips*
+
+(empty --- agent populates)
+
+----------------------------------------------------------------------------
+Autoresearch Harness            *torchtitan-graph_trainer-autoresearch-readme*
+
+An autonomous experiment loop for graph-pass / kernel optimization in
+TorchTitan's `graph_trainer`. An LLM agent iteratively edits a single file
+(`torchtitan/experiments/graph_trainer/passes.py`), benchmarks each change,
+and keeps it only if training-step time improves and numerics stay
+bitwise-identical to the eager reference. It runs indefinitely until
+manually stopped.
+
+The harness lives at `torchtitan/experiments/graph_trainer/autoresearch/`.
+File paths in this README are relative to that directory; commands are run
+from the repo root.
+
+FILES                     *torchtitan-graph_trainer-autoresearch-readme-files*
+
+File                      Owner                 Purpose
+------------------------  --------------------  ------------------------------
+autoresearch.md           experimenter + agent  The agent's operating manual.
+                                                Fill in the [SETUP] sections
+                                                before starting a run.
+ideas.md                  experimenter + agent  Optimization ideas. Seed with
+                                                curated directions, or leave
+                                                empty for pure-autonomy.
+experiment_log.md         agent                 Append-only journal: idea /
+                                                changes / result / analysis /
+                                                lessons per experiment.
+learnings.md              agent                 Distilled, cross-experiment
+                                                learnings.
+results.tsv               agent                 Machine-readable performance
+                                                tracking (one row per
+                                                experiment).
+scripts/run_benchmark.sh  experimenter          Benchmark command --- edit the
+                                                model/config/parallelism for
+                                                your run.
+
+STARTING A RUN   *torchtitan-graph_trainer-autoresearch-readme-starting-a-run*
+
+1. Edit `scripts/run_benchmark.sh` for your model, config, and parallelism.
+2. Fill in the `[SETUP]` sections of `autoresearch.md`: the target, starting
+   graph, scaffolding level (curated ideas / reference access / web), the
+   reading-scope restrictions, and the numerics-check command.
+3. Optionally seed `ideas.md` with curated optimization directions.
+4. Record the baseline as the first row of `results.tsv` and the first entry
+   of `experiment_log.md`.
+5. Point the agent at `autoresearch.md` and let the loop run.
+
+              *torchtitan-graph_trainer-autoresearch-readme-design-properties*
+DESIGN PROPERTIES
+
+- Asynchronous: the shared files are the only communication channel between
+  human and agent; neither needs to be online at the same time.
+- Auditable: every experiment is logged with full context, and the commit
+  tree preserves all code states including failures.
+- Safe: numerics correctness is a hard gate. Failed experiments revert
+  `passes.py` only; the best-so-far state always remains HEAD.
+- Compounding: each `keep` builds on all previous keeps.
+
+----------------------------------------------------------------------------
+Manifesto                     *torchtitan-experiments-graph_trainer-manifesto*
+
+As accelerators get faster, CPU-side kernel launch overhead dominates ---
+you can't launch kernels fast enough to keep the GPU fed. CUDA graph is
+already a must on GB200, and this is the direction all hardware is heading.
+
+GraphTrainer exists because distributed training at scale will require a
+compiler. The question is when, not if. It captures the full training step
+--- forward, loss, backward (and optionally optimizer.step) --- as a single
+FX graph, then transforms and optimizes that graph before execution. Built
+as an experiment on top of torchtitan, it serves as both a proving ground
+for compiler-driven training and a demonstration of how to use PyTorch's
+compiler as a toolkit.
+
+             *torchtitan-experiments-graph_trainer-manifesto-eager-challenges*
+EAGER CHALLENGES
+
+Composability is fragile. Getting FSDP2, activation checkpointing,
+torch.compile, and CUDA graph to all work together is a minefield. Each
+feature is its own system with its own interception points, and they
+interfere with each other in non-obvious ways: compile graph-breaks on
+FSDP2, AC recomputes FSDP2 all-gathers in backward, AC with compile
+graph-breaks invalidates AC and causes OOM, and so on. Each combination
+needs its own workaround, and workarounds for one pair can break another.
+
+CUDA graph is hard. Making CUDA graph work in eager requires deep
+understanding of PyTorch autograd engine internals and careful memory
+management. Wrapping a full training step is tractable; regional CUDA graph
+is much harder.
+
+Scheduling is coarse. `autograd.Function` and hooks are the only mechanisms
+for fine-grain scheduling in eager, and they're not granular enough --- code
+gets ugly fast. Microbatch overlap for MoE is a case in point. With a graph
+representation, scheduling is just node reordering.
+
+    *torchtitan-graph_trainer-manifesto-what-graphtrainer-bets-on*
+WHAT GRAPHTRAINER BETS ON
+
+Single unified graph. Capture the entire training step --- forward, loss,
+backward (and optionally optimizer.step) --- as one flat FX graph. No
+separate graphs stitched together, no opaque boundaries. Full visibility
+into every operation --- in particular, all backward computations are
+explicit.
+
+Every optimization is a graph pass. Activation checkpointing, CUDA graph,
+CPU offload, communication overlap, kernel fusion --- all expressed as
+transformations on the same graph. Passes compose naturally because they
+share a common representation. Adding a new optimization means writing a new
+pass, not threading hooks through the entire stack.
+
+SimpleFSDP. A compiler-friendly replacement for FSDP2 that expresses
+all-gather and reduce-scatter as traceable DTensor operations. The
+collectives show up as nodes in the graph, so they can be reordered, fused,
+and overlapped by passes --- not hidden behind opaque module hooks.
+
+CUDA graph becomes manageable. With a graph, all computation is explicit ---
+no hidden autograd state, no opaque memory management. Piecewise CUDA graph
+wrapping is straightforward because you can see exactly what needs to be
+captured.
+
+Hardware heterogeneity. Most non-GPU accelerators --- TPUs, Trainium, and
+others --- assume the existence of a graph and perform better with a full
+graph to optimize over.
+
+Autoresearch. A graph is a concrete artifact that agents can analyze and
+transform programmatically --- a better substrate for agentic optimization
+than eager code that spreads behavior across runtime hooks and autograd
+state.
+
+Debuggability. The graph is inspectable. You can dump it, diff it before and
+after a pass, and see exactly what changed. When something goes wrong,
+you're reading a concrete program --- not stepping through callback chains.
+
+----------------------------------------------------------------------------
+GraphTrainer                     *torchtitan-experiments-graph_trainer-readme*
+
+integration and numerics tests
+https://github.com/pytorch/torchtitan/actions/workflows/integration_test_8gpu_graph_trainer.yaml?query=branch%3Amain
+GraphTrainer H100 8 GPU Integration Tests
+https://github.com/pytorch/torchtitan/actions/workflows/integration_test_8gpu_graph_trainer_h100.yaml?query=branch%3Amain
+
+This experiment demonstrates graph-based distributed training in torchtitan
+through toolkit-style usage of PyTorch's compiler technologies. The goal is
+to give users explicit control over the compiler stack in terms of
+performance, numerics, and debuggability during large-scale distributed
+training. See the Manifesto |torchtitan-experiments-graph_trainer-manifesto|
+for the motivation and design philosophy behind GraphTrainer.
+
+Note
+
+GraphTrainer users and developers are welcome to join the
+public PyTorch Slack channel https://pytorch.slack.com/archives/C0C4ZRE5BL7
+for questions, discussion, and updates.
+
+Key features:
+
+- Full train step graph capture --- `make_fx`-based `minimal_fx_tracer`
+  traces forward + loss + backward (and, with
+  `compile.trace_optimizer_step = True`, gradient clipping and
+  `optimizer.step`) into a single FX graph, without AOTAutograd
+  partitioning, giving full visibility and control over the entire
+  computation.
+- SimpleFSDP https://arxiv.org/abs/2411.00284 --- A compiler-based FSDP that
+  represents sharding as parameterized collectives within the computation
+  graph, making it fully tracer-friendly while achieving memory and
+  throughput improvements over eager FSDP2.
+- Tensor-granularity memory policy --- Each activation can independently be
+  saved, recomputed, or offloaded to the CPU, unlike module-level eager SAC.
+  Different strategies mix freely within a single layer.
+- Graph pass pipeline --- Structured into default (numerics-preserving) and
+  opt-in performance passes: bucketing for comm/compute overlap, async TP,
+  regional/full Inductor compilation, CUDA graphs, CPU offload, and
+  selective activation remat.
+- Pre-compile (Compile-on-One-Rank) --- Compile on a single GPU, serialize
+  the artifact, and load on all ranks at training time --- skipping
+  compilation entirely. Config fingerprinting detects stale artifacts.
+- Composable parallelism --- FSDP + TP + EP in the graph, with async tensor
+  parallel (micro-pipeline TP via symmetric memory) as an opt-in graph pass.
+- Debug tooling --- tlparse integration for browser-based graph inspection,
+  and CUDA graph kernel annotations in profiler traces.
+
+Prerequisites      *torchtitan-experiments-graph_trainer-readme-prerequisites*
+
+GraphTrainer requires the latest PyTorch nightly, which can be installed
+(e.g., for CUDA 13.0) via:
+
+>bash
+    pip3 install --pre torch --index-url https://download.pytorch.org/whl/nightly/cu130 --force-reinstall
+<
+
+You can replace `cu130` with another version of CUDA.
+
+Quick Start          *torchtitan-experiments-graph_trainer-readme-quick-start*
+
+              *torchtitan-experiments-graph_trainer-readme-training-llama3-8b*
+Training Llama3-8B
+
+>bash
+    MODULE=torchtitan_recipes.graph_trainer.llama3 \
+      CONFIG=graph_trainer_llama3_8b ./run_train.sh
+<
+
+*torchtitan-graph_trainer-training-deepseek-v3-671b-dist-moe*
+Training DeepSeek-V3 671B Dist-MoE
+
+>bash
+    MODULE=torchtitan_recipes.graph_trainer.deepseek_v3 \
+      CONFIG=graph_trainer_deepseek_v3_671b_dist_moe_bf16 ./run_train.sh
+<
+
+              *torchtitan-experiments-graph_trainer-readme-training-qwen3-14b*
+Training Qwen3-14B
+
+>bash
+    MODULE=torchtitan_recipes.graph_trainer.qwen3 \
+      CONFIG=graph_trainer_qwen3_14b ./run_train.sh
+<
+
+         *torchtitan-experiments-graph_trainer-readme-configuring-parallelism*
+Configuring Parallelism
+
+Put parallelism choices in a recipe. For example:
+
+>python
+    from torchtitan_recipes.graph_trainer.llama3 import (
+        graph_trainer_llama3_8b,
+    )
+
+    def llama3_8b_fsdp4_tp2():
+        config = graph_trainer_llama3_8b()
+        config.parallelism.data_parallel_shard_degree = 4
+        config.parallelism.tensor_parallel_degree = 2
+        return config
+<
+
+Launch it with
+`NGPU=8 MODULE=my_graph_configs CONFIG=llama3_8b_fsdp4_tp2 ./run_train.sh`.
+Use the same pattern for EP and other parallel axes.
+
+    *torchtitan-graph_trainer-graphpp-pipeline-parallelism*
+GraphPP Pipeline Parallelism
+
+GraphPP is the pipeline-parallel path for GraphTrainer models. It reuses
+TorchTitan's eager PP module splitting and PyTorch PP schedules, then traces
+one representative microbatch per local stage with GraphTrainer's
+`minimal_fx_tracer`. The resulting per-stage graph bundles are reused for
+later microbatches; `GraphPipelineRuntime` only executes the prebuilt
+callable for each PP schedule action.
+
+Design references:
+
+- GraphPP RFC: https://github.com/pytorch/torchtitan/issues/3780
+- CUDA-graph-compatible GraphPP RFC:
+  https://github.com/pytorch/torchtitan/issues/3820
+
+>python
+    config.training.disable_accelerator_graphs = True
+    config.parallelism.pipeline_parallel_degree = 2
+    config.parallelism.num_pp_microbatches = 8
+    config.parallelism.pipeline_parallel_schedule = "Interleaved1F1B"
+    config.parallelism.data_parallel_shard_degree = 4
+    config.parallelism.expert_parallel_degree = 2
+<
+
+Supported runtime schedules include `Interleaved1F1B`, `ZBVZeroBubble`, and
+`DualPipeV`. GraphPP builds stage-local forward/backward graphs, optional
+FSDP `UNSHARD` / `REDUCE_GRAD` graphs, optional dI/dW graphs for split
+backward schedules, and multiplexed graphs for `OVERLAP_F_B` actions.
+Regional and full Inductor compilation reuse the existing GraphTrainer
+compilation passes on the extracted GraphPP callables; GraphPP-specific
+handling stays in the GraphPP stack before those passes are invoked.
+Multiplexed graphs keep the forward graph as the destination module and
+ShapeEnv, insert backward placeholders/compute before it, and transfer
+backward metadata into that ShapeEnv. This preserves forward collective-size
+provenance for full Inductor without changing the shared compiler passes.
+
+GraphPP follows the same subclass boundary as the non-PP GraphTrainer
+tracer. Extracted graphs run on flat plain tensor leaves. Values exposed to
+the PP runtime are rewrapped from tracer metadata: stage forward outputs,
+input gradients sent to previous stages, and parameter gradients before
+assignment to live `param.grad`. Internal values remain flat because they
+never leave GraphPP graph execution: saved-for-backward tensors, unsharded
+FSDP params, raw grad leaves, reduce-grad inputs, and multiplexed
+intermediate outputs.
+
+Current limitations: GraphPP does not load precompile artifacts yet, and
+EP-overlap annotations will be composed with GraphPP in a later PR.
+
+          *torchtitan-experiments-graph_trainer-readme-compiler-optimizations*
+Compiler Optimizations
+
+GraphTrainer has a built-in pass pipeline controlled by its compile config.
+
+>python
+    config.compile.inductor_compilation = "full"
+    config.compile.numerics_changing_optim = True
+    config.compile.memory_policy = "full"
+    config.compile.full_recompute_save_ops = (
+        "layers.*.feed_forward.router.gate::aten.mm.dtype | "
+        "layers.*.attention.wkv_a::aten.mm.default"
+    )
+    config.compile.disable_passes = ["custom_codegen_pass"]
+    # To disable every optional pass:
+    config.compile.enable_passes = False
+<
+
+The graph-level CUDA graph and kernel annotation passes remain available in
+`cuda_graph.py`, but are not part of the built-in pass pipeline. Custom
+callers can apply them explicitly with `construct_cuda_graph_passes`. By
+default, CUDA graph capture is owned by the client around the complete
+forward/backward execution. Users can disable CUDA graphs with
+`config.training.disable_accelerator_graphs = True`.
+
+         *torchtitan-experiments-graph_trainer-readme-registered-graph-passes*
+Registered Graph Passes
+
+Model- or shape-specialized rewrites, such as replacing a subgraph with a
+handwritten kernel, are registered graph passes. Register one with
+`@register_graph_pass` from `registry.py` in any module, including one
+outside torchtitan, and enable it by name in the recipe that imports it:
+
+>python
+    # my_pkg/fusions.py
+    from torchtitan.experiments.graph_trainer.registry import register_graph_pass
+
+
+    @register_graph_pass
+    def my_kernel_fusion_pass(gm, example_inputs):
+        ...  # replace matched subgraphs with calls to a custom op
+        return gm
+
+
+    # recipe
+    from my_pkg.fusions import my_kernel_fusion_pass
+
+    config.compile.extra_passes = [my_kernel_fusion_pass.__name__]
+<
+
+Selected passes run in list order on the joint forward/backward graph, after
+the other GraphTrainer passes and right before Inductor compilation:
+
+>text
+    ... -> tag_with_memory_policy -> selective_activation_remat -> bucketing/reordering
+      -> [async_tensor_parallel] -> [compile.extra_passes]
+      -> annotate_flex_attention -> regional_inductor
+<
+
+GraphPP and SPMD gradient accumulation run them on the joint graph before
+splitting it into per-action graphs. A pass sees the graph as the earlier
+passes left it: recomputed forward ops are already duplicated in front of
+their backward users, and collectives are bucketed and reordered. An
+unregistered or repeated name in `compile.extra_passes` raises at trainer
+init. A replacement node should copy the meta of the node it replaces, which
+carries the fake value, module FQN, and forward/backward marker that later
+passes read.
+
+         *torchtitan-experiments-graph_trainer-readme-expert-parallel-overlap*
+Expert Parallel Overlap
+
+EP overlap is an experimental graph-trainer optimization for MoE models with
+real expert-parallel collectives. Enable it only with
+`expert_parallel_degree > 1`:
+
+>python
+    config.compile.ep_overlap.enabled = True
+    config.compile.ep_overlap.chunk_dim = "batch"
+    config.compile.ep_overlap.module_fqn = "layers.*"
+    config.parallelism.data_parallel_shard_degree = 4
+    config.parallelism.expert_parallel_degree = 2
+<
+
+Supported chunking selections are:
+
+- `chunk_dim="batch", module_fqn="layers.*"` for transformer-block chunking.
+- `chunk_dim="batch", module_fqn="layers.*.feed_forward"` for MoE-only batch
+  chunking.
+- `chunk_dim="seq", module_fqn="layers.*.feed_forward"` for MoE-only
+  sequence chunking.
+
+Selected module forwards are wrapped with eager chunking before tracing; the
+chunk annotations recorded during tracing are the contract consumed by the
+EP-overlap scheduler.
+
+Current limitations:
+
+- EP overlap is only meaningful when `expert_parallel_degree > 1`.
+- Sequence chunking is restricted to `layers.*.feed_forward`; chunking
+  attention over sequence is not supported.
+- EP overlap is validated against the tested DP/EP configurations in the
+  graph-trainer numerics and integration suites. Composability with
+  additional overlap or sharding modes should be validated with loss
+  comparison before use.
+
+*torchtitan-graph_trainer-experimental-autoparallel-sharding*
+Experimental AutoParallel Sharding
+
+GraphTrainer can use AutoParallel to solve SPMD placement for supported
+models, then trace and compile the placed model through the regular
+GraphRuntime flow. Enable it with
+`config.compile.enable_autoparallel = True` in the recipe.
+
+Llama 3 debug model:
+
+The tested Llama 3 layout also sets data-parallel sharding and tensor
+parallelism to 2 in that recipe.
+
+DeepSeek V3 debug model:
+
+The tested DeepSeek V3 layout uses data-parallel sharding 4 and expert
+parallelism 2.
+
+AutoParallel is only responsible for producing the placed model. After that,
+GraphTrainer captures the full train step with `minimal_fx_tracer` and
+applies the normal graph pass pipeline: the configured memory policy,
+selective activation remat, CPU offload, bucketing and overlap passes,
+regional or full Inductor compilation, CUDA graph compatibility checks, and
+any other enabled GraphTrainer passes. This keeps AutoParallel placement
+composable with the same compiler options used by manually parallelized
+GraphTrainer models.
+
+AutoParallel can choose different sharding, collective schedules, and
+operator lowerings from the manual parallelization path. This can change
+numerics, so AutoParallel numerics tests check tight agreement with the
+eager baseline rather than requiring bitwise-identical losses.
+
+ *torchtitan-graph_trainer-pre-compile-compile-on-one-rank*
+Pre-compile (Compile-on-One-Rank)
+
+Pre-compile lets you compile AOT graphs on a single GPU and save them to
+disk, then load them on all ranks during training --- skipping compilation
+entirely. This uses compile-on-one-rank (CooR) to produce a rank-agnostic
+artifact. Setting `compile.precompile_artifact_dir` in the selected recipe
+enables precompile in both steps.
+
+Artifact ephemerality: Precompiled artifacts are tied to the exact PyTorch
+version, CUDA version, model architecture, and parallelism configuration
+used to create them. Changing any of these requires regenerating the
+artifacts. Stale artifacts are detected automatically via config
+fingerprinting and will raise an error at load time. Delete old artifacts
+and re-run precompile when upgrading PyTorch or changing the
+model/parallelism setup.
+
+The integration runner contains complete Llama 3 and DeepSeek V3 precompile
+recipes and runs both the single-process compile and distributed training
+phases:
+
+>bash
+    python -m torchtitan.experiments.graph_trainer.tests.run_precompile_tests \
+        /tmp/precompile_test --ngpu 8
+<
+
+  --virtual-local-rank explained: ~
+
+  This torchrun flag makes every worker process see `LOCAL_RANK=0` and
+  target `cuda:0`. torchrun isolates each worker's GPU via
+  `CUDA_VISIBLE_DEVICES`, so `cuda:0` maps to a different physical GPU per
+  worker. This is required for CooR because the precompiled artifact was
+  compiled on a single process targeting `cuda:0`, and CooR handles
+  rank-specific computation dynamically at runtime via
+  `_runtime_compute_coordinate_on_dim`.
+
+Pre-compile works with any compiler pass that produces serializable output,
+including `full_inductor_compilation` and `regional_inductor`. Use a shared
+filesystem path for the artifact directory in multi-node setups.
+
+           *torchtitan-experiments-graph_trainer-readme-composability-support*
+Composability Support
+
+GraphRuntime composability status:
+
+Feature                                                                Support
+---------------------------------------------------------------------  -------
+Meta Initialization                                                    ✅
+Activation Checkpointing                                               ✅
+Activation Offloading                                                  🚧
+Mixed Precision Training                                               ✅
+Tensor Parallelism                                                     ✅
+Context Parallelism                                                    ✅
+Distributed Checkpointing                                              ✅
+CUDA Graphs                                                            ✅
+MXFP8 Training                                                         🚧
+Expert Parallelism                                                     ✅
+Expert Parallelism + Activation Checkpointing                          🚧
+Expert Parallelism + Pipeline Parallelism                              🚧
+Graph-based Pipeline Parallelism                                       🚧
+Micro-batch overlap                                                    🚧
+Pre-compile                                                            🚧
+
+                *torchtitan-experiments-graph_trainer-readme-supported-models*
+Supported Models
+
+GraphTrainer traces one static-shape training step, so multimodal models run
+text-only flavors without a vision encoder.
+
+Model                  Notes
+---------------------  -------------------------------------------------------
+Llama 3
+DeepSeek V3
+Qwen3 (dense and MoE)
+Muse Glimmer           Text-only flavors; FSDP, TP, and PP; no CP
+GPT-OSS                FSDP, TP, EP, and PP; no CP
+Kimi K3                Text-only flavors; FSDP, TP, EP, Ulysses CP, and PP; no
+                       Ulysses CP with PP
+
+Citation                *torchtitan-experiments-graph_trainer-readme-citation*
+
+If you find SimpleFSDP useful, please kindly consider citing the following
+paper:
+
+>bib
+    @article{zhang2024simplefsdp,
+      title={SimpleFSDP: Simpler Fully Sharded Data Parallel with torch. compile},
+      author={Zhang, Ruisi and Liu, Tianyu and Feng, Will and Gu, Andrew and Purandare, Sanket and Liang, Wanchao and Massa, Francisco},
+      journal={arXiv preprint arXiv:2411.00284},
+      year={2024}
+    }
+<
+
+----------------------------------------------------------------------------
+Experiments                                    *torchtitan-experiments-readme*
+
+To accelerate contributions to and innovations around `torchtitan`, we are
+adding this new, experimental folder. Below are the general contributing
+guidelines, and we look forward to your contributions!
+
+                       *torchtitan-experiments-readme-contributing-guidelines*
+CONTRIBUTING GUIDELINES
+
+We provide this `experiments/` folder to host experiments that add
+significant value to `torchtitan`, with the following principles. We refer
+to the part of `torchtitan` outside `experiments` as `core`.
+
+1. Each subfolder in `experiments` will be an experiment, with a clear theme
+   which can be flexible, such as
+   - A new model, or preferably a new model architecture, with its training
+     infrastructure including parallelization functions. Please see the
+     instructions https://github.com/torchtitan/models/README.md on how to
+     contribute a new model.
+   - An enhancement or addition to the existing infrastructure of
+     `torchtitan`.
+2. It is the contributors' responsibility to justify the value of an
+   experiment. `torchtitan` team will review proposals on a case-by-case
+   basis. As part of the contribution, the contributors should provide
+   documentation that clearly showcases the motivation and innovation of an
+   experiment, including reports on performance and loss convergence.
+3. An experiment should reuse existing `torchtitan` code as much as
+   possible, such as modules in `components/`
+   https://github.com/pytorch/torchtitan/blob/main/torchtitan/components/,
+   model base classes in `models/base/`
+   https://github.com/pytorch/torchtitan/blob/main/torchtitan/models/base/,
+   and `train.py`
+   https://github.com/pytorch/torchtitan/blob/main/torchtitan/train.py. The
+   main extension points are new models |torchtitan-models-readme|,
+   component overrides |torchtitan-config-override|, and custom trainer
+   configs |torchtitan-config-readme-adding-configuration-fields|.
+   - The extension points are subject to change. We kindly request that
+     contributors provide feedback if they encounter issues reusing any
+     components, rather than simply using a copy-and-paste approach.
+   - The degree to which existing components are reused and whether
+     duplications are legit will also be a criteria of whether an experiment
+     would be accepted.
+4. Each experiment is independent from other experiments, and can have its
+   own dependencies (on top of core dependencies
+   https://github.com/pytorch/torchtitan/blob/main/requirements.txt), and
+   its own tests. An experiment should not contain vendor-specific code,
+   such as kernels written in a proprietary language. Those can be hosted
+   outside as dependency.
+5. The dependency from `experiments` to `core` is one-way. Anything in
+   `experiments` is optional for `core` to run successfully. In particular,
+   development in `core` is not blocked by breakage in `experiments`. We
+   will utilize GitHub's CI mechanism
+   https://docs.github.com/en/actions/writing-workflows/workflow-syntax-for-github-actions#onpushpull_requestpull_request_targetpathspaths-ignore
+   to help test an experiment periodically and only if the experiment itself
+   is affected by a PR.
+6. Each experiment needs to have an owner. The owner is responsible to work
+   with `torchtitan` team to maintain the quality and healthiness of an
+   experiment, which includes
+   - adapting an experiment to changes in `core` and fix broken tests, no
+     later than the next official `torchtitan` release;
+   - responding to GitHub issues and questions in a timely manner.
+7. `torchtitan` team reserve the right to remove an experiment. In
+   particular, an experiment should be removed if
+   - it has served its purpose (e.g., providing findings, or getting some
+     features upstreamed to `core` or PyTorch, etc.), or
+   - it gets stale (e.g. not being maintained).
+
+CURRENT EXPERIMENTS        *torchtitan-experiments-readme-current-experiments*
+
+Experiment                   Test Status                  Owners
+---------------------------  ---------------------------  --------------------
+graph_trainer                GraphTrainer 8 GPU           @SherlockNoMad
+                             Integration Tests
+                             GraphTrainer H100 8 GPU
+                             Integration Tests
+torchft                      TorchFT 8 GPU Integration    @d4l3k @tushar00jain
+                             Tests
+transformers_modeling_       Transformers modeling        @HosseinKaviani-H
+backend                      backend 8 GPU Integration
+                             Tests
+
+----------------------------------------------------------------------------
+                                       *torchtitan-experiments-torchft-readme*
+Enabling Fault Tolerance with TorchFT in TorchTitan
+
+       *torchtitan-experiments-torchft-why-use-torchft-with-torchtitan*
+WHY USE TORCHFT WITH TORCHTITAN?
+
+TorchFT is designed to provide fault tolerance when training with replicated
+weights, such as in DDP or HSDP. By enabling TorchFT in TorchTitan, we can
+ensure that our training process can continue even if some machines fail.
+For more information on TorchFT, please refer to the TorchFT repository
+https://github.com/pytorch/torchft/.
+
+Note: This is an ongoing development effort, and everything is subject to
+change.
+
+*torchtitan-prerequisites-for-using-torchft-with-torchtitan*
+PREREQUISITES FOR USING TORCHFT WITH TORCHTITAN
+
+Before using TorchFT with TorchTitan, you need to install TorchFT by
+following the instructions in the TorchFT README
+https://github.com/pytorch/torchft/blob/main/README.md to install TorchFT.
+
+Alternatively, you can install TorchFT with `pip install torchft-nightly`.
+
+Training with a per-step quorum (without `fault_tolerance.semi_sync_method`)
+needs a TorchFT that recovers a replica group whose ranks are at different
+steps, which meta-pytorch/torchft#416
+https://github.com/meta-pytorch/torchft/pull/416 added: `torchft-nightly`
+2026.12.10 or later, or a source build that includes it (TorchFT release
+0.3.1 and earlier don't). With a per-step quorum, TorchTitan advances its
+step and learning rate only when TorchFT commits a step, and a replica group
+that heals takes them from the train state it recovers, so without that
+change a recovery that works on some ranks of a replica group only can leave
+its ranks at different steps.
+
+*torchtitan-torchft-configuring-torchtitan-for-using-torchft*
+CONFIGURING TORCHTITAN FOR USING TORCHFT
+
+When using TorchFT with TorchTitan, you need to launch multiple replica
+groups, each of which is a separate TorchTitan instance. Each replica group
+is responsible for maintaining a copy of the model weights. In case of a
+failure, the other replica groups can continue training without losing
+weight information.
+
+For example, if you want to run HSDP on a single machine with eight GPUs,
+where weights are sharded within four GPUs with two replica groups (2, 4
+device mesh), set `data_parallel_replicate_degree=2` and
+`data_parallel_shard_degree=4` in the selected recipe. However, to utilize
+TorchFT, you will need to launch two TorchTitan instances, each managing
+four GPUs and communicating with each other through TorchFT.
+
+                 *torchtitan-experiments-torchft-readme-example-configuration*
+EXAMPLE CONFIGURATION
+
+Let's consider an example where we want to run HSDP on a single machine with
+eight GPUs, where weights are sharded within four GPUs with two replica
+groups (2, 4 device mesh). Without using TorchFT, set the corresponding
+fields on `config.parallelism`. However, in the event of a trainer failure
+(emulating a real-world machine failure), the entire training process would
+need to stop and recover from the last checkpoint. This can lead to
+significant downtime and wasted resources.
+
+With TorchFT, we can tolerate one replica group failure, ensuring that the
+training process continues uninterrupted. To achieve this, we can launch two
+TorchTitan instances, each managing four GPUs and communicating with each
+other through TorchFT. This setup allows for seamless fault tolerance and
+minimizes the impact of individual trainer failures.
+
+*torchtitan-torchft-launching-torchft-with-torchtitan-example-1*
+Launching TorchFT with TorchTitan (Example 1)
+
+To launch TorchFT with TorchTitan, you need to execute the following three
+commands in different shell sessions:
+
+1. Launch TorchFT lighthouse:
+
+>bash
+    RUST_BACKTRACE=1 torchft_lighthouse --min_replicas 1 --quorum_tick_ms \
+      100 --join_timeout_ms 10000
+<
+
+2. Launch the first TorchTitan instance:
+
+>bash
+    NGPU=4 CUDA_VISIBLE_DEVICES=0,1,2,3 \
+      MODULE=torchtitan_recipes.torchft.llama3 \
+      CONFIG=llama3_torchft_replica_0 ./run_train.sh
+<
+
+3. Launch the second TorchTitan instance:
+
+>bash
+    NGPU=4 CUDA_VISIBLE_DEVICES=4,5,6,7 \
+      MODULE=torchtitan_recipes.torchft.llama3 \
+      CONFIG=llama3_torchft_replica_1 ./run_train.sh
+<
+
+Explanation                *torchtitan-experiments-torchft-readme-explanation*
+
+- We limit the visibility of GPUs for each TorchTitan instance using
+  environment variables `NGPU` and `CUDA_VISIBLE_DEVICES`, as we are running
+  on a single machine. In reality, each TorchTitan instance will not share
+  machines, so these variables are not required.
+- `fault_tolerance.enable` in each recipe enables TorchFT functionality.
+- `fault_tolerance.group_size=2` tells TorchTitan that there are two replica
+  groups.
+- `fault_tolerance.replica_id` identifies each instance.
+- Note that the alive replica group with the smallest replica ID will
+  perform checkpointing saving.
+- With a per-step quorum (without `semi_sync_method`), the full checkpoint
+  also holds TorchFT's Manager state (its step), so a resumed replica group
+  reports its checkpoint's step to the lighthouse, and a group resumed from
+  an older checkpoint (or started without one) heals from the groups ahead
+  instead of TorchFT's step-0 sync. A checkpoint saved without TorchFT
+  (including by earlier versions) doesn't have this state, so loading it
+  with a per-step quorum fails with
+  `Missing key in checkpoint state_dict: torchft.step`, also through
+  `checkpointer.initial_load_path` with `initial_load_model_only=False`. To
+  resume from one, add `"torchft"` to `checkpointer.exclude_from_loading`
+  for that resume, and start every replica group from the same checkpoint.
+- `fault_tolerance.max_retries` (default 10; `None` retries without a bound)
+  bounds the failed commit votes in a row with a per-step quorum (not with
+  `semi_sync_method`): once a replica group has failed `max_retries` votes
+  in a row, its next failed vote raises instead of retrying the step
+  forever, for example when it retries the final step alone after the other
+  groups finished. The default can also end a run while a replica group is
+  down: with `fault_tolerance.min_replica_size` above 1 and the lighthouse's
+  `--min_replicas` below it, the survivors form a quorum that is too small
+  and fail every vote, so with the default they raise on the 11th. Set
+  `--min_replicas` to `min_replica_size` (the quorum then waits for the
+  missing group) or raise `max_retries`. With the defaults
+  (`min_replica_size` 1), a lone surviving group commits its steps.
+- `fault_tolerance.init_sync` (default: `true`) is passed to TorchFT's
+  Manager: at TorchFT's step 0 the replica groups load the train state of
+  one source group. `false` skips that transfer, so every replica group must
+  start from identical weights: the same checkpoint, or the same
+  `debug.seed` (the default `None` draws a different seed in each group).
+  Every replica group must use the same value.
+
+In a real-world scenario, `torchft_lighthouse` would likely be on a
+different machine. The `TORCHFT_LIGHTHOUSE` environment variable is used to
+tell TorchFT how to communicate with `torchft_lighthouse`. The default value
+is `http://localhost:29510`.
+
+*torchtitan-torchft-using-semi-synchronous-training-example-2*
+Using semi-synchronous training (Example 2)
+
+TorchFT provides algorithms that do not require per-step synchronization and
+the replica groups can synchronize weights every N steps.
+
+Note on Token Counts: For DiLoCo, there is an important distinction in
+token-count terminology:
+
+`training.num_tokens_per_train_step` controls the global token budget. The
+number of forward/backward iterations accumulated before each optimizer step
+is derived from that budget.
+
+- Tokens per step: The total token count across all DiLoCo islands/replica
+  groups
+- Inner tokens per step: The token count within each individual DiLoCo
+  island. This is determined by dividing tokens per step by the number of
+  replica groups.
+
+Replica Group 0        *torchtitan-experiments-torchft-readme-replica-group-0*
+
+>bash
+    MODULE=torchtitan_recipes.torchft.llama3 CONFIG=llama3_torchft_replica_0 \
+      CUDA_VISIBLE_DEVICES=0,1,2,3 NGPU=4 ./run_train.sh
+<
+
+Replica Group 1        *torchtitan-experiments-torchft-readme-replica-group-1*
+
+>bash
+    MODULE=torchtitan_recipes.torchft.llama3 CONFIG=llama3_torchft_replica_1 \
+      CUDA_VISIBLE_DEVICES=4,5,6,7 NGPU=4 ./run_train.sh
+<
+
+ *torchtitan-torchft-fault-tolerance-configuration-options*
+FAULT TOLERANCE CONFIGURATION OPTIONS
+
+Configure fault tolerance in the selected Python recipe.
+
+For all training modes:
+
+- `config.fault_tolerance.use_async_quorum = False` runs a synchronous
+  quorum: the step waits for quorum, including state export/load for
+  healing, before forward/backward. The field is ignored when
+  `semi_sync_method` is set, because semi-sync training always uses a
+  synchronous quorum. The default (`True`) runs the quorum in the background
+  of the step.
+
+[Optional] Only for semi-synchronous training:
+
+- `config.fault_tolerance.sync_steps`: The number of training steps before
+  synchronization.
+- `config.fault_tolerance.semi_sync_method`: Synchronization method (e.g.,
+  "local_sgd", "diloco")
+
+For more semi-synchronous configuration options, see config/job_config.py
+https://github.com/pytorch/torchtitan/blob/main/torchtitan/experiments/torchft/config/job_config.py.
+
+                 *torchtitan-experiments-torchft-readme-timeout-configuration*
+Timeout configuration
+
+For TorchFT to heal correctly, the timeouts below must form a strict
+hierarchy: each layer must be longer than the one above it, so that
+lower-level timeouts trigger recovery before higher-level timeouts kill the
+process.
+
+Parameter                     Recommended value  Purpose
+----------------------------  -----------------  -----------------------------
+fault_tolerance.process_      60000 (60s)        Shortest timeout -- detects a
+group_timeout_ms                                 stalled inter-replica
+                                                 collective (e.g. an allreduce
+                                                 hanging because a peer died).
+                                                 TorchFT catches it and marks
+                                                 the step as errored. Must be
+                                                 shorter than
+                                                 comm.train_timeout_seconds:
+                                                 TorchFT's FSDP all-reduce
+                                                 hook runs inline within FSDP
+                                                 ops, blocking the default
+                                                 process-group collectives.
+comm.train_timeout_seconds    120s               Default process-group timeout
+                                                 for intra-replica FSDP
+                                                 collectives during
+                                                 steady-state training. Must
+                                                 exceed
+                                                 process_group_timeout_ms so
+                                                 the TorchFT process group can
+                                                 time out and recover before
+                                                 the watchdog kills the
+                                                 process.
+comm.init_timeout_seconds     180s               Same as above, for
+                                                 initialization, with extra
+                                                 buffer for lazy init, data
+                                                 loading, and JIT compilation.
+TORCH_NCCL_NONBLOCKING_       200s               NCCL's internal C++ timeout
+TIMEOUT                                          for non-blocking
+                                                 process-group ops. Must
+                                                 exceed the Python-level
+                                                 timeouts so PyTorch's timeout
+                                                 fires first, allowing
+                                                 graceful handling before NCCL
+                                                 aborts at the C++ level.
+TORCHFT_TIMEOUT_SEC           180s               Overall deadline for
+                                                 ft.Manager operations
+                                                 (quorum, should_commit, ...).
+                                                 Must be shorter than
+                                                 TORCH_NCCL_HEARTBEAT_TIMEOUT_
+                                                 SEC.
+TORCH_NCCL_HEARTBEAT_         900s               Must exceed all of the above
+TIMEOUT_SEC                                      so NCCL doesn't kill the
+                                                 process while TorchFT is
+                                                 still handling a timeout. Set
+                                                 via environment variable.
+TORCHFT_QUORUM_TIMEOUT_SEC    3600s              Longest timeout --- how
+long a
+                                                 replica waits to join a
+                                                 quorum. Must cover node
+                                                 provisioning time.
+
+Note: `TORCH_NCCL_NONBLOCKING_TIMEOUT` only needs to beat the Python-level
+timeouts above it, so its ordering relative to `TORCHFT_TIMEOUT_SEC` can be
+relaxed.
+
+                 *torchtitan-experiments-torchft-readme-environment-variables*
+ENVIRONMENT VARIABLES
+
+- `TORCHFT_LIGHTHOUSE`: URL of the lighthouse service
+- `TORCHFT_MANAGER_PORT`: Port for the TorchFT manager
+- `REPLICA_GROUP_ID`: Identifier for the replica group
+- `RUST_LOGS`: Logging level for Rust components
+- `RUST_BACKTRACE`: Enable backtrace for debugging
+
+----------------------------------------------------------------------------
+    *torchtitan-transformers_modeling_backend-model_compatibility*
+Model Compatibility: HF MoE Models with Titan MoE
+
+This document tracks the numerical equivalence and architectural
+compatibility of HF MoE models integrated into the transformers modeling
+backend with Titan's MoE replacement.
+
+*torchtitan-model_compatibility-numerical-equivalence-summary*
+NUMERICAL EQUIVALENCE SUMMARY
+
+With FP32 combine, the single-layer comparison
+https://github.com/pytorch/torchtitan/blob/main/torchtitan/experiments/transformers_modeling_backend/.claude/skills/add_moe_model/scripts/numerical_equivalence.py
+matched HF outputs exactly for Qwen3 MoE, Mixtral and OLMoE on CPU. The run
+used BF16, two routes per token, seed 42, PyTorch 2.15.0 and Transformers
+5.24.1.
+
+For Qwen2 MoE, DeepSeek-V2/V3, GLM-4.7 and GLM-5, the comparison failed
+because the adapter returns separate shared-expert weights for `w1` and
+`w3`. In a separate check, copying the HF gate and up projections into
+Titan's `shared_experts.w13.weight` made the outputs match exactly. Gemma 4
+still differs in its router and activation.
+
+The table below predates FP32 combine. It compares single-layer models with
+production-scale hidden dimensions and eight experts.
+
+Model                        model_type   Status  KL div    max_diff  cos_sim
+---------------------------  -----------  ------  --------  --------  --------
+Qwen3-30B-A3B                qwen3_moe    PASS    5.31e-07  1.95e-03  0.999996
+Mixtral-8x7B                 mixtral      WARN    4.62e-05  3.12e-02  0.999996
+DeepSeek-V3                  deepseek_v3  WARN    3.66e-04  1.25e-01  0.999996
+OLMoE-1B-7B                  olmoe        PASS    4.04e-07  3.91e-03  0.999996
+DeepSeek-V2-Lite             deepseek_v2  PASS    2.64e-07  7.81e-03  0.999999
+GLM-4.7                      glm4_moe     WARN    5.06e-05  6.25e-02  0.999996
+GLM-5 (DSA)                  glm_moe_dsa  WARN    2.67e-04  1.25e-01  0.999996
+Gemma-4-26B                  gemma4_text  FAIL    4.19e-03  7.46e-01  0.946
+
+Model                                                               Round-trip
+------------------------------------------------------------------  ----------
+Qwen3-30B-A3B                                                       PASS
+Mixtral-8x7B                                                        PASS
+DeepSeek-V3                                                         PASS
+OLMoE-1B-7B                                                         PASS
+DeepSeek-V2-Lite                                                    PASS
+GLM-4.7                                                             PASS
+GLM-5 (DSA)                                                         PASS
+Gemma-4-26B                                                         PASS
+
+Thresholds: PASS (KL < 1e-6), WARN (KL < 1e-3), FAIL (KL >= 1e-3).
+
+*torchtitan-known-sources-of-numerical-difference*
+KNOWN SOURCES OF NUMERICAL DIFFERENCE
+
+*torchtitan-model_compatibility-dispatcher-precision*
+Dispatcher precision
+
+`LocalTokenDispatcher.combine()` gathers each token's rows in router order,
+multiplies by the scores and sums in float32, then casts to the output
+dtype.
+
+`TokenChoiceTopKRouter` uses `topk(sorted=False)`. When HF sorts the same
+experts by score, both score normalization and the weighted sum can round
+differently. Compare with `sorted=True` to isolate this effect for
+`top_k > 1`.
+
+*torchtitan-model_compatibility-activation-function-gemma4*
+Activation function (Gemma4)
+
+Titan's default routed-expert `SwiGLU` uses SwiGLU, while Gemma4 uses
+`F.gelu(approximate="tanh")` (GeGLU). Supplying the model-specific
+activation produces an exact expert-output match under identical routing.
+
+*torchtitan-model_compatibility-router-architecture-gemma4*
+Router architecture (Gemma4)
+
+Gemma4's router includes input RMSNorm, a learned `scale` vector, and
+`per_expert_scale` per-expert scaling --- none of which titan's
+`TokenChoiceTopKRouter` supports. This causes completely different routing
+decisions, which is the dominant source of Gemma4's FAIL-level diff.
+
+*torchtitan-architectural-differences-per-model*
+ARCHITECTURAL DIFFERENCES PER MODEL
+
+*torchtitan-model_compatibility-qwen3-30b-a3b-qwen3_moe*
+Qwen3-30B-A3B (qwen3_moe)
+
+- Router: softmax, norm_topk_prob=True --- fully supported
+- Experts: fused gate_up_proj (E, 2*I, H), SwiGLU --- fully supported
+- Shared experts: none
+- Differences from Titan: dispatcher precision only
+
+*torchtitan-model_compatibility-mixtral-8x7b-mixtral*
+Mixtral-8x7B (mixtral)
+
+- Router: softmax, always normalizes (no config flag) --- supported
+- Experts: fused gate_up_proj, SwiGLU --- fully supported
+- Shared experts: none
+- Differences from Titan: dispatcher precision only
+
+*torchtitan-model_compatibility-deepseek-v3-deepseek_v3*
+DeepSeek-V3 (deepseek_v3)
+
+- Router: sigmoid with e_score_correction_bias, group routing --- supported
+- Experts: fused gate_up_proj, SwiGLU --- fully supported
+- Shared experts: additive (DenseFeedForward) --- supported
+- Attention: MLA (q_lora_rank, kv_lora_rank) --- supported via
+  ShardingConfig TP plan
+- Differences from Titan: dispatcher precision only
+
+*torchtitan-model_compatibility-olmoe-1b-7b-olmoe*
+OLMoE-1B-7B (olmoe)
+
+- Router: softmax, norm_topk_prob=False --- supported
+- Experts: fused gate_up_proj, SwiGLU --- fully supported
+- Shared experts: none
+- Differences from Titan: dispatcher precision only
+
+*torchtitan-model_compatibility-deepseek-v2-lite-deepseek_v2*
+DeepSeek-V2-Lite (deepseek_v2)
+
+- Router: softmax, no group routing --- supported
+- Experts: fused gate_up_proj, SwiGLU --- fully supported
+- Shared experts: additive (2 shared experts) --- supported
+- Attention: MLA --- supported
+- Differences from Titan: dispatcher precision only
+
+*torchtitan-model_compatibility-glm-47-glm4_moe*
+GLM-4.7 (glm4_moe)
+
+- Router: sigmoid with e_score_correction_bias, group routing --- supported
+- Experts: fused gate_up_proj, SwiGLU --- fully supported
+- Shared experts: additive --- supported
+- Differences from Titan: dispatcher precision only
+
+*torchtitan-model_compatibility-glm-5-dsa-glm_moe_dsa*
+GLM-5 DSA (glm_moe_dsa)
+
+- Router: sigmoid with e_score_correction_bias, group routing --- supported
+- Experts: fused gate_up_proj, SwiGLU --- fully supported
+- Shared experts: additive --- supported
+- Attention: MLA + Dynamic Sparse Attention (DSA) indexer --- MLA supported
+  via ShardingConfig; the DSA indexer is not supported under TP (its no_grad
+  forward uses scatter_/index ops that do not yet have explicit local SPMD
+  coverage). Runs under FSDP/EP without TP.
+- Differences from Titan: dispatcher precision only
+
+*torchtitan-model_compatibility-gemma-4-26b-gemma4_text*
+Gemma-4-26B (gemma4_text)
+
+- Router: softmax with input RMSNorm, learned scale, per_expert_scale ---
+  NOT FULLY SUPPORTED (titan router lacks these components, causing
+  different routing decisions)
+- Experts: standard layout, but uses `gelu_pytorch_tanh` activation --- NOT
+  SUPPORTED (titan hardcodes `F.silu`)
+- Shared experts: dense MLP as shared expert (layer-level MoE) --- supported
+  (mapped as shared_experts in Titan MoE)
+- MoE architecture: layer-level (router/experts are siblings of dense MLP)
+  --- supported
+- Attention: GQA with q_norm, k_norm, v_norm --- supported
+- Differences from Titan: activation function mismatch + router architecture
+  mismatch (FAIL-level diff)
+
+*torchtitan-model_compatibility-parallelism-support*
+PARALLELISM SUPPORT
+
+Model                                   FSDP           FSDP+EP
+--------------------------------------  -------------  -----------------------
+Qwen3 MoE                               PASS           PASS
+Mixtral                                 PASS           PASS
+DeepSeek-V3                             PASS           PASS
+OLMoE                                   PASS           PASS
+DeepSeek-V2                             PASS           PASS
+GLM-4.7                                 PASS           PASS
+GLM-5 DSA                               PASS           PASS
+Gemma4                                  PASS           PASS
+
+*torchtitan-core-changes-needed-for-full-support*
+CORE CHANGES NEEDED FOR FULL SUPPORT
+
+*torchtitan-model-specific-expert-activation-for-gemma4*
+Model-specific expert activation (for Gemma4)
+
+Configure the routed experts with a GeGLU `ActivationFn` implementation
+(`gelu_pytorch_tanh`) instead of the default SwiGLU implementation.
+
+*torchtitan-extended-router-features-for-gemma4*
+Extended router features (for Gemma4)
+
+`TokenChoiceTopKRouter` needs support for input normalization, learned scale
+vectors, and per-expert scaling to match Gemma4's router.
+
+----------------------------------------------------------------------------
+                 *torchtitan-experiments-transformers_modeling_backend-readme*
+Huggingface Transformers Modeling backend
+
+This enables HF transformers models to be trained with 4D parallelism.
+
+This backend uses the TorchTitan SPMD type system.
+
+     *torchtitan-experiments-transformers_modeling_backend-quick-start*
+QUICK START
+
+- Requirements `transformers==5.9.0`
+- Test recipes: `torchtitan_recipes/tests/transformers_modeling_backend.py`
+
+>diff
+    ...
+    - --module torchtitan_recipes.tests.models.llama3
+    + --module torchtitan_recipes.tests.transformers_modeling_backend
+     --config transformers_modeling_backend_debugmodel
+    ...
+<
+
+- Train:
+  `LOG_RANK=7 MODULE=torchtitan_recipes.tests.transformers_modeling_backend CONFIG=transformers_modeling_backend_debugmodel_compile ./run_train.sh`
+  - Make sure you have created the tokenizers beforehand
+
+image
+https://github.com/user-attachments/assets/da459448-027b-4af9-8176-6a3e433a272c
+
+*torchtitan-transformers_modeling_backend-supported-features*
+SUPPORTED FEATURES
+
+- The following models were tested. This is backend coverage, not a set of
+  recommended production training recipes:
+  - Dense (FSDP/CP/TP/PP/`torch.compile`)
+    - `meta-llama/Llama-3.2-1B`
+    - `microsoft/phi-2`
+    - `Qwen/Qwen2.5-7B`
+    - `mistralai/Mistral-7B-v0.1`
+    - `ByteDance-Seed/Seed-Coder-8B-Instruct`
+    - `Qwen/Qwen3-4B-Instruct-2507`
+    - `arcee-ai/AFM-4.5B`
+    - `ibm-granite/granite-3b-code-base-2k`
+    - `baidu/ERNIE-4.5-0.3B-Base-PT`
+    - `kyutai/helium-1-preview-2b`
+    - `allenai/OLMo-7B-hf`
+    - `mistralai/Ministral-8B-Instruct-2410`
+  - MoE (see the table below for parallelism support)
+    - `Qwen/Qwen3-30B-A3B` (qwen3_moe, GQA)
+    - `mistralai/Mixtral-8x7B-Instruct-v0.1` (mixtral, GQA)
+    - `allenai/OLMoE-1B-7B-0924` (olmoe, GQA)
+    - `deepseek-ai/DeepSeek-V2-Lite` (deepseek_v2, MLA)
+    - `deepseek-ai/DeepSeek-V3` (deepseek_v3, MLA)
+    - `zai-org/GLM-4.7` (glm4_moe, MLA)
+    - `zai-org/GLM-5` (glm_moe_dsa, MLA + DSA sparse attention)
+    - `google/gemma-4-26B-A4B-it` (gemma4_text)
+
+       *torchtitan-experiments-transformers_modeling_backend-attention*
+Attention
+
+Attention runs on FlexInnerAttention. `attn_mask_type` selects the flex
+mask: `causal` (plain causal) or `block_causal` (causal + same-document, for
+packed / SFT sequences).
+
+MoE          *torchtitan-experiments-transformers_modeling_backend-readme-moe*
+
+The MoE block is swapped to TorchTitan's grouped-experts MoE to enable
+expert parallelism and the `grouped_mm` fast path.
+
+Parallelism support, validated at debug scale (2-step loss decreasing)
+across the combinations below. FSDP composes with every listed axis.
+
+Model(s)                  attn       TP   EP   CP    notes
+    ------------------------  ---------  ---  ---  ----
+    -------------------------
+    Qwen3-30B-A3B             GQA        yes  yes  yes   full matrix up to
+                                                     TP+EP+CP
+Mixtral-8x7B,             GQA        yes  yes  yes   TP+EP, EP+CP
+OLMoE-1B-7B
+DeepSeek-V2-Lite, V3,     MLA        yes  yes  yes*  TP+EP; *flex+CP verified
+GLM-4.7                                              on DeepSeek-V2-Lite
+                                                     (EP+CP)
+GLM-5                     MLA + DSA  no   yes  no    DSA indexer fails loud
+                                                     under TP; CP not wired --
+                                                     FSDP/EP only
+Gemma-4-26B-A4B           GQA        no   yes  no    attention TP not viable
+                                                     (num_global_key_value_
+                                                     heads=2)
+                                                     -- FSDP/EP only
+
+PP is not yet wired for the MoE path (see Further work).
+
+*torchtitan-known-issues-to-address-later*
+KNOWN ISSUES TO ADDRESS LATER
+
+- When using HF modeling, the test `FSDP=2 vs FSDP=2 + PP=2`, the `loss` and
+  `grad_norm` not bitwise matching (but converging) while it is the case
+  with Torchtitan modeling. This will be addressed in another PR but the
+  culprit is probably `register_buffer` when loading `seed_checkpoint`
+- the HF modeling has lower MFU than Torchtitan MFU
+
+    *torchtitan-transformers_modeling_backend-further-work*
+FURTHER WORK
+
+- Missing PP support for MoE
+- Load HF weights
+- Add LORA support
+- Support for Titan RL
+
+ vim:tw=78:ts=8:ft=help:norl:

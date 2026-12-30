@@ -1,0 +1,560 @@
+*titanrl-examples.txt*	TitanRL documentation: examples
+Version 23b730648d70 — https://github.com/pytorch/torchtitan
+
+==============================================================================
+EXAMPLES                                            *titanrl-section-examples*
+
+
+----------------------------------------------------------------------------
+DAPO Math                                  *titanrl-examples-dapo_math-readme*
+
+DAPO-Math-17k
+https://huggingface.co/datasets/BytedTsinghua-SIA/DAPO-Math-17k is the
+verifiable math dataset released with DAPO https://arxiv.org/abs/2503.14476.
+This environment trains Qwen3-4B-Base with DAPO loss on a filtered version
+of that dataset.
+
+ENVIRONMENT                    *titanrl-examples-dapo_math-readme-environment*
+
+Each episode is single-turn:
+
+>text
+    user math problem -> one assistant solution -> binary Math-Verify reward
+<
+
+The prompt asks for step-by-step reasoning followed by a final
+`Answer: \boxed{...}` expression. The scorer extracts the last boxed
+expression before Math-Verify https://github.com/huggingface/Math-Verify
+checks it against the reference answer.
+
+An episode from the reference run is shown below. The prompt is reproduced
+in full; the response is abridged.
+
+>text
+    Prompt:
+    Solve the following math problem step by step. The last line of your response
+    should be of the form Answer: \boxed{$Answer}, where $Answer is the answer to
+    the problem.
+
+    Let $r_1, r_2, \ldots, r_{47}$ be the roots of $x^{47} - 1 = 0$. Compute
+    \( \sum_{i=1}^{47} r_i^{2020} \).
+
+    Remember to put your answer on its own line as "Answer: \boxed{...}".
+
+    Response:
+    The roots are the 47th roots of unity. Since 2020 is congruent to -1
+    modulo 47, raising every root to the 2020th power permutes the roots.
+    Their sum is therefore zero.
+
+    Answer: \boxed{0}
+
+    Reward: 1
+<
+
+DATASETS                          *titanrl-examples-dapo_math-readme-datasets*
+
+Training uses the 12,643-row filtered DAPO-Math dataset
+https://huggingface.co/datasets/hamishivi/DAPO-Math-17k-Processed_filtered.
+Each row contains one user prompt and its verifiable final answer.
+
+Validation uses all 30 problems from AIME 2025
+https://huggingface.co/datasets/opencompass/AIME2025. The same single-turn
+environment and Math-Verify reward are used for training and validation.
+
+                  *titanrl-examples-dapo_math-readme-reference-configurations*
+REFERENCE CONFIGURATIONS
+
+Both configurations run 150 optimizer steps on one eight-GPU node. One TP=2
+trainer uses two GPUs, and six independent TP=1 generators use the remaining
+GPUs. Each optimizer step consumes 8 prompt groups with 16 completions per
+group. `target_offpolicy_steps=4` sizes the `RolloutGroupWorkBuffer`.
+
+The 8K configuration is the default reference recipe:
+
+>text
+    config:             rl_dapo_qwen3_4b_math_8k
+    prompt budget:      2,048 tokens
+    response budget:    8,192 tokens
+    packing length:     10,240 tokens
+<
+
+The 32K configuration extends the response and packing budgets while keeping
+the same model, optimizer, and GPU topology:
+
+>text
+    config:             rl_dapo_qwen3_4b_math_32k
+    prompt budget:      2,048 tokens
+    response budget:    32,768 tokens
+    packing length:     34,816 tokens
+<
+
+Both configurations use a constant learning rate of `1e-6`, DAPO clipping of
+`[0.2, 0.28]`, and an fp32 language-model head with a bf16 model forward.
+The 32K configuration has not been benchmarked.
+
+SETUP                                *titanrl-examples-dapo_math-readme-setup*
+
+Follow the RL environment setup |titanrl-readme|, install this recipe's
+verifier, and download the base checkpoint:
+
+>bash
+    pip install -r torchtitan/rl/examples/dapo_math/requirements.txt
+
+    python scripts/download_hf_assets.py \
+      --repo_id Qwen/Qwen3-4B-Base \
+      --all
+<
+
+RUN                                    *titanrl-examples-dapo_math-readme-run*
+
+Run the 150-step 8K reference configuration from the repository root. This
+example selects an explicit output directory:
+
+>bash
+    python -m torchtitan.rl.train \
+      --module torchtitan_recipes.rl.dapo_math \
+      --config rl_dapo_qwen3_4b_math_8k \
+      --output-dir outputs/rl/qwen3_4b_dapo_math_8k_150
+<
+
+Use `rl_dapo_qwen3_4b_math_32k` as the config name to run the 32K variant.
+
+                 *titanrl-examples-dapo_math-readme-150-step-reference-result*
+150-STEP REFERENCE RESULT
+
+TODO: add eval results. Add 32k variant.
+
+The plots below were generated on July 20, 2026 from commit `fec3e196`
+https://github.com/felipemello1/torchtitan/commit/fec3e196a4ceb87bfc87fb4f1a36a538d7e98ee4.
+
+Qwen3-4B DAPO Math-Verify reward
+https://github.com/pytorch/torchtitan/blob/main/assets/images/rl_dapo_math_qwen3_4b_7k_reward.png
+
+Qwen3-4B DAPO mean response length
+https://github.com/pytorch/torchtitan/blob/main/assets/images/rl_dapo_math_qwen3_4b_7k_response_length.png
+
+----------------------------------------------------------------------------
+                                           *titanrl-examples-search_r1-readme*
+Search-R1: multi-turn retrieval-augmented GRPO
+
+A Search-R1 https://github.com/PeterGriffinJin/Search-R1 example in
+torchtitan's RL experiment. The model is given a `search` tool; it calls
+`search` (a standard tool call) when it needs facts, gets the retrieved
+passages back as a `tool` message, and replies with a final answer. Reward
+is exact-match (EM) against golden answers (optionally plus a retrieval
+bonus).
+
+Thinking is controlled purely by the renderer's `enable_thinking` flag (no
+prompt-injected `<think>` tags). This recipe sets it to `False`: the task is
+short-answer factoid QA where chain-of-thought doesn't help EM and would eat
+into the multi-turn token budget. Flip it to `True` in the config for tasks
+that benefit from reasoning.
+
+It is a multi-turn, tool-using RL example: the assistant takes a prompt and
+produces a response, the env answers a `search` tool call with a `tool`-role
+message, and the rollout continues until the model stops calling tools or
+the turn budget is hit. It runs entirely on the framework's multi-turn
+rollouter (`rollout/rollouter.py`) and continuous-batching generator --- the
+only example-specific pieces are this folder plus its config.
+
+FILES                                *titanrl-examples-search_r1-readme-files*
+
+- `data.py` --- `SearchR1Dataset` / `SearchR1Sample`: streams the
+  NQ/HotpotQA parquet, downloaded from the HF dataset
+  `PeterJinGo/nq_hotpotqa_train` (no preprocessing).
+- `env.py` --- `SearchR1Env(MessageEnv)`: defines the `search` `ToolSpec`,
+  reads the renderer-parsed `tool_calls`, runs retrieval, and returns the
+  passages as a `tool` message. The per-rollout turn budget is enforced by
+  `TokenEnv.max_num_turns`.
+- `rubric.py` --- `RewardExactMatch`. Default = pure-EM 0/1 on the final
+  answer (correct → 1.0, else 0). Two opt-in levers put search on the
+  gradient (anti closed-book reward hacking): `no_search_penalty` (a correct
+  answer that never searched scores less) and `retrieval_score` (a wrong
+  answer still gets partial credit if a search surfaced the golden answer).
+- `recipe module` wires datasets, env, and rubric into a `Rollouter.Config`.
+
+PREREQUISITES                *titanrl-examples-search_r1-readme-prerequisites*
+
+1. Data                             *titanrl-examples-search_r1-readme-1-data*
+
+Nothing to prepare --- the NQ/HotpotQA parquet is pulled straight from the
+HF dataset `PeterJinGo/nq_hotpotqa_train`
+https://huggingface.co/datasets/PeterJinGo/nq_hotpotqa_train on first use
+(train + NQ-test splits). To use a local copy instead, set the dataset
+config's `data_path` to a parquet with `question` / `golden_answers`
+columns.
+
+            *titanrl-examples-search_r1-readme-2-local-dense-retrieval-server*
+2. Local dense retrieval server
+
+Start the dense retriever (e5 index over wiki-18) listening on
+`http://127.0.0.1:8000/retrieve` before training, pinned to spare GPU(s) so
+it does not clash with the RL GPUs:
+
+>bash
+    python <search-r1>/local_dense_retriever/retrieval_server.py \
+      --index_path $INDEX_PATH/e5_Flat.index \
+      --corpus_path $CORPUS_PATH/wiki-18.jsonl \
+      --topk 3 --retriever_name e5 --retriever_model intfloat/e5-base-v2 \
+        --faiss_gpu
+<
+
+Override `message_env.search_url` / `message_env.topk` in the config if
+needed.
+
+3. Checkpoint                 *titanrl-examples-search_r1-readme-3-checkpoint*
+
+Download the base checkpoint the config expects. `download_hf_assets.py`
+writes to a subdirectory named after the repo, which is the path in
+`hf_assets_path`:
+
+>bash
+    python scripts/download_hf_assets.py \
+      --repo_id meta-models/Muse-Glimmer-30B \
+      --all
+<
+
+Swap `--repo_id` for the model your config selects (e.g. `Qwen/Qwen3-1.7B`).
+
+RUN                                    *titanrl-examples-search_r1-readme-run*
+
+>bash
+    # example run (Qwen3-1.7B), W&B on
+    python -m torchtitan.rl.train \
+      --module torchtitan_recipes.rl.search_r1 \
+      --config rl_grpo_qwen3_1_7b_search_r1
+<
+
+Watch `validation_reward/_mean` (NQ test EM) trend up.
+
+RESULTS                            *titanrl-examples-search_r1-readme-results*
+
+Validation exact-match (held-out NQ test split, greedy decoding) climbs
+steadily as the policy learns to call `search` and answer concisely. The
+recipe keeps evolving, so each curve below is a snapshot --- the link goes
+to the exact recipe it was produced with.
+
+Qwen3-1.7B --- EM ~0.05 → ~0.41 (recipe @ `e28796e0`
+https://github.com/pytorch/torchtitan/blob/e28796e0df801a5b5b30c34043cdd8bba14a6ea5/torchtitan/experiments/rl/examples/search_r1/config_registry.py#L41):
+
+Qwen3-1.7B validation EM
+https://github.com/pytorch/torchtitan/blob/main/assets/images/rl_search_r1_validation_em_1.7b.png
+
+Qwen3-8B --- EM ~0.26 → ~0.45 (recipe @ `4b183e3a`
+https://github.com/pytorch/torchtitan/blob/4b183e3aa26cce5da4689593ffd0cd419a32a32e/torchtitan/experiments/rl/examples/search_r1/config.py#L130):
+
+Qwen3-8B validation EM
+https://github.com/pytorch/torchtitan/blob/main/assets/images/rl_search_r1_validation_em_8b.png
+
+----------------------------------------------------------------------------
+DAPO Math with Verifiers                  *titanrl-verifiers-dapo_math-readme*
+
+This example keeps the existing DAPO Math
+|titanrl-examples-dapo_math-readme| recipe unchanged and replaces only its
+rollout path with Verifiers https://github.com/PrimeIntellect-ai/verifiers.
+
+It uses Verifiers' null harness and a local subprocess runtime for a
+single-turn math task. No tools or sandbox are provided, so do not use this
+configuration for untrusted code execution.
+
+SETUP                               *titanrl-verifiers-dapo_math-readme-setup*
+
+Follow the TitanRL setup |titanrl-readme|, then install this example's
+dependencies:
+
+>bash
+    pip install -r torchtitan/rl/examples/verifiers/dapo_math/requirements.txt
+
+    python scripts/download_hf_assets.py \
+      --repo_id Qwen/Qwen3-4B-Base \
+      --all
+<
+
+RUN                                   *titanrl-verifiers-dapo_math-readme-run*
+
+>bash
+    python -m torchtitan.rl.train \
+      --module torchtitan_recipes.rl.verifiers_dapo_math \
+      --config rl_dapo_qwen3_4b_verifiers_8k
+<
+
+Use `rl_dapo_qwen3_4b_verifiers_32k` for the 32K response variant.
+
+----------------------------------------------------------------------------
+Verifiers integration                      *titanrl-examples-verifiers-readme*
+
+This directory contains the optional bridge between TitanRL and Verifiers
+https://github.com/PrimeIntellect-ai/verifiers. Other TitanRL recipes do not
+import or require Verifiers.
+
+The ownership boundary is:
+
+- TitanRL loads samples, schedules rollout groups, routes generation, tracks
+  policy versions, computes advantages, and trains the policy.
+- Verifiers runs the environment, agent or tool loop, runtime, and task
+  reward.
+- The adapter converts samples and traces between the two systems.
+
+Reusable bridge code lives alongside this README. Each experiment has its
+own package and dependencies: dapo_math/
+|titanrl-verifiers-dapo_math-readme| (single-turn math) and terminal_bench/
+|titanrl-verifiers-terminal_bench-readme| (multi-turn terminal agent on
+Harbor tasks).
+
+INTEGRATION FLOW          *titanrl-examples-verifiers-readme-integration-flow*
+
+One group, top to bottom. Each column is a process, or the agent in its
+runtime.
+
+>text
+         controller      rollout worker                    agent        router     generator
+         (Rollouter)     (VerifiersRolloutWorker: env,     (runtime)
+                         interception, GenerationServer)
+              |                  |                            |            |           |
+     1        |--run_group------>|                            |            |           |
+              |                  |                            |            |           |
+     2        |                  |--start, per rollout------->|            |           |
+              |                  |                            |            |           |
+     3        |                  |<--chat request-------------|            |           |
+              |                  |                            |            |           |
+     4        |                  |--reserve------------------------------->|           |
+              |                  |--generate------------------------------------------>|
+              |                  |                            |            |           |
+     5        |                  |--reply-------------------->|            |           |
+              |                  |                            |            |           |
+     6        |                  |--grade-------------------->|            |           |
+              |                  |                            |            |           |
+     7        |                  |--release_session----------------------->|           |
+              |                  |                            |            |           |
+     8        |<--scored group---|                            |            |           |
+              |                  |                            |            |           |
+     9        |--release_groups------------------------------------------->|           |
+<
+
+1. The controller sends one task to a rollout worker. The task is plain data
+   from `data.py`
+   https://github.com/pytorch/torchtitan/blob/main/torchtitan/rl/examples/verifiers/data.py.
+2. The worker's Verifiers env runs the task once per rollout of the group
+   (`env.run_slot`). It starts the agent in the env's runtime, e.g. a local
+   process or a Docker container. Verifiers reports each trace it starts
+   (`on_trace`), and the worker registers that trace id in its
+   GenerationServer as a session of this group.
+3. Each agent turn, the agent sends a chat request to Verifiers'
+   interception server, in the worker. Verifiers' train client renders the
+   messages to token ids and sends them to the worker's `GenerationServer`
+   https://github.com/pytorch/torchtitan/blob/main/torchtitan/rl/examples/verifiers/generation_server.py,
+   over HTTP on the loopback address.
+4. The GenerationServer finds the call's group by its session id, the trace
+   id (a session it doesn't know gets 422). It calls TitanRL's
+   `generate_fn`, which reserves a generator at the router and then calls
+   that generator.
+5. The GenerationServer answers with the tokens and logprobs (with score
+   centering, also each token's top-k logprobs, from which `renderers` picks
+   the head it stores on the trace), and keeps the call's policy version and
+   generator metrics: the trace has no field for them. The agent gets its
+   reply. Steps 3 to 5 repeat every turn.
+6. When the agent stops, Verifiers grades the rollout, e.g. by running the
+   task's tests.
+7. The worker waits for calls Verifiers gave up on, then releases the
+   routing session of each trace Verifiers made. A retried agent keeps its
+   trace id, so all its attempts share one session.
+8. The worker turns the rollout's trainable trace into TitanRL rollout turns
+   (`rollouter.py`
+   https://github.com/pytorch/torchtitan/blob/main/torchtitan/rl/examples/verifiers/rollouter.py),
+   turns Verifiers' grades into rewards, computes the group's advantages,
+   and returns it.
+9. The group makes no more model calls. Through the router, the controller
+   tells each generator to forget the group: the policy version its prompts
+   are cached under, and any KV cache it still holds for the group.
+
+Shutdown:
+
+1. Stop admitting groups.
+2. Close the generators, so model calls still waiting fail fast.
+3. Drain the running groups.
+4. Each worker's `close` cancels its episodes, which stops their sandboxes.
+   Then it stops serving the env, then the GenerationServer.
+5. Stop the worker processes.
+
+A killed worker skips `close`, so its sandboxes stay up.
+
+How many processes: the controller and the rollout workers (one per
+`rollouts_per_worker` training rollouts in flight, rounded up). Each worker
+loads the env and runs its episodes; an agent runs in the env's runtime.
+
+ADD AN EXPERIMENT        *titanrl-examples-verifiers-readme-add-an-experiment*
+
+For a task `my_task`:
+
+>text
+    torchtitan/rl/examples/verifiers/my_task/
+      __init__.py
+      data.py                                  # your Taskset and its TasksetConfig
+      requirements.txt                         # its dependencies
+    torchtitan_recipes/rl/verifiers_my_task.py # recipe functions that return a Controller.Config
+<
+
+Install its dependencies with
+`pip install -r torchtitan/rl/examples/verifiers/my_task/requirements.txt`.
+Start the recipe from a copy of `verifiers_dapo_math.py`
+https://github.com/pytorch/torchtitan/blob/main/torchtitan_recipes/rl/verifiers_dapo_math.py,
+and change its `Rollouter.Config`: your `TasksetConfig` in its training and
+validation datasets, and your agent, harness and runtime in
+`worker.environment`. Pass the same training taskset object to the training
+dataset and to `worker.environment`: the worker builds each task with the
+env's taskset. So the validation dataset's taskset needs the same task class
+and task config. Then run:
+
+>bash
+    python -m torchtitan.rl.train \
+      --module torchtitan_recipes.rl.verifiers_my_task \
+      --config <recipe function name>
+<
+
+See DAPO Math |titanrl-verifiers-dapo_math-readme| for a complete
+single-turn example and Terminal-Bench
+|titanrl-verifiers-terminal_bench-readme| for a multi-turn agent example.
+This integration pins Verifiers 0.5.0 and uses its `verifiers.v1` API.
+
+----------------------------------------------------------------------------
+                                     *titanrl-verifiers-terminal_bench-readme*
+Terminal-Bench with Verifiers and TitanRL
+
+This example trains a terminal agent with TitanRL on AI2's TMax tasks and
+validates it on the 89 Terminal-Bench 2.1 tasks. Each rollout is one attempt
+at one task: Harbor's Terminus-2 agent works in the task's Docker container,
+every model call goes to TitanRL's generators, and the task's own tests
+grade the result. Verifiers runs the agent and the grading through the
+Verifiers bridge |titanrl-examples-verifiers-readme|.
+
+  Toy sandbox. Local Docker keeps this example self-contained; it is not a
+  sandbox for real training. Containers run untrusted task code on the
+  controller host and, by default, share its network. For real training,
+  plug in a mature sandbox as the Verifiers runtime. Do not use
+  `SubprocessConfig`: it runs the agent on the host.
+
+HOW IT WORKS            *titanrl-verifiers-terminal_bench-readme-how-it-works*
+
+Each rollout takes the path in the Verifiers README's integration flow
+|titanrl-examples-verifiers-readme-integration-flow|. Here:
+
+- Agent. The rollout worker's env starts a Docker container from the task's
+  `docker_image` and runs Terminus-2 in it (`harness.py`
+  https://github.com/pytorch/torchtitan/blob/main/torchtitan/rl/examples/verifiers/terminal_bench/harness.py).
+  The agent types commands into a tmux shell and reads the screen back. Each
+  agent turn is one model call.
+- Grading. When the agent stops, Verifiers runs the task's `tests/test.sh`
+  in the container and reads the reward file it writes.
+
+Validation takes the same path on Terminal-Bench 2.1. A validation starts
+with training and runs beside it (`ValidationConfig`).
+
+What                                Where
+----------------------------------  ------------------------------------------
+Recipes: model, parallelism,        torchtitan_recipes/rl/verifiers_terminal_
+generator, training loop, and the   bench.py
+Verifiers setup (datasets,
+harness, Docker runtime, timeouts)
+Terminus-2 harness and the program  harness.py, terminus_harness.py
+it runs in the container, copied
+from Verifiers 0.3.1 to expose
+reasoning in the history and
+summarization
+Harbor taskset, declared here so    taskset.py
+each rollout worker imports it
+Offline TMax to Harbor task         prepare_tmax.py
+conversion
+Bridge: task dataset, rollout       Verifiers integration
+worker, generation server, trace
+to turns
+CPU tests                           tests/rl/unit_tests/cpu/test_verifiers_
+                                    terminal_bench*.py
+
+RUN                              *titanrl-verifiers-terminal_bench-readme-run*
+
+Install the TorchTitan RL dependencies and this directory's
+`requirements.txt` in one Python 3.12 environment, and let the user run
+Docker on the controller host. Prepare the training tasks (see
+|titanrl-verifiers-terminal_bench-readme-datasets|), then:
+
+>bash
+    python -m torchtitan.rl.train \
+      --module torchtitan_recipes.rl.verifiers_terminal_bench \
+      --config rl_grpo_qwen35_9b_terminal_bench
+<
+
+The 9B recipe sets `hf_assets_path` to `./assets/hf/Qwen3.5-9B`, and the 35B
+recipe sets `./assets/hf/Qwen3.5-35B-A3B`. Change that assignment in
+`torchtitan_recipes/rl/verifiers_terminal_bench.py` to use another
+directory. There is no CLI flag for the path.
+
+Config                            Model            GPUs
+--------------------------------  ---------------  ---------------------------
+rl_grpo_qwen35_9b_terminal_bench  Qwen3.5-9B       8 trainer, 8 generators x 1
+rl_grpo_qwen35_35b_a3b_terminal_  Qwen3.5-35B-A3B  8 trainer, 2 generators x 4
+bench
+
+`torchtitan.rl.train` places every process on the local host, so either
+recipe needs a 16-GPU host as written; there is no multi-host launcher
+example yet. The 35B-A3B recipe has not been run end to end.
+
+DATASETS                    *titanrl-verifiers-terminal_bench-readme-datasets*
+
+Verifiers loads a Harbor dataset `org/name@ref` from
+`~/.cache/harbor/org_name_ref` and runs `harbor download` if that directory
+is missing.
+
+Role        Dataset id                        Source
+----------  --------------------------------  --------------------------------
+Train       local/tmax@v1                     AI2's TMax, converted by
+                                              prepare_tmax.py
+Validation  terminal-bench/terminal-bench-2-  Terminal-Bench 2.1 from the
+            1                                 Harbor Hub
+
+`local/tmax@v1` is not on the Harbor Hub. Download the Hugging Face dataset
+and convert it once:
+
+>bash
+    python -m torchtitan.rl.examples.verifiers.terminal_bench.prepare_tmax \
+      --parquet tmax/data --task-data tmax/task-data.tar.gz \
+      --out ~/.cache/harbor/local_tmax_v1
+<
+
+- Each task must declare a pullable `[environment].docker_image`. Verifiers
+  does not build Dockerfiles, and a single Dockerfile-only task makes the
+  dataset fail to load. `prepare_tmax.py` writes each TMax task's published
+  image.
+- The tasks' own timeouts are ignored; the timeouts in the recipe file
+  apply.
+- The validation id has no `@ref`, so it uses whichever revision is in the
+  cache. Pin a ref for numbers you want to compare; Terminal-Bench 2.0 and
+  2.1 are not interchangeable.
+- Without Harbor Hub access, pre-populate `~/.cache/harbor` with an exported
+  task tree.
+- To use other datasets, change the ids passed to
+  `_terminal_bench_rollouter_config` in the recipe file. The training and
+  validation datasets must differ.
+
+                *titanrl-verifiers-terminal_bench-readme-if-every-reward-is-0*
+IF EVERY REWARD IS 0
+
+- A grader that never ran scores 0. Verifiers ignores `tests/test.sh`'s exit
+  status and scores a missing or unreadable reward file as 0, the same as a
+  failed task. Terminal-Bench 2.1 test scripts install their test tools
+  (`apt-get`, `uv`, pytest) when they run, so the container needs outbound
+  network while grading. With its default network policy, Verifiers' Docker
+  runtime uses host networking, so the controller host needs that access.
+- The run fails after 10 untrainable batches. A group whose samples all get
+  the same reward is dropped
+  (`TrainingSampleBuilder.drop_zero_std_reward_groups`). The training batch
+  builder warns after each batch's worth of such groups in a row and raises
+  "consecutive untrainable batches" after 10. Check grading on a few tasks,
+  and that the model solves some of them, before a long run.
+
+KNOWN ISSUES            *titanrl-verifiers-terminal_bench-readme-known-issues*
+
+- Verifiers stages each task's `tests/` with a plain `tar -x`, which
+  restores host file ownership and fails in a rootless container with
+  unmapped host IDs.
+
+ vim:tw=78:ts=8:ft=help:norl:

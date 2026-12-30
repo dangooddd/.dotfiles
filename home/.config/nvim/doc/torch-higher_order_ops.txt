@@ -1,5 +1,5 @@
 *torch-higher_order_ops.txt*	PyTorch documentation: higher_order_ops
-Version 2.15 — https://docs.pytorch.org/docs/2.15/
+Version 2.16 — https://docs.pytorch.org/docs/2.16/
 
 ==============================================================================
 HIGHER_ORDER_OPS                              *torch-section-higher_order_ops*
@@ -144,9 +144,8 @@ torch._higher_order_ops.associative_scan.associative_scan(combine_fn, xs,
 
       Warning: ~
 
-      `torch.associative_scan` is a prototype feature in PyTorch. It
-      currently does not support autograd and you may run into miscompiles.
-      Read more about feature classification at:
+      `torch.associative_scan` is a prototype feature in PyTorch. You may
+      run into miscompiles. Read more about feature classification at:
       https://pytorch.org/blog/pytorch-feature-classification-changes/#prototype
 
     With `combine_mode="pointwise"`, efficient execution requires runtime
@@ -159,12 +158,10 @@ torch._higher_order_ops.associative_scan.associative_scan(combine_fn, xs,
           `(Tensor, Tensor) -> Tensor`, or if input is a pytree
           `(pytree, pytree) -> pytree`. This function must be pure, satisfy
           the associative property and have no side-effects. It may close
-          over lifted arguments (e.g. freevars). On the autograd path in
-          eager mode, tensor freevars are permitted as long as they do not
-          require gradients (gradients for lifted arguments are not
-          supported). Under `torch.compile` with `backend="inductor"` tensor
-          freevars are still rejected outright; only `int`/`SymInt` lifted
-          arguments are supported there.
+          over lifted arguments (e.g. freevars), which may require
+          gradients. Without gradients, under `torch.compile` with
+          `backend="inductor"` tensor freevars are rejected; only
+          `int`/`SymInt` lifted arguments are supported there.
         - xs (|torch.Tensor|) -- The input tensor, or nested pytree of
           tensors.
         - dim (int) -- the dimension to scan over
@@ -178,7 +175,8 @@ torch._higher_order_ops.associative_scan.associative_scan(combine_fn, xs,
           the generic fallback is used. In all other cases
           `combine_mode=generic` should be used. Note:
           `combine_mode=pointwise` is more efficient than
-          `combine_mode=generic`.
+          `combine_mode=generic`. If gradients are required,
+          `combine_mode=pointwise` uses the generic implementation as well.
 
     Returns: ~
         A pytree of the same structure and shape as `xs`. If the scan
@@ -826,10 +824,11 @@ torch._higher_order_ops.scan.scan(combine_fn, init, xs, *, dim=0,
     Return type: ~
         tuple[Any, Any]
 
-    The combine_fn shouldn't have any aliasing between input-input,
-    input-output, and output-output. E.g. return a view
+    The combine_fn shouldn't have any aliasing between input-output and
+    output-output. E.g. return a view
         or the same tensor as input is not supported. As a workaround, can
-        clone the output to avoid aliasing.
+        clone the output to avoid aliasing. Inputs may share storage (e.g.
+        views of one tensor), as long as none of them is mutated.
 
     The combine_fn shouldn't mutate any inputs. We'll remove the mutation
     restriction for inference soon. Please file an issue

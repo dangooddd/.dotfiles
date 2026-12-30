@@ -1,5 +1,5 @@
 *transformers-main_classes.txt*	main_classes
-Version v5.24.1 — https://huggingface.co/docs/transformers/v5.24.1/en/
+Version v5.27.1 — https://huggingface.co/docs/transformers/v5.27.1/en/
 
 ==============================================================================
 MAIN_CLASSES                               *transformers-section-main_classes*
@@ -1100,7 +1100,7 @@ class transformers.PreTrainedConfig(transformers_version: str | None =
             the feed forward layer processes `n` < sequence_length
             embeddings at a time. For more information on feed forward
             chunking, see How does Feed Forward Chunking work?
-            https://huggingface.co/docs/transformers/v5.24.1/en/glossary.html#feed-forward-chunking.
+            https://huggingface.co/docs/transformers/v5.27.1/en/glossary.html#feed-forward-chunking.
 
         per_layer_config (dict[int | str, dict[str, Any]], optional)
             A sparse mapping from layer indices to configuration
@@ -1711,7 +1711,7 @@ class transformers.ContinuousBatchingManager(model:
         Wait for the background thread to finish. Wait can be capped
         using the timeout argument (in seconds).
 
-    ContinuousBatchingManager.pause()
+    ContinuousBatchingManager.pause(release_memory: bool = False)
     *transformers.ContinuousBatchingManager.pause*
 
         A context manager that pauses the generation loop, so the
@@ -1722,7 +1722,15 @@ class transformers.ContinuousBatchingManager(model:
         Several threads may hold the pause at the same time, and the
         loop resumes once the last one leaves. If TP is on, all ranks
         must enter this context, otherwise other ranks will hang
-        forever.
+        forever. If `release_memory` is True, the KV cache is offloaded
+        to host and the device memory is freed. When the generation loop
+        resumes, it copies it back to the device (captured graphs are
+        dropped and captured again if the cache comes back at a
+        different address). The host-side buffer is kept alive for
+        future releases. If `release_memory` is True, this yields the
+        number of bytes released by this thread, or 0 if the cache was
+        already released. If `release_memory` is False, this yields
+        None.
 
     ContinuousBatchingManager.register_result_handler(request_id: str,
     callback: Callable)
@@ -1782,7 +1790,7 @@ class transformers.ContinuousBatchingManager(model:
     ContinuousBatchingManager.warmup()
     *transformers.ContinuousBatchingManager.warmup*
 
-        Pre-capture CUDA graphs for varlen and decode paths by running
+        Pre-capture CUDA graphs for varlen and decode batches by running
         dummy batches. Initializes the batch processor if not already
         done.
 
@@ -1792,13 +1800,13 @@ CONTINUOUS BATCHING CONFIG
                                        *transformers.ContinuousBatchingConfig*
 
 class transformers.ContinuousBatchingConfig(page_size: int = 256,
-    num_blocks: int | None = None, max_batch_tokens: int | None = None,
-    max_memory_percent: float | None = None, max_requests_per_batch: int |
-    None = None, max_blocks_per_request: int | None = None,
-    allow_block_sharing: bool = True, use_async_batching: bool | None =
-    None, use_cuda_graph: bool | tuple[bool, bool] | None = None,
-    q_padding_interval_size: int = 0, kv_padding_interval_size: int = 0,
-    varlen_compile_config:
+    num_blocks: int | None = None, num_sectors: int | None = None,
+    max_batch_tokens: int | None = None, max_memory_percent: float | None =
+    None, max_requests_per_batch: int | None = None, max_blocks_per_request:
+    int | None = None, allow_block_sharing: bool = True, use_async_batching:
+    bool | None = None, use_cuda_graph: bool | tuple[bool, bool] | None =
+    None, q_padding_interval_size: int = 0, kv_padding_interval_size: int =
+    0, varlen_compile_config:
     transformers.generation.configuration_utils.CompileConfig | None = None,
     decode_compile_config:
     transformers.generation.configuration_utils.CompileConfig | None = None,
@@ -1824,29 +1832,41 @@ class transformers.ContinuousBatchingConfig(page_size: int = 256,
             `page_size` tokens for one layer. Default is 256.
 
         num_blocks (int, optional)
-            Number of blocks in the KV cache. Auto-inferred from GPU
-            memory when `None`.
+            Size of the KV cache, as the number of blocks every cache
+            allocator can hold at the same time. Each request needs at
+            least one block of every allocator, so this is also the
+            maximum number of concurrent requests. Auto-inferred when
+            `None` (preferable over choosing a value manually).
+
+        num_sectors (int, optional)
+            Exact size of the KV cache, in sectors. Meant to be left to
+            `None`: it is filled in when the cache is created, with the
+            inferred size or the one converted from `num_blocks`, so
+            that a re-created cache gets the same size.
 
         max_batch_tokens (int, optional)
-            Maximum number of tokens in a batch. Auto-inferred from GPU
-            memory when `None`.
+            Maximum number of tokens in a batch. Defaults to 8192 when
+            `None`.
 
         max_memory_percent (float, optional)
             Maximum percentage of free GPU memory (after the model is
-            loaded) to use for the KV cache. When `None`, resolved at
-            runtime to 0.9 if there is no logit processing and 0.8 if
-            there is, to leave headroom for vocabulary-sized temporary
-            tensors.
+            loaded) to use for continuous batching: the KV cache, the
+            input / output buffers and the activations. When `None`,
+            resolved at runtime to 0.9, or 0.6 on MPS and CPU where
+            memory is shared with the host. The rest of the free memory
+            is a margin, which is useful because some costs like the
+            memory of CUDA graphs outside of torch are hard to measure.
 
         max_requests_per_batch (int, optional)
             Maximum number of requests per batch. Auto-inferred from
             workload hints when `None`, with fallback of 1024.
 
         max_blocks_per_request (int, optional)
-            Maximum blocks per request, used in the
-            `flash_attn_with_kvcache` fast decode path to dimension the
-            block table. Setting this to 0 disables the fast decode
-            path. Default is None (auto-inferred).
+            Maximum blocks per request, used to dimension the block
+            table, through which the attention kernel reads the paged
+            cache in place. For now, only decode batches use it, with
+            `flash_attn_with_kvcache`. Setting this to 0 disables the
+            block table. Default is None (auto-inferred).
 
         allow_block_sharing (bool, optional, defaults to True)
             Whether to allow block sharing for prefix caching. Block
@@ -1861,9 +1881,9 @@ class transformers.ContinuousBatchingConfig(page_size: int = 256,
 
         use_cuda_graph (bool or tuple[bool, bool], optional)
             Whether to enable CUDA graphs. This can be a tuple of
-            booleans (one for the varlen path and one for the decode
-            fast path), a boolean which will apply to both paths, or
-            None (automatically inferred). After calling
+            booleans (one for varlen batches and one for decode
+            batches), a boolean which will apply to both, or None
+            (automatically inferred). After calling
             `decide_use_cuda_graphs`, the attribute will be a tuple of
             booleans. Default is None (automatically inferred).
 
@@ -1876,20 +1896,20 @@ class transformers.ContinuousBatchingConfig(page_size: int = 256,
             preset from `continuous_api.py` when set to 0.
 
         varlen_compile_config (CompileConfig, optional)
-            CompileConfig for varlen (prefill) path. Default is None
-            (uses generation_config fallback) The varlen path handles
-            batches with varying query and KV lengths, often benefiting
-            from dynamic=True.
+            CompileConfig for varlen batches. Default is None (uses
+            generation_config fallback) Varlen batches have varying
+            query and KV lengths, often benefiting from dynamic=True.
 
         decode_compile_config (CompileConfig, optional)
-            CompileConfig for decode (fast) path. Default is None (uses
-            generation_config fallback) The decode path handles batches
-            has no dynamic KV length, so static shapes are a better fit.
+            CompileConfig for decode batches. Default is None (uses
+            generation_config fallback) Decode batches that use the
+            block table have no dynamic KV length, so static shapes are
+            a better fit.
 
         default_compile_level (int, optional, defaults to 0)
-            If this is >0 and no compile config is provided for varlen
-            or decode path, a default compile config will be provided.
-            The level can go up to 3, and a higher level means more
+            If this is >0 and no varlen or decode compile config is
+            provided, a default compile config will be provided. The
+            level can go up to 3, and a higher level means more
             performance but longer warmup time.
 
         scheduler_type (str, optional, defaults to "fifo")
@@ -1909,9 +1929,9 @@ class transformers.ContinuousBatchingConfig(page_size: int = 256,
 
         auto_switch_to_flash (bool, optional, defaults to True)
             Whether to automatically switch to flash attention (if
-            available) when the implementation is SDPA or eager. Default
-            is True, because flash is much better for continuous
-            batching.
+            available) when the implementation is SDPA or eager and the
+            model is in float16 or bfloat16. Default is True, because
+            flash is much better for continuous batching.
 
         cpu_offload_space (float, optional, defaults to 0.0)
             CPU swap space in GiB for KV cache offloading. A
@@ -4963,8 +4983,9 @@ This page documents the kernels configuration utilities.
 kernelize                        *transformers-main_classes-kernels-kernelize*
 
                                                       *transformers.kernelize*
-
-transformers.kernelize(model: PreTrainedModel, mode: Mode | None = None)
+transformers.kernelize(model: PreTrainedModel, mode: Mode | None = None,
+    kernel_config: KernelConfig | None = None, device_map: dict | None =
+    None)
 
     Temporarily register hidden kernel wrappers so `kernelize` can
     discover and replace them.
@@ -6038,6 +6059,14 @@ class transformers.PreTrainedModel(config: PreTrainedConfig, *inputs,
             auto_class (str or type, optional, defaults to "AutoModel")
                 The auto class to register this new model with.
 
+    PreTrainedModel.reset_kernels()
+    *transformers.PreTrainedModel.reset_kernels*
+
+        Reset any kernelization applied on the model, i.e. use the torch
+        implementation for any function or module attached with kernels
+        specific decorators (`use_kernel_forward_from_hub`,
+        `use_kernelized_func`).
+
     PreTrainedModel.resize_token_embeddings(new_num_tokens: int | None =
     None, pad_to_multiple_of: int | None = None, mean_resizing: bool =
     True) → torch.nn.Embedding
@@ -6232,7 +6261,7 @@ class transformers.PreTrainedModel(config: PreTrainedConfig, *inputs,
 
     PreTrainedModel.set_use_kernels(use_kernels, kernel_config:
     transformers.utils.kernel_config.KernelConfig | None = None, mode:
-    Mode | None = None)
+    Mode | None = None, device_map: dict | None = None)
     *transformers.PreTrainedModel.set_use_kernels*
 
         Set whether or not to use the `kernels` library to kernelize
@@ -6251,6 +6280,10 @@ class transformers.PreTrainedModel(config: PreTrainedConfig, *inputs,
                 The mode that should be applied during `kernelize`.
                 Optional, defaults to either training or inference mode
                 based on the internal `training` flag.
+
+            device_map (dict, optional)
+                The resolved device map used to infer and cache the
+                execution device when parameters are offloaded.
 
     PreTrainedModel.tie_weights(missing_keys: set[str] | None = None,
     recompute_mapping: bool = True)
@@ -11550,7 +11583,7 @@ TableQuestionAnsweringPipeline
 
 class transformers.TableQuestionAnsweringPipeline(args_parser =
     <transformers.pipelines.table_question_answering.TableQuestionAnsweringArgumentHandler
-    object at 0x7fc5450b5f50>, **kwargs)
+    object at 0x7fef1bac0d90>, **kwargs)
 
     Table Question Answering pipeline using a
     `ModelForTableQuestionAnswering`. This pipeline is only available in
@@ -11756,7 +11789,7 @@ class transformers.TextClassificationPipeline(**kwargs)
     Text classification pipeline using any
     `ModelForSequenceClassification`. See the
     sequence classification examples
-    https://huggingface.co/docs/transformers/v5.24.1/en/task_summary#sequence-classification
+    https://huggingface.co/docs/transformers/v5.27.1/en/task_summary#sequence-classification
     for more information.
 
     Example: ~
@@ -12127,12 +12160,12 @@ TokenClassificationPipeline
 
 class transformers.TokenClassificationPipeline(args_parser =
     <transformers.pipelines.token_classification.TokenClassificationArgumentHandler
-    object at 0x7fc545279110>, **kwargs)
+    object at 0x7fef1afeb450>, **kwargs)
 
     Named Entity Recognition pipeline using any
     `ModelForTokenClassification`. See the
     named entity recognition examples
-    https://huggingface.co/docs/transformers/v5.24.1/en/task_summary#named-entity-recognition
+    https://huggingface.co/docs/transformers/v5.27.1/en/task_summary#named-entity-recognition
     for more information.
 
     Example: ~
@@ -12357,7 +12390,7 @@ ZeroShotClassificationPipeline
 
 class transformers.ZeroShotClassificationPipeline(args_parser =
     <transformers.pipelines.zero_shot_classification.ZeroShotClassificationArgumentHandler
-    object at 0x7fc54502fa90>, **kwargs)
+    object at 0x7fef1aeb18d0>, **kwargs)
 
     NLI-based zero-shot classification pipeline using a
     `ModelForSequenceClassification` trained on NLI (natural language
@@ -14127,7 +14160,7 @@ class transformers.ProcessorMixin(*args, **kwargs)
     return_tensors: str | transformers.utils.generic.TensorType | None =
     'auto', return_dict: bool = False, load_audio_from_video: bool =
     False, processor_kwargs: dict | None = None,
-    sanitize_control_tokens: bool = False, **kwargs)
+    sanitize_control_tokens: bool | None = None, **kwargs)
     *transformers.ProcessorMixin.apply_chat_template*
 
         Similar to the `apply_chat_template` method on tokenizers, this
@@ -14157,13 +14190,15 @@ class transformers.ProcessorMixin(*args, **kwargs)
                 conversation. If not provided, the tokenizer's chat
                 template is used.
 
-            sanitize_control_tokens (bool, defaults to False)
+            sanitize_control_tokens (bool, optional)
                 Whether to encode the control tokens found in the
                 conversation, tools, documents and the template
                 variables passed as `**kwargs` as plain text, so that
                 user input can't write them, nor mm placeholders. See
                 the tokenizer's `apply_chat_template`. Requires
-                `tokenize=True`.
+                `tokenize=True`. Defaults to
+                `tokenizer.sanitize_control_tokens` when the output is
+                tokenized and `return_assistant_tokens_mask` is not set.
 
 Processing kwargs     *transformers-main_classes-processors-processing-kwargs*
 
@@ -16055,7 +16090,8 @@ class transformers.GenerationConfig(**kwargs)
       See the docs of |transformers.SynthIDTextWatermarkingConfig| and
       |transformers-internal-generation_utils-watermark-utils| for more
       details. If passed as `Dict`, it will be converted to a
-      `WatermarkingConfig` internally.
+      `SynthIDTextWatermarkingConfig` if it contains `ngram_len`, and to
+      a `WatermarkingConfig` otherwise.
 
     Parameters that define the output variables of generate
     -  num_return_sequences (`int`, optional) --- The number of
@@ -16647,7 +16683,7 @@ class transformers.GenerationMixin()
                   preparation steps, then call the provided callable to
                   run the decoding loop. For more information, see
                   the docs
-                  https://huggingface.co/docs/transformers/v5.24.1/generation_strategies#custom-generation-methods.
+                  https://huggingface.co/docs/transformers/v5.27.1/generation_strategies#custom-generation-methods.
 
             kwargs (dict[str, Any], optional)
                 Ad hoc parametrization of `generation_config` and/or
@@ -16968,7 +17004,7 @@ class transformers.ContinuousBatchingManager(model:
         Wait for the background thread to finish. Wait can be capped
         using the timeout argument (in seconds).
 
-    ContinuousBatchingManager.pause()
+    ContinuousBatchingManager.pause(release_memory: bool = False)
     *transformers.ContinuousBatchingManager.pause-2*
 
         A context manager that pauses the generation loop, so the
@@ -16979,7 +17015,15 @@ class transformers.ContinuousBatchingManager(model:
         Several threads may hold the pause at the same time, and the
         loop resumes once the last one leaves. If TP is on, all ranks
         must enter this context, otherwise other ranks will hang
-        forever.
+        forever. If `release_memory` is True, the KV cache is offloaded
+        to host and the device memory is freed. When the generation loop
+        resumes, it copies it back to the device (captured graphs are
+        dropped and captured again if the cache comes back at a
+        different address). The host-side buffer is kept alive for
+        future releases. If `release_memory` is True, this yields the
+        number of bytes released by this thread, or 0 if the cache was
+        already released. If `release_memory` is False, this yields
+        None.
 
     ContinuousBatchingManager.register_result_handler(request_id: str,
     callback: Callable)
@@ -17039,7 +17083,7 @@ class transformers.ContinuousBatchingManager(model:
     ContinuousBatchingManager.warmup()
     *transformers.ContinuousBatchingManager.warmup-2*
 
-        Pre-capture CUDA graphs for varlen and decode paths by running
+        Pre-capture CUDA graphs for varlen and decode batches by running
         dummy batches. Initializes the batch processor if not already
         done.
 
@@ -17102,8 +17146,8 @@ class transformers.generation.Scheduler(cache: PagedAttentionCache,
         the cache_budget is the maximum number of KV cache entries that
         can be read in a batch. Returns the list of scheduled requests
         in their “FutureRequestState” form, a boolean indicating if the
-        decode fast path can be used, the total number of query tokens
-        and the maximum number of kv tokens read.
+        batch uses the block table, the total number of query tokens and
+        the maximum number of kv tokens read.
 
     Scheduler.set_request_cancellation(request_id: str)
     *transformers.generation.Scheduler.set_request_cancellation*
@@ -17668,9 +17712,9 @@ class transformers.PythonBackend(**kwargs)
 
         When possible, special tokens are already registered for
         provided pretrained models (for instance
-        |transformers-model_doc-lxmert-lxmerttokenizer| `cls_token` is
-        already registered to be `'[CLS]'` and XLM's one is also
-        registered to be `'</s>'`).
+        |transformers-model_doc-squeezebert-squeezeberttokenizerfast|
+        `cls_token` is already registered to be `'[CLS]'` and XLM's one
+        is also registered to be `'</s>'`).
 
         Examples: ~
 
@@ -17723,7 +17767,7 @@ class transformers.PythonBackend(**kwargs)
     None, documents: list[dict[str, str]] | None = None, chat_template:
     str | None = None, add_generation_prompt: bool = False,
     continue_final_message: bool | str = False, tokenize: bool = True,
-    sanitize_control_tokens: bool = False, padding: bool | str |
+    sanitize_control_tokens: bool | None = None, padding: bool | str |
     PaddingStrategy = False, truncation: bool = False, max_length: int |
     None = None, return_tensors: str | TensorType | None = None,
     return_dict: bool = True, return_assistant_tokens_mask: bool =
@@ -17794,21 +17838,25 @@ class transformers.PythonBackend(**kwargs)
                 Whether to tokenize the output. If `False`, the output
                 will be a string.
 
-            sanitize_control_tokens (bool, defaults to False)
+            sanitize_control_tokens (bool, optional)
                 If set, control tokens that appear in messages, tools,
                 documents or the template variables passed as `**kwargs`
                 are encoded as ordinary text, so only the control tokens
                 written by the chat template itself are encoded as
-                tokens. Control tokens are the tokenizer's special
-                tokens, plus the added tokens in
-                `tokenizer.chat_control_tokens`. If that variable is not
-                set, control tokens are inferred from the added tokens
-                that appear in the chat template's text and string
-                literals. Only whole control tokens are sanitized, so if
-                the template joins strings from the input into control
-                tokens (like `'<|' + message['role'] + '|>'`), those
-                strings must be validated separately. Dict keys aren't
-                sanitized either.
+                tokens. Defaults to `tokenizer.sanitize_control_tokens`,
+                which is `False` unless the model sets it in
+                `tokenizer_config.json`. That default only applies when
+                the output is tokenized and
+                `return_assistant_tokens_mask` is not set. Control
+                tokens are the tokenizer's special tokens, plus the
+                added tokens in `tokenizer.chat_control_tokens`. If that
+                variable is not set, control tokens are inferred from
+                the added tokens that appear in the chat template's text
+                and string literals. Only whole control tokens are
+                sanitized, so if the template joins strings from the
+                input into control tokens (like
+                `'<|' + message['role'] + '|>'`), those strings must be
+                validated separately. Dict keys aren't sanitized either.
 
             padding (bool, str or PaddingStrategy, optional, defaults to
             False)
@@ -18855,9 +18903,9 @@ class transformers.TokenizersBackend(*args, **kwargs)
 
         When possible, special tokens are already registered for
         provided pretrained models (for instance
-        |transformers-model_doc-lxmert-lxmerttokenizer| `cls_token` is
-        already registered to be `'[CLS]'` and XLM's one is also
-        registered to be `'</s>'`).
+        |transformers-model_doc-squeezebert-squeezeberttokenizerfast|
+        `cls_token` is already registered to be `'[CLS]'` and XLM's one
+        is also registered to be `'</s>'`).
 
         Examples: ~
 
@@ -18910,9 +18958,9 @@ class transformers.TokenizersBackend(*args, **kwargs)
     None = None, documents: list[dict[str, str]] | None = None,
     chat_template: str | None = None, add_generation_prompt: bool =
     False, continue_final_message: bool | str = False, tokenize: bool =
-    True, sanitize_control_tokens: bool = False, padding: bool | str |
-    PaddingStrategy = False, truncation: bool = False, max_length: int |
-    None = None, return_tensors: str | TensorType | None = None,
+    True, sanitize_control_tokens: bool | None = None, padding: bool |
+    str | PaddingStrategy = False, truncation: bool = False, max_length:
+    int | None = None, return_tensors: str | TensorType | None = None,
     return_dict: bool = True, return_assistant_tokens_mask: bool =
     False, tokenizer_kwargs: dict[str, Any] | None = None, **kwargs) →
     Union[list[int], Dict]
@@ -18981,21 +19029,25 @@ class transformers.TokenizersBackend(*args, **kwargs)
                 Whether to tokenize the output. If `False`, the output
                 will be a string.
 
-            sanitize_control_tokens (bool, defaults to False)
+            sanitize_control_tokens (bool, optional)
                 If set, control tokens that appear in messages, tools,
                 documents or the template variables passed as `**kwargs`
                 are encoded as ordinary text, so only the control tokens
                 written by the chat template itself are encoded as
-                tokens. Control tokens are the tokenizer's special
-                tokens, plus the added tokens in
-                `tokenizer.chat_control_tokens`. If that variable is not
-                set, control tokens are inferred from the added tokens
-                that appear in the chat template's text and string
-                literals. Only whole control tokens are sanitized, so if
-                the template joins strings from the input into control
-                tokens (like `'<|' + message['role'] + '|>'`), those
-                strings must be validated separately. Dict keys aren't
-                sanitized either.
+                tokens. Defaults to `tokenizer.sanitize_control_tokens`,
+                which is `False` unless the model sets it in
+                `tokenizer_config.json`. That default only applies when
+                the output is tokenized and
+                `return_assistant_tokens_mask` is not set. Control
+                tokens are the tokenizer's special tokens, plus the
+                added tokens in `tokenizer.chat_control_tokens`. If that
+                variable is not set, control tokens are inferred from
+                the added tokens that appear in the chat template's text
+                and string literals. Only whole control tokens are
+                sanitized, so if the template joins strings from the
+                input into control tokens (like
+                `'<|' + message['role'] + '|>'`), those strings must be
+                validated separately. Dict keys aren't sanitized either.
 
             padding (bool, str or PaddingStrategy, optional, defaults to
             False)
@@ -20920,7 +20972,7 @@ class transformers.Trainer(model:
 
     Trainer.compute_loss(model: Module, inputs: dict[str,
     typing.Union[torch.Tensor, typing.Any]], return_outputs: bool =
-    False, num_items_in_batch: typing.Union[int, torch.Tensor, NoneType]
+    False, num_items_in_batch: typing.Union[torch.Tensor, int, NoneType]
     = None)
     *transformers.Trainer.compute_loss*
 
@@ -21230,6 +21282,25 @@ class transformers.Trainer(model:
             param (str or torch.nn.parameter.Parameter, optional)
                 The parameter for which optimizer group needs to be
                 returned.
+
+    Trainer.get_resumed_dataloader(dataloader: DataLoader, num_batches:
+    int)
+    *transformers.Trainer.get_resumed_dataloader*
+
+        Returns a dataloader that skips the first `num_batches` batches
+        when resuming from a checkpoint mid-epoch.
+
+        By default uses accelerate's `skip_first_batches`. Subclass and
+        override this method if you want to customize the behavior, e.g.
+        for stateful or streaming dataloaders that cannot be skipped
+        this way.
+
+        Parameters: ~
+            dataloader (torch.utils.data.DataLoader)
+                The training dataloader to skip batches from.
+
+            num_batches (int)
+                The number of batches to skip.
 
     Trainer.get_sp_size()
     *transformers.Trainer.get_sp_size*
@@ -21803,7 +21874,7 @@ class transformers.Trainer(model:
 
     Trainer.training_step(model: Module, inputs: dict[str,
     typing.Union[torch.Tensor, typing.Any]], num_items_in_batch:
-    typing.Union[int, torch.Tensor, NoneType] = None) → torch.Tensor
+    typing.Union[torch.Tensor, int, NoneType] = None) → torch.Tensor
     *transformers.Trainer.training_step*
 
         The tensor with training loss on this batch.
@@ -22162,7 +22233,7 @@ class transformers.TrainingArguments(output_dir: str | None = None,
       multiplications (instead of FP32's 23-bit), providing up to 8x
       speedup with negligible accuracy loss. Default depends on PyTorch
       version. See TF32 docs
-      https://huggingface.co/docs/transformers/v5.24.1/en/perf_train_gpu_one#tf32.
+      https://huggingface.co/docs/transformers/v5.27.1/en/perf_train_gpu_one#tf32.
 
     Activation Checkpointing
     -  activation_checkpointing (`bool`, optional, defaults to `False`)
@@ -23579,7 +23650,7 @@ class transformers.Seq2SeqTrainingArguments(output_dir: str | None =
       multiplications (instead of FP32's 23-bit), providing up to 8x
       speedup with negligible accuracy loss. Default depends on PyTorch
       version. See TF32 docs
-      https://huggingface.co/docs/transformers/v5.24.1/en/perf_train_gpu_one#tf32.
+      https://huggingface.co/docs/transformers/v5.27.1/en/perf_train_gpu_one#tf32.
 
     Activation Checkpointing
     -  activation_checkpointing (`bool`, optional, defaults to `False`)

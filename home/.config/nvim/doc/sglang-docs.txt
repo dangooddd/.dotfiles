@@ -1,0 +1,1088 @@
+*sglang-docs.txt*	SGLang Python library API: docs
+Version 493fe054b13d — https://github.com/sgl-project/sglang
+
+==============================================================================
+DOCS                                                     *sglang-section-docs*
+
+
+----------------------------------------------------------------------------
+Structured Outputs          *sglang-docs-advanced_features-structured_outputs*
+
+>python
+    from sglang.utils import print_highlight
+<
+
+You can specify a JSON schema, regular expression
+https://en.wikipedia.org/wiki/Regular_expression or EBNF
+https://en.wikipedia.org/wiki/Extended_Backus%E2%80%93Naur_form to constrain
+the model output. The model output will be guaranteed to follow the given
+constraints. Only one constraint parameter (`json_schema`, `regex`, or
+`ebnf`) can be specified for a request. SGLang supports three grammar
+backends:
+- XGrammar https://github.com/mlc-ai/xgrammar (default): Supports JSON
+  schema, regular expression, EBNF, and Lark grammar constraints.
+- Outlines https://github.com/dottxt-ai/outlines: Supports JSON schema and
+  regular expression constraints.
+- Llguidance https://github.com/guidance-ai/llguidance: Supports JSON
+  schema, regular expression, and EBNF constraints.
+
+We suggest using XGrammar for its better performance and utility. For EBNF,
+XGrammar uses the GGML BNF format
+https://github.com/ggml-org/llama.cpp/blob/master/grammars/README.md. For
+more details, see XGrammar technical overview
+https://blog.mlc.ai/2024/11/22/achieving-efficient-flexible-portable-structured-generation-with-xgrammar.
+With XGrammar, the `ebnf` parameter also accepts Lark grammars. SGLang
+parses the grammar as EBNF first and falls back to Lark if that fails.
+XGrammar supports a dialect of Lark
+https://github.com/mlc-ai/xgrammar/blob/v0.2.9/docs/defining_structures/lark_grammar.md
+rather than the full language, and the grammar must define a `start` rule.
+Lark support requires xgrammar 0.2.6 or later; with older versions, `ebnf`
+accepts EBNF only. To use Outlines, simply add `--grammar-backend outlines`
+when launching the server. To use llguidance, add
+`--grammar-backend llguidance` when launching the server. If no backend is
+specified, XGrammar will be used as the default. For better output quality,
+It's advisable to explicitly include instructions in the prompt to guide the
+model to generate the desired format. For example, you can specify, ‘Please
+generate the output in the following JSON format: ...'.
+
+                *docs-advanced_features-structured_outputs-offline-engine-api*
+OFFLINE ENGINE API
+
+>python
+    import sglang as sgl
+
+    llm = sgl.Engine(
+        model_path="meta-llama/Meta-Llama-3.1-8B-Instruct", grammar_backend="xgrammar"
+    )
+<
+
+JSON                        *docs-advanced_features-structured_outputs-json-3*
+
+Using Pydantic
+
+>python
+    import json
+    from pydantic import BaseModel, Field
+
+
+    prompts = [
+        "Give me the information of the capital of China in the JSON format.",
+        "Give me the information of the capital of France in the JSON format.",
+        "Give me the information of the capital of Ireland in the JSON format.",
+    ]
+
+
+    # Define the schema using Pydantic
+    class CapitalInfo(BaseModel):
+        name: str = Field(..., pattern=r"^\w+$", description="Name of the capital city")
+        population: int = Field(..., description="Population of the capital city")
+
+
+    sampling_params = {
+        "temperature": 0.1,
+        "top_p": 0.95,
+        "json_schema": json.dumps(CapitalInfo.model_json_schema()),
+    }
+
+    outputs = llm.generate(prompts, sampling_params)
+    for prompt, output in zip(prompts, outputs):
+        print_highlight("===============================")
+        print_highlight(f"Prompt: {prompt}")  # validate the output by the pydantic model
+        capital_info = CapitalInfo.model_validate_json(output["text"])
+        print_highlight(f"Validated output: {capital_info.model_dump_json()}")
+<
+
+JSON Schema Directly
+
+>python
+    prompts = [
+        "Give me the information of the capital of China in the JSON format.",
+        "Give me the information of the capital of France in the JSON format.",
+        "Give me the information of the capital of Ireland in the JSON format.",
+    ]
+
+    json_schema = json.dumps(
+        {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "pattern": "^[\\w]+$"},
+                "population": {"type": "integer"},
+            },
+            "required": ["name", "population"],
+        }
+    )
+
+    sampling_params = {"temperature": 0.1, "top_p": 0.95, "json_schema": json_schema}
+
+    outputs = llm.generate(prompts, sampling_params)
+    for prompt, output in zip(prompts, outputs):
+        print_highlight("===============================")
+        print_highlight(f"Prompt: {prompt}\nGenerated text: {output['text']}")
+<
+
+EBNF                        *docs-advanced_features-structured_outputs-ebnf-3*
+
+>python
+    prompts = [
+        "Give me the information of the capital of France.",
+        "Give me the information of the capital of Germany.",
+        "Give me the information of the capital of Italy.",
+    ]
+
+    sampling_params = {
+        "temperature": 0.8,
+        "top_p": 0.95,
+        "ebnf": (
+            "root ::= city | description\n"
+            'city ::= "London" | "Paris" | "Berlin" | "Rome"\n'
+            'description ::= city " is " status\n'
+            'status ::= "the capital of " country\n'
+            'country ::= "England" | "France" | "Germany" | "Italy"'
+        ),
+    }
+
+    outputs = llm.generate(prompts, sampling_params)
+    for prompt, output in zip(prompts, outputs):
+        print_highlight("===============================")
+        print_highlight(f"Prompt: {prompt}\nGenerated text: {output['text']}")
+<
+
+              *docs-advanced_features-structured_outputs-regular-expression-3*
+Regular expression
+
+>python
+    prompts = [
+        "Please provide information about London as a major global city:",
+        "Please provide information about Paris as a major global city:",
+    ]
+
+    sampling_params = {"temperature": 0.8, "top_p": 0.95, "regex": "(France|England)"}
+
+    outputs = llm.generate(prompts, sampling_params)
+    for prompt, output in zip(prompts, outputs):
+        print_highlight("===============================")
+        print_highlight(f"Prompt: {prompt}\nGenerated text: {output['text']}")
+<
+
+Structural Tag    *docs-advanced_features-structured_outputs-structural-tag-3*
+
+>python
+    text = tokenizer.apply_chat_template(
+        messages, tokenize=False, add_generation_prompt=True, return_dict=False
+    )
+    prompts = [text]
+
+
+    sampling_params = {
+        "temperature": 0.8,
+        "top_p": 0.95,
+        "structural_tag": json.dumps(
+            {
+                "type": "structural_tag",
+                "structures": [
+                    {
+                        "begin": "<function=get_current_weather>",
+                        "schema": schema_get_current_weather,
+                        "end": "</function>",
+                    },
+                    {
+                        "begin": "<function=get_current_date>",
+                        "schema": schema_get_current_date,
+                        "end": "</function>",
+                    },
+                ],
+                "triggers": ["<function="],
+            }
+        ),
+    }
+
+
+    # Send POST request to the API endpoint
+    outputs = llm.generate(prompts, sampling_params)
+    for prompt, output in zip(prompts, outputs):
+        print_highlight("===============================")
+        print_highlight(f"Prompt: {prompt}\nGenerated text: {output['text']}")
+<
+
+>python
+    # Support for XGrammar latest structural tag format
+    # https://xgrammar.mlc.ai/docs/api/python/structural_tag.html
+
+    sampling_params = {
+        "temperature": 0.8,
+        "top_p": 0.95,
+        "structural_tag": json.dumps(
+            {
+                "type": "structural_tag",
+                "format": {
+                    "type": "triggered_tags",
+                    "triggers": ["<function="],
+                    "tags": [
+                        {
+                            "begin": "<function=get_current_weather>",
+                            "content": {
+                                "type": "json_schema",
+                                "json_schema": schema_get_current_weather,
+                            },
+                            "end": "</function>",
+                        },
+                        {
+                            "begin": "<function=get_current_date>",
+                            "content": {
+                                "type": "json_schema",
+                                "json_schema": schema_get_current_date,
+                            },
+                            "end": "</function>",
+                        },
+                    ],
+                    "at_least_one": False,
+                    "stop_after_first": False,
+                },
+            }
+        ),
+    }
+
+
+    # Send POST request to the API endpoint
+    outputs = llm.generate(prompts, sampling_params)
+    for prompt, output in zip(prompts, outputs):
+        print_highlight("===============================")
+        print_highlight(f"Prompt: {prompt}\nGenerated text: {output['text']}")
+<
+
+>python
+    llm.shutdown()
+<
+
+----------------------------------------------------------------------------
+Query VLM with Offline Engine        *sglang-docs-advanced_features-vlm_query*
+
+This tutorial demonstrates how to use SGLang's offline Engine API to query
+VLMs. We will demonstrate usage with Qwen2.5-VL and Llama 4. This section
+demonstrates three different calling approaches:
+1. Basic Call: Directly pass images and text.
+2. Processor Output: Use HuggingFace processor for data preprocessing.
+3. Precomputed Embeddings: Pre-calculate image features to improve inference
+   efficiency.
+
+      *docs-advanced_features-vlm_query-understanding-the-three-input-formats*
+UNDERSTANDING THE THREE INPUT FORMATS
+
+SGLang supports three ways to pass visual data, each optimized for different
+scenarios:
+
+             *docs-advanced_features-vlm_query-1-raw-images-simplest-approach*
+1. Raw Images - Simplest approach
+
+- Pass PIL Images, file paths, URLs, or base64 strings directly
+- SGLang handles all preprocessing automatically
+- Best for: Quick prototyping, simple applications
+
+*docs-advanced_features-vlm_query-2-processor-output-for-custom-preprocessing*
+2. Processor Output - For custom preprocessing
+
+- Pre-process images with HuggingFace processor
+- Pass the complete processor output dict with `format: "processor_output"`
+- Best for: Custom image transformations, integration with existing
+  pipelines
+- Requirement: Must use `input_ids` instead of text prompt
+
+*docs-advanced_features-vlm_query-3-precomputed-embeddings-for-maximum-performance*
+3. Precomputed Embeddings - For maximum performance
+
+- Pre-calculate visual embeddings using the vision encoder
+- Pass embeddings with `format: "precomputed_embedding"`
+- Best for: Repeated queries on same images, caching, high-throughput
+  serving
+- Performance gain: Avoids redundant vision encoder computation (30-50%
+  speedup)
+
+Key Rule: Within a single request, use only one format for all images. Don't
+mix formats. The examples below demonstrate all three approaches with both
+Qwen2.5-VL and Llama 4 models.
+
+                  *docs-advanced_features-vlm_query-multimodal-cache-identity*
+MULTIMODAL CACHE IDENTITY
+
+SGLang identifies actual media features or supplied embeddings using full
+256-bit digests. Cache identities also include tensor shape and dtype,
+container boundaries, modality, model-specific metadata, and the effective
+model/processor configuration. CPU and CUDA tensor hashing use BLAKE3; GPU
+hashing transfers only the digests to the host. These are
+collision-resistant identifiers, not a mathematical guarantee that
+collisions are impossible.
+- `mm_hashes` remains accepted for compatibility, but cannot override cache
+  keys or skip server-side content hashing. External routers must not assume
+  that a supplied scalar hash equals SGLang's internal KV-cache key.
+- `mm_content_hashes` describes source content. Keep
+  `--trust-mm-content-hashes` disabled for untrusted clients; enabling it
+  allows preprocessing-cache lookup before verifying the supplied media.
+- Embedding caching and batch deduplication retain the full identity. In the
+  KV cache key, each media span is padded with a repeating cycle of four
+  62-bit sentinels derived from the item's identity, so the radix cache
+  shares earlier turns when media are appended, and the text before media
+  that differ. This is on by default for every natively served multimodal
+  model at any `--page-size` and span position, including PD and EPD
+  disaggregation and media passed as processor outputs or precomputed
+  embeddings. The existing Qwen2.5-VL cache-only page proof remains
+  unchanged where enabled.
+- Media that do not hold the cycle (a span shorter than four tokens, missing
+  or truncated offsets, model-specific scalar padding) are named in the KV
+  namespace instead, together with every media before them and `cache_salt`.
+  Such a request shares KV only with requests that start with the same
+  media; media appended after the last such item still share through their
+  spans. On native Qwen2.5-VL, Kimi-K3 and Pixtral causal prefix trees, a
+  media span contributes its full identity to the key from its first token,
+  including a one-token image or a narrow Pixtral patch row. Appending a new
+  image can therefore reuse earlier turns. A native Qwen2.5-VL video fences
+  the suffix starting at its first token.
+- A request names all of its media, and so shares KV only with requests that
+  carry the same media list, when:
+  - the model cross-attends to an encoder state built from the whole request
+    (Llama 3.2 Vision, Moss-VL, Whisper);
+  - the request carries `input_embeds` or positional embedding overrides,
+    which its prompt tokens do not describe;
+  - the request continues a streaming session.
+
+  A processor for a model whose earlier inputs, positions or attention
+  change when media are appended must set `has_causal_image_positions=False`
+  on its output. Deployments using HiCache or PD must use the same model,
+  processor and settings across participating workers. Set
+  `SGLANG_FORCE_MM_KV_NAMESPACE=1` to name every media of every request in
+  the namespace, which removes prefix sharing across different media lists.
+- Pin model revisions when sharing encoder caches. Clear caches or restart
+  when replacing weights or processor implementations in place; a
+  configuration fingerprint is not a checksum of all model weights.
+
+Custom processors must hash the final model-facing features and metadata
+before exporting CUDA transport handles. The shared frontend finalization
+path then binds the processor namespace and updates any prebuilt padding
+together; composite processors must delegate this step to their inner
+processor. Keep server-created full identities intact across transport and
+never use a truncated scalar hash as an embedding or KV-cache identity.
+
+                  *docs-advanced_features-vlm_query-querying-qwen2-5-vl-model*
+QUERYING QWEN2.5-VL MODEL
+
+>python
+    import nest_asyncio
+
+    nest_asyncio.apply()
+
+    import sglang.test.doc_patch  # noqa: F401
+
+    model_path = "Qwen/Qwen2.5-VL-3B-Instruct"
+    chat_template = "qwen2-vl"
+    example_image_url = "https://raw.githubusercontent.com/sgl-project/sglang/main/examples/assets/example_image.png"
+<
+
+>python
+    from io import BytesIO
+    import requests
+    from PIL import Image
+
+    from sglang.srt.parser.conversation import chat_templates
+
+    image = Image.open(BytesIO(requests.get(example_image_url).content))
+
+    conv = chat_templates[chat_template].copy()
+    conv.append_message(conv.roles[0], f"What's shown here: {conv.image_token}?")
+    conv.append_message(conv.roles[1], "")
+    conv.image_data = [image]
+
+    print("Generated prompt text:")
+    print(conv.get_prompt())
+    print(f"\nImage size: {image.size}")
+    image
+<
+
+              *docs-advanced_features-vlm_query-basic-offline-engine-api-call*
+Basic Offline Engine API Call
+
+>python
+    from sglang import Engine
+
+    llm = Engine(model_path=model_path, chat_template=chat_template, log_level="warning")
+<
+
+>python
+    out = llm.generate(prompt=conv.get_prompt(), image_data=[image])
+    print("Model response:")
+    print(out["text"])
+<
+
+                 *docs-advanced_features-vlm_query-call-with-processor-output*
+Call with Processor Output
+
+Using a HuggingFace processor to preprocess text and images, and passing the
+`processor_output` directly into `Engine.generate`.
+
+>python
+    from transformers import AutoProcessor
+
+    processor = AutoProcessor.from_pretrained(model_path)
+    processor_output = processor(
+        images=[image], text=conv.get_prompt(), return_tensors="pt"
+    )
+
+    out = llm.generate(
+        input_ids=processor_output["input_ids"][0].detach().cpu().tolist(),
+        image_data=[dict(processor_output, format="processor_output")],
+    )
+    print("Response using processor output:")
+    print(out["text"])
+<
+
+           *docs-advanced_features-vlm_query-call-with-precomputed-embeddings*
+Call with Precomputed Embeddings
+
+You can pre-calculate image features to avoid repeated visual encoding
+processes.
+
+>python
+    from transformers import AutoProcessor
+    from transformers import Qwen2_5_VLForConditionalGeneration
+
+    processor = AutoProcessor.from_pretrained(model_path)
+    model = Qwen2_5_VLForConditionalGeneration.from_pretrained(model_path).eval()
+    vision = model.model.visual.cuda()
+<
+
+>python
+    processor_output = processor(
+        images=[image], text=conv.get_prompt(), return_tensors="pt"
+    )
+
+    input_ids = processor_output["input_ids"][0].detach().cpu().tolist()
+
+    precomputed_embeddings = vision(
+        processor_output["pixel_values"].cuda(), processor_output["image_grid_thw"].cuda()
+    )
+    precomputed_embeddings = precomputed_embeddings.pooler_output
+
+    multi_modal_item = dict(
+        processor_output,
+        format="precomputed_embedding",
+        feature=precomputed_embeddings,
+    )
+
+    out = llm.generate(input_ids=input_ids, image_data=[multi_modal_item])
+    print("Response using precomputed embeddings:")
+    print(out["text"])
+
+    llm.shutdown()
+<
+
+              *docs-advanced_features-vlm_query-querying-llama-4-vision-model*
+QUERYING LLAMA 4 VISION MODEL
+
+>python
+    model_path = "meta-llama/Llama-4-Scout-17B-16E-Instruct"
+    chat_template = "llama-4"
+
+    from io import BytesIO
+    import requests
+    from PIL import Image
+
+    from sglang.srt.parser.conversation import chat_templates
+
+    # Download the same example image
+    image = Image.open(BytesIO(requests.get(example_image_url).content))
+
+    conv = chat_templates[chat_template].copy()
+    conv.append_message(conv.roles[0], f"What's shown here: {conv.image_token}?")
+    conv.append_message(conv.roles[1], "")
+    conv.image_data = [image]
+
+    print("Llama 4 generated prompt text:")
+    print(conv.get_prompt())
+    print(f"Image size: {image.size}")
+
+    image
+<
+
+Llama 4 Basic Call       *docs-advanced_features-vlm_query-llama-4-basic-call*
+
+Llama 4 requires more computational resources, so it's configured with
+multi-GPU parallelism (tp_size=4) and larger context length.
+
+>python
+    llm = Engine(
+        model_path=model_path,
+        enable_multimodal=True,
+        attention_backend="fa3",
+        tp_size=4,
+        context_length=65536,
+    )
+
+    out = llm.generate(prompt=conv.get_prompt(), image_data=[image])
+    print("Llama 4 response:")
+    print(out["text"])
+<
+
+               *docs-advanced_features-vlm_query-call-with-processor-output-2*
+Call with Processor Output
+
+Using HuggingFace processor to preprocess data can reduce computational
+overhead during inference.
+
+>python
+    from transformers import AutoProcessor
+
+    processor = AutoProcessor.from_pretrained(model_path)
+    processor_output = processor(
+        images=[image], text=conv.get_prompt(), return_tensors="pt"
+    )
+
+    out = llm.generate(
+        input_ids=processor_output["input_ids"][0].detach().cpu().tolist(),
+        image_data=[dict(processor_output, format="processor_output")],
+    )
+    print("Response using processor output:")
+    print(out)
+<
+
+         *docs-advanced_features-vlm_query-call-with-precomputed-embeddings-2*
+Call with Precomputed Embeddings
+
+>python
+    from transformers import AutoProcessor
+    from transformers import Llama4ForConditionalGeneration
+
+    processor = AutoProcessor.from_pretrained(model_path)
+    model = Llama4ForConditionalGeneration.from_pretrained(
+        model_path, torch_dtype="auto"
+    ).eval()
+
+    vision = model.vision_model.cuda()
+    multi_modal_projector = model.multi_modal_projector.cuda()
+
+    print(f'Image pixel values shape: {processor_output["pixel_values"].shape}')
+    input_ids = processor_output["input_ids"][0].detach().cpu().tolist()
+
+    # Process image through vision encoder
+    image_outputs = vision(
+        processor_output["pixel_values"].to("cuda"),
+        aspect_ratio_ids=processor_output["aspect_ratio_ids"].to("cuda"),
+        aspect_ratio_mask=processor_output["aspect_ratio_mask"].to("cuda"),
+        output_hidden_states=False
+    )
+    image_features = image_outputs.last_hidden_state
+
+    # Flatten image features and pass through multimodal projector
+    vision_flat = image_features.view(-1, image_features.size(-1))
+    precomputed_embeddings = multi_modal_projector(vision_flat)
+
+    # Build precomputed embedding data item
+    mm_item = dict(
+        processor_output,
+        format="precomputed_embedding",
+        feature=precomputed_embeddings
+    )
+
+    # Use precomputed embeddings for efficient inference
+    out = llm.generate(input_ids=input_ids, image_data=[mm_item])
+    print("Llama 4 precomputed embedding response:")
+    print(out["text"])
+<
+
+----------------------------------------------------------------------------
+Offline Engine API                *sglang-docs-basic_usage-offline_engine_api*
+
+SGLang provides a direct inference engine without the need for an HTTP
+server, especially for use cases where additional HTTP server adds
+unnecessary complexity or overhead. Here are two general use cases:
+- Offline Batch Inference
+- Custom Server on Top of the Engine
+
+This document focuses on the offline batch inference, demonstrating four
+different inference modes:
+- Non-streaming synchronous generation
+- Streaming synchronous generation
+- Non-streaming asynchronous generation
+- Streaming asynchronous generation
+
+Additionally, you can easily build a custom server on top of the SGLang
+offline engine. A detailed example working in a python script can be found
+in custom_server
+https://github.com/sgl-project/sglang/blob/main/examples/runtime/engine/custom_server.py.
+
+NEST ASYNCIO                *docs-basic_usage-offline_engine_api-nest-asyncio*
+
+Note that if you want to use Offline Engine in ipython or some other nested
+loop code, you need to add the following code:
+
+>python
+    import nest_asyncio
+
+    nest_asyncio.apply()
+<
+
+ADVANCED USAGE            *docs-basic_usage-offline_engine_api-advanced-usage*
+
+The engine supports vlm inference
+https://github.com/sgl-project/sglang/blob/main/examples/runtime/engine/offline_batch_inference_vlm.py
+as well as extracting hidden states
+https://github.com/sgl-project/sglang/tree/main/examples/runtime/hidden_states.
+Please see the examples
+https://github.com/sgl-project/sglang/tree/main/examples/runtime/engine for
+further use cases.
+
+                 *docs-basic_usage-offline_engine_api-offline-batch-inference*
+OFFLINE BATCH INFERENCE
+
+SGLang offline engine supports batch inference with efficient scheduling.
+
+>python
+    # launch the offline engine
+    import asyncio
+
+    import sglang as sgl
+    import sglang.test.doc_patch
+    from sglang.utils import async_stream_and_merge, stream_and_merge
+
+    llm = sgl.Engine(model_path="qwen/qwen2.5-0.5b-instruct")
+<
+
+    *docs-basic_usage-offline_engine_api-non-streaming-synchronous-generation*
+Non-streaming Synchronous Generation
+
+>python
+    prompts = [
+        "Hello, my name is",
+        "The president of the United States is",
+        "The capital of France is",
+        "The future of AI is",
+    ]
+
+    sampling_params = {"temperature": 0.8, "top_p": 0.95}
+
+    outputs = llm.generate(prompts, sampling_params)
+    for prompt, output in zip(prompts, outputs):
+        print("===============================")
+        print(f"Prompt: {prompt}\nGenerated text: {output['text']}")
+<
+
+        *docs-basic_usage-offline_engine_api-streaming-synchronous-generation*
+Streaming Synchronous Generation
+
+>python
+    prompts = [
+        "Write a short, neutral self-introduction for a fictional character. Hello, my name is",
+        "Provide a concise factual statement about France’s capital city. The capital of France is",
+        "Explain possible future trends in artificial intelligence. The future of AI is",
+    ]
+
+    sampling_params = {
+        "temperature": 0.2,
+        "top_p": 0.9,
+    }
+
+    print("\n=== Testing synchronous streaming generation with overlap removal ===\n")
+
+    for prompt in prompts:
+        print(f"Prompt: {prompt}")
+        merged_output = stream_and_merge(llm, prompt, sampling_params)
+        print("Generated text:", merged_output)
+        print()
+<
+
+   *docs-basic_usage-offline_engine_api-non-streaming-asynchronous-generation*
+Non-streaming Asynchronous Generation
+
+>python
+    prompts = [
+        "Write a short, neutral self-introduction for a fictional character. Hello, my name is",
+        "Provide a concise factual statement about France’s capital city. The capital of France is",
+        "Explain possible future trends in artificial intelligence. The future of AI is",
+    ]
+
+    sampling_params = {"temperature": 0.8, "top_p": 0.95}
+
+    print("\n=== Testing asynchronous batch generation ===")
+
+    async def main():
+        outputs = await llm.async_generate(prompts, sampling_params)
+
+        for prompt, output in zip(prompts, outputs):
+            print(f"\nPrompt: {prompt}")
+            print(f"Generated text: {output['text']}")
+
+    asyncio.run(main())
+<
+
+       *docs-basic_usage-offline_engine_api-streaming-asynchronous-generation*
+Streaming Asynchronous Generation
+
+>python
+    prompts = [
+        "Write a short, neutral self-introduction for a fictional character. Hello, my name is",
+        "Provide a concise factual statement about France’s capital city. The capital of France is",
+        "Explain possible future trends in artificial intelligence. The future of AI is",
+    ]
+
+    sampling_params = {"temperature": 0.8, "top_p": 0.95}
+
+    print("\n=== Testing asynchronous streaming generation (no repeats) ===")
+
+    async def main():
+        for prompt in prompts:
+            print(f"\nPrompt: {prompt}")
+            print("Generated text: ", end="", flush=True)
+
+            # Replace direct calls to async_generate with our custom overlap-aware version
+            async for cleaned_chunk in async_stream_and_merge(llm, prompt, sampling_params):
+                print(cleaned_chunk, end="", flush=True)
+
+            print()  # New line after each prompt
+
+    asyncio.run(main())
+<
+
+>python
+    llm.shutdown()
+<
+
+----------------------------------------------------------------------------
+Choices Methods in SGLang         *sglang-references-frontend-choices_methods*
+
+>python
+    import sglang as sgl
+<
+
+This doc describes the choices methods supported by SGLang. The optional
+`choices_method` arg determines how options supplied to SGLang's `choices`
+primitive are selected. Only the `RuntimeEndpoint` backend supports the
+`choices_method` arg. Other backends, such as `OpenAI`, have bespoke
+selection implementations due to API limitations.
+
+METHODS                          *references-frontend-choices_methods-methods*
+
+                 *references-frontend-choices_methods-token-length-normalized*
+Token Length Normalized
+
+Token length normalized is the default SGLang choices method. It selects the
+option with the highest average logprob across all of its tokens. Usage
+example (alternatively, simply omit the `choices_method` arg):
+
+>python
+    @sgl.function
+    def example(s):
+        s += sgl.user("What is the capital of France?")
+        s += sgl.assistant(
+            sgl.gen(
+                "answer",
+                choices=["London", "Paris", "Berlin"],
+                choices_method=sgl.token_length_normalized,
+            )
+        )
+<
+
+This can perform poorly if an option contains many tokens, where its later
+tokens are predicted with high confidence based on its earlier tokens. For
+instance, even strong models will fail the above example if the specified
+options are `["Paris", "Antidisestablishmentarianism"]`.
+
+                  *references-frontend-choices_methods-greedy-token-selection*
+Greedy Token Selection
+
+Greedy token selection simply selects the option with the highest logprob
+for its initial token. For overlapping options where one option is a subset
+of a longer option, the logprobs of the shorter option are extended using
+its average logprob for comparison against the longer option. Usage example:
+
+>python
+    @sgl.function
+    def example(s):
+        s += sgl.user("What is the capital of France?")
+        s += sgl.assistant(
+            sgl.gen(
+                "answer",
+                choices=["London", "Paris", "Berlin"],
+                choices_method=sgl.greedy_token_selection,
+            )
+        )
+<
+
+This can perform poorly if an option misleads the model down a bad path
+based on an attractive initial token. For instance, greedy selection will
+result in an incorrect response for this example:
+
+>python
+    @sgl.function
+    def us_president_example(s):
+        s += sgl.user("Name a US president.")
+        s += sgl.assistant(
+            sgl.gen(
+                "answer",
+                choices=["Donald Duck", "Millard Fillmore"],
+                choices_method=sgl.greedy_token_selection,
+            )
+        )
+<
+
+     *references-frontend-choices_methods-unconditional-likelihood-normalized*
+Unconditional Likelihood Normalized
+
+Unconditional likelihood normalized selects the option with the highest
+average token logprob once normalized by the unconditional token logprobs,
+as described in this EleutherAI blogpost
+https://blog.eleuther.ai/multiple-choice-normalization/. This method incurs
+an additional LLM call to obtain the unconditional likelihoods. Usage
+example:
+
+>python
+    @sgl.function
+    def example(s):
+        s += sgl.user("What is the capital of France?")
+        s += sgl.assistant(
+            sgl.gen(
+                "answer",
+                choices=["London", "Paris", "Berlin"],
+                choices_method=sgl.unconditional_likelihood_normalized,
+            )
+        )
+<
+
+----------------------------------------------------------------------------
+Frontend Language                  *sglang-references-frontend-frontend_index*
+
+- |sglang-references-frontend-frontend_tutorial|
+- |sglang-references-frontend-choices_methods|
+
+----------------------------------------------------------------------------
+SGLang Frontend Language        *sglang-references-frontend-frontend_tutorial*
+
+>python
+    from sglang import assistant_begin, assistant_end
+    from sglang import assistant, function, gen, system, user
+    from sglang import image, RuntimeEndpoint
+    from sglang.lang.api import set_default_backend
+    from sglang.srt.multimodal.media_io import load_image
+    from sglang.utils import print_highlight
+<
+
+The examples assume a configured backend. See
+|sglang-references-frontend-frontend_index|.
+
+SGLang frontend language can be used to define simple and easy prompts in a
+convenient, structured way.
+
+BASIC USAGE                *references-frontend-frontend_tutorial-basic-usage*
+
+The most simple way of using SGLang frontend language is a simple question
+answer dialog between a user and an assistant.
+
+>python
+    @function
+    def basic_qa(s, question):
+        s += system(f"You are a helpful assistant than can answer questions.")
+        s += user(question)
+        s += assistant(gen("answer", max_tokens=512))
+<
+
+>python
+    state = basic_qa("List 3 countries and their capitals.")
+    print_highlight(state["answer"])
+<
+
+MULTI-TURN DIALOG    *references-frontend-frontend_tutorial-multi-turn-dialog*
+
+SGLang frontend language can also be used to define multi-turn dialogs.
+
+>python
+    @function
+    def multi_turn_qa(s):
+        s += system(f"You are a helpful assistant than can answer questions.")
+        s += user("Please give me a list of 3 countries and their capitals.")
+        s += assistant(gen("first_answer", max_tokens=512))
+        s += user("Please give me another list of 3 countries and their capitals.")
+        s += assistant(gen("second_answer", max_tokens=512))
+        return s
+
+
+    state = multi_turn_qa()
+    print_highlight(state["first_answer"])
+    print_highlight(state["second_answer"])
+<
+
+CONTROL FLOW              *references-frontend-frontend_tutorial-control-flow*
+
+You may use any Python code within the function to define more complex
+control flows.
+
+>python
+    @function
+    def tool_use(s, question):
+        s += assistant(
+            "To answer this question: "
+            + question
+            + ". I need to use a "
+            + gen("tool", choices=["calculator", "search engine"])
+            + ". "
+        )
+
+        if s["tool"] == "calculator":
+            s += assistant("The math expression is: " + gen("expression"))
+        elif s["tool"] == "search engine":
+            s += assistant("The key word to search is: " + gen("word"))
+
+
+    state = tool_use("What is 2 * 2?")
+    print_highlight(state["tool"])
+    print_highlight(state["expression"])
+<
+
+PARALLELISM                *references-frontend-frontend_tutorial-parallelism*
+
+Use `fork` to launch parallel prompts. Because `sgl.gen` is non-blocking,
+the for loop below issues two generation calls in parallel.
+
+>python
+    @function
+    def tip_suggestion(s):
+        s += assistant(
+            "Here are two tips for staying healthy: "
+            "1. Balanced Diet. 2. Regular Exercise.\n\n"
+        )
+
+        forks = s.fork(2)
+        for i, f in enumerate(forks):
+            f += assistant(
+                f"Now, expand tip {i+1} into a paragraph:\n"
+                + gen("detailed_tip", max_tokens=256, stop="\n\n")
+            )
+
+        s += assistant("Tip 1:" + forks[0]["detailed_tip"] + "\n")
+        s += assistant("Tip 2:" + forks[1]["detailed_tip"] + "\n")
+        s += assistant(
+            "To summarize the above two tips, I can say:\n" + gen("summary", max_tokens=512)
+        )
+
+
+    state = tip_suggestion()
+    print_highlight(state["summary"])
+<
+
+                  *references-frontend-frontend_tutorial-constrained-decoding*
+CONSTRAINED DECODING
+
+Use `regex` to specify a regular expression as a decoding constraint. This
+is only supported for local models.
+
+>python
+    @function
+    def regular_expression_gen(s):
+        s += user("What is the IP address of the Google DNS servers?")
+        s += assistant(
+            gen(
+                "answer",
+                temperature=0,
+                regex=r"((25[0-5]|2[0-4]\d|[01]?\d\d?).){3}(25[0-5]|2[0-4]\d|[01]?\d\d?)",
+            )
+        )
+
+
+    state = regular_expression_gen()
+    print_highlight(state["answer"])
+<
+
+Use `regex` to define a `JSON` decoding schema.
+
+>python
+    character_regex = (
+        r"""\{\n"""
+        + r"""    "name": "[\w\d\s]{1,16}",\n"""
+        + r"""    "house": "(Gryffindor|Slytherin|Ravenclaw|Hufflepuff)",\n"""
+        + r"""    "blood status": "(Pure-blood|Half-blood|Muggle-born)",\n"""
+        + r"""    "occupation": "(student|teacher|auror|ministry of magic|death eater|order of the phoenix)",\n"""
+        + r"""    "wand": \{\n"""
+        + r"""        "wood": "[\w\d\s]{1,16}",\n"""
+        + r"""        "core": "[\w\d\s]{1,16}",\n"""
+        + r"""        "length": [0-9]{1,2}\.[0-9]{0,2}\n"""
+        + r"""    \},\n"""
+        + r"""    "alive": "(Alive|Deceased)",\n"""
+        + r"""    "patronus": "[\w\d\s]{1,16}",\n"""
+        + r"""    "bogart": "[\w\d\s]{1,16}"\n"""
+        + r"""\}"""
+    )
+
+
+    @function
+    def character_gen(s, name):
+        s += user(
+            f"{name} is a character in Harry Potter. Please fill in the following information about this character."
+        )
+        s += assistant(gen("json_output", max_tokens=256, regex=character_regex))
+
+
+    state = character_gen("Harry Potter")
+    print_highlight(state["json_output"])
+<
+
+BATCHING                      *references-frontend-frontend_tutorial-batching*
+
+Use `run_batch` to run a batch of prompts.
+
+>python
+    @function
+    def text_qa(s, question):
+        s += user(question)
+        s += assistant(gen("answer", stop="\n"))
+
+
+    states = text_qa.run_batch(
+        [
+            {"question": "What is the capital of the United Kingdom?"},
+            {"question": "What is the capital of France?"},
+            {"question": "What is the capital of Japan?"},
+        ],
+        progress_bar=True,
+    )
+
+    for i, state in enumerate(states):
+        print_highlight(f"Answer {i+1}: {states[i]['answer']}")
+<
+
+STREAMING                    *references-frontend-frontend_tutorial-streaming*
+
+Use `stream` to stream the output to the user.
+
+>python
+    @function
+    def text_qa(s, question):
+        s += user(question)
+        s += assistant(gen("answer", stop="\n"))
+
+
+    state = text_qa.run(
+        question="What is the capital of France?", temperature=0.1, stream=True
+    )
+
+    for out in state.text_iter():
+        print(out, end="", flush=True)
+<
+
+COMPLEX PROMPTS        *references-frontend-frontend_tutorial-complex-prompts*
+
+You may use `{system|user|assistant}_{begin|end}` to define complex prompts.
+
+>python
+    @function
+    def chat_example(s):
+        s += system("You are a helpful assistant.")
+        # Same as: s += s.system("You are a helpful assistant.")
+
+        with s.user():
+            s += "Question: What is the capital of France?"
+
+        s += assistant_begin()
+        s += "Answer: " + gen("answer", max_tokens=100, stop="\n")
+        s += assistant_end()
+
+
+    state = chat_example()
+    print_highlight(state["answer"])
+<
+
+ vim:tw=78:ts=8:ft=help:norl:

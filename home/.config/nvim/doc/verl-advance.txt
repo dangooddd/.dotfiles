@@ -1333,12 +1333,11 @@ would be loaded into parameters that an earlier post-processing pass already
 transformed. The bucketed transfer path must prepare the model before the
 first bucket and finalize it only after the last bucket.
 
-`verl/utils/vllm/vllm_quant_utils.py` is the entry point: it quantizes the
-outgoing weight stream and dispatches the prepare/finalize pair to the
-scheme that owns each layer. `verl/utils/vllm/vllm_fp8_utils.py` handles the
-block FP8 linear and MoE methods, `verl/utils/vllm/vllm_fp4_utils.py`
-handles the MXFP4 routed experts, and the bucket-level orchestration is in
-`verl/workers/rollout/vllm_rollout/utils.py`.
+vLLM's reload does both: `start_reload` before the first bucket restores the
+checkpoint layout the loaders expect, and `finish_reload` after the last
+bucket re-applies the kernel layout in place (`VLLM_RELOAD_MODE=direct`,
+which the rollout sets). The bucket-level orchestration is in
+`verl/workers/rollout/vllm/utils/vllm_utils.py`.
 
 Incorrect synchronization can fail immediately with an expert shape mismatch
 such as `target 1024 vs loaded 2048`. It can also complete `load_weights`
@@ -1380,10 +1379,10 @@ token counts must be derived from the resulting routing map rather than
 assumed to equal `num_tokens * topk`.
 
 The decoder input and hash-router interception are implemented in
-`verl/models/mcore/model_forward_fused.py` and
-`verl/utils/megatron/router_replay_patch.py`. R3 mask construction and route
-distribution are implemented in
-`verl/utils/megatron/router_replay_utils.py`.
+`verl/workers/engine/megatron/models/model_forward_fused.py` and
+`verl/workers/engine/megatron/patch/router_replay_patch.py`. R3 mask
+construction and route distribution are implemented in
+`verl/workers/engine/megatron/utils/router_replay_utils.py`.
 
               *advance-deepseek_v4_integration-model-and-kernel-compatibility*
 MODEL AND KERNEL COMPATIBILITY
@@ -1646,13 +1645,14 @@ the V1 `separate_async` trainer).
   collective group in bucket-sized flushes (streamed: each flush is sent and
   freed as it is produced, so sender peak memory stays ~2 buckets regardless
   of model size).
-- Apply: each rollout worker forwards its local copy over same-GPU IPC.
-  SGLang uses a VERL loader registered through the stock
-  `--custom-weight-loader` hook, so no SGLang patch is needed. vLLM uses a
-  VERL `WeightTransferEngine` adapter and vLLM's checkpoint patch API. The
-  native model loader still handles checkpoint names, packed parameters, and
-  TP slicing. Both paths verify the checksum and update live weights without
-  keeping a full rollout-model copy.
+- Apply: with SGLang, each rollout worker forwards its local copy over
+  same-GPU IPC to a VERL loader registered through the stock
+  `--custom-weight-loader` hook (no SGLang patch needed), verifying the
+  checksum and updating live weights without keeping a full rollout-model
+  copy. With vLLM, use `checkpoint_engine.backend=vllm_sparse_nccl`, which
+  broadcasts sparse patches directly from the trainer to vLLM's native
+  `SparseNCCLWeightTransferEngine` without a rollout-side IPC hop or custom
+  vLLM adapter.
 - Seeding: the first sync is an explicit dense pass --- the raw weights
   stream through the same bucketed wire with no positions attached (values
   only), populating the trainer-side snapshot as they go --- so a
@@ -1795,15 +1795,12 @@ and run from the pinned verl checkout with that recipe revision at
 `recipe/`.
 
 Current scope is disaggregated (`hybrid_engine=False`) BF16 rollout. The
-producer side supports FSDP1, FSDP2, and TorchTitan training engines; the
-rollout consumer may be SGLang or vLLM. The vLLM path requires CUDA IPC,
-`data_parallel_size=1`, `pipeline_parallel_size=1`, a non-quantized model,
-and vLLM's checkpoint patch API. For sparse updates, the model loader's
-final runtime write must be a floating-point `copy_` whose source and
-destination have the same shape. The vLLM path does not support
-`verify_every > 0`, PD disaggregation, speculative decoding, or EPLB. vLLM
-MoE delta updates require the Triton backend. Selecting any other rollout
-engine raises `NotImplementedError` at worker startup.
+producer side supports FSDP1, FSDP2, and TorchTitan training engines.
+`checkpoint_engine.backend=delta_sharded` targets SGLang; for vLLM, use
+`checkpoint_engine.backend=vllm_sparse_nccl` (vLLM's native `sparse_nccl`
+weight transfer backend, alongside `vllm_ipc`, `vllm_nccl`,
+`vllm_sharded_rdt`, and `vllm_nccl_m2n`). Selecting any other rollout engine
+with `delta_sharded` raises `NotImplementedError` at worker startup.
 
 ROADMAP                                    *advance-delta_weight_sync-roadmap*
 
@@ -1826,7 +1823,7 @@ Full Determinism for Reproducible RL Training       *verl-advance-determinism*
 
 Authors: Haichuan Hu, Yongxiang Huang, Jiawei Zhang, Nguyen Long
 
-Last updated: 11/12/2026.
+Last updated: 12/21/2026.
 
 The end-to-end reproducibility workflow requires the legacy V0 trainer,
 which has been removed from mainline. For its configuration and validation
@@ -1845,7 +1842,17 @@ BATCH-INVARIANT ACTOR              *advance-determinism-batch-invariant-actor*
 forward under the same batch-invariant setup a vLLM rollout gets from
 `VLLM_BATCH_INVARIANT=1`, and computes the actor's log-probs with the vLLM
 sampler formula: fp32 logits divided by the fp32 temperature, fp32
-`log_softmax` over the full vocabulary, then gather. This is the
+`log_softmax` over the full vocabulary, then gather. vLLM 0.34 and later
+ship only the V2 sampler, whose log-prob kernel reads the logits in their
+own dtype and whose temperature kernel multiplies an fp32 copy by the
+reciprocal; neither is bitwise equal to that formula, so on a GPU the actor
+calls the sampler's two kernels (`apply_temperature`,
+`compute_token_logprobs`) and backpropagates the analytic gradient, and the
+formula is left for CPU. The log-probs therefore match a rollout on the V2
+model runner, the only one since vLLM 0.34, and not one on the V1 runner of
+earlier releases. The V2 sampler makes the fp32 copy for a whole batch as
+soon as one request has a temperature other than 0 or 1, so the log-probs
+match when the requests of a rollout share one temperature. This is the
 training-side half of exact 0-diff train-rollout log-probs: an actor forward
 built from the same kernels as the rollout can then be compared bitwise with
 `rollout_log_probs`, using `training/rollout_logprobs_mismatch_count`;
@@ -1962,8 +1969,8 @@ Here, `SampleGenerator` can be viewed as a multi-process pulled up by
 `SampleGenerator` needs to implement a `generate_sequences` API for the
 control flow to call. The implementation details inside can use any
 inference engine including vllm, sglang and huggingface. Users can largely
-reuse the code in verl/verl/workers/rollout/vllm_rollout/vllm_rollout.py and
-we won't go into details here.
+reuse the code in verl/verl/workers/rollout/vllm/vllm_rollout.py and we
+won't go into details here.
 
 ReferencePolicy inference
 
@@ -2313,7 +2320,7 @@ which boundary owns the mismatch:
 
 - Training state names or packed tensors: inspect
   `verl/workers/engine/fsdp/transformer_impl.py` and
-  `verl/workers/engine/fsdp/utils.py`.
+  `verl/workers/engine/fsdp/utils/fsdp_utils.py`.
 - Generic trainer-to-rollout transfer: inspect
   `verl/workers/engine_workers.py`.
 - Rollout-specific loading or post-processing: inspect the selected adapter
@@ -2331,18 +2338,18 @@ for remove-padding execution, Ulysses sequence parallelism, multimodal
 inputs, or fused kernels. In that case:
 
 1. Add the smallest reusable implementation or patch under
-   `verl/models/transformers/`.
+   `verl/workers/engine/fsdp/models/`.
 2. Dispatch it from
-   `verl.models.transformers.monkey_patch.apply_monkey_patch` using the
-   model configuration rather than duplicating the upstream model.
+   `verl.workers.engine.fsdp.models.monkey_patch.apply_monkey_patch` using
+   the model configuration rather than duplicating the upstream model.
 3. Preserve the normal padded Hugging Face path when the feature is
    disabled.
 4. Add focused tests under `tests/models/` that compare the patched behavior
    with the upstream implementation.
 
 Megatron model definitions and checkpoint conversion are separate from the
-FSDP path. See `verl/models/mcore/` and |verl-workers-model_engine| when the
-training backend is Megatron.
+FSDP path. See `verl/workers/engine/megatron/models/` and
+|verl-workers-model_engine| when the training backend is Megatron.
 
 VALIDATION CHECKLIST             *advance-fsdp_extension-validation-checklist*
 
@@ -2376,12 +2383,13 @@ SOURCE OF TRUTH                       *advance-fsdp_extension-source-of-truth*
   FSDP/FSDP2 wrapping, and named-tensor export.
 - `verl/workers/engine_workers.py`: trainer-to-rollout synchronization.
 - `verl/workers/rollout/`: inference-backend-specific weight loading.
-- `verl/models/transformers/`: narrow verl-specific Transformers patches.
+- `verl/workers/engine/fsdp/models/`: narrow verl-specific Transformers
+  patches.
 
 ----------------------------------------------------------------------------
 FSDP-Turbo backend                           *verl-advance-fsdp_turbo_backend*
 
-Last updated: 11/02/2026.
+Last updated: 12/23/2026.
 
 FSDP-Turbo (`fsdp_turbo`) is a high-performance FSDP training backend built
 on top of the fsdp-turbo https://gitcode.com/Ascend/FSDPTurbo.git library.
@@ -2487,11 +2495,9 @@ fused kernels:
 
 - `model_name_or_path` --- name of the model in Turbo's model registry
   (`qwen3_5` for the dense Qwen3.5 scripts, `qwen3_5_moe` for the MoE
-  script). When the name resolves to a Turbo model class, the engine
-  temporarily overrides `verl.utils.model.get_hf_auto_model_class` during
-  module construction so that Turbo's optimized implementation is loaded
-  instead of the plain Hugging Face auto class. The override is restored as
-  soon as the module has been built.
+  script). The engine passes the registered model class directly to the FSDP
+  loader. With no matching registration, ordinary loading falls back to the
+  Hugging Face auto class.
 - `use_fused_causal_conv1d` / `use_fused_gdn` --- enable Turbo's fused
   causal-conv1d and gated-delta-net kernels. Both are applied to the model's
   `hf_config` through `fsdp_turbo.utils.model.set_fused_overrides` before
@@ -2556,7 +2562,7 @@ NPU-specific behavior       *advance-fsdp_turbo_backend-npu-specific-behavior*
 
 When `strategy=fsdp_turbo` is selected, `FSDPEngine` skips verl's generic
 NPU FSDP patches (`apply_npu_fsdp_patches` in
-`verl/workers/engine/fsdp/utils.py`); FSDP-Turbo applies its own
+`verl/workers/engine/fsdp/utils/fsdp_utils.py`); FSDP-Turbo applies its own
 device-specific patches internally.
 
                   *advance-fsdp_turbo_backend-context-parallelism-constraints*
@@ -2582,7 +2588,8 @@ DTensor scalars and fails when the meshes disagree.
 
 FSDP-Turbo patches `torch.nn.utils.clip_grad._get_total_norm` and
 `_clip_grads_with_norm_` (see
-`verl/workers/engine/fsdp/utils.py:apply_clip_grad_norm_patch`) to:
+`verl/workers/engine/fsdp/utils/fsdp_utils.py:apply_clip_grad_norm_patch`)
+to:
 
 - Group norm scalars by `(mesh, placement, device, dtype)` before
   materialization, reducing the number of mesh-wide collectives from one per
@@ -2639,6 +2646,102 @@ enable the dense-model fused kernels (`model_name_or_path=qwen3_5`,
 training step (`FSDP_SIZE=8`); the nightly script runs for 5
 (`FSDP_SIZE=4`).
 
+    *advance-fsdp_turbo_backend-qwen4-moe-with-frozen-n-gram-tables-on-ascend*
+QWEN4 MOE WITH FROZEN N-GRAM TABLES ON ASCEND
+
+The Qwen4-35B-A3B GRPO example uses the Qwen4 MoE implementation in
+FSDP-Turbo, Transformers 5.26.0 and a Qwen4-capable vLLM and vLLM-Ascend
+installation. Both the actor and reference set
+`fsdp_config.turbo_config.distributed.vp_plan.freeze=true`. Use a version of
+FSDP-Turbo that provides `load_frozen_vocab_model` and
+`export_hf_weights(..., include_frozen_vocab=True)`. The example freezes
+only the BF16 lookup tables selected by `vp_plan.apply_modules`.
+Projections, gates and convolutions stay trainable on the actor. This mode
+requires LoRA to be disabled.
+
+The example enables Rollout Routing Replay (R3) for the actor by default. It
+requires FSDP-Turbo replay support in verl, a Qwen4 MoE router that calls
+`resolve_router_replay` in FSDP-Turbo, and a vLLM build that returns routed
+expert IDs. The reference model retains its native routing.
+
+FSDP-Turbo reads `head_dtype` from the checkpoint unless
+`actor_rollout_ref.model.override_config.head_dtype` overrides it. The
+example sets this and
+`actor_rollout_ref.rollout.engine_kwargs.vllm.hf_overrides.head_dtype` to
+`float32` for matching LM head projections. If the checkpoint already sets
+`head_dtype` to `float32`, both overrides can be omitted.
+
+Frozen Host VP requires a registered Turbo model whose VP plan matches the
+frozen embeddings exactly. All workers must see the same immutable, indexed
+safetensors checkpoint under `HF_MODEL_PATH`. Each BF16 table can be stored
+as one weight or as consecutive `shard_0.weight`, `shard_1.weight`, ...
+parts. The loader uses their actual row counts to copy each rank's local
+interval.
+
+Set `VP` to a positive divisor of the world size. It defaults to the number
+of devices per node (8 by default). The example uses `host_by_cpu=true`,
+`prefetch=true` and vocabulary FSDP size 1. At `VP=8`, each rank holds about
+4.77 GiB of the 35B model's table in pinned host memory and lookups use
+all-to-all. With `VP=1`, each rank loads the entire table (about 38.15 GiB)
+and looks up rows locally. Allow space for each model, including the
+reference when enabled.
+
+The rollout model must also support restoring the omitted Engram/PLE
+weights. The rollout worker loads frozen rows from the original checkpoint
+on first weight sync and restores them after sleep if needed. Training
+checkpoints omit the tables and require the same original model on resume.
+Standalone `hf_model` exports stream the original BF16 shards from
+`HF_MODEL_PATH` on rank 0 after all ranks have participated in gathering the
+ordinary weights. Use a fresh `CHECKPOINT_DIR` when switching from a
+trainable embedding run.
+
+Before launching, activate the Python environment and source CANN on each
+node. For AscendC, make `fla_npu` and MindSpeed-OPS importable and configure
+the custom operator and library paths for FLA and vLLM-Ascend. If Ray is
+already running, ensure that its workers have the same environment.
+
+  Warning: ~
+
+  The Qwen4 example defaults to `TRUST_REMOTE_CODE=True` for the model
+  loader. Review the checkpoint's Python code before running it. Set
+  `TRUST_REMOTE_CODE=False` to use the installed model implementation.
+
+Run the example from the verl repository root. By default, `RAY_DATA_HOME`
+is `$HOME/verl`. The example looks for weights under
+`$RAY_DATA_HOME/models/Qwen4-35B-A3B` and Geo3K files under
+`$RAY_DATA_HOME/datasets/geo3k`. Override these paths with `HF_MODEL_PATH`,
+`train_path` and `test_path`.
+
+The default is eight devices per node and rollout TP 4. Set
+`NDEVICES_PER_NODE` and `GEN_TP` for your topology. `FSDP` and `EP` default
+to the device count per node. Both `GDN_IMPLEMENTATION` and
+`CAUSAL_CONV1D_IMPLEMENTATION` default to `ascendc`.
+
+>bash
+    bash examples/ascend_extras/grpo_trainer/run_qwen4_35b_fsdp_turbo.sh
+<
+
+  Tip: ~
+
+  If actor update times vary widely on a host with multiple NUMA nodes, try
+  interleaving host memory allocations across the available nodes. Compare
+  the results with the default memory policy on your system.
+
+  >bash
+      numactl --interleave=all bash examples/ascend_extras/grpo_trainer/run_qwen4_35b_fsdp_turbo.sh
+<
+
+  This command does not change the memory policy of existing Ray workers.
+
+The system test saves at step 2 and resumes in a fresh process for step 3.
+At each step it checks that the mean absolute difference between rollout and
+old-policy log probabilities is below 0.01 and that the actor's update
+forward matches its old-policy forward on all valid response tokens.
+
+>bash
+    bash tests/special_npu/run_qwen4_35b_fsdp_turbo.sh
+<
+
 SOURCE OF TRUTH                   *advance-fsdp_turbo_backend-source-of-truth*
 
 - `verl/workers/config/engine.py`: `FSDPEngineConfig` with the
@@ -2646,8 +2749,8 @@ SOURCE OF TRUTH                   *advance-fsdp_turbo_backend-source-of-truth*
 - `verl/workers/engine/fsdp/fsdp_turbo_impl.py`: `FSDPTurboEngineWithLMHead`
   --- Turbo config initialization, module building with model overrides and
   fused kernels, and CP validation.
-- `verl/workers/engine/fsdp/utils.py`: `apply_clip_grad_norm_patch` ---
-  mixed-mesh gradient clipping.
+- `verl/workers/engine/fsdp/utils/fsdp_utils.py`:
+  `apply_clip_grad_norm_patch` --- mixed-mesh gradient clipping.
 - `verl/trainer/config/engine/fsdp.yaml`: default Turbo config schema.
 - `examples/grpo_trainer/run_qwen3_5_*_fsdp_turbo.sh`: runnable examples.
 - `tests/special_npu/run_qwen3_5_2b_fsdp_turbo.sh`: NPU e2e CI smoke test.
@@ -2658,6 +2761,22 @@ SOURCE OF TRUTH                   *advance-fsdp_turbo_backend-source-of-truth*
   `PYTHONPATH`).
 - `.github/workflows/nightly_ascend.yml`: NPU nightly CI workflow (turbo job
   `nightlyCI_grpo_qwen3_5_2b_fsdp_turbo_vllm_ascend`, scheduled daily).
+
+ROLLOUT ROUTING REPLAY     *advance-fsdp_turbo_backend-rollout-routing-replay*
+
+`FSDPTurboEngineWithLMHead` delegates Rollout Routing Replay directly to
+FSDPTurbo's `rl_accelerate.router_replay_plan`. Configure explicit
+`rl_accelerate.router_replay_plan.apply_modules` and `num_experts` in your
+FSDPTurbo YAML config (or via Hydra overrides as shown below; use
+`["model.language_model.layers.{*}.mlp.gate"]` for Qwen3.5 VLM models), then
+enable rollout capture and replay in verl:
+
+>python
+    actor_rollout_ref.rollout.enable_rollout_routing_replay=true
+    +actor_rollout_ref.actor.fsdp_config.router_replay.mode=R3
+    +actor_rollout_ref.actor.fsdp_config.turbo_config.rl_accelerate.router_replay_plan.apply_modules='["model.layers.{*}.mlp.gate"]'
+    +actor_rollout_ref.actor.fsdp_config.turbo_config.rl_accelerate.router_replay_plan.num_experts=128
+<
 
 ----------------------------------------------------------------------------
                                              *verl-advance-grafana_prometheus*
@@ -2670,9 +2789,9 @@ Last updated: 11/10/2026.
 Monitor vLLM and SGLang rollout servers with Prometheus and Grafana in all
 V1 trainer modes: `sync`, `colocate_async`, and `separate_async`.
 
-`LLMServerManager` registers rollout server addresses with Prometheus. In
-`separate_async` mode, the trainer registers the combined addresses of
-hybrid and standalone rollout servers.
+`LLMServerManager` registers the addresses of every rollout pool with
+Prometheus as it creates the pool. In `separate_async` mode, that covers the
+hybrid and the standalone rollout servers.
 
 OVERVIEW                                 *advance-grafana_prometheus-overview*
 
@@ -3045,6 +3164,12 @@ MTP Accelerated Rollout   1. vLLM configuration:     Achieve inference
                           speculative_num_draft_
                           tokens=4
 
+With MTP accelerated rollout enabled, verl requests `summary` by default on
+vLLM engines that support `per_request_spec_decode_metrics`. Trainer V1 logs
+the mean per-response acceptance rate (`rollout/spec_accept_rate`) and
+acceptance length (`rollout/spec_accept_length`) when the batch has request
+statistics.
+
 3. EXPERIMENTAL RESULTS                     *advance-mtp-experimental-results*
 
 The experiment was conducted as follows:
@@ -3235,6 +3360,24 @@ Make sure you use Megatron-Bridge later than 0.2.0, and we recommended using
 Megatron-Bridge:
 
 - `actor_rollout_ref.actor.megatron.use_mbridge=True`
+
+Set `model.lora.lora_plus_ratio` to the desired B-to-A learning rate ratio
+(for example, `16.0`). The default `1.0` disables LoRA+. A non-default ratio
+requires `optim.lr_warmup_init=0`.
+
+Bridge builds with the expert-adapter gradient finalizer (available in
+v0.7.0) support fused gradient accumulation for EP-replicated LoRA weights.
+With Bridge v0.6.2, verl disables fusion on the trainable replicated
+projections so Bridge's backward hooks sum their gradients. For shared-outer
+adapters, the legacy hook requires the pipeline stage and the
+expert-parallel group to contain the same ranks when the shared projection
+is trainable or its weight is sharded.
+
+With `experts_shared_outer_loras=True`, HF adapter checkpoints and unmerged
+vLLM rollouts also require the matching Bridge export API. Bridge v0.7.0
+supports per-expert 2D and stacked 3D export. vLLM's optional
+`enable_moe_shared_loras` layout requires a Bridge build that accepts
+`export_adapter_weights(..., moe_shared_loras=True)`.
 
 Key Differences from FSDP LoRA:
 
@@ -3541,8 +3684,9 @@ logic, including:
 
 - naive: The simplest implementation.
 - dapo: DAPO implementation with an overlong reward penalty.
-- limit: Restricts the concurrency of the reward function, useful when
-  external API calls are rate-limited.
+- gdpo: GDPO multi-reward implementation.
+- rate_limited: Restricts the concurrency and rate of the reward function,
+  useful when external API calls are rate-limited.
 - remote: Runs in a separate process, effective for CPU-intensive tasks such
   as `Math-Verify`.
 
@@ -3611,7 +3755,7 @@ For discriminative reward model (DisRM), we provide a simple implementation:
           payloads = {
              "model": model_name,
              "input": disrm_prompt,
-             "activation": False,
+             "use_activation": False,
           }
           output = await self._post_request(payloads, "classify")
           rm_score = output["data"][-1]["probs"][-1]
@@ -3745,7 +3889,7 @@ https://github.com/yyDing1/verl-materials/blob/main/reward_loop_full.svg?raw=tru
 ----------------------------------------------------------------------------
 Use RL-Insight to Monitor Training                   *verl-advance-rl_insight*
 
-Last updated: 07/15/2026.
+Last updated: 11/16/2026.
 
 RL-Insight https://github.com/verl-project/rl-insight provides online
 observability for RL training. In verl, it can receive trainer scalar
@@ -3766,7 +3910,7 @@ Use RL-Insight when you want one monitor view for:
                       *advance-rl_insight-step-1-install-and-start-rl-insight*
 STEP 1: INSTALL AND START RL-INSIGHT
 
-Install RL-Insight in the environment where the monitor server runs. Prefer
+Install RL-Insight >= 0.4.0 in the server and training environments. Prefer
 the latest source version:
 
 >bash
@@ -3776,7 +3920,7 @@ the latest source version:
 Or install a released package:
 
 >bash
-    pip install "rl-insight>=0.2.0"
+    pip install "rl-insight>=0.4.0"
 <
 
 Install monitor services         *advance-rl_insight-install-monitor-services*
@@ -3853,9 +3997,9 @@ This propagates the RL-Insight server address to workers on every node:
 If your launch script passes another file through
 `ray job submit --runtime-env`, add the variable to that file instead.
 
-Add `rl_insight` to `trainer.logger`. When `rl_insight` is enabled, verl
-sets `VERL_RL_INSIGHT_ENABLE=1` and initializes the RL-Insight client in
-each process that uses it.
+Add `rl_insight` to `trainer.logger`. verl sets `VERL_RL_INSIGHT_ENABLE=1`
+and passes the project and experiment names to RL-Insight when creating the
+training logger. Workers send state traces directly through the SDK.
 
 >bash
     python3 -m verl.trainer.main_ppo \
@@ -3886,8 +4030,55 @@ When rollout replicas or TransferQueue metrics endpoints start, verl
 registers them with RL-Insight. The generation path is also wrapped with
 RL-Insight state traces for vLLM and SGLang rollout workers.
 
-                     *advance-rl_insight-step-4-add-hardware-metrics-optional*
-STEP 4: ADD HARDWARE METRICS (OPTIONAL)
+For vLLM prefill/decode disaggregation (PD), startup registers every prefill
+and decode engine on both GPU and Ascend; no supplementary P/D registration
+script is needed for new runs. Each target has `pd_role` (`prefill` or
+`decode`) and `pd_index` labels. For example, replica 0 with one prefill and
+two decode engines has `replica` labels `0-prefill`, `0-decode0`, and
+`0-decode1`. These labels preserve the existing Ascend naming and also
+distinguish GPU P/D engines. Non-PD replicas keep their original single
+target and numeric replica label.
+
+These are monitoring targets: generation requests still enter through
+prefill. The standalone Prometheus integration also receives all P/D target
+addresses, but only RL-Insight registration receives these additional role
+labels. Keep the stats and RL-Insight settings above enabled, and ensure
+that the monitoring server can reach every engine's HTTP port. This
+registers engine metrics; GPU/NPU hardware exporters remain a separate
+setup.
+
+With |verl-advance-vllm_multi_pd|, each P also receives its own label, such
+as `0-prefill0` and `0-prefill1`. The existing `0-prefill` label is retained
+for a one-P group. Monitor all P/D targets; the generation router receives
+only P entries.
+
+               *advance-rl_insight-step-4-export-vllm-request-traces-optional*
+STEP 4: EXPORT VLLM REQUEST TRACES (OPTIONAL)
+
+Set `actor_rollout_ref.rollout.trace.enable_otel=True` to export each vLLM
+inference request as a span:
+
+>bash
+    python3 -m verl.trainer.main_ppo \
+        trainer.logger='["console","rl_insight"]' \
+        actor_rollout_ref.rollout.trace.enable_otel=True \
+        ...
+<
+
+Spans are reported under the `rl_insight_monitor` service (override with
+`OTEL_SERVICE_NAME`) with the rollout replica as resource attribute, and
+appear in the vLLM request traces row of the
+`verl_trainer_v1_with_vllm_engine` dashboard, scoped by the dashboard time
+range and replica (the engine cannot know the Run's execution-suffixed
+experiment name). They contain request metadata only, with no prompt or
+response text. An explicit
+`actor_rollout_ref.rollout.engine_kwargs.vllm.otlp_traces_endpoint` is
+ignored with a warning: request spans always use the RL-Insight OTLP
+endpoint so they appear in the managed dashboard. Trace export never blocks
+rollout.
+
+                     *advance-rl_insight-step-5-add-hardware-metrics-optional*
+STEP 5: ADD HARDWARE METRICS (OPTIONAL)
 
 To monitor CPU, memory, network, or Ascend NPU metrics, follow the
 RL-Insight Hardware Monitoring guide
@@ -3952,6 +4143,8 @@ TROUBLESHOOTING                           *advance-rl_insight-troubleshooting*
   `actor_rollout_ref.rollout.disable_log_stats=False` is set.
 - If TransferQueue metrics do not appear, check that
   `transfer_queue.metrics.enabled=True` is set.
+- If engine request traces do not appear, check that
+  `actor_rollout_ref.rollout.trace.enable_otel=True` is set.
 - If `server install` fails to download packages, use the offline
   `--local-archive` path above.
 
@@ -3967,6 +4160,363 @@ RELATED DOCUMENTATION               *advance-rl_insight-related-documentation*
   https://github.com/verl-project/rl-insight/blob/main/docs/monitor/agent_loop_protocol.md
 - Uni-Agent RL-Insight instrumentation guide
   https://github.com/verl-project/uni-agent/blob/main/docs/source/concepts/rl-insight-integration.md
+
+----------------------------------------------------------------------------
+                                        *verl-advance-rl_kernel_zero_mismatch*
+Zero-mismatch RL on DeepSeek-V4 & DeepSeek-V4.1 with RL-Kernel
+
+Last updated: 12/24/2026.
+
+RL-Kernel https://github.com/RL-Align/RL-Kernel runs both sides of a GRPO
+run on matched batch-invariant kernels: the actor as a verl engine backend
+and the rollout's model code as a vLLM worker plugin. Every sampled token's
+rollout log-prob is then bit-identical in raw FP32 to the actor's recompute,
+at every step, while weights train. verl and vLLM need no change: RL-Kernel
+plugs in through `model.external_lib` (an `EngineRegistry` backend) and
+vLLM's `worker_cls` / `worker_extension_cls`.
+
+                    *advance-rl_kernel_zero_mismatch-supported-configurations*
+SUPPORTED CONFIGURATIONS
+
+Platform       Models             Trainable      Hardware       Example script
+                                  scope
+-------------  -----------------  -------------  -------------  --------------
+CUDA (Hopper,  DeepSeek-V4-Flash  LoRA adapters  1 × 8 H200     examples/
+SM90)          (43L) &                                          tuning/lora/
+               DeepSeek-V4.1-                                   run_deepseek_
+               Flash                                            v4_rlkernel.sh
+               (40L)
+ROCm (AMD      DeepSeek-V4-Flash  834 synced     2 × 8 MI308X   examples/grpo_
+MI308X,        (43L)              BF16/FP32      (M2F-1 /       trainer/run_
+gfx942)                           tensors        M2F-2 /        deepseek_v4_
+                                  (frozen        M2F-3)         flash_
+                                  FP4/FP8                       rlkernel.sh
+                                  bases)
+
+CUDA (HOPPER, LORA)         *advance-rl_kernel_zero_mismatch-cuda-hopper-lora*
+
+Supported: DeepSeek-V4-Flash and DeepSeek-V4.1-Flash, LoRA, Hopper (SM90).
+The example script is `examples/tuning/lora/run_deepseek_v4_rlkernel.sh`.
+
+Pinned versions (CUDA)  *advance-rl_kernel_zero_mismatch-pinned-versions-cuda*
+
+The example is tested with this set; run it with these commits. verl's main
+does not yet load DeepSeek-V4.1 (transformers does not know `deepseek_v41`,
+and its tokenizer ships no chat template); verl-project/verl#7483 adds both,
+so verl is pinned to a commit of that PR.
+
+Component            Commit
+-------------------  ---------------------------------------------------------
+verl                 8c047f4d24f333c9106feefa527f711679878ddc
+                     (verl-project/verl#7483)
+RL-Kernel            81e7314698afb15fbc0a579fbab7db6df2e10796
+                     (RL-Align/RL-Kernel main)
+vLLM, DeepSeek-V4    ISEEKYAN/vllm@1a6542cdebbaabbf9972c358de8d6baa54e46b0c,
+                     torch 2.13, CUDA 13.0
+vLLM, DeepSeek-V4.1  vllm-project/
+                     vllm@3f86db3b2df84dc2e4d10b81da43afad132d66c6,
+                     torch 2.14, CUDA 13.0
+DeepGEMM             e21c821f39a2056d68067a466c64ddc942200106
+FlashMLA             a8f794d1251cbfd88a5011445dd5582289c727e4
+
+>bash
+    git clone https://github.com/verl-project/verl.git verl-pinned
+    git -C verl-pinned fetch origin 8c047f4d24f333c9106feefa527f711679878ddc
+    git -C verl-pinned checkout 8c047f4d24f333c9106feefa527f711679878ddc
+    export VERL_ROOT=$PWD/verl-pinned
+<
+
+Environment:
+
+- DeepSeek-V4: RL-Kernel's `scripts/verl_e2e_lora/setup.sh rlkernel` builds
+  it (torch 2.13, the vLLM fork, DeepGEMM, FlashMLA, RL-Kernel with its CUDA
+  extension) from a lock file. vLLM's `ds4_bi_topk` library
+  (`DS4_BI_TOPK_LIB`) is built by the same script.
+- DeepSeek-V4.1: the same environment with torch 2.14.0, vLLM `3f86db3`
+  built from source, DeepGEMM and FlashMLA rebuilt against torch 2.14,
+  flash-attn removed (built for torch 2.13), and RL-Kernel's extension
+  rebuilt.
+- RL-Kernel installed with `pip install -e .`: its `vllm.general_plugins`
+  entry point loads the rollout plugin in every vLLM process.
+- Hopper (SM90) GPUs.
+
+Turning it on (CUDA)      *advance-rl_kernel_zero_mismatch-turning-it-on-cuda*
+
+>bash
+    MODEL_PATH=/models/DeepSeek-V4-Flash DATA=/data/dapo \
+      bash examples/tuning/lora/run_deepseek_v4_rlkernel.sh
+<
+
+The script picks the family from the checkpoint's `architectures`. The
+RL-Kernel part is these overrides (`<family>` is `dsv4` or `dsv41`):
+
+>bash
+    "hydra.searchpath=[pkg://rl_engine.integrations.dsv4.verl_config]" \
+    model_engine=rlkernel \
+    actor_rollout_ref.model.external_lib=rl_engine.integrations.dsv4.verl_engine \
+    actor_rollout_ref.actor.rlkernel.lora_rank=16 \
+    actor_rollout_ref.actor.rlkernel.lora_alpha=32 \
+    actor_rollout_ref.rollout.load_format=auto \
+    actor_rollout_ref.rollout.calculate_log_probs=True \
+    +actor_rollout_ref.rollout.engine_kwargs.vllm.worker_cls=rl_engine.integrations.<family>.vllm_worker.RlkWorker \
+    +actor_rollout_ref.rollout.engine_kwargs.vllm.worker_extension_cls=rl_engine.integrations.<family>.vllm_worker.RlkWorkerExtension
+<
+
+Setting                             Why
+----------------------------------  ------------------------------------------
+hydra.searchpath,                   The rlkernel engine's config group
+model_engine=rlkernel               (actor.rlkernel.*).
+model.external_lib                  Every worker imports it, which registers
+                                    the rlkernel backend.
+actor.rlkernel.lora_rank /          The adapters live in RL-Kernel. Keep
+lora_alpha                          model.lora_rank at 0: a nonzero value
+                                    turns on vLLM's own LoRA in the rollout.
+rollout.load_format=auto            The rollout loads the frozen base weights
+                                    from the checkpoint; only the BF16
+                                    adapters are synced. The plugin refuses
+                                    dummy.
+rollout.calculate_log_probs=True    The rollout returns its log-probs for the
+                                    comparison.
+worker_cls / worker_extension_cls   The vLLM worker that runs RL-Kernel's
+                                    model and receives the adapters. It sleeps
+                                    at level 1, so the base weights survive
+                                    the training phase.
+
+Environment variables, set by the script:
+
+- DeepSeek-V4: `RL_KERNEL_DSV4_ROLLOUT=1`; `RL_KERNEL_DSV4_LORA=rank,alpha`
+  (adapters reserved at load, for the rollout's CUDA graphs);
+  `VLLM_BATCH_INVARIANT=1` and `VLLM_DS4_DECODE_KERNEL=sparse`.
+- DeepSeek-V4.1: `RL_KERNEL_DSV41_ROLLOUT=1`, plus
+  `rollout.enable_prefix_caching=False` and `actor.rlkernel.max_model_len`
+  equal to `rollout.max_model_len`.
+- The full model at expert parallel 8: `RL_KERNEL_DSV4_PERSIST_W8=0`.
+
+DeepSeek's tokenizers ship no chat template. The script renders prompts with
+verl's DeepSeek encoder (`data.continuous_token`), which does not depend on
+RL-Kernel.
+
+Checking it (CUDA)          *advance-rl_kernel_zero_mismatch-checking-it-cuda*
+
+`training/rollout_logprobs_mismatch_count` counts the response tokens whose
+rollout and recomputed FP32 log-probs differ. With this setup it is 0 at
+every step. A nonzero count at step 1 points to a kernel or configuration
+difference; one that starts later points to the adapter sync.
+
+Results (CUDA)                  *advance-rl_kernel_zero_mismatch-results-cuda*
+
+8 x H200, 100 steps each, DAPO-Math-17k with the DAPO reward:
+
+Run                                           Mismatched tokens per step
+--------------------------------------------  --------------------------------
+RL-Kernel, DeepSeek-V4-Flash (43 layers)      0 at every step
+RL-Kernel, DeepSeek-V4.1-Flash (40 layers)    0 at every step
+
+ROCM (AMD MI308X)            *advance-rl_kernel_zero_mismatch-rocm-amd-mi308x*
+
+Supported: DeepSeek-V4-Flash (original 43 layers, checkpoint revision
+`60d8d707`), two nodes with eight AMD Instinct MI308X GPUs (gfx942, 192 GiB
+HBM) each, across the M2F-1, M2F-2, and M2F-3 layouts below. The original
+FP4/FP8 projection and expert bases stay frozen; the 834 tensors
+synchronized to the rollout after each update (embedding, output layer,
+final norm, mHC parameters, layer norms, router weight and bias, attention
+sink, and compressor and indexer small tensors; BF16 except the mHC
+parameters, attention sink, compressor and indexer `ape`, and router bias in
+FP32) are trained and verified on rollout readback. The example script is
+`examples/grpo_trainer/run_deepseek_v4_flash_rlkernel.sh`. For the full
+operator write-up, architecture diagrams, and training curves, see the
+RL-Kernel x verl x AMD blog post
+https://rl-align.github.io/RL-Kernel/blog/2026-12-18-rl-kernel-verl-amd-dsv4-zero-mismatch/.
+
+Pinned versions (ROCm)  *advance-rl_kernel_zero_mismatch-pinned-versions-rocm*
+
+The example is tested with this set. RL-Kernel checks the verl, vLLM,
+Megatron-Core, and RL-Kernel source commits on every worker and refuses to
+start on a mismatch.
+
+Component             Version
+--------------------  --------------------------------------------------------
+verl                  cc35929bf8eedf5f3eb7c4ace3441dfd9f6d4c0e
+RL-Kernel             15b25b946232466fbd94e1c5dc0b0fb035ceae8c (dsv4-rocm,
+                      RL-Align/RL-Kernel#1248)
+vLLM                  c07d58dc82d75f7d1a947b3264b460384ec3e18d
+Megatron-Core         97b50bdd936022ef58031c35db6d10581c181be0
+PyTorch               2.13.0+rocm10.0.0
+AITER / Transformers  amd-aiter==0.1.29 / 5.13.1
+Model / Dataset       DeepSeek-V4-Flash (60d8d707) / DAPO-Math-17k (65877096)
+
+>bash
+    git clone https://github.com/verl-project/verl.git verl-pinned
+    git -C verl-pinned checkout cc35929bf8eedf5f3eb7c4ace3441dfd9f6d4c0e
+    # Extract the launcher from verl main outside verl-pinned so the pinned checkout stays untouched.
+    git -C verl-pinned show origin/main:examples/grpo_trainer/run_deepseek_v4_flash_rlkernel.sh \
+      > "$PWD/run_deepseek_v4_flash_rlkernel.sh"
+    git clone https://github.com/RL-Align/RL-Kernel.git
+    git -C RL-Kernel checkout 15b25b946232466fbd94e1c5dc0b0fb035ceae8c
+    python -m pip install --no-deps -e RL-Kernel
+<
+
+Install verl, vLLM, and Megatron-Core from the commits above as VCS installs
+so their commits can be verified at startup. Use the same image on both
+nodes. See the RL-Kernel ROCm Plugin Recipe
+https://github.com/RL-Align/recipes/blob/main/models/deepseek-v4/rocm/full-43l-no-dp/PLUGIN.md
+for container build instructions, launch details, and acceptance criteria.
+
+                       *advance-rl_kernel_zero_mismatch-parallel-layouts-rocm*
+Parallel layouts (ROCm)
+
+All layouts use the original 43 layers partitioned 22 / 21 across actor PP2
+(one stage per node), with TP1 and CP1. The actor and rollout reuse the same
+16 GPUs in sequential phases, and each rollout engine is node-local.
+
+Profile  Actor TP / PP   Actor dense DP  Rollout TP /    Rollout engines  GPUs
+         / EP            / expert DP     PP / EP
+-------  --------------  --------------  --------------  ---------------  ----
+M2F-1    1 / 2 / 8       8 / 1           8 / 1 / 1       2                16
+M2F-2    1 / 2 / 8       8 / 1           4 / 1 / 1       4                16
+M2F-3    1 / 2 / 4       8 / 2           8 / 1 / 1       2                16
+
+Cross-node rollout TP and cross-node actor EP (M2F-4 / M2F-5) are not
+supported; the launcher fails closed and rejects them.
+
+Turning it on (ROCm)      *advance-rl_kernel_zero_mismatch-turning-it-on-rocm*
+
+Start a Ray cluster with exactly the two GPU nodes (eight GPUs each). Export
+`RL_KERNEL_COMMIT` and `VERL_FILE_LOGGER_PATH` before `ray start`, because
+the Ray workers inherit that environment. Then, on the head node, run from a
+writable directory outside any verl checkout and invoke the extracted
+launcher by its absolute path (the pinned `cc35929b` checkout does not
+include it):
+
+>bash
+    export LAUNCHER=/path/to/run_deepseek_v4_flash_rlkernel.sh
+    export MODEL_PATH=/models/DeepSeek-V4-Flash
+    export TRAIN_DATA=/data/dapo-math-17k/train.parquet
+    export VALIDATION_DATA=/data/dapo-math-17k/test.parquet
+    export NODE_IPS=10.0.0.1,10.0.0.2        # sorted; the first node holds PP stage 0
+    export RAY_ADDRESS=10.0.0.1:6379
+    export OUTPUT=/shared/runs/dsv4-m2f1    # shared path, must not exist
+    export RL_KERNEL_COMMIT=15b25b946232466fbd94e1c5dc0b0fb035ceae8c
+
+    PROFILE=M2F-1 LR=1e-6 WEIGHT_DECAY=0.0 STEPS=3 \
+      bash "$LAUNCHER" \
+      --lr-decay-style constant --fixed-data-order
+<
+
+The script delegates to RL-Kernel's launcher, which checks the 43-layer
+checkpoint, Ray nodes, and source commits, then runs
+`python -m verl.trainer.main_ppo` with the packaged `dsv4_rocm_m2f1` Hydra
+configuration. Its RL-Kernel extension points are:
+
+Setting                             Value
+----------------------------------  ------------------------------------------
+actor_rollout_ref.model.external_   rl_engine.integrations.orchestrators.verl.
+lib                                 plugin
+actor_rollout_ref.actor.megatron.   rlk_dsv4_rocm
+strategy
+actor_rollout_ref.rollout.engine_   rl_engine.integrations.engines.rollout.
+kwargs.vllm.worker_cls              vllm.plugin_worker.DSV4ROCmWorker
+actor_rollout_ref.rollout.engine_   rl_engine.integrations.engines.rollout.
+kwargs.vllm.worker_extension_cls    vllm.plugin_worker.DSV4ROCmWorkerExtension
+
+Training settings: 8 prompts × 16 responses per step, 1,024 / 7,168 prompt /
+response token caps, one PPO epoch, no KL loss, Adam (betas 0.9, 0.999),
+constant learning rate `1e-6`, weight decay `0.0`, gradient clip `1.0`,
+optimizer state offloaded between phases (parameters not offloaded), and
+vLLM eager mode with prefix caching disabled.
+
+Launcher options (extra arguments forwarded by the script):
+
+Option                            Effect
+--------------------------------  --------------------------------------------
+--lr-decay-style constant|linear  Keeps LR constant or decays linearly to 0
+                                  over STEPS.
+--fixed-data-order                Reads training data in file order
+                                  (data.shuffle=False).
+--no-per-request-seed             Leaves sampling parameters as official verl
+                                  builds them.
+--no-deterministic-batch-order    Leaves batch order as official verl builds
+                                  it.
+--record-raw-data                 Writes raw per-sample data, micro-batch
+                                  tensors, gradient hashes, and timers
+                                  (debugging; omit for performance runs).
+--dry-run                         Prints the resolved command only.
+
+Per-request seeds and deterministic batch order are only required to compare
+different layouts against each other; within-run train--rollout agreement
+does not depend on them.
+
+Checking it (ROCm)          *advance-rl_kernel_zero_mismatch-checking-it-rocm*
+
+In every actor update, RL-Kernel compares each valid response token's
+recomputed raw FP32 log-prob bit for bit against the rollout's raw FP32
+log-prob and stops on any mismatch. During policy synchronization, it reuses
+verl's bucketed transport with version and ownership checks and verifies
+actual parameter readback on every rollout TP worker. When training
+finishes, the launcher writes `$OUTPUT/qualification.json`
+(`status: RECEIPTS_VERIFIED`, `mismatch_count: 0`).
+
+For the 28-step performance run, use `--profile M2F-1`, `STEPS=28`, the full
+DAPO-Math-17k training file, a fresh shared `OUTPUT`, and omit
+`--record-raw-data`. Summarize steps 9--28 with:
+
+>bash
+    python -m rl_engine.integrations.orchestrators.verl.m2f1_report "$OUTPUT" \
+      --warmup 8 --measured 20 > "$OUTPUT/performance.json"
+<
+
+Results (ROCm)                  *advance-rl_kernel_zero_mismatch-results-rocm*
+
+2 × 8 AMD Instinct MI308X GPUs (gfx942), DAPO-Math-17k (rows 128--151, 24
+prompts, 8 per step), three effective GRPO updates per layout with
+`LR=1e-6`, `--lr-decay-style constant`, and `--fixed-data-order`:
+
+Profile  Response     Total        Mismatched   Mean abs.    Receipt
+         tokens       tokens       tokens       log-prob     verification
+         compared                               diff
+         (updates 1
+         / 2 / 3)
+-------  -----------  -----------  -----------  -----------  -----------------
+M2F-1    149,761 /    535,891      0            0.0          RECEIPTS_VERIFIED
+         201,456 /
+         184,674
+M2F-2    149,761 /    535,891      0            0.0          RECEIPTS_VERIFIED
+         201,456 /
+         184,674
+M2F-3    149,761 /    535,891      0            0.0          RECEIPTS_VERIFIED
+         201,456 /
+         184,674
+
+Across M2F-1, M2F-2, and M2F-3, all three updates logged identical aggregate
+metrics (mean reward `0.453125 / 0.218750 / 0.578125`, gradient norm
+`0.099889 / 0.104484 / 0.143834`, actor loss
+`-0.021319 / 0.091690 / 0.143520`, mean response length
+`1,170.01 / 1,573.88 / 1,442.77`), as well as identical response token IDs
+and rollout log-probs for all 128 samples, all 834 synchronized weight
+tensors (SHA-256), all 7,704 per-parameter gradient hashes, and micro-batch
+order on all 16 ranks.
+
+28-step M2F-1 run on the full DAPO-Math-17k training file (8 warmup, steps
+9--28 measured; 35.72 hours total):
+
+- Consistency: 6,146,619 response tokens compared, 0 raw FP32 mismatches,
+  0.0 mean absolute log-prob difference, and `RECEIPTS_VERIFIED` across all
+  28 updates.
+- Timing & throughput (steps 9--28): 4,564.9 s mean end-to-end step time
+  (generation 53.7%, actor log-prob recomputation 4.8%, actor updates 40.2%,
+  weight updates 1.2%), 86.8 response tokens/s rollout throughput, 2,055.2 s
+  mean actor log-prob and training time, and 56.5 s mean weight update time.
+- Memory: 117.16 GiB peak PyTorch allocation for a single process; 139.66
+  GiB (node 0) and 136.70 GiB (node 1) highest device-wide AMD SMI HBM
+  sample across all 16 GPUs.
+
+The reported runs used `80efd9dd`, the pre-merge head of
+RL-Align/RL-Kernel#1248 https://github.com/RL-Align/RL-Kernel/pull/1248; its
+runtime code is identical to the pinned commit `15b25b94`. These results
+cover the three reported two-node gfx942 layouts only. For full operator
+details, architecture diagrams, and curves, see the
+RL-Kernel x verl x AMD blog post
+https://rl-align.github.io/RL-Kernel/blog/2026-12-18-rl-kernel-verl-amd-dsv4-zero-mismatch/.
 
 ----------------------------------------------------------------------------
 Trace Function Usage Instructions                 *verl-advance-rollout_trace*
@@ -4221,9 +4771,181 @@ And for the critic model
 <
 
 ----------------------------------------------------------------------------
+Sharded P2P Weight Sync (`sharded_p2p`) *verl-advance-sharded_p2p_weight_sync*
+
+Last updated: 12/15/2026.
+
+Design doc for the `sharded_p2p` checkpoint engine: trainer-to-rollout
+weight sync in which every trainer rank writes the shards it holds straight
+into the rollout workers' buffers over a pluggable L0 `P2PEngine` transport
+(NIXL on NVIDIA/AMD GPUs, HIXL on Ascend NPUs), with no trainer-side
+all-gather. Code: `verl/checkpoint_engine/sharded_p2p_checkpoint_engine.py`
+(protocol), `verl/checkpoint_engine/sharded_p2p_layout.py` (planning) and
+`verl/workers/rollout/rank_local_bake.py` (rank-local TP slices).
+
+MOTIVATION                        *advance-sharded_p2p_weight_sync-motivation*
+
+In a disaggregated setup (`hybrid_engine=False`) every step ends with a full
+weight sync. The `nccl` and `nixl` engines all-gather full tensors on the
+trainer and send the whole model from trainer rank 0 to every rollout
+worker. Two costs follow:
+
+- One sender. The sync is bounded by rank 0's gather and link, so a larger
+  trainer does not make it faster: at Qwen3-235B-A22B both engines take ~20
+  s whether the trainer has 16 or 32 GPUs.
+- Everything to everyone. Every rollout worker receives every parameter,
+  although with rollout EP it loads only its experts, with PP only its
+  layers, and with TP only a slice of each tensor.
+
+The weights are already sharded on the trainer; `sharded_p2p` keeps them
+sharded on the wire.
+
+DESIGN                                *advance-sharded_p2p_weight_sync-design*
+
+`sharded_p2p` is a `CheckpointEngine` backend, so it plugs into the same
+`CheckpointEngineManager` -> `CheckpointEngineWorker` flow as the other
+engines.
+
+Export. The engine takes the training engine in
+`send_weights(engine, global_steps)` and exports each rank's local shards:
+`get_per_tensor_param_shard()` for FSDP (a `Shard(0)` or replicated shard is
+one byte interval of the flattened tensor) and
+`get_per_tensor_param_hf_shard()` for Megatron (local shards in final HF
+coordinates, reusing the `delta_sharded` Megatron-Bridge probe). Nothing is
+sent twice: TP-sharded Megatron parameters come from data-parallel rank 0
+only, and replicated experts round-robin over the expert-data-parallel
+group.
+
+Ownership. Before the first sync every rollout worker reports a
+`RolloutLayout` through `BaseRollout.get_weight_ownership()`: TP/PP/EP
+ranks, layer range, resident experts and accepted wire formats. The engine
+drops what a worker does not load, and expands fused MoE tensors into the
+per-expert HF names vLLM loads. A rollout that returns `None` receives
+everything.
+
+Static layout. Every trainer rank exports the same `(name, shape, dtype)`
+sequence, so all ranks compute the same bucket layout without communicating.
+Each trainer caches each worker's `RolloutLayout` and keeps its per-slice
+write tables local. Rollout workers cache the bucket layout and confirm each
+trainer's plan key, which covers the layout, ownership and wire format.
+
+Transport. Per sync (S = sync id, NB staging buffers per worker):
+
+>text
+    rollout worker g -> every trainer rank: hello{S, rollout layout or its digest, cached digests} (ZMQ)
+    trainer rank 0   -> every worker:       sync{S, layout digest, num_buckets}                   (ZMQ)
+    trainer rank r   -> worker g:           plan{S, plan key} if not cached                      (ZMQ)
+    for bucket k:
+        trainer rank r: wait ACK(S, k-NB) from every worker; pack its slices into buffer k % NB;
+                        P2P WRITE them into every worker's buffer k % NB, then send SNX{S, k, r} (ZMQ)
+        worker g:       wait SNX from every trainer rank; load bucket k; send ACK{S, k}
+<
+
+Writes are one-sided, so there is no NCCL/HCCL group between trainer and
+rollout and every trainer rank sends in parallel. Staging buffers live in
+accelerator memory (GPUDirect RDMA / HCCS) or pinned host memory.
+
+Rank-local TP slices. When every rollout worker advertises
+`rank_local_named_tensors` with a table of the slices it keeps, the engine
+plans a second layout over those local shapes, and each TP rank receives
+only its slices; pieces that several workers need are packed once. The
+slices come from vLLM itself: a dry run of `model.load_weights` feeds each
+checkpoint tensor as a storage-less stand-in that records `narrow()` calls
+and catches the final `copy_`. A name copied as one strict sub-box of one
+parameter gets a slice; anything else is sent whole and goes through
+`load_weights`. Received slices are copied straight into their parameter
+views.
+
+Completion and failure. Every sync message carries the sync id
+(`global_steps`) and must match. The engine relies on the P2P transport for
+data integrity; it does not independently detect silent payload corruption.
+A trainer sends the fixed-size SNX only after `write_ranges` succeeds, or
+immediately if it has no slices for that worker. A failed WRITE raises
+without sending SNX. Workers acknowledge a bucket only after its consumer
+has finished copying the data.
+
+API. Two opt-in `CheckpointEngine` class attributes, both `False` by
+default: `send_weights_takes_engine` (`send_weights` gets the training
+engine instead of an all-gathered iterator; `delta_sharded` now uses it too)
+and `needs_rollout_layout` (the worker's `RolloutLayout` goes to
+`set_rollout_layout` before the first receive).
+`BaseRollout.get_weight_ownership()` returns `None` by default; the vLLM
+`ServerAdapter` implements it.
+
+                     *advance-sharded_p2p_weight_sync-alternatives-considered*
+ALTERNATIVES CONSIDERED
+
+- NCCL resharding (#7432, #7552, #8087, #8088). The same goal, each worker
+  receiving only its destination shards, over NCCL collectives between
+  trainer and rollout. #8087 uses the same `rank_local_named_tensors` wire
+  format name, so the two vLLM receive paths could be shared.
+- Mooncake P2P (#7108). Per-rank RDMA writes from Megatron to SGLang over
+  Mooncake. This RFC targets vLLM over NIXL and also supports FSDP trainers.
+- Sparse deltas (`delta_sharded`). Orthogonal: it shrinks what is sent, not
+  who sends it, and still funnels through rank 0. Combining the two is
+  future work.
+
+MEASURED RESULTS            *advance-sharded_p2p_weight_sync-measured-results*
+
+B300 nodes, 400 Gb/s RoCE, GPUDirect RDMA, NIXL 1.4.1 (UCX), vLLM 0.24.0,
+512 MB buckets.
+
+Setup                                              nixl    nccl    sharded_p2p
+-------------------------------------------------  ------  ------  -----------
+Qwen3-235B-A22B, Megatron TP=4/PP=2/CP=2/EP=8 (16  21.1 s  21.7 s  6.35 s
+GPUs) to vLLM TP=16/EP=16 (16 GPUs)
+Same, trainer TP=4/PP=4/CP=2/EP=8 (32 GPUs)        19.8 s  21.5 s  6.36 s
+GRPO, Qwen3-30B-A3B, Megatron TP=4/PP=2/EP=4 to 2  9.3 s   9.4 s   7.5 s
+x vLLM TP=4/EP=4
+
+The 235B rows come from a standalone benchmark that checks vLLM's greedy
+output against reference tokens after every sync; they were measured with
+slice hashing off. The GRPO row is the median `update_weights` time over 6
+steps of `tests/special_e2e/run_v1_separate_async.sh` on GSM8K, where
+rollout-vs-trainer log-prob agreement matched `nccl` and `nixl`. At 235B the
+network is far from saturated (~87 GB/s across 16 workers); most of the sync
+is the rollout side loading each bucket into vLLM.
+
+USAGE                                  *advance-sharded_p2p_weight_sync-usage*
+
+>yaml
+    actor_rollout_ref:
+      rollout:
+        checkpoint_engine:
+          backend: sharded_p2p
+          update_weights_bucket_megabytes: 512
+          engine_kwargs:
+            sharded_p2p:
+              device: auto             # staging buffers: auto (accelerator, or cpu on Host-RoCE-only backends), cuda, npu, or cpu
+              p2p_backend: auto        # L0 P2P transport: auto (nixl on GPU, hixl on NPU), nixl, hixl, loopback
+              rollout_dtype: bfloat16  # wire dtype of floating-point weights; match the rollout dtype
+              ownership: adapter       # send each rollout worker only what it loads; "all" sends everything
+<
+
+It needs a platform P2P transport (`pip install nixl` on CUDA/ROCm, or CANN
+`hixl` on Ascend NPU) and a trainer mode with a separate rollout, such as v1
+`separate_async`.
+
+                     *advance-sharded_p2p_weight_sync-limitations-and-roadmap*
+LIMITATIONS AND ROADMAP
+
+- LoRA, quantized rollouts / QAT and vLLM EPLB (redundant/rebalanced
+  experts) are rejected at startup until shard export and dynamic expert
+  ownership support them.
+- Rank-local slices need vLLM with plain bf16, TP>1 and a local checkpoint;
+  quantization, LoRA, speculative decoding and PP fall back to full tensors.
+- Tested with FSDP and Megatron trainers, vLLM rollout and v1
+  `separate_async`; SGLang, `fully_async` and `one_step_off` are untested.
+- On small dense models the per-sync overhead dominates and `nccl` stays
+  faster; this is not investigated yet.
+- verl CI does not install NIXL/HIXL, so the accelerator tests skip there;
+  planning and end-to-end `LoopbackEngine` tests run on CPU CI, and the vLLM
+  bake test runs in the vLLM CI job.
+
+----------------------------------------------------------------------------
 SkipManager: Cache and Replay Rollouts             *verl-advance-skip_manager*
 
-Last updated: 11/10/2026.
+Last updated: 12/03/2026.
 
 `skip.rollout_tq` caches sampled training trajectories from TransferQueue
 and replays them in place of regular training-batch generation. It is
@@ -4267,28 +4989,36 @@ Run once to populate the cache, then rerun with the same cache settings to
 replay those steps. Replayed trajectories are not a new policy rollout and
 are intended for debugging and profiling.
 
-SUBMIT AND SAMPLE PHASES       *advance-skip_manager-submit-and-sample-phases*
+                        *advance-skip_manager-streamingdataloader-integration*
+STREAMINGDATALOADER INTEGRATION
 
-V1 submits prompts separately from sampling completed trajectories.
-SkipManager intercepts both phases using `annotate_tq`:
+The `StreamingDataloader` actor owns both the train dataloader and
+TransferQueue sampling, so
+`@SkipManager.annotate_tq(role="rollout_tq", phase="sample")` attaches
+directly to `StreamingDataloader.sample`:
 
-- Submit: `PPOTrainer._add_batch_to_generate` advances the dataloader and
-  assigns fresh prompt UIDs, including on cache hits. If a cache is
-  available, it injects cached trajectories into TransferQueue instead of
-  submitting generation.
-- Sample: `ReplayBuffer.sample` samples normally, then saves the training
-  batch if the selected action finds no usable cache. With `repeat`, a cache
-  from another step also prevents saving. Validation partitions are not
+- Cache miss: the actor performs normal rollout sampling and persists the
+  returned trajectory fields, tags, and keys. Validation partitions are not
   saved.
+- Cache hit: the actor advances its train dataloader to keep checkpoint
+  state aligned, maps one cached inner batch to fresh prompt UIDs, writes
+  those trajectory fields into TransferQueue, and returns that exact
+  `KVBatchMeta` without invoking normal sampling.
 
-The trainer sets the current step through `SkipManager.set_step`. When
-disabled or outside the configured steps, the decorators call the original
-methods unchanged.
+Step constraints:
 
-Enabling `skip.rollout_tq` also disables async warmup submissions, even when
-`steps` is empty. Validation, sampler refill requests, and checkpoint
-recovery of in-flight prompts bypass the submit decorator and can still run
-generation.
+- `sync` supports arbitrary configured steps such as `[1, 3, 5]`; each step
+  independently captures or replays its cache.
+- `colocate_async` and `separate_async` require configured steps to be a
+  contiguous prefix from the current training start (e.g., `[1, 2, 3]` for a
+  fresh run). Streaming prefetch does not preserve a reliable mapping
+  between dispatch step and training step, so sparse async cache steps are
+  rejected.
+- An async prefix must be either fully cached (replay run) or entirely
+  uncached (capture run). Partial caches and gaps fail closed. Async replay
+  also requires an empty train TransferQueue at startup; during replay,
+  watermark refill stays paused for the cached prefix and starts on the
+  first normal step after the prefix.
 
 CACHE LAYOUT                               *advance-skip_manager-cache-layout*
 
@@ -4311,10 +5041,10 @@ CACHE LAYOUT                               *advance-skip_manager-cache-layout*
 
 The number of inner directories equals
 `trainer.v1.<trainer_mode>.parameter_sync_step`, defaulting to one when
-unset (as in sync and colocated async). Each sample call that saves a batch
-writes the next missing inner directory. A cache is considered complete when
-every required inner directory contains both files; this check does not
-validate their contents.
+unset (as in sync and colocated async). Each sample call writes or reads one
+numbered inner directory. A cache is considered complete when every required
+inner directory contains both files; this check does not validate their
+contents.
 
 `tq_batch.pt` stores trajectory tensors, keys, tags, and the saved step.
 `meta.json` records the step and trajectory count. Keep the model, data
@@ -4323,23 +5053,26 @@ name does not encode all training settings.
 
 REPLAY BEHAVIOR                         *advance-skip_manager-replay-behavior*
 
-Replay loads and merges the inner batches, groups trajectories by their
-original prompt UID, and maps those groups onto the fresh prompt UIDs. If
-fewer groups or responses are cached than requested, they are reused
-cyclically; excess groups are omitted. Trajectory step tags are updated to
-the current training step, and prompt keys are marked `finished` so the
-replay buffer can sample them.
+Replay loads one inner batch per `sample` call, groups trajectories by their
+original prompt UID (`tq_schema.uid_of(key)`), and maps those groups onto
+the fresh prompt UIDs. If fewer groups or responses are cached than
+requested, they are reused cyclically; excess groups are omitted.
+`global_steps` is updated to the current trainer step, and cached
+`min_global_steps` / `max_global_steps` tags are shifted by the offset
+between the current trainer step and the loaded cache step. Trajectory
+fields are written to TransferQueue and the exact `KVBatchMeta` is returned
+directly without adding prompt-level markers.
 
 IMPLEMENTATION                           *advance-skip_manager-implementation*
 
-- `verl/utils/skip/config.py` defines `RolloutTqSkipConfig` and
+- `verl/trainer/utils/skip/config.py` defines `RolloutTqSkipConfig` and
   `SkipManagerConfig`.
-- `verl/utils/skip/skip_manager.py` manages step state and the submit/sample
-  decorators.
-- `verl/utils/skip/rollout_skip.py` implements cache storage, selection, and
-  injection.
-- `verl/trainer/ppo/v1/trainer_base.py` and `replay_buffer.py` provide the
-  integration points.
+- `verl/trainer/utils/skip/skip_manager.py` manages step state and the
+  `annotate_tq` decorator.
+- `verl/trainer/utils/skip/rollout_skip.py` implements cache validation,
+  storage, selection, and injection.
+- `verl/trainer/ppo/v1/streaming_dataloader.py` and
+  `trainer_separate_async.py` provide the integration points.
 
 The old V0 and fully async recipe skip implementations remain available in
 their pinned verl v0.9.1 dependency.
@@ -4347,7 +5080,7 @@ their pinned verl v0.9.1 dependency.
 ----------------------------------------------------------------------------
 V1 Async Trainer                               *verl-advance-v1_async_trainer*
 
-Last updated: 11/07/2026.
+Last updated: 12/14/2026.
 
 The V1 trainer provides two asynchronous PPO training modes under the
 standard `verl.trainer.main_ppo` entry point:
@@ -4360,8 +5093,8 @@ standard `verl.trainer.main_ppo` entry point:
   colocates hybrid replicas on the training GPUs and lends them to
   generation between steps.
 
-Both modes use the V1 `TransferQueue`, asynchronous replay buffer, and
-partial rollout client. This guide explains their execution model,
+Both modes use the V1 `TransferQueue`, the streaming dataloader actor, and
+the partial rollout client. This guide explains their execution model,
 configuration, and tuning.
 
 CHOOSE A TRAINER MODE         *advance-v1_async_trainer-choose-a-trainer-mode*
@@ -4374,7 +5107,7 @@ sync                      Hybrid rollout replicas    Baseline PPO and
                           colocated with the         workloads where strict
                           trainer                    synchronization is
                                                      preferred
-colocate_async            Hybrid rollout replicas    Use warmup batches +
+colocate_async            Hybrid rollout replicas    Use watermark refill +
                           colocated with the         partial rollout to
                           trainer                    accelerate.
 separate_async            Standalone rollout         Trainer GPUs never run an
@@ -4397,31 +5130,102 @@ https://verl.readthedocs.io/en/latest/_images/v1_trainer.svg
 
 THE V1 TRAINING LOOP           *advance-v1_async_trainer-the-v1-training-loop*
 
-All trainer modes process the same number of PPO mini-batches per global
-step:
+Choose how optimizer mini-batches are formed with
+`trainer.v1.mini_batch_mode`:
 
->text
-    mini-batches per PPO epoch
-      = data.train_batch_size / actor_rollout_ref.actor.ppo_mini_batch_size
-<
+- `fixed_trajectory` (default) uses
+  `M = ppo_mini_batch_size * actor_rollout_ref.rollout.n` trajectories per
+  optimizer update, and a UID may cross a boundary. Each role pads only to
+  its own multiple of `M`. For `T` materialized trajectories that role
+  performs `ceil(T / M)` updates per PPO epoch. For example, with 14
+  trajectories, actor `M=4` and critic `M=6`, the actor dispatches 16 rows
+  and the critic dispatches 18.
+- `fixed_sample` treats `ppo_mini_batch_size` as a source-prompt/UID sample
+  count. All trajectories from one UID stay in the same mini-batch, so
+  trajectory counts vary. If `R` sampled UID groups materialize at least one
+  trajectory, the actor performs `ceil(R / ppo_mini_batch_size)` optimizer
+  updates per PPO epoch.
 
-The modes differ in where this split happens. `sync` and `colocate_async`
-sample the full training batch in one controller round, then the actor
-worker divides it into PPO mini-batches. `separate_async` streams one PPO
-mini-batch through the controller at a time, overlapping rollout with
-mini-batch training.
+The controller keeps the original trajectory keys for advantage computation,
+KL control and metrics. It balances each inference batch for its own DP mesh
+and each update window independently using equal-size Karmarkar--Karp (KK)
+partitions. Actor and critic can use different DP sizes, mini-batch sizes
+and shuffle settings.
 
-The following invariant makes that value equal to the number of PPO
-mini-batches in `separate_async`:
+The driver estimates each trajectory's cost from the executing model's FLOPs
+estimator in the `FlopsCounter` registry. Actor and reference share the
+actor model config; critic uses its own. The driver evaluates each distinct
+length once without querying accelerator throughput. Unregistered or
+incomplete models use the hidden-size/full-attention-ratio fallback; callers
+without a model config retain the legacy workload formula.
+
+`fixed_sample` shuffles whole UID groups independently each epoch. For
+multiple shuffled `fixed_trajectory` epochs, the driver reproduces the
+rank-seeded DataLoader membership, then redistributes each resulting
+optimizer mini-batch. Only multiple shuffled epochs require a separate
+dispatch per epoch.
+
+All engines receive ordinary equal DP shards. Each worker consumes
+consecutive windows with the driver's row counts, then its engine splits the
+local rows into micro-batches using its existing token budget, alignment and
+ordering logic.
+
+Inference and `fixed_sample` windows get temporary zero-loss padding for
+their role's row constraints. Static batching requires a multiple of
+`DP * force_group_size * micro_batch_size_per_gpu * VPP_micro_batch_divisor`.
+For example, 10 rows with DP=2, static micro-batch size=2, and VPP divisor=2
+pad to 16, giving four micro-batches per rank. The divisor is 1 without
+virtual pipelining. Dynamic Megatron VPP rounds variable-sized windows to a
+multiple of `DP * force_group_size * VPP_micro_batch_divisor`; the engine
+checks token budgets and actual micro-batch counts. `fixed_trajectory`
+preserves its configured window size, rejects incompatible row constraints,
+and pads only the tail (before shuffle, if enabled). Sequence-normalized
+losses use real global trajectory counts for each optimizer update.
+
+KK balancing is independent of the loss function. As with existing dynamic
+batching, losses using local means, token selection, or importance-weight
+normalization can depend on micro-batch membership. For algorithms such as
+`kl-conv` and `clip-conv`, gradients depend on micro-batch partitioning.
+
+The built-in sync sampler can keep failed prompt groups that produced no
+trajectories by setting
+`trainer.v1.sampler.sync_refill_failed_groups=false`. Under `fixed_sample`,
+only materialized UID groups are trained and the final sample mini-batch may
+be smaller. Setting the option to `true` replaces empty failed groups and
+preserves the configured sample count at the cost of additional synchronous
+rollout work. Under `fixed_trajectory`, failures and multi-output expansion
+instead change the materialized trajectory count; refilling empty groups
+does not guarantee a fixed optimizer step count when prompts emit different
+numbers of trajectories.
+
+Each global step consumes `data.train_batch_size` samples. For `sync` and
+`colocate_async`, `parameter_sync_step=1`. `separate_async` streams
+`ppo_mini_batch_size` source prompts through the controller at a time and
+overlaps rollout with training. Its configuration enforces:
 
 >python
     data.train_batch_size
       = trainer.v1.separate_async.parameter_sync_step
-      × actor_rollout_ref.actor.ppo_mini_batch_size
+        × actor_rollout_ref.actor.ppo_mini_batch_size
+<
+
+More generally, the controller divides a global step into
+`parameter_sync_step` local updates:
+
+>text
+    local batch size
+      = data.train_batch_size / parameter_sync_step
 <
 
 For example, a train batch of 64 with a PPO mini-batch of 16 requires
-`parameter_sync_step=4`.
+`parameter_sync_step=4`. With `fixed_sample`, each local update normally
+corresponds to one sample-count optimizer update per PPO epoch. With
+`fixed_trajectory`, variable-output expansion can produce more than one
+trajectory-count optimizer update inside that local batch; parameter
+synchronization still follows `parameter_sync_step`. When `ppo_epochs > 1`,
+each local batch completes all PPO epochs before the next local batch is
+processed (e.g., `batch1 × 3, batch2 × 3, ...`), and non-divisible local
+batches may be padded to the required multiple.
 
                       *advance-v1_async_trainer-partial-rollout-and-staleness*
 PARTIAL ROLLOUT AND STALENESS
@@ -4431,7 +5235,7 @@ configuration switch. When a request is aborted:
 
 1. Tokens and log probabilities produced before the abort are retained.
 2. The client retries the unfinished trajectory through the load balancer.
-3. The resumed request run with a newer model version.
+3. The resumed request may run with a newer model version.
 4. The KV cache is reconstructed for the retained prefix before decoding
    continues.
 
@@ -4445,29 +5249,29 @@ The V1 sampler controls staleness in model-version units:
 
 Parameter                          Default  Meaning
 ---------------------------------  -------  ----------------------------------
-trainer.v1.sampler.max_off_        8        Maximum model versions from first
-policy_threshold                            generation to being trained before
+trainer.v1.sampler.max_off_        8        Maximum model versions from prompt
+policy_threshold                            dispatch to being trained before
                                             staleness handling is triggered.
                                             null disables off-policy version
                                             control entirely: no samples are
                                             dropped or awaited for staleness
-trainer.v1.sampler.max_off_        drop     drop evicts stale prompt groups
-policy_strategy                             (for GRPO, one stale trajectory,
-                                            the whole sample dropped); wait
-                                            blocks for threshold-reaching
-                                            in-flight groups instead of
-                                            dropping them. Ignored when
+trainer.v1.sampler.max_off_        drop     drop evicts stale finished prompt
+policy_strategy                             groups as a whole; wait blocks for
+                                            threshold-reaching in-flight
+                                            groups instead of dropping them
+                                            and requires a threshold of at
+                                            least 2, because watermark refill
+                                            always keeps prompts in flight.
+                                            Ignored when
                                             max_off_policy_threshold is null
-trainer.v1.sampler.poll_interval   2.0      Seconds between two checks of the
-                                            rollout progress while a training
-                                            step waits for its batch. A batch
-                                            that completes between two checks
-                                            waits for the next one, so short
-                                            steps (fast generation, small
-                                            models) gain from a shorter
-                                            interval such as 0.1. Applies to
-                                            the built-in replay buffers; a
-                                            custom sampler sets its own
+trainer.v1.sampler.poll_interval   2.0      Seconds between TransferQueue
+                                            polls while waiting for rollouts.
+                                            Short steps (fast generation,
+                                            small models) gain from a shorter
+                                            interval such as 0.1;
+                                            separate_async counts a step as
+                                            idle when its sample wait exceeds
+                                            one poll interval
 
 Monitor both forms of off-policy behavior:
 
@@ -4479,16 +5283,21 @@ Monitor both forms of off-policy behavior:
 - `training/off_policy/trajectory_staleness_worst/*`: gap between the oldest
   version used by a trajectory and the current training version.
 
-*advance-v1_async_trainer-prompt-refilling-in-replay-buffer-and-checkpoint-recovery*
-Prompt refilling in replay buffer and checkpoint recovery
+           *advance-v1_async_trainer-prompt-refilling-and-checkpoint-recovery*
+Prompt refilling and checkpoint recovery
 
-Both async modes use `ReplayBufferAsync`, which samples prompt groups from
-the TransferQueue. The refill unit is one prompt group and evicting the
-group produces exactly one replacement prompt.
+TransferQueue is the replay storage, and `StreamingDataloaderAsync` owns its
+control plane: it registers submitted prompts, polls prompt/session
+metadata, evicts terminal groups, reissues in-flight prompts on restore, and
+checkpoints TransferQueue state. The key and tag protocol shared with
+AgentLoop workers and the trainer lives in
+`verl/trainer/ppo/v1/tq_schema.py`. Each coordinator pass runs one
+non-blocking `poll_once(global_steps, partition_id, target_count)` and, once
+a request is ready, `materialize_sampleable(...)`.
 
-During sampling, the replay buffer repeatedly synchronizes TransferQueue
-metadata and classifies terminal groups. A training group is evicted when
-any of the following applies:
+On each pass the coordinator synchronizes TransferQueue metadata and
+classifies terminal groups. A training group is evicted when any of the
+following applies:
 
 - Its prompt age exceeds `max_off_policy_threshold` while
   `max_off_policy_strategy=drop`.
@@ -4496,33 +5305,170 @@ any of the following applies:
 - Its rollout finishes with `failure`.
 
 The reasons are unioned before eviction, so a group matching multiple
-conditions is removed and refilled only once. After evicting `k` groups, the
-buffer invokes `refill_fn(k)`, which fetches exactly `k` new prompts from
-the training dataloader, records them as `pending` in the TransferQueue, and
-dispatches them to the AgentLoop:
+conditions is removed only once. Terminal-group eviction does not create
+refill credit: its sessions already released their in-flight slots as they
+completed.
 
-Refill can repeat if replacement groups also fail or are filtered. This
-keeps the requested training batch size stable without training on groups
-rejected by the active sampling policy. Refill applies to the training
-partition; validation does not perform staleness, filtering, or failure
-refill.
+The coordinator continuously dispatches new prompts as session slots become
+free. Session-watermark refill applies to the training partition; validation
+does not dispatch replacement prompts.
 
-With `max_off_policy_strategy=wait`, stale groups are not evicted or
-refilled. Instead, sampling blocks when an in-flight prompt reaches the
-threshold, allowing it to finish and remain trainable. DAPO-filtered and
-failed groups are still evicted and replaced normally.
+With `max_off_policy_strategy=wait`, stale groups are not evicted. Instead,
+sampling blocks when an in-flight prompt reaches the threshold, allowing it
+to finish and remain trainable. DAPO-filtered and failed terminal groups are
+still evicted normally.
 
 With `max_off_policy_threshold=null` (set via
 `trainer.v1.sampler.max_off_policy_threshold=null`), off-policy version
 control is disabled entirely: no samples are dropped or awaited for
-staleness, and the off-policy degree is only bounded by rollout concurrency
-and the feed/consume balance of the replay buffer.
+staleness.
 
 When async trainer saves a checkpoint, pending and running groups have
-already consumed dataloader entries, so they are reissued from their saved
-prompts during `load_checkpoint` recovery. Finished groups and their
-completed trajectories are restored as-is and remain available for sampling;
-they are not regenerated.
+already consumed dataloader entries, so their missing sessions are reissued
+from saved prompts during `load_checkpoint` recovery. Finished sessions and
+their trajectories are preserved, even inside a partially completed group.
+During recovery, finished sessions are renumbered into the tail of each
+group, including their markers, trajectory keys and session ID fields.
+Partial writes from unfinished sessions are cleared. The empty prefix is
+regenerated using the existing per-prompt `__rollout_n__` override; the
+configured training group size is unchanged. A group becomes sampleable only
+after all its sessions finish. Normal watermark refill starts after recovery
+dispatch and counts only unfinished sessions, including those in pending
+groups.
+
+StreamingDataloader actor *advance-v1_async_trainer-streamingdataloader-actor*
+
+v1_streaming_dataloader_flow
+https://verl.readthedocs.io/en/latest/_images/v1_streaming_dataloader_flow.svg
+
+All V1 trainer modes run rollout data iteration and replay sampling in a CPU
+Ray actor:
+
+>yaml
+    trainer:
+      v1:
+        colocate_async:
+          watermark_batches: 2
+        separate_async:
+          watermark_batches: 2
+          max_outstanding_batches: 4
+<
+
+The actor owns the train `StatefulDataLoader`, the TransferQueue replay
+control plane, and `AgentLoopManagerTQ`. `sync` uses `StreamingDataloader`,
+which dispatches prompts on demand inside `sample()`, polls directly until
+the batch (plus any DAPO/failure replacements) is ready, and leaves nothing
+in flight once fulfilled. Both async modes use its
+`StreamingDataloaderAsync` subclass, which runs a single-concurrency asyncio
+background coordinator to keep the session watermark in flight between
+requests.
+
+Custom samplers (`trainer.v1.sampler.custom_sampler`) subclass
+`StreamingDataloader` for `sync` or `StreamingDataloaderAsync` for async
+modes. They override sampling hooks such as `_terminal_eviction_reasons` and
+`_select_prompt_uids` (async subclasses may also override `poll_once` and
+`materialize_sampleable`), keeping the coordinator-owned watermark contract.
+
+Trainer code uses these actor methods:
+
+- `sample` submits a request and blocks on its future until the coordinator
+  can return enough prompt groups.
+- `save_checkpoint` saves the dataloader cursor and, in async modes, a
+  TransferQueue snapshot while the coordinator is paused.
+- `load_checkpoint` restores both before the coordinator resumes normal
+  operation.
+- Separate Async only: `count_sampleable` and `wait_sampleable` report or
+  wait for sampleable train groups without consuming them. `separate_async`
+  uses them to decide when lent Hybrid GPUs return to training. Each is
+  served by a regular coordinator pass, so it also applies that pass's
+  evictions; `count_sampleable` leaves accrued eviction metrics for the next
+  `sample` or `wait_sampleable`.
+
+Model and optimizer checkpointing remain in the trainer. The
+latest-checkpoint marker is updated only after both the model save and the
+actor's dataloader/TransferQueue save succeed. Sync checkpoints contain only
+`data.pt`. Async checkpoints additionally contain the TransferQueue snapshot
+and reissue only unfinished sessions of pending/running prompts. Async
+restore requires `data.pt` to keep the dataloader cursor consistent with
+restored TransferQueue state. The actor is hard-affined to the TaskRunner
+node so local datasets, `data.pt`, and the latest-checkpoint marker share
+the same filesystem view. `skip.rollout_tq` replays cached train batches
+directly from the actor's `sample` boundary. Sync mode permits arbitrary
+cache steps; async modes require a fully cached or fully uncached contiguous
+prefix from the current fresh-training start, because streaming prefetch
+does not preserve a step-to-prompt correspondence.
+
+The async coordinator runs a pass on each `sample`, `count_sampleable`,
+`wait_sampleable`, or `load_checkpoint` call, and every `poll_interval`. A
+pass syncs TransferQueue metadata, evicts terminal groups, serves the
+pending request once enough groups are sampleable (otherwise the request
+waits for a later pass), and then refills prompts. Refill starts once
+`load_checkpoint` has restored train state, and a validation request pauses
+it until the next train request.
+
+Async rollout concurrency is measured in unfinished session slots:
+
+>python
+    pending_slots = pending_prompt_count * rollout.n
+    running_slots = sum(rollout.n - completed_entries for running prompts)
+    watermark_sessions = watermark_batches * train_batch_size * default_rollout.n
+    free_slots = max(0, watermark_sessions - pending_slots - running_slots)
+    outstanding_groups = pending + running + finished/failed groups awaiting sampling
+    admission = max(0, max_outstanding_batches * train_batch_size - outstanding_groups)  # separate_async only
+    num_prompts = min(floor(free_slots / rollout.n), admission)
+<
+
+Each session creates one metadata-only `{uid}_{session_id}` entry with
+`status=running`, then updates it after all trajectory writes settle;
+`finished` and `failure` session statuses both release one slot. Finished
+and failed prompt groups occupy no rollout slots, but in `separate_async`
+they still count toward `max_outstanding_batches` until they are sampled or
+evicted. Async trainers require a fixed train `rollout.n` and fetch one
+prompt per dataloader call (other `data.gen_batch_size` values are
+overridden to `1`), so refill dispatches whole prompt groups.
+
+`colocate_async` has no outstanding cap: generation runs only while the
+trainer blocks in `sample`, so rollout can never outpace training. Groups
+left unconsumed after a sample are the ones that finished within the final
+poll interval, fewer than one watermark, so unconsumed groups won't grow
+endlessly.
+
+In `separate_async` the two limits govern different regimes. Prompt
+staleness (steps from dispatch to training) is roughly the number of
+unconsumed groups divided by `train_batch_size`:
+
+- When rollout is slower than training, groups are sampled as soon as they
+  finish, the watermark binds, and staleness stays near `watermark_batches`.
+- When rollout outpaces training, finished groups wait for the trainer.
+  Without a cap they would accumulate indefinitely, growing staleness and
+  TransferQueue memory and, under `drop`, wasting generation on groups that
+  are later evicted. The cap holds the unconsumed groups near
+  `max_outstanding_batches` batches, so staleness settles near that value
+  while leaving capacity for a full training batch.
+
+Keep `max_outstanding_batches` at least `max(1, watermark_batches)`
+(enforced), so sampling and hybrid switching can wait for a full training
+batch without exhausting capacity and preferably one batch above it, so
+groups waiting for a full batch do not reduce rollout concurrency. Keep it
+at most `max_off_policy_threshold - 1` so steady-state staleness stays
+within the off-policy threshold (a warning is logged otherwise). Set it to
+`null` to disable the cap.
+
+Each coordinator pass synchronizes TransferQueue metadata once and reuses
+that snapshot for request handling and refill.
+
+`watermark_batches` replaces the old warmup-batch setting: it defines the
+steady-state in-flight session target rather than a one-time startup
+submission. At comparable average concurrency (`watermark_batches` is
+roughly the old `num_warmup_batches + 0.5` under uniform completion timing),
+continuous refill keeps `trajectory_staleness` similar while mean
+`trajectory_spans` and `trajectory_staleness_worst` can be about `0.5` model
+versions higher.
+
+Trajectory tensors remain in TransferQueue and do not cross the actor
+boundary. Validation keeps its dataloader in the trainer but sends each
+validation batch through the actor's `sample` method, so the actor remains
+the sole owner of `AgentLoopManagerTQ`.
 
 *advance-v1_async_trainer-separate-async-training-granularity-and-decoupled-ppo*
 Separate Async training Granularity and Decoupled PPO
@@ -4568,7 +5514,8 @@ generation are served by the standalone pool alone.
 The switch addresses a specific idle window: after a PPO step finishes, the
 trainer may have to wait for standalone rollout to produce enough sampleable
 groups for the next step. During that window, the trainer's hybrid replicas
-can join the standalone load balancer and help generate samples.
+can join rollout generation next to the standalone pool and help generate
+samples.
 
 separate_async_switch_timeline
 https://verl.readthedocs.io/en/latest/_images/sepa_switch.svg
@@ -4606,12 +5553,15 @@ switch threshold therefore adapts to observed trainer idle time instead of
 assuming a fixed optimal resource split.
 
 With `adaptive_switch_threshold=True`, the threshold ratio reacts to
-observed sample wait:
+observed sample wait. A step is idle when its total sample wait exceeds
+`trainer.v1.sampler.poll_interval` (default 2 s), the streaming dataloader's
+TransferQueue poll period:
 
 - After `switch_threshold_release_steps` consecutive idle steps, increase
-  the ratio by `switch_threshold_step_up`.
+  the ratio by `switch_threshold_step_up`, capped at `1.0`.
 - After `switch_threshold_release_steps` consecutive non-idle steps,
-  decrease the ratio by `switch_threshold_step_down`.
+  decrease the ratio by `switch_threshold_step_down`, floored at
+  `1 / parameter_sync_step`.
 
 The release interval applies in both directions and prevents noisy steps
 from changing the threshold.
@@ -4619,7 +5569,8 @@ from changing the threshold.
 Switch configuration           *advance-v1_async_trainer-switch-configuration*
 
 All settings under `trainer.v1.separate_async.hybrid_rollout` are ignored
-unless `enable_switch=True`.
+unless `enable_switch=True`, but `switch_threshold_ratio` and
+`switch_cost_window_size` are always validated.
 
 Parameter                       Default  Description
 ------------------------------  -------  -------------------------------------
@@ -4651,10 +5602,6 @@ SEPARATE ASYNC WITHOUT HYBRID REPLICAS (DEFAULT)
   rollout pool.
 - The mode-switch hooks (`switch_to_rollout` / `switch_to_trainer`) and
   load-balancer updates are no-ops.
-- Combining `actor_rollout_ref.hybrid_engine=False` with
-  `hybrid_rollout.enable_switch=True` keeps the `hybrid_engine=False`
-  behavior: the conflicting `enable_switch` is ignored with a warning
-  instead of failing startup.
 
 Without hybrid replicas, warmup takes longer (standalone pool only) and
 validation runs on the standalone pool while it keeps producing training
@@ -4662,14 +5609,13 @@ data. In exchange, every training step avoids the colocated engine's costs:
 no engine init, no startup weight sync, and no `param_offload` /
 `optimizer_offload` or GPU headroom reserved for replica wake-ups.
 
-`actor_rollout_ref.hybrid_engine=False` (the v0 fully-async convention) is
-accepted and behaves the same as the default, so v0 fully-async commands
-work unchanged:
-
->python
-    actor_rollout_ref.hybrid_engine=False \
-    trainer.v1.trainer_mode=separate_async
-<
+Without hybrid replicas, the standalone rollout replicas also start while
+the trainer workers load their models (after the placement groups of the
+trainer, reward model and teacher pools are reserved), instead of after the
+trainer is ready. Set
+`trainer.v1.separate_async.parallel_rollout_init=False` to start them after
+the trainer workers. With `enable_switch=True` they start while the hybrid
+replicas are created and the checkpoint loads.
 
 CONFIGURATION                         *advance-v1_async_trainer-configuration*
 
@@ -4679,14 +5625,13 @@ Add the following overrides to an existing V1 PPO launch:
 
 >python
     trainer.v1.trainer_mode=colocate_async \
-    trainer.v1.colocate_async.num_warmup_batches=1
+    trainer.v1.colocate_async.watermark_batches=2
 <
 
-The warmup batch starts generation before the first training step, reducing
-the initial empty-buffer wait. Fractional values are supported: e.g.
-`num_warmup_batches=1.5` with `train_batch_size=64` dispatches one full
-batch (64 prompts) plus half a batch (32 prompts); the fractional part is
-rounded down to a whole number of `data.gen_batch_size` chunks.
+Watermark refill starts generation before the first training step, reducing
+the initial empty-buffer wait. Fractional values are supported: the target
+is rounded to a whole number of sessions, and refill submits whole prompt
+groups only.
 
 Separate async                       *advance-v1_async_trainer-separate-async*
 
@@ -4703,10 +5648,10 @@ nodes:
     data.train_batch_size=64 \
     actor_rollout_ref.actor.ppo_mini_batch_size=16 \
     trainer.v1.separate_async.parameter_sync_step=4 \
-    trainer.v1.separate_async.num_warmup_batches=1
+    trainer.v1.separate_async.watermark_batches=2
 <
 
-`num_warmup_batches` also accepts fractional values (see
+`watermark_batches` also accepts fractional values (see
 |advance-v1_async_trainer-colocate-async|).
 
 Hybrid replicas use `actor_rollout_ref.rollout.gpu_memory_utilization`. To
@@ -4721,9 +5666,9 @@ existing `standalone_gpu_memory_utilization` override:
 Choose both fractions for the memory available on their respective GPU
 pools. By default, `standalone_gpu_memory_utilization` follows
 `gpu_memory_utilization`. Setting it to `null` also falls back to
-`gpu_memory_utilization`. The override also applies when
-`actor_rollout_ref.hybrid_engine=False`, and does not change the trainer's
-or hybrid replicas' configuration.
+`gpu_memory_utilization`. The override applies whether or not hybrid
+replicas are enabled, and does not change the trainer's or hybrid replicas'
+configuration.
 
 `separate_async` requires a non-`naive` checkpoint-engine backend such as
 `nccl`, `nixl`, or `mooncake` for standalone rollout weight synchronization.
@@ -4739,13 +5684,14 @@ OBSERVABILITY AND TUNING   *advance-v1_async_trainer-observability-and-tuning*
 
 Start with the following timing metrics:
 
-- `timing_s/gen`: trainer time spent waiting for the next trainable
-  train-batch. (Also means idle time for separate_async's hybrid GPUs when
-  `enable_switch=True`; without it the training GPUs simply have nothing
-  else to do)
+- `timing_s/gen`: trainer time spent sampling trainable mini-batches, summed
+  over the step. In `separate_async`, this is idle time for the training
+  GPUs; enabling switching lets hybrid replicas generate during part of that
+  wait. In `colocate_async`, it also includes aborting and sleeping rollout
+  replicas.
 - `timing_s/update_actor`: actor update time.
-- `timing_s/update_weights`: standalone weight synchronization time in
-  `separate_async`.
+- `timing_s/update_weights`: weight synchronization time; in
+  `separate_async` it covers the standalone rollout replicas.
 - `timing_s/switch_wait`: time during which lent hybrid replicas help fill
   the switch-to-trainer threshold. (It is not idle.)
 - `timing_s/switch_to_rollout`: trainer-to-rollout transition time,
@@ -4757,11 +5703,11 @@ Start with the following timing metrics:
 When switching is enabled, inspect:
 
 - `separate_async/switch/threshold_ratio`
-- `separate_async/switch/sample_wait_seconds`
+- `separate_async/switch/wait_samples`
 - `separate_async/switch/idle`
 - `separate_async/decision/sampleable_count`
 - `separate_async/decision/remaining`
-- `separate_async/decision/benefit_seconds`
+- `separate_async/decision/per_sample_time_seconds`
 - `separate_async/decision/effective_switch_cost_seconds`
 - `separate_async/decision/should_switch_to_rollout`
 
@@ -4779,15 +5725,16 @@ CHECKPOINT AND VALIDATION BEHAVIOR
 
 When the installed TransferQueue supports checkpointing, V1 async
 checkpoints persist its state alongside model and dataloader state. Finished
-samples are restored directly. Pending and running prompts are cleared and
-reissued after resume so prompts already fetched from the dataloader are not
-lost.
+sessions are restored directly. Only unfinished sessions of pending and
+running prompts are cleared and reissued after resume, preserving completed
+siblings after packing them into the tail of each group.
 
 Validation shares the same AgentLoop and rollout server pool with unfinished
-training trajectories. Those partial trajectories continue running alongside
-validation requests, so `timing_s/testing` includes the contention and
-rollout capacity they consume rather than measuring validation generation in
-isolation.
+training trajectories. Existing partial trajectories continue running, but
+the coordinator pauses train polling and refill from the first validation
+request until the next train request. `timing_s/testing` therefore still
+includes contention from pre-existing train trajectories without dispatching
+additional train prompts.
 
 In `separate_async` with `enable_switch=True`, validation makes hybrid
 replicas available for rollout if they are currently in trainer mode.
@@ -4861,5 +5808,182 @@ https://verl.readthedocs.io/en/latest/_images/switch_timing_components.png
 
 switch_offpolicy
 https://verl.readthedocs.io/en/latest/_images/switch_offpolicy.png
+
+----------------------------------------------------------------------------
+                                                  *verl-advance-vllm_multi_pd*
+Single-node vLLM multi-prefill / multi-decode rollout
+
+Last updated: 12/14/2026.
+
+A PD replica contains `N` independent prefill engines and `M` independent
+decode engines. Every prefill can hand a request to any decode in its own
+replica. The complete group must fit on one physical node, with rollout
+DP=PP=1. The connectors remain GPU NIXL/Mooncake and Ascend
+MooncakeConnectorV2.
+
+Ascend PD requires explicitly setting
+`rollout.disaggregation.transfer_backend: mooncake`. Configuring `nixl`
+raises an assertion before port reservation or engine creation; it does not
+automatically switch backends. GPU continues to support both NIXL and
+Mooncake.
+
+                     *advance-vllm_multi_pd-configuration-and-resource-layout*
+CONFIGURATION AND RESOURCE LAYOUT
+
+One 16-device group, with two P and two D engines using TP4:
+
+>yaml
+    actor_rollout_ref:
+      rollout:
+        name: vllm
+        tensor_model_parallel_size: 4
+        data_parallel_size: 1
+        pipeline_model_parallel_size: 1
+        disable_log_stats: false
+        disaggregation:
+          enabled: true
+          prefill_replicas: 2
+          decode_replicas: 2
+          decode_tensor_model_parallel_size: 4
+          transfer_backend: mooncake
+<
+
+Supply the model, training configuration and resource pool as usual. The
+footprint is `N * P_TP + M * D_TP`. A null decode TP inherits prefill TP.
+Increasing engine counts does not provision additional devices
+automatically.
+
+Group-local worker ranks         Engine  TP ranks  Trainer IPC base rank
+-------------------------------  ------  --------  ---------------------------
+0--3                              P0      0--3       0
+4--7                              P1      0--3       4
+8--11                             D0      0--3       8
+12--15                            D1      0--3       12
+
+`vLLMPDReplica.launch_servers()` slices workers in this order and creates
+distinct engine IDs and side-channel ports. It checks that the group's
+workers share a node. Ascend MooncakeConnectorV2 reserves a contiguous range
+of `tp + 1` ports per engine, without an extra bootstrap range or bootstrap
+environment override. GPU Mooncake keeps each P's bootstrap endpoint on that
+P's assigned port. Reserved ports still have a release-to-bind race window;
+this is not a cross-job port lease. With `kv_cache_pool.enabled=true`, each
+engine wraps its P2P connector and a shared Store connector in a
+MultiConnector. See |verl-perf-rollout_kv_offload|.
+
+REQUEST PATH                              *advance-vllm_multi_pd-request-path*
+
+>text
+    Agent / Gateway -> LLMServerClient -> existing global request router
+                                          |                 |
+                                         P0                P1
+                                          \                 /
+                                           -> D0 or D1 -> result
+<
+
+1. `RolloutReplica.get_request_server_endpoints()` returns the ordinary
+   single entry; the PD override returns every P address/handle collected
+   during launch. `LLMServerManager` registers these in the existing router.
+   D engines are not direct generation entries. Obtain PD addresses through
+   the endpoint methods; the inherited single `server_address` property is
+   not populated for PD. The legacy `server_handle` property still refers to
+   P0.
+2. With the default global router, an existing routing key stays on its P
+   while the affinity entry is valid; new keys choose a least-inflight
+   entry. `full_determinism` or a configured router can change this policy.
+   The inflight count covers the complete P-to-D call, not just prefill
+   computation.
+3. Each P receives all D peers in its group. It selects D, computes local
+   prefill, and passes KV transfer metadata to D through `_pd_dispatch()`.
+   The metadata identifies the originating P; the connector transfers the KV
+   data. Results return through P and the client. The disposable one-token P
+   leg ignores EOS without changing D's sampling parameters. An aborted P
+   leg returns directly without attempting decode.
+4. Each P selects D engines with its own round-robin cursor. This revision
+   does not load a configurable D selector or maintain D reservation
+   accounting. Multiple P engines can select the same D concurrently;
+   load-aware, session-aware and cache-aware D scheduling are deferred to a
+   separate change. The existing outer request router still selects P
+   entries.
+
+                  *advance-vllm_multi_pd-weight-synchronization-and-lifecycle*
+WEIGHT SYNCHRONIZATION AND LIFECYCLE
+
+`ServerAdapter` maps trainer ranks to
+`(replica, role, engine index, TP-local rank)`. Only TP rank 0 controls each
+engine's weight-update RPC; every rank retains its own weight payload
+endpoint. Receiving workers compute
+`VERL_ZMQ_BASE_TRAINER_RANK + local_rank`. Job ID and replica rank are also
+included in the IPC path, so matching senders and receivers address the same
+colocated worker without colliding with another group.
+
+One-P configurations preserve existing actor names. Multi-P names include
+the P engine index; D actor names keep the existing convention. The bucketed
+weight-transfer protocol is unchanged.
+
+Before `sleep()` or `release_kv_cache()`, the trainer must quiesce new
+generation. The PD override drains every P and every D. On Ascend with
+`kv_cache_pool.enabled=true`, it then calls `disconnect_kv_transfer_peers`
+on every engine so Store send queues drain and Mooncake peers drop before
+weights change. With Mooncake (including Ascend's MooncakeConnectorV2), all
+D sleep or release calls complete before any P sleep or release begins; a D
+failure prevents the P call. Native NIXL sleeps or releases all engines
+after the drains. When a pool holds several replicas, `LLMServerManager`
+drains every replica, then disconnects every replica that supports
+`disconnect_kv_transfer_peers`, and only then sleeps or releases them.
+Resume keeps the existing barrier: resume every engine, then open admission
+gates.
+
+`abort_all_requests` finishes every prefill server before starting any
+decode server, including when several prefills share the replica. An aborted
+prefill output returns to the caller and does not start decode.
+Cancellation, cache release, weight updates and transport lifetime still
+require target-device validation.
+
+                           *advance-vllm_multi_pd-per-role-tuning-and-metrics*
+PER-ROLE TUNING AND METRICS
+
+These optional fields inherit the common rollout configuration by default:
+
+>yaml
+    disaggregation:
+      prefill_gpu_memory_utilization: null
+      decode_gpu_memory_utilization: null
+      prefill_engine_kwargs: {}
+      decode_engine_kwargs: {}
+<
+
+For example, `prefill_engine_kwargs: {max_num_batched_tokens: 65536}`
+changes P's vLLM batch-token budget. Each role gets a deep copy of the
+common engine kwargs; a missing or null `engine_kwargs.vllm` is treated as
+an empty mapping. Non-null role overrides replace individual keys, including
+whole nested objects. Memory fractions must be in `(0, 1]`. An explicit
+`prefill_gpu_memory_utilization` or `decode_gpu_memory_utilization` takes
+precedence over memory fractions in both common and role engine kwargs,
+including their dashed spellings. Leaving the explicit role fraction null
+preserves the existing engine-kwargs precedence. Use the explicit topology
+fields for TP and engine counts; role overrides reject conflicting
+parallelism, worker-extension and connector configuration in both underscore
+and dashed spellings. Existing common `engine_kwargs` must also agree with
+the planned topology.
+
+For a controlled PD/non-PD comparison, align batch-token budgets and memory
+fractions before attributing a throughput difference to separation. This
+feature does not claim a speedup for SWE or other workloads.
+
+Automatic monitoring includes all P/D. Multi-P RL-Insight labels are
+`0-prefill0`, `0-prefill1`, `0-decode0`, and `0-decode1`, plus `pd_role` and
+`pd_index`. One-P groups keep `0-prefill`. See |verl-advance-rl_insight| for
+enable flags and network prerequisites. Standalone Prometheus receives
+addresses; hardware exporters are configured separately.
+
+VALIDATION SCOPE                      *advance-vllm_multi_pd-validation-scope*
+
+CPU contracts execute production Python methods with fake Ray boundaries:
+1P3D, 2P2D, 3P1D, asymmetric TP, all-rank sender/receiver mapping across two
+groups, endpoint discovery, independent ports, role-config isolation and
+sleep ordering/failure. They do not start vLLM engines, transfer native KV,
+or establish GPU/Ascend correctness or performance. Complete an on-device
+smoke run, weight-update/sleep cycle and generation check with a compatible
+backend stack before relying on a deployment.
 
  vim:tw=78:ts=8:ft=help:norl:

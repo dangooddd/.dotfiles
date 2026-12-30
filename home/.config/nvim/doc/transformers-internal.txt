@@ -1,5 +1,5 @@
 *transformers-internal.txt*	internal
-Version v5.24.1 — https://huggingface.co/docs/transformers/v5.24.1/en/
+Version v5.27.1 — https://huggingface.co/docs/transformers/v5.27.1/en/
 
 ==============================================================================
 INTERNAL                                       *transformers-section-internal*
@@ -7305,9 +7305,9 @@ class transformers.PreTrainedTokenizerBase(**kwargs)
 
         When possible, special tokens are already registered for
         provided pretrained models (for instance
-        |transformers-model_doc-lxmert-lxmerttokenizer| `cls_token` is
-        already registered to be `'[CLS]'` and XLM's one is also
-        registered to be `'</s>'`).
+        |transformers-model_doc-squeezebert-squeezeberttokenizerfast|
+        `cls_token` is already registered to be `'[CLS]'` and XLM's one
+        is also registered to be `'</s>'`).
 
         Examples: ~
 
@@ -7428,9 +7428,9 @@ class transformers.PreTrainedTokenizerBase(**kwargs)
     | Callable] | None = None, documents: list[dict[str, str]] | None =
     None, chat_template: str | None = None, add_generation_prompt: bool
     = False, continue_final_message: bool | str = False, tokenize: bool
-    = True, sanitize_control_tokens: bool = False, padding: bool | str |
-    PaddingStrategy = False, truncation: bool = False, max_length: int |
-    None = None, return_tensors: str | TensorType | None = None,
+    = True, sanitize_control_tokens: bool | None = None, padding: bool |
+    str | PaddingStrategy = False, truncation: bool = False, max_length:
+    int | None = None, return_tensors: str | TensorType | None = None,
     return_dict: bool = True, return_assistant_tokens_mask: bool =
     False, tokenizer_kwargs: dict[str, Any] | None = None, **kwargs) →
     Union[list[int], Dict]
@@ -7499,21 +7499,25 @@ class transformers.PreTrainedTokenizerBase(**kwargs)
                 Whether to tokenize the output. If `False`, the output
                 will be a string.
 
-            sanitize_control_tokens (bool, defaults to False)
+            sanitize_control_tokens (bool, optional)
                 If set, control tokens that appear in messages, tools,
                 documents or the template variables passed as `**kwargs`
                 are encoded as ordinary text, so only the control tokens
                 written by the chat template itself are encoded as
-                tokens. Control tokens are the tokenizer's special
-                tokens, plus the added tokens in
-                `tokenizer.chat_control_tokens`. If that variable is not
-                set, control tokens are inferred from the added tokens
-                that appear in the chat template's text and string
-                literals. Only whole control tokens are sanitized, so if
-                the template joins strings from the input into control
-                tokens (like `'<|' + message['role'] + '|>'`), those
-                strings must be validated separately. Dict keys aren't
-                sanitized either.
+                tokens. Defaults to `tokenizer.sanitize_control_tokens`,
+                which is `False` unless the model sets it in
+                `tokenizer_config.json`. That default only applies when
+                the output is tokenized and
+                `return_assistant_tokens_mask` is not set. Control
+                tokens are the tokenizer's special tokens, plus the
+                added tokens in `tokenizer.chat_control_tokens`. If that
+                variable is not set, control tokens are inferred from
+                the added tokens that appear in the chat template's text
+                and string literals. Only whole control tokens are
+                sanitized, so if the template joins strings from the
+                input into control tokens (like
+                `'<|' + message['role'] + '|>'`), those strings must be
+                validated separately. Dict keys aren't sanitized either.
 
             padding (bool, str or PaddingStrategy, optional, defaults to
             False)
@@ -8011,7 +8015,8 @@ class transformers.PreTrainedTokenizerBase(**kwargs)
 
     PreTrainedTokenizerBase.get_response_parser(response_template: dict
     | None = None, prefix: str | list[int] | np.ndarray | torch.Tensor |
-    None = None, tools: list[dict | Callable] | None = None)
+    None = None, tools: list[dict | Callable] | None = None, token_ids:
+    bool = False)
     *transformers.PreTrainedTokenizerBase.get_response_parser*
 
         Return a stateful `ResponseParser` for incrementally parsing a
@@ -8032,6 +8037,11 @@ class transformers.PreTrainedTokenizerBase(**kwargs)
         `apply_chat_template` accepts. When set, tool-call arguments are
         cast using the calling tool's JSON schema as each region closes,
         so streaming `region_close` events carry typed arguments.
+
+        `token_ids` (`bool`, optional, defaults to `False`): feed the
+        parser generated token ids instead of text (fast tokenizers
+        only), with the prompt's token ids as `prefix`. See
+        `parse_response`.
 
     PreTrainedTokenizerBase.get_special_tokens_mask(token_ids_0:
     list[int], token_ids_1: list[int] | None = None,
@@ -8199,7 +8209,11 @@ class transformers.PreTrainedTokenizerBase(**kwargs)
                 / 1D array / 1D tensor) or a batch (`list[str]` /
                 `list[list[int]]` / 2D array / 2D tensor). Note that
                 this should contain only model output, not any preceding
-                prompt text (that goes in `prefix`).
+                prompt text (that goes in `prefix`). Fast tokenizers
+                parse token ids directly, so control tokens only match
+                delimiters when they were generated as token ids: a
+                model that spells out e.g. `<|end|>` in its answer
+                doesn't end the message.
 
             schema (dict, optional)
                 A response template that indicates the expected output

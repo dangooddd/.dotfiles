@@ -1,5 +1,5 @@
 *megatron-bridge-skills.txt*	Megatron Bridge documentation: skills
-Version 0.7.1 — https://docs.nvidia.com/nemo/megatron-bridge/0.7.1/
+Version 0.8.0 — https://docs.nvidia.com/nemo/megatron-bridge/0.8.0/
 
 ==============================================================================
 SKILLS                                        *megatron-bridge-section-skills*
@@ -50,6 +50,8 @@ PHASE 1: DISCOVERY
        *bridge-skills-adding-model-support-SKILL-step-1-get-the-hf-model-link*
 Step 1 --- Get the HF model link
 
+*bridge-skills-adding-model-support-SKILL-step-1-get-the-hf-model-link-2*
+
 Ask the user for the HuggingFace model link (e.g.
 `https://huggingface.co/Qwen/Qwen3.5-VL-27B`).
 
@@ -58,6 +60,8 @@ file directly.
 
 *bridge-skills-adding-model-support-SKILL-step-2-fetch-and-analyze-config-json*
 Step 2 --- Fetch and analyze config.json
+
+*bridge-skills-adding-model-support-SKILL-step-2-fetch-and-analyze-configjson*
 
 Read the model's `config.json` from HuggingFace (or from the
 user-provided file). Key fields to extract:
@@ -83,6 +87,8 @@ artifacts or authorized locations.
 *bridge-skills-adding-model-support-SKILL-step-3-identify-supported-modalities*
 Step 3 --- Identify supported modalities
 
+*bridge-skills-adding-model-support-SKILL-step-3-identify-supported-modalities-2*
+
 Inspect the config, HF model, and processor for vision/video and audio
 inputs. Perception configs commonly appear as `vision_config` or
 `audio_config` alongside `text_config`, but names and nesting vary.
@@ -98,6 +104,8 @@ which modality inputs the functional checks must exercise.
 *bridge-skills-adding-model-support-SKILL-step-4-check-for-quantized-weights-fp8-fp4*
 Step 4 --- Check for quantized weights (FP8 / FP4)
 
+*bridge-skills-adding-model-support-SKILL-step-4-check-for-quantized-weights-fp8-fp4-2*
+
 Inspect the HF checkpoint's `model.safetensors` (or
 `model.safetensors.index.json`) for quantized weight dtypes such as
 `float8_e4m3fn` (FP8) or `uint8`/`uint4` with accompanying `*_scale_inv`
@@ -109,29 +117,33 @@ or `*_scale` tensors. Common signs:
   keys
 - The model card mentions FP8/FP4/INT4 weights
 
-Why this matters: The bridge's `import_ckpt` path does not automatically
-dequantize --- it loads raw quantized values as-is. This produces a
-silently broken model (random-level loss, huge grad norms) instead of
-raising an error.
+Why this matters: Apart from fine-grained FP8 (below), the bridge's
+`import_ckpt` path does not automatically dequantize --- it loads raw
+quantized values as-is. This produces a silently broken model
+(random-level loss, huge grad norms) instead of raising an error.
 
-Fix: Dequantize before or during conversion. The current in-repo pattern
-is to use a bridge hook plus the shared helpers in
-`src/megatron/bridge/models/conversion/quantization_utils.py`. Existing
-examples include
-`src/megatron/bridge/models/ministral3/ministral3_bridge.py`,
-`src/megatron/bridge/models/deepseek/deepseek_v3_bridge.py`, and
-`src/megatron/bridge/models/minimax_m2/minimax_m2_bridge.py`.
+Fine-grained FP8 needs no bridge code. Checkpoints with
+`quant_method: "fp8"` store FP8 weights with a `<name>_scale_inv`
+block-scale companion, as DeepSeek-V3 does. The base `_load_hf_weights`
+dequantizes them with the checkpoint's
+`quantization_config.weight_block_size`. Do not dequantize them in
+`maybe_modify_loaded_hf_weight()`: that hook runs first, so a fixed
+128x128 block there ignores a different declared block size.
 
-Override `maybe_modify_loaded_hf_weight()` in the bridge class to
-dequantize on the fly during import:
+Other formats: Dequantize before or during conversion. The current
+in-repo pattern is to use a bridge hook plus the shared helpers in
+`src/megatron/bridge/models/conversion/quantization_utils.py`. For
+example, `src/megatron/bridge/models/gpt_oss/gpt_oss_bridge.py`
+dequantizes its MXFP4 experts, stored as `<name>_blocks` and
+`<name>_scales`, on the fly during import:
 
 >python
     def maybe_modify_loaded_hf_weight(self, hf_param, hf_state_dict):
-        weight = hf_state_dict[hf_param]
-        scale_key = hf_param + "_scale_inv"
-        if weight.dtype == torch.float8_e4m3fn and scale_key in hf_state_dict:
-            return weight.to(torch.bfloat16) * hf_state_dict[scale_key].to(torch.bfloat16)
-        return weight
+        if isinstance(hf_param, str) and hf_param not in hf_state_dict:
+            return quantization_utils.dequantize_mxfp4(
+                hf_state_dict[hf_param + "_blocks"], hf_state_dict[hf_param + "_scales"]
+            )
+        return super().maybe_modify_loaded_hf_weight(hf_param, hf_state_dict)
 <
 
 Always add a sanity check in the verification workflow (e.g., print
@@ -146,13 +158,13 @@ PHASE 2: BRIDGE SUPPORT
 
 File structure       *bridge-skills-adding-model-support-SKILL-file-structure*
 
-LLM --- Reference: Qwen2
-(`src/megatron/bridge/models/qwen/qwen2_bridge.py`)
+LLM --- Reference: Qwen3
+(`src/megatron/bridge/models/qwen/qwen3_bridge.py`)
 
 >text
     src/megatron/bridge/models/<model>/
     ├── __init__.py
-    ├── <model>_bridge.py      # Config + weight mappings (no provider file needed)
+    ├── <model>_bridge.py      # Config + weight mappings (no provider or config file needed)
     └── modeling_<model>/      # (optional) Custom nn.Module implementations if needed
         └── ...
 <
@@ -196,29 +208,40 @@ Implementation order
 
 LLM:
 
-1. Bridge only --- Register bridge, implement `provider_bridge()` and
-   `mapping_registry()`. The bridge calls `super().provider_bridge()` to
-   get a `GPTModelProvider` from `CONFIG_MAPPING`, then sets
-   model-specific attributes on it. Do not create a provider file ---
-   the stock provider returned by `super().provider_bridge()` is usually
-   sufficient for LLMs (e.g., `GPTModelProvider`, or another base
-   provider selected via `PROVIDER_CLASS`). Do not add size-specific
-   provider classes whose names combine `ModelProvider` with a
-   model-size suffix. Examples of forbidden suffixes include `7B`,
-   `200M`, and `A3B`. Model size and architecture fields should come
-   from the Hugging Face config through `AutoBridge` /
-   `MegatronModelBridge` config mapping. If a recipe needs a fixed
-   architecture, configure the base provider inside the recipe function
-   instead of exporting a provider subclass.
+1. Bridge only --- Register bridge, implement
+   `hf_config_to_model_config_kwargs()` and `mapping_registry()`. The
+   bridge calls `super().hf_config_to_model_config_kwargs(hf_config)` to
+   get the fields derived from `CONFIG_MAPPING`, then `update()`s the
+   model-specific fields. `AutoBridge.get_model_config()` turns these
+   kwargs into a builder-backed `ModelConfig` (`BridgeGPTModelConfig` by
+   default) that Megatron Core's `ModelBuilder` constructs. Set
+   `USE_MODEL_CONFIG_FOR_CONVERSION = True` so checkpoint conversion
+   builds the model through the same config, and have
+   `hf_config_to_provider_kwargs()` return the same kwargs so the
+   deprecated provider API stays consistent. Do not override
+   `provider_bridge()` or create a provider or config file ---
+   `BridgeGPTModelConfig` is usually sufficient for LLMs. Do not add
+   size-specific provider or config classes whose names combine
+   `ModelProvider` or `ModelConfig` with a model-size suffix. Examples
+   of forbidden suffixes include `7B`, `200M`, and `A3B`. Model size and
+   architecture fields should come from the Hugging Face config through
+   `AutoBridge` / `MegatronModelBridge` config mapping. If a recipe
+   needs a fixed architecture, build the config from a Hugging Face
+   config inside the recipe function
+   (`AutoBridge.from_hf_config(hf_config).get_model_config()`) instead
+   of exporting a subclass.
 
 VLM:
 
 1. Bridge --- Register bridge, implement config and weight mappings.
-2. Provider (when needed) --- Only VLMs that require a custom
-   `provide()` to instantiate a combined vision+language model need a
-   provider subclass. The bridge manually calls
-   `hf_config_to_provider_kwargs(text_config)` and instantiates the
-   custom provider.
+2. Model config and builder --- A combined vision+language model cannot
+   be represented by `BridgeGPTModelConfig`. Define a `ModelConfig`
+   subclass and a `ModelBuilder` in the family directory, select the
+   config with `MODEL_CONFIG_CLASS`, and override
+   `hf_config_to_model_config()`. Reference: Muse Glimmer
+   (`src/megatron/bridge/models/muse_glimmer/`). Older VLMs use a
+   provider subclass with a custom `provide()` instead; see
+   @skills/adding-model-support/vlm-patterns.md.
 3. Model class --- Combine vision encoder + language decoder.
 
 For detailed patterns, see:
@@ -229,11 +252,13 @@ For detailed patterns, see:
 *bridge-skills-adding-model-support-SKILL-critical-tie-word-embeddings-for-vlms*
 Critical: `tie_word_embeddings` for VLMs
 
+*bridge-skills-adding-model-support-SKILL-critical-tie_word_embeddings-for-vlms*
+
 For VLMs, `tie_word_embeddings` lives on the top-level HF config, NOT on
 `text_config`. Always read from the parent config:
 
 >python
-    provider.share_embeddings_and_output_weights = getattr(hf_config, "tie_word_embeddings", False)
+    share_embeddings_and_output_weights = getattr(hf_config, "tie_word_embeddings", False)
 <
 
 *bridge-skills-adding-model-support-SKILL-critical-config-field-location-for-vlms*
@@ -356,15 +381,22 @@ Hook                                When to use
 ----------------------------------  ------------------------------------------
 mapping_registry()                  Define all weight name mappings (abstract,
                                     always overridden)
-provider_bridge()                   Configure the provider with model-specific
-                                    flags (call super() then setattr)
+hf_config_to_model_config_kwargs()  Add model-specific config fields (call
+                                    super(), then update())
+hf_config_to_provider_kwargs()      Return
+                                    self.hf_config_to_model_config_kwargs(hf_
+                                    config)
+                                    so the deprecated provider path matches
+hf_config_to_model_config()         Build a custom MODEL_CONFIG_CLASS that
+                                    flat kwargs cannot express (Muse Glimmer)
 maybe_modify_loaded_hf_weight()     Dequantize, rename, or reshape HF weights
                                     before conversion
 maybe_modify_converted_hf_weight()  Synthesize extra HF keys on export (e.g.
                                     inv_freq)
-megatron_to_hf_config()             Build HF config.json for export
-    hf_config_to_provider_kwargs()      Override CONFIG_MAPPING behavior for
-                                    specific fields
+megatron_to_hf_config()             Build HF config.json for export; receives
+                                    the model config
+provider_bridge()                   Legacy provider path; do not override in
+                                    new or migrated bridges
 
 Accessing HF config in `mapping_registry()`: The bridge instance has
 `self.hf_config` available during conversion --- it is set automatically
@@ -382,27 +414,44 @@ MTP layer count, number of experts):
 Do not override `build_conversion_tasks()` to stash `self._hf_config`
 --- that pattern is deprecated.
 
-*bridge-skills-adding-model-support-SKILL-strategy-3-custom-provider-subclass-vlms-only*
-Strategy 3: Custom provider subclass (VLMs only)
+*bridge-skills-adding-model-support-SKILL-strategy-3-custom-model-config-and-builder*
+Strategy 3: Custom model config and builder
 
-Most models do not need a provider file --- the stock provider (e.g.,
-`GPTModelProvider`, or another base selected via `PROVIDER_CLASS`) is
-usually sufficient for LLMs. Only create a provider subclass when a VLM
-needs custom `provide()` logic to instantiate a combined vision+language
-model:
+Most models do not need a config file --- `BridgeGPTModelConfig` with
+its nested Bridge `TransformerConfig` is usually sufficient for LLMs.
+Create a `ModelConfig` subclass and a `ModelBuilder` only when the model
+needs fields or construction logic that the GPT config and builder
+cannot express, such as a combined vision+language model or extra
+decoder fields:
 
 >python
-    # src/megatron/bridge/models/<model>/<model>_provider.py
-    class MyVLModelProvider(GPTModelProvider):
-        image_token_id: int = 0
+    # src/megatron/bridge/models/<model>/<model>_config.py
+    @dataclass
+    class MyTransformerConfig(TransformerConfig):  # Bridge TransformerConfig
+        my_decoder_field: float = 1.0
 
-        def provide(self, ...):
-            # Custom model construction combining vision encoder + language decoder
-            ...
+
+    @dataclass(kw_only=True)
+    class MyModelConfig(BridgeHybridModelConfig):  # or BridgeGPTModelConfig
+        builder: ClassVar[str] = "megatron.bridge.models.<model>.MyModelBuilder"
+        transformer_config_class: ClassVar[type[TransformerConfig]] = MyTransformerConfig
+        image_token_id: int = 0
 <
 
-The bridge then references it via `PROVIDER_CLASS = MyVLModelProvider`
-or instantiates it directly in `provider_bridge()`.
+`BridgeHybridModelConfig` and `BridgeGPTModelConfig` provide strict
+overrides and serialization, so the subclass declares only its own
+fields. A model with Multi-Latent Attention subclasses
+`BridgeGPTMLAModelConfig` or `BridgeHybridMLAModelConfig` instead (see
+@skills/adding-model-support/llm-patterns.md). The builder subclasses
+Megatron Core's `GPTModelBuilder` or `HybridModelBuilder` and overrides
+`build_model()`. The bridge sets `MODEL_CONFIG_CLASS = MyModelConfig`
+and `USE_MODEL_CONFIG_FOR_CONVERSION = True`, and overrides
+`hf_config_to_model_config()` and `megatron_to_hf_config()`. Follow Muse
+Glimmer (`src/megatron/bridge/models/muse_glimmer/`).
+
+Provider subclasses with a custom `provide()`
+(`PROVIDER_CLASS = MyVLModelProvider`) are the legacy equivalent; extend
+them only in families that have not migrated yet.
 
 *bridge-skills-adding-model-support-SKILL-when-shared-file-changes-are-justified*
 When shared file changes ARE justified
@@ -414,55 +463,51 @@ reusable by 2+ model families. Examples of justified shared changes:
   DeepSeek, OLMoE, etc.
 - `RMSNorm2ZeroCenteredRMSNormMapping` --- used by Gemma, Nemotron, etc.
 - New `CONFIG_MAPPING` entries --- when a standard HF config key maps to
-  a standard provider attribute
+  a standard Megatron config field
 
 If you're tempted to add a model-specific `if model_type == "..."`
 branch in shared code, or pattern-matching on specific weight names in
 shared conversion logic, that's a signal to use a local subclass or hook
 override instead.
 
-*bridge-skills-adding-model-support-SKILL-update-flops-calculator-for-new-architectural-blocks*
-Update FLOPs calculator for new architectural blocks
+       *bridge-skills-adding-model-support-SKILL-model-owned-flops-accounting*
+Model-owned FLOPs accounting
 
-If the model introduces a new computational block that differs from
-standard attention or MLP (e.g., Gated DeltaNet / GDN linear attention,
-Multi-Token Prediction / MTP heads, Mamba SSM layers), update the FLOPs
-calculator in `src/megatron/bridge/training/utils/flop_utils.py` so that
-training throughput metrics (TFLOPs/GPU) are accurate.
+Always provide an `estimate_flops` function for new models, including
+custom blocks and multimodal wrappers. Follow Core's model-owned
+estimators (for example `SelfAttention`, `GatedDeltaNet`, and
+`MoELayer`): keep architecture formulas beside the model and compose
+reusable block estimates. Do not add model-family conditionals to
+`training/utils/flop_utils.py`.
 
-When to update: Any time the new block has different FLOPs-per-token
-than standard self-attention or standard MLP. Common cases:
+Implement the Core hook as a pure classmethod:
+`estimate_flops(config, *, total_real_tokens_in_batch, seqlen_squared_sum_in_batch)`.
+It returns forward FLOPs without constructing modules, mutating configs,
+or running collectives. Reuse Core estimates for standard blocks; count
+custom blocks locally. Apply backward multipliers outside these block
+hooks and keep detached indexer work separate.
 
-- Linear attention variants (GDN, RetNet, RWKV) --- replace the `O(s²)`
-  attention term with the block's actual operation count
-- MTP / speculative decoding heads --- add FLOPs for the extra
-  projection and norm layers
-- SSM layers (Mamba) --- different recurrence FLOPs than attention
-- Novel MoE routing --- may change the effective expert count
+Expose the composed estimator through the model config so Bridge's
+shared training accounting can call it without allocating weights. The
+language estimator takes `batch_size`, runtime `seqlen_sum` and
+`seqlen_squared_sum`; a VLM additionally exposes `estimate_vision_flops`
+with additive per-image patch and merged-token statistics. The full
+model's `estimate_flops` composes its language and modality components.
+Ensure the training logger actually dispatches to these functions.
 
-How to update:
+Count logical global work, not replicated TP/EP execution or GPU
+utilization. State the forward/backward multiplier and count detached or
+frozen operations according to the gradient work actually performed.
+Keep sequence-quadratic work based on summed squared lengths, and vision
+work based on individual images, not the square of all concatenated
+patches. Document approximations and omitted operations, especially
+sparse attention and selection. Never revise historical TFLOP/s
+measurements to imply that a new estimator was used in an earlier run.
 
-1. Read the existing `transformer_flops()` function in `flop_utils.py`
-   to understand the structure.
-2. Add a conditional block gated on a config attribute (e.g.,
-   `experimental_attention_variant`, `mtp_num_layers`). Follow the
-   existing MoE pattern for config validation --- raise on invalid
-   types, assert list lengths, and use direct attribute access instead
-   of `getattr` with fallback defaults so that misconfigurations fail
-   explicitly.
-3. Compute the per-layer FLOPs for the new block and blend it with the
-   standard attention term based on the layer pattern.
-4. Add unit tests in
-   `tests/unit_tests/training/utils/test_flop_utils.py` that verify:
-
-   - New-block FLOPs differ from pure-attention baseline
-   - Exact formula matches hand-computed expected values
-   - Varying the block ratio (e.g., `linear_attention_freq`) changes
-     FLOPs
-
-Reference PR: #2925 --- GDN FLOPs calculator
-https://github.com/NVIDIA-NeMo/Megatron-Bridge/pull/2925 adds GDN
-support with both the calculator code and comprehensive tests.
+Keep a few hand-computed tests covering the nonstandard blocks, forward
+versus training work, runtime sequence/vision statistics, and the logger
+dispatch. Avoid tests that simply duplicate the estimator's
+implementation.
 
              *bridge-skills-adding-model-support-SKILL-phase-3-recipe-support*
 PHASE 3: RECIPE SUPPORT
@@ -483,10 +528,13 @@ For detailed recipe patterns, see
 @skills/adding-model-support/recipe-patterns.md.
 
 Recipes are the right API surface for model-size presets. Do not create
-or export size-specific provider subclasses for recipes; either call
-`AutoBridge.from_hf_pretrained(...).to_megatron_provider(load_weights=False)`
-to derive the provider from HF config, or instantiate the base provider
-class with explicit architecture fields inside the recipe function.
+or export size-specific provider or config subclasses for recipes; call
+`AutoBridge.from_hf_pretrained(...).get_model_config()` to derive the
+model config from the HF checkpoint, or
+`AutoBridge.from_hf_config(hf_config).get_model_config()` with an
+explicit HF config inside the recipe function. Families that still use
+the provider path call `.to_megatron_provider(load_weights=False)`
+instead.
 
 Export checklist   *bridge-skills-adding-model-support-SKILL-export-checklist*
 
@@ -504,8 +552,8 @@ Unit tests (no GPU)
 >text
     tests/unit_tests/models/<model>/
     ├── __init__.py
-    ├── test_<model>_bridge.py    # Mock HF config → verify provider mapping
-    └── test_<model>_provider.py  # (optional) Only if custom provider subclass exists
+    ├── test_<model>_bridge.py    # HF config → verify model config mapping
+    └── test_<model>_config.py    # (optional) Only if a custom config or builder exists
 <
 
                *bridge-skills-adding-model-support-SKILL-functional-tests-gpu*
@@ -598,16 +646,16 @@ Discrepancy investigation
               *bridge-skills-adding-model-support-SKILL-smoke-test-single-gpu*
 1. Smoke test (single GPU)
 
+*bridge-skills-adding-model-support-SKILL-1-smoke-test-single-gpu*
+
 >bash
     uv run python -c "
     from megatron.bridge import AutoBridge
     bridge = AutoBridge.from_hf_pretrained('<org>/<model>')
-    provider = bridge.to_megatron_provider()
-    provider.tensor_model_parallel_size = 1
-    provider.pipeline_model_parallel_size = 1
-    provider.finalize()
-    model = provider.provide_distributed_model(wrap_with_ddp=False)
-    bridge.load_hf_weights(model)
+    model_config = bridge.get_model_config()
+    model_config.tensor_model_parallel_size = 1
+    model_config.pipeline_model_parallel_size = 1
+    model = bridge.get_model(model_config, wrap_with_ddp=False)  # loads the HF weights
     for i, (name, tensor) in enumerate(bridge.export_hf_weights(model, cpu=True)):
         print(name, tuple(tensor.shape))
         if i > 10: break
@@ -616,6 +664,8 @@ Discrepancy investigation
 
      *bridge-skills-adding-model-support-SKILL-conversion-roundtrip-multi-gpu*
 2. Conversion roundtrip (multi-GPU)
+
+*bridge-skills-adding-model-support-SKILL-2-conversion-roundtrip-multi-gpu*
 
 >bash
     ./scripts/conversion/convert.sh import \
@@ -630,6 +680,8 @@ Discrepancy investigation
 <
 
 3. Generation test  *bridge-skills-adding-model-support-SKILL-generation-test*
+
+*bridge-skills-adding-model-support-SKILL-3-generation-test*
 
 For LLMs:
 
@@ -648,6 +700,8 @@ For VLMs:
 <
 
 4. Run tests              *bridge-skills-adding-model-support-SKILL-run-tests*
+
+*bridge-skills-adding-model-support-SKILL-4-run-tests*
 
 >bash
     uv run python -m pytest tests/unit_tests/models/<model>/ -v
@@ -677,117 +731,233 @@ LLM Bridge Patterns          *bridge-skills-adding-model-support-llm-patterns*
 
 Reference implementations:
 
-- Simple dense: Qwen2
-  (`src/megatron/bridge/models/qwen/qwen2_bridge.py`)
-- MoE: GLM-4.5 (`src/megatron/bridge/models/glm/glm45_bridge.py`)
+- Dense, builder-backed config and conversion: Qwen3
+  (`src/megatron/bridge/models/qwen/qwen3_bridge.py`)
+- Custom model config and builder: Muse Glimmer
+  (`src/megatron/bridge/models/muse_glimmer/`)
+- MoE weight mappings: GLM-4.5
+  (`src/megatron/bridge/models/glm/glm45_bridge.py`)
 - MoE with custom layer spec: OLMoE
   (`src/megatron/bridge/models/olmoe/olmoe_bridge.py`)
-- Advanced (YARN, MoE, provider re-wrap): GPT-OSS
-  (`src/megatron/bridge/models/gpt_oss/`)
 
-            *bridge-skills-adding-model-support-llm-patterns-provider-pattern*
-PROVIDER PATTERN
+GLM-4.5 and OLMoE still configure the model through the legacy
+`provider_bridge()`; use them for weight mappings and layer specs, and
+use Qwen3 for the config pattern.
 
-Most bridges do not need a custom provider subclass. The base
-`provider_bridge()` uses `CONFIG_MAPPING` to auto-create a
-`GPTModelProvider` from HF config. The bridge then sets model-specific
-attributes directly on the returned provider instance.
+        *bridge-skills-adding-model-support-llm-patterns-model-config-pattern*
+MODEL CONFIG PATTERN
 
->python
-    def provider_bridge(self, hf_pretrained: PreTrainedCausalLM) -> GPTModelProvider:
-        provider = super().provider_bridge(hf_pretrained)
-
-        provider.normalization = "RMSNorm"
-        provider.gated_linear_unit = True
-        provider.position_embedding_type = "rope"
-        provider.add_bias_linear = False
-        provider.hidden_dropout = 0.0
-        provider.autocast_dtype = torch.bfloat16
-
-        # MoE settings (if applicable)
-        provider.moe_grouped_gemm = True
-        provider.moe_token_dispatcher_type = "alltoall"
-
-        return provider
-<
-
-*bridge-skills-adding-model-support-llm-patterns-when-you-do-need-a-provider-subclass*
-When you DO need a provider subclass
-
-Create a `GPTModelProvider` subclass only when:
-
-1. Extra dataclass fields --- The provider has fields not on
-   `GPTModelProvider` (e.g., YARN RoPE params, custom MoE fields) that
-   need to serialize into `run_config.yaml`.
-2. Custom `provide()` logic --- The model needs special instantiation
-   (e.g., TE version checks, sink attention, custom layer specs that
-   require runtime logic).
+Most bridges do not need a custom config class. The base
+`hf_config_to_model_config_kwargs()` uses `CONFIG_MAPPING` to derive
+flat Megatron config fields from the HF config. The bridge adds its
+model-specific fields to those kwargs, and
+`AutoBridge.get_model_config()` partitions them into a
+`BridgeGPTModelConfig` and its nested Bridge `TransformerConfig`.
 
 >python
-    @dataclass
-    class MyModelProvider(GPTModelProvider):
-        yarn_rotary_scaling_factor: Optional[float] = None
-        yarn_original_max_position_embeddings: Optional[int] = None
+    USE_MODEL_CONFIG_FOR_CONVERSION = True
 
-        def provide(self, pre_process=None, post_process=None, vp_stage=None):
-            # Custom logic only if needed
-            return super().provide(pre_process, post_process, vp_stage)
+    def hf_config_to_model_config_kwargs(self, hf_config: PretrainedConfig) -> dict[str, Any]:
+        config_kwargs = super().hf_config_to_model_config_kwargs(hf_config)
+        config_kwargs.update(
+            normalization="RMSNorm",
+            gated_linear_unit=True,
+            add_bias_linear=False,
+            hidden_dropout=0.0,
+            autocast_dtype=torch.bfloat16,
+            masked_softmax_fusion=True,
+            rope_scaling=False,
+            rope_scaling_factor=1.0,
+            # MoE settings (if applicable)
+            moe_grouped_gemm=True,
+            moe_token_dispatcher_type="alltoall",
+        )
+        # The shared mapping already selects "yarn" for YaRN-scaled checkpoints.
+        config_kwargs.setdefault("position_embedding_type", "rope")
+        return config_kwargs
+
+    def hf_config_to_provider_kwargs(self, hf_config: PretrainedConfig) -> dict[str, Any]:
+        """Adapt the canonical builder mapping to the deprecated provider path."""
+        return self.hf_config_to_model_config_kwargs(hf_config)
 <
 
-If the bridge uses a custom provider, re-wrap the base provider in
-`provider_bridge()`:
+Every key must be a declared field of the model config or its nested
+transformer config. Unknown keys raise `ValueError`, and assigning an
+undeclared attribute on the config raises `AttributeError`. Do not store
+extra values for export on the config; derive them in
+`megatron_to_hf_config()` or declare them in a custom config class.
+
+*bridge-skills-adding-model-support-llm-patterns-defaults-that-differ-from-the-legacy-provider*
+Defaults that differ from the legacy provider
+
+The builder config starts from Megatron Core defaults, not
+`GPTModelProvider` defaults. Set these explicitly when the model needs
+the provider-era value:
+
+Field                    Builder config default  Legacy provider value
+-----------------------  ----------------------  -----------------------------
+position_embedding_type  "learned_absolute"      "rope" (set by the base
+                                                 provider_bridge())
+masked_softmax_fusion    False                   True
+rope_scaling_factor      8.0                     1.0
+
+Use `setdefault` for `position_embedding_type` so YaRN checkpoints keep
+the `"yarn"` value set by the base mapping.
+
+Layer specs      *bridge-skills-adding-model-support-llm-patterns-layer-specs*
+
+- Leave `transformer_layer_spec` unset for standard GPT layers. The
+  builder selects Megatron Core's default spec, which is
+  `get_gpt_decoder_block_spec` for MoE models and honors
+  `moe_layer_freq` for dense-first layouts.
+- Pass a custom spec as `transformer_layer_spec=<callable>` in the
+  kwargs. The builder calls it with the builder config, so the callable
+  must read only fields that config declares. If the same callable also
+  serves the legacy provider, branch on
+  `isinstance(config, GPTModelProvider)` before calling provider-only
+  helpers such as `default_layer_spec`.
+- Custom decoder layers read their per-layer fields from the nested
+  transformer config, so declare those fields on a `TransformerConfig`
+  subclass named by the model config's `transformer_config_class`. A
+  callable that edits a copy of the config must copy
+  `config.transformer`: a shallow copy of the builder config shares it.
+- With MTP, the GPT builder passes the block spec's `layer_specs[-1]` to
+  `get_gpt_mtp_block_spec`, which accepts a bare layer spec only when
+  its module is `TransformerLayer` itself. If the MTP layers use a
+  `TransformerLayer` subclass, return a one-layer
+  `TransformerBlockSubmodules` from `layer_specs[-1]` for builder
+  configs, as `build_exaone_moe_layer_spec` and
+  `build_step35_layer_spec` do.
+
+YaRN                    *bridge-skills-adding-model-support-llm-patterns-yarn*
+
+YaRN needs no custom config. The `yarn_*` fields are declared on Bridge
+`TransformerConfig`, and the base mapping sets
+`position_embedding_type="yarn"` and the `yarn_*` fields from a
+`rope_scaling` dict whose type is `"yarn"`. Hugging Face YaRN configs
+often omit `beta_fast`, `beta_slow` and `truncate`; check that the
+mapped config carries Hugging Face's defaults (32, 1 and `True`) for
+them. Megatron Core passes `None` through to its YaRN embedding and
+fails at model construction.
+
+  *bridge-skills-adding-model-support-llm-patterns-multi-latent-attention-mla*
+Multi-Latent Attention (MLA)
+
+A GPT family with Multi-Latent Attention sets
+`MODEL_CONFIG_CLASS = BridgeGPTMLAModelConfig`, the builder counterpart
+of `MLAModelProvider`, or a subclass that names its own
+`MLATransformerConfig` subclass as `transformer_config_class`. Its
+rotary settings behave as described for `BridgeHybridMLAModelConfig`
+below. With an MLA model config, the base mapping maps a YaRN
+`rope_scaling` dict (`"yarn"`, or DeepSeek's `"deepseek_yarn"`) to the
+MLA fields and selects `position_embedding_type="rope"`. MLA providers
+combine an MLA transformer config with `GPTModelProvider`, and the
+dataclass field order gives Megatron Core's defaults precedence over
+`GPTModelProvider`'s, for example `deallocate_pipeline_outputs=False`:
+set the provider's values explicitly. Follow Kimi K3
+(`src/megatron/bridge/models/kimi/kimi_k3_config.py`), whose transformer
+config declares the fields its custom layers read, and Sarvam MLA
+(`src/megatron/bridge/models/sarvam/sarvam_mla_bridge.py`).
+
+        *bridge-skills-adding-model-support-llm-patterns-hybridmodel-families*
+HybridModel families
+
+A `HybridModel` LLM built from a Mamba, attention, MLP and MoE layer
+pattern, such as Nemotron-H, sets
+`MODEL_CONFIG_CLASS = BridgeHybridModelConfig` from
+`megatron.bridge.models.hybrid`, the hybrid counterpart of
+`BridgeGPTModelConfig`. It keeps the `HybridModelProvider` contract:
+`hybrid_layer_pattern` and `mamba_chunk_size` are declared fields, a
+separate `mtp_hybrid_override_pattern` is appended to the pattern once
+per MTP depth in `finalize()`, and stack-spec factories resolve as on
+the provider path. Map the provider's defaults that differ from the
+builder config's (for example `normalization`, `apply_rope_fusion` and
+`attention_backend`) explicitly. Follow Nemotron-H
+(`src/megatron/bridge/models/nemotronh/nemotron_h_bridge.py`).
+
+A HybridModel family with Multi-Latent Attention (MLA) subclasses
+`BridgeHybridMLAModelConfig`, whose nested transformer config is an
+`MLATransformerConfig`. Megatron Core declares `rotary_base` and
+`rotary_percent` on both configs, and MLA attention reads the nested
+values, so only the nested config stores and serializes them. The outer
+names are constructor arguments and views of the nested values; a
+constructor value that conflicts with a nested value raises. With an MLA
+model config, the base mapping maps a YaRN `rope_scaling` dict to the
+MLA fields (`rotary_scaling_factor`, `mscale`, `beta_fast`, ...) and
+selects `position_embedding_type="rope"`. Put checks in the config's
+`validate()`, which must not change the config, and the derived settings
+in `finalize()`, which runs `validate()` first. Follow GLM-5
+(`src/megatron/bridge/models/glm_moe_dsa/glm5_config.py`), whose config
+shares its DSA-aware checks and updates with the provider and whose
+builder resolves a custom stack spec, and DeepSeek-V4
+(`src/megatron/bridge/models/deepseek/deepseek_v4_config.py`), which
+adds a transformer field that recipes set.
+
+*bridge-skills-adding-model-support-llm-patterns-when-you-need-a-custom-config-class*
+When you need a custom config class
+
+Create a `ModelConfig` subclass and a `ModelBuilder` only when:
+
+1. Extra config fields --- The model needs fields that neither
+   `BridgeGPTModelConfig` nor Bridge `TransformerConfig` declares, for
+   example decoder constants or modality token IDs.
+2. Custom construction --- The model needs a different builder, such as
+   a HybridModel layer pattern or a combined vision+language model.
+
+Follow Muse Glimmer: `muse_glimmer_config.py` declares the config
+classes, `muse_glimmer_builder.py` subclasses `HybridModelBuilder`, and
+the bridge sets `MODEL_CONFIG_CLASS` and overrides
+`hf_config_to_model_config()` and `megatron_to_hf_config()`.
+
+*bridge-skills-adding-model-support-llm-patterns-no-size-specific-provider-or-config-classes*
+No Size-Specific Provider or Config Classes
+
+Do not create provider or config subclasses whose names combine
+`ModelProvider` or `ModelConfig` with a model-size suffix. Examples of
+forbidden suffixes include `7B`, `200M`, and `A3B`. The bridge should
+derive architecture fields from the Hugging Face config via `AutoBridge`
+/ `MegatronModelBridge` config mapping.
+
+For recipe presets, keep the size in the recipe function name and derive
+the config from the HF checkpoint:
 
 >python
-    def provider_bridge(self, hf_pretrained) -> MyModelProvider:
-        provider = super().provider_bridge(hf_pretrained)
-        provider = MyModelProvider(**{f.name: getattr(provider, f.name) for f in fields(provider)})
-        provider.yarn_rotary_scaling_factor = ...
-        return provider
+    cfg.model = AutoBridge.from_hf_pretrained("org/my-model-7b").get_model_config()
 <
 
-*bridge-skills-adding-model-support-llm-patterns-no-size-specific-provider-classes*
-No Size-Specific Provider Classes
-
-Do not create provider subclasses whose names combine `ModelProvider`
-with a model-size suffix. Examples of forbidden suffixes include `7B`,
-`200M`, and `A3B`. The bridge should derive architecture fields from the
-Hugging Face config via `AutoBridge` / `MegatronModelBridge` config
-mapping.
-
-For recipe presets, keep the size in the recipe function name and
-configure a base provider inside the function:
+When the recipe needs an architecture without a published checkpoint,
+build it from an explicit HF config inside the function:
 
 >python
     def my_model_7b_pretrain_config() -> ConfigContainer:
         cfg = _pretrain_common()
-        cfg.model = MyModelProvider(
-            num_layers=32,
+        hf_config = AutoConfig.for_model(
+            "my_model",
+            num_hidden_layers=32,
             hidden_size=4096,
             num_attention_heads=32,
-            num_query_groups=8,
-            ffn_hidden_size=14336,
+            num_key_value_heads=8,
+            intermediate_size=14336,
             vocab_size=128256,
         )
+        cfg.model = AutoBridge.from_hf_config(hf_config).get_model_config()
         return cfg
-<
-
-When the recipe targets an existing HF checkpoint, prefer deriving the
-provider from HF config:
-
->python
-    cfg.model = AutoBridge.from_hf_pretrained("org/my-model-7b").to_megatron_provider(load_weights=False)
 <
 
               *bridge-skills-adding-model-support-llm-patterns-bridge-pattern*
 BRIDGE PATTERN
 
 >python
+    from typing import Any
+
+    import torch
     from megatron.core.models.gpt.gpt_model import GPTModel
-    from megatron.bridge.models.conversion.model_bridge import MegatronModelBridge
+    from transformers import PretrainedConfig
+
     from megatron.bridge.models.conversion.mapping_registry import MegatronMappingRegistry
-    from megatron.bridge.models.conversion.param_mapping import AutoMapping, QKVMapping, GatedMLPMapping
-    from megatron.bridge.models.gpt_provider import GPTModelProvider
-    from megatron.bridge.models.hf_pretrained.causal_lm import PreTrainedCausalLM
+    from megatron.bridge.models.conversion.model_bridge import MegatronModelBridge
+    from megatron.bridge.models.conversion.param_mapping import AutoMapping, GatedMLPMapping, QKVMapping
+
 
     @MegatronModelBridge.register_bridge(
         source=MyModelForCausalLM,    # HF class (or string "MyModelForCausalLM")
@@ -795,18 +965,25 @@ BRIDGE PATTERN
         model_type="my_model",         # HF model_type
     )
     class MyModelBridge(MegatronModelBridge):
+        USE_MODEL_CONFIG_FOR_CONVERSION = True
 
-        def provider_bridge(self, hf_pretrained: PreTrainedCausalLM) -> GPTModelProvider:
-            provider = super().provider_bridge(hf_pretrained)
+        def hf_config_to_model_config_kwargs(self, hf_config: PretrainedConfig) -> dict[str, Any]:
+            config_kwargs = super().hf_config_to_model_config_kwargs(hf_config)
+            config_kwargs.update(
+                normalization="RMSNorm",
+                gated_linear_unit=True,
+                add_bias_linear=False,
+                hidden_dropout=0.0,
+                autocast_dtype=torch.bfloat16,
+                masked_softmax_fusion=True,
+                rope_scaling=False,
+                rope_scaling_factor=1.0,
+            )
+            config_kwargs.setdefault("position_embedding_type", "rope")
+            return config_kwargs
 
-            provider.normalization = "RMSNorm"
-            provider.gated_linear_unit = True
-            provider.position_embedding_type = "rope"
-            provider.add_bias_linear = False
-            provider.hidden_dropout = 0.0
-            provider.autocast_dtype = torch.bfloat16
-
-            return provider
+        def hf_config_to_provider_kwargs(self, hf_config: PretrainedConfig) -> dict[str, Any]:
+            return self.hf_config_to_model_config_kwargs(hf_config)
 
         def mapping_registry(self) -> MegatronMappingRegistry:
             return MegatronMappingRegistry(
@@ -862,8 +1039,11 @@ BRIDGE PATTERN
          *bridge-skills-adding-model-support-llm-patterns-base-config-mapping*
 Base CONFIG_MAPPING
 
+*bridge-skills-adding-model-support-llm-patterns-base-config_mapping*
+
 The base class provides automatic mapping for common fields --- no need
-to duplicate:
+to duplicate. The full list is `MegatronModelBridge.CONFIG_MAPPING`;
+common entries:
 
 >text
     (num_hidden_layers, num_layers), (hidden_size, hidden_size),
@@ -874,6 +1054,9 @@ to duplicate:
     (tie_word_embeddings, share_embeddings_and_output_weights),
     (attention_bias, add_qkv_bias), (mlp_bias, add_bias_linear),
 <
+
+The base mapping also derives `params_dtype`, `bf16`/`fp16`,
+`activation_func`, `make_vocab_size_divisible_by` and the YaRN fields.
 
          *bridge-skills-adding-model-support-llm-patterns-moe-weight-mappings*
 MoE weight mappings
@@ -912,6 +1095,46 @@ layout):
         return converted_weights_dict
 <
 
+*bridge-skills-adding-model-support-llm-patterns-migrating-a-provider-based-bridge*
+MIGRATING A PROVIDER-BASED BRIDGE
+
+Many existing bridges still override `provider_bridge()`. For those
+families `get_model_config()` returns a `BridgeGPTModelConfig` built
+only from `CONFIG_MAPPING`, which silently drops every attribute set in
+`provider_bridge()`. To migrate a family:
+
+1. Move the `provider_bridge()` assignments into
+   `hf_config_to_model_config_kwargs()`, add the
+   |bridge-skills-adding-model-support-llm-patterns-defaults-that-differ-from-the-legacy-provider|,
+   make `hf_config_to_provider_kwargs()` return the same kwargs, and
+   delete the `provider_bridge()` override.
+2. Keep provider-only values, such as a decoder block spec `partial` or
+   provider-only fields, in `hf_config_to_provider_kwargs()` only.
+3. Replace phantom provider attributes, which the strict builder config
+   rejects, with declared fields or values derived in
+   `megatron_to_hf_config()`.
+4. Set `USE_MODEL_CONFIG_FOR_CONVERSION = True`.
+5. Switch the family's recipes from
+   `.to_megatron_provider(load_weights=False)` to `.get_model_config()`,
+   and update recipe-test stubs that fake `AutoBridge`, including tests
+   outside `tests/unit_tests/recipes/<family>/`.
+6. Verify that the provider fields are unchanged from `main`, that
+   `get_model_config()` matches the provider on every shared field, that
+   export reproduces the source HF weights, and that logits are
+   identical before and after, including on a checkpoint imported by
+   `main`.
+
+Bridge's `build_distributed_models()`, which `get_model()`, training and
+checkpoint loading use, keeps router expert biases and the parameters
+listed in `_keep_in_float32_parameter_names` in FP32 through the
+`Float16Module` cast. Also mark those tensors with `mark_keep_in_fp32`
+when the model is built, as MiniMax-M3 does for its router weights and
+vision patch embedding: builder conversion builds without any wrapper,
+so a module cast there with `convert_module_to_dtype_except_fp32_marked`
+(such as a Hugging Face-style vision tower) keeps only marked tensors in
+FP32, and a caller of the builder's own `build_distributed_models()`
+gets Megatron Core's plain wrapper.
+
         *bridge-skills-adding-model-support-llm-patterns-registration-options*
 REGISTRATION OPTIONS
 
@@ -919,11 +1142,14 @@ Parameter   Required  Description
 ----------  --------  --------------------------------------------------------
 source      Yes       HF model class or string class name
 target      Yes       Megatron model class (usually GPTModel)
-provider    No        Provider class (defaults to GPTModelProvider)
+provider    No        Legacy provider class for families that still construct
+                      through provider_bridge() (defaults to GPTModelProvider)
 model_type  No        HF model_type string for export config
 
 If `source` is a string (model not importable), the bridge is matched by
-class name.
+class name. The builder-backed config class is selected by the
+`MODEL_CONFIG_CLASS` class attribute (`BridgeGPTModelConfig` by
+default), not by a registration parameter.
 
 ----------------------------------------------------------------------------
 Recipe Patterns           *bridge-skills-adding-model-support-recipe-patterns*
@@ -934,7 +1160,8 @@ each model variant.
 Reference implementations:
 
 - VLM: `src/megatron/bridge/recipes/qwen_vl/qwen35_vl.py`
-- LLM: `src/megatron/bridge/recipes/gpt_oss/gpt_oss.py`
+- LLM (builder-backed config):
+  `src/megatron/bridge/recipes/qwen/h100/qwen3.py`
 
            *bridge-skills-adding-model-support-recipe-patterns-file-structure*
 FILE STRUCTURE
@@ -957,7 +1184,7 @@ pretrain:
         cfg = _sft_common()  # or _sft_common_vlm() for VLMs
 
         # Model
-        cfg.model = AutoBridge.from_hf_pretrained("<org>/<default-model>").to_megatron_provider(load_weights=False)
+        cfg.model = AutoBridge.from_hf_pretrained("<org>/<default-model>").get_model_config()
 
         # Parallelism
         cfg.model.tensor_model_parallel_size = 4
@@ -985,7 +1212,7 @@ pretrain:
         """PEFT config for <Model> <Size>."""
         cfg = _peft_common()  # or _peft_common_vlm() for VLMs
 
-        cfg.model = AutoBridge.from_hf_pretrained("<org>/<default-model>").to_megatron_provider(load_weights=False)
+        cfg.model = AutoBridge.from_hf_pretrained("<org>/<default-model>").get_model_config()
 
         # PEFT typically uses smaller parallelism
         cfg.model.tensor_model_parallel_size = 1
@@ -1000,6 +1227,12 @@ pretrain:
 
         return cfg
 <
+
+`get_model_config()` returns a builder-backed `ModelConfig`. Flat
+assignments such as `cfg.model.tensor_model_parallel_size` route to the
+nested transformer config, and assigning a field that neither config
+declares raises `AttributeError`. Families that have not migrated to the
+builder path still use `.to_megatron_provider(load_weights=False)`.
 
 Keep each recipe function self-contained: start from the shared
 `_*_common()` base and set every other option inside the function,
@@ -1046,8 +1279,12 @@ Rules:
       *bridge-skills-adding-model-support-recipe-patterns-export-registration*
 EXPORT / REGISTRATION
 
+*bridge-skills-adding-model-support-recipe-patterns-export-registration-2*
+
            *bridge-skills-adding-model-support-recipe-patterns-family-init-py*
 Family `__init__.py`
+
+*bridge-skills-adding-model-support-recipe-patterns-family-__init__py*
 
 >python
     from megatron.bridge.recipes.<family>.<model> import (
@@ -1067,6 +1304,8 @@ Family `__init__.py`
 *bridge-skills-adding-model-support-recipe-patterns-top-level-recipes-init-py*
 Top-level `recipes/__init__.py`
 
+*bridge-skills-adding-model-support-recipe-patterns-top-level-recipes__init__py*
+
 Add a wildcard import:
 
 >python
@@ -1075,6 +1314,8 @@ Add a wildcard import:
 
        *bridge-skills-adding-model-support-recipe-patterns-train-any-basic-py*
 `train_any_basic.py`
+
+*bridge-skills-adding-model-support-recipe-patterns-train_any_basicpy*
 
 Add entry to `config_map` dict, docstring model list, and `--model`
 argparse choices.
@@ -1085,16 +1326,34 @@ RECIPE TEST PATTERNS
          *bridge-skills-adding-model-support-recipe-patterns-unit-test-no-gpu*
 Unit test (no GPU)
 
-Monkeypatch `AutoBridge` to return a mock provider. Verify
-`ConfigContainer` structure:
+Patch the recipe module's `AutoBridge` with a fake bridge that returns a
+real, strict model config built from a tiny HF config, and make the
+legacy provider API fail. Then verify the `ConfigContainer` structure:
 
 >python
+    class _BuilderOnlyBridge:
+        @staticmethod
+        def from_hf_pretrained(hf_path, **kwargs):
+            return _BuilderOnlyBridge()
+
+        def get_model_config(self):
+            return AutoBridge.from_hf_config(_tiny_hf_config()).get_model_config()
+
+        def to_megatron_provider(self, load_weights=False):
+            raise AssertionError("recipes must use get_model_config()")
+
+
     def test_sft_config(monkeypatch):
-        monkeypatch.setattr("megatron.bridge.AutoBridge.from_hf_pretrained", mock_bridge)
+        monkeypatch.setattr(my_model_recipes, "AutoBridge", _BuilderOnlyBridge)
         cfg = model_size_sft_config()
+        assert isinstance(cfg.model, BridgeGPTModelConfig)
         assert cfg.model.tensor_model_parallel_size == 4
         assert cfg.training.global_batch_size == 128
 <
+
+Shared recipe tests in other directories may stub `AutoBridge` too. When
+a family moves to `get_model_config()`, search
+`tests/unit_tests/recipes/` for those stubs and add the method.
 
       *bridge-skills-adding-model-support-recipe-patterns-functional-test-gpu*
 Functional test (GPU)
@@ -1132,59 +1391,80 @@ Location: `tests/unit_tests/models/<model>/`
       *bridge-skills-adding-model-support-tests-and-examples-bridge-unit-test*
 Bridge Unit Test
 
-Mock the HF config and pretrained model, then verify `provider_bridge()`
-and `mapping_registry()`.
+Build a small HF config, then verify `hf_config_to_model_config()` and
+`mapping_registry()`. Use the model's HF config class, or a
+`SimpleNamespace` when the class is not importable. Do not use a
+`Mock()` config: every attribute you do not set is itself a `Mock`, so
+the shared mapping picks up values such as `hidden_act` and the
+conversion fails.
 
 >python
+    from dataclasses import fields
+    from unittest.mock import Mock, patch
+
     import pytest
-    from unittest.mock import Mock
+    import torch.nn.functional as F
+
+    from megatron.bridge.models.gpt.model_config import BridgeGPTModelConfig
     from megatron.bridge.models.hf_pretrained.causal_lm import PreTrainedCausalLM
 
-    def _make_mock_config():
-        """Create a mock HF config with model-specific attributes."""
-        config = Mock()
-        config.num_hidden_layers = 4
-        config.hidden_size = 256
-        config.intermediate_size = 512
-        config.num_attention_heads = 4
-        config.num_key_value_heads = 2
-        config.vocab_size = 32000
-        config.max_position_embeddings = 2048
-        config.rope_theta = 10000.0
-        config.rms_norm_eps = 1e-6
-        config.tie_word_embeddings = False
-        # For VLMs: add text_config and vision_config
-        # config.text_config = _make_text_config()
-        # config.vision_config = _make_vision_config()
-        return config
 
-    def _make_mock_pretrained(config):
-        pretrained = Mock(spec=PreTrainedCausalLM)
-        pretrained.config = config
-        return pretrained
+    def _make_config(**overrides):
+        """Create a small HF config with model-specific attributes."""
+        values = dict(
+            num_hidden_layers=4,
+            hidden_size=256,
+            intermediate_size=512,
+            num_attention_heads=4,
+            num_key_value_heads=2,
+            vocab_size=32000,
+            max_position_embeddings=2048,
+            rope_theta=10000.0,
+            rms_norm_eps=1e-6,
+            tie_word_embeddings=False,
+            torch_dtype="bfloat16",
+        )
+        values.update(overrides)
+        return MyModelConfig(architectures=["MyModelForCausalLM"], **values)
 
-    class TestMyModelBridgeProviderBridge:
-        @pytest.fixture
-        def bridge(self):
-            return MyModelBridge()
 
-        @pytest.fixture
-        def mock_pretrained(self):
-            return _make_mock_pretrained(_make_mock_config())
+    class TestMyModelBridgeModelConfig:
+        def test_provider_bridge_is_inherited_compatibility_only(self):
+            assert "provider_bridge" not in MyModelBridge.__dict__
 
-        def test_provider_type(self, bridge, mock_pretrained):
-            provider = bridge.provider_bridge(mock_pretrained)
-            assert isinstance(provider, GPTModelProvider)  # or custom provider class if one exists
+        def test_conversion_uses_builder_config(self):
+            assert MyModelBridge.USE_MODEL_CONFIG_FOR_CONVERSION is True
 
-        def test_config_mapping(self, bridge, mock_pretrained):
-            provider = bridge.provider_bridge(mock_pretrained)
-            assert provider.num_layers == 4
-            assert provider.hidden_size == 256
-            assert provider.num_attention_heads == 4
+        def test_config_mapping(self):
+            bridge = MyModelBridge()
+            # The builder path must not route through the legacy provider.
+            with (
+                patch.object(bridge, "provider_bridge", side_effect=AssertionError("provider path used")),
+                patch.object(bridge, "hf_config_to_provider_kwargs", side_effect=AssertionError("provider kwargs used")),
+            ):
+                model_config = bridge.hf_config_to_model_config(_make_config())
 
-        def test_tie_word_embeddings(self, bridge, mock_pretrained):
-            provider = bridge.provider_bridge(mock_pretrained)
-            assert provider.share_embeddings_and_output_weights == False
+            assert isinstance(model_config, BridgeGPTModelConfig)
+            assert model_config.num_layers == 4
+            assert model_config.hidden_size == 256
+            assert model_config.activation_func is F.silu
+            assert model_config.position_embedding_type == "rope"
+            assert model_config.share_embeddings_and_output_weights is False
+
+        def test_model_config_matches_provider(self):
+            config = _make_config()
+            bridge = MyModelBridge()
+            model_config = bridge.hf_config_to_model_config(config)
+            pretrained = Mock(spec=PreTrainedCausalLM)
+            pretrained.config = config
+            with pytest.warns(FutureWarning):
+                provider = bridge.provider_bridge(pretrained)
+
+            model_fields = {f.name for f in fields(model_config)} | {f.name for f in fields(model_config.transformer)}
+            shared = ({f.name for f in fields(provider)} & model_fields) - {"transformer_layer_spec"}
+            for name in sorted(shared):
+                assert getattr(model_config, name) == getattr(provider, name), name
+
 
     class TestMyModelBridgeMappingRegistry:
         @pytest.fixture
@@ -1193,8 +1473,8 @@ and `mapping_registry()`.
 
         def test_has_embedding_mapping(self, bridge):
             registry = bridge.mapping_registry()
-            hf_params = {m.hf_param for m in registry.mappings if hasattr(m, 'hf_param')}
-            assert "model.embed_tokens.weight" in hf_params
+            mapping = registry.megatron_to_hf_lookup("embedding.word_embeddings.weight")
+            assert mapping.hf_param == "model.embed_tokens.weight"
 
         def test_has_output_layer_mapping(self, bridge):
             registry = bridge.mapping_registry()
@@ -1202,12 +1482,23 @@ and `mapping_registry()`.
             assert any("output_layer" in p for p in megatron_params)
 <
 
-*bridge-skills-adding-model-support-tests-and-examples-provider-unit-test-only-if-custom-provider-subclass-exists*
-Provider Unit Test (only if custom provider subclass exists)
+For a VLM, nest `text_config` and `vision_config` in the HF config and
+assert the fields read from the top-level config, such as
+`tie_word_embeddings` and `image_token_id`.
 
-Skip this if the bridge uses `GPTModelProvider` directly (most LLM
-bridges). Only needed for VLM providers or LLM providers with custom
-fields/`provide()` logic.
+*bridge-skills-adding-model-support-tests-and-examples-config-and-builder-unit-test-only-if-a-custom-config-or-builder-exists*
+Config and Builder Unit Test (only if a custom config or builder exists)
+
+Skip this if the bridge uses `BridgeGPTModelConfig` (most LLM bridges).
+For a custom `ModelConfig`, test its defaults, serialization roundtrip,
+and the builder's model construction; see
+`tests/unit_tests/models/muse_glimmer/`.
+
+*bridge-skills-adding-model-support-tests-and-examples-provider-unit-test-legacy-provider-subclasses-only*
+Provider Unit Test (legacy provider subclasses only)
+
+Only needed when changing a family that still has a provider subclass
+with custom fields or `provide()` logic.
 
 >python
     class TestMyModelProvider:
@@ -1354,6 +1645,8 @@ VLMs. This is the acceptance bar for the deliverable.
 *bridge-skills-adding-model-support-tests-and-examples-conversion-example-examples-models-family-model-readme-md*
 Conversion example (`examples/models/<family>/<model>/README.md`)
 
+*bridge-skills-adding-model-support-tests-and-examples-conversion-example-examplesmodelsfamilymodelreadmemd*
+
 Document real-model import and export with the stable conversion CLI.
 Use the GPU backend when the model requires distributed conversion; omit
 the execution and device flags for local CPU conversion. Add a
@@ -1399,6 +1692,8 @@ required model preparation or verification.
 *bridge-skills-adding-model-support-tests-and-examples-inference-example-examples-models-family-model-inference-sh*
 Inference example (`examples/models/<family>/<model>/inference.sh`)
 
+*bridge-skills-adding-model-support-tests-and-examples-inference-example-examplesmodelsfamilymodelinferencesh*
+
 For LLMs:
 
 >bash
@@ -1417,6 +1712,8 @@ For VLMs:
 
 *bridge-skills-adding-model-support-tests-and-examples-vlm-inference-adds-model-class-for-non-default-hf-classes*
 VLM inference adds `--model_class` for non-default HF classes:
+
+*bridge-skills-adding-model-support-tests-and-examples-vlm-inference-adds-model_class-for-non-default-hf-classes*
 
 >bash
     --model_class "MyModelForConditionalGeneration"
@@ -1516,6 +1813,10 @@ VLM Bridge Patterns          *bridge-skills-adding-model-support-vlm-patterns*
 
 Reference implementations:
 
+- Builder-backed config and conversion: Muse Glimmer
+  (`src/megatron/bridge/models/muse_glimmer/`)
+- Builder-backed HybridModel VLM with audio: Nemotron Omni
+  (`src/megatron/bridge/models/nemotron_omni/`)
 - Megatron vision encoder: Qwen3.5-VL
   (`src/megatron/bridge/models/qwen_vl/`)
 - HF vision encoder: Gemma3-VL (`src/megatron/bridge/models/gemma_vl/`)
@@ -1529,11 +1830,69 @@ language builder requested by the task (including HybridModel); the GPT
 provider snippets below illustrate older integration patterns and do not
 require GPTModel.
 
-            *bridge-skills-adding-model-support-vlm-patterns-provider-pattern*
-PROVIDER PATTERN
+*bridge-skills-adding-model-support-vlm-patterns-model-config-and-builder-pattern*
+MODEL CONFIG AND BUILDER PATTERN
 
-Subclass `GPTModelProvider`. VLM providers add vision-specific fields on
-top of standard LLM fields.
+New multimodal bridges describe the model with a builder-backed
+`ModelConfig`, as Muse Glimmer does:
+
+- `<model>_config.py` --- a Bridge `TransformerConfig` subclass for
+  extra decoder fields, and a `ModelConfig` subclass
+  (`ModelConfigOverrideMixin` plus Megatron Core's `GPTModelConfig` or
+  `HybridModelConfig`) that declares the vision config, token IDs and
+  freeze options, and names its builder and `transformer_config_class`.
+- `<model>_builder.py` --- a `GPTModelBuilder` or `HybridModelBuilder`
+  subclass whose `build_model()` combines the vision encoder, projector
+  and language model.
+- `<model>_bridge.py` --- sets `MODEL_CONFIG_CLASS` and
+  `USE_MODEL_CONFIG_FOR_CONVERSION = True`, and overrides
+  `hf_config_to_model_config()` (reading `text_config`, `vision_config`
+  and the top-level fields listed below) and `megatron_to_hf_config()`.
+
+Recipes then use
+`AutoBridge.from_hf_pretrained(...).get_model_config()`.
+
+*bridge-skills-adding-model-support-vlm-patterns-migrating-a-provider-based-vlm*
+Migrating a provider-based VLM
+
+Qwen3.5-VL (`qwen_vl/qwen35_vl_config.py`,
+`qwen_vl/qwen35_vl_builder.py`) moves a VLM whose model class was
+written for a provider onto a builder without changing the model:
+
+- Subclass the language family's builder config, here
+  `BridgeGPTModelConfig`. Keep the vision-language settings on the outer
+  config: the Hugging Face vision config, token IDs, vision geometry,
+  freeze options, and the vision encoder's recompute and CUDA graph
+  settings. On the nested transformer config, declare only the fields
+  that the model and its layers read from the config they are built
+  with.
+- In the bridge, start from the text bridge's language config kwargs,
+  add the vision-language fields, and return the same kwargs from
+  `hf_config_to_provider_kwargs()`. Set every provider default that
+  differs from the text kwargs explicitly, so the deprecated provider
+  path stays unchanged. Qwen3.5's text bridges build a `HybridModel`, so
+  the VL bridge takes `hf_config_to_block_config_kwargs()`, which is
+  still in HF block units; `Qwen35VLHybridLanguageModel` splits each
+  block into its Hybrid positions.
+- Have the builder construct the existing model class, so checkpoint
+  keys and the bridge's registered target stay the same. Pass the outer
+  config to the model for the settings it reads at construction, which a
+  provider carries on the language config
+  (`Qwen3VLModel(model_config=...)`).
+- Subclass bridges that must stay on providers, such as
+  classification-head bridges, opt out with `MODEL_CONFIG_CLASS = None`
+  and `USE_MODEL_CONFIG_FOR_CONVERSION = False`.
+- A builder-built model's `config` is its transformer config, so a step
+  function reads outer fields such as `seq_length` from
+  `state.cfg.model`. `GPTModelConfig.finalize()` also runs checks that a
+  provider's `provide()` override may skip, such as requiring the TE RNG
+  tracker for CUDA graphs and equal virtual pipeline chunks.
+
+     *bridge-skills-adding-model-support-vlm-patterns-provider-pattern-legacy*
+PROVIDER PATTERN (LEGACY)
+
+Existing VLM families subclass `GPTModelProvider`. VLM providers add
+vision-specific fields on top of standard LLM fields.
 
 >python
     @dataclass
@@ -1572,8 +1931,8 @@ top of standard LLM fields.
                 raise ValueError(f"TP ({self.tensor_model_parallel_size}) must be <= num_query_groups ({self.num_query_groups})")
 <
 
-*bridge-skills-adding-model-support-vlm-patterns-key-provider-fields-by-source*
-Key provider fields by source
+ *bridge-skills-adding-model-support-vlm-patterns-key-config-fields-by-source*
+Key config fields by source
 
 Read these from the correct config level:
 
@@ -1590,8 +1949,8 @@ tie_word_embeddings             top-level hf_config  CRITICAL: not text_config
 vision_config                   top-level hf_config  Vision encoder config
 image_token_id, video_token_id  top-level hf_config  Special token IDs
 
-              *bridge-skills-adding-model-support-vlm-patterns-bridge-pattern*
-BRIDGE PATTERN
+*bridge-skills-adding-model-support-vlm-patterns-bridge-pattern-legacy-provider*
+BRIDGE PATTERN (LEGACY PROVIDER)
 
 >python
     @MegatronModelBridge.register_bridge(
@@ -1670,6 +2029,8 @@ formula, and do not add checkpoint parameters to simulate it.
 *bridge-skills-adding-model-support-vlm-patterns-option-a-megatron-vision-encoder-qwen3-5-pattern*
 Option A: Megatron Vision Encoder (Qwen3.5 pattern)
 
+*bridge-skills-adding-model-support-vlm-patterns-option-a-megatron-vision-encoder-qwen35-pattern*
+
 Both vision and language use Megatron modules. Full parallelism support.
 
 >python
@@ -1721,6 +2082,45 @@ Simpler to implement.
                 text_embeds.masked_scatter_(special_image_mask, image_features)
             return self.language_model(decoder_input=text_embeds, ...)
 <
+
+*bridge-skills-adding-model-support-vlm-patterns-building-an-hf-encoder-wrapper-from-a-builder-config*
+Building an HF-encoder wrapper from a builder config
+
+Gemma 4 VL (`gemma_vl/gemma4_vl_config.py`,
+`gemma_vl/gemma4_vl_builder.py`) builds such a wrapper, written for a
+provider, from a builder config:
+
+- A builder-built model's `config` is its transformer config. When the
+  wrapper, or Hugging Face methods bound to it, read vision-language
+  settings from `self.config`, declare those fields on the
+  vision-language transformer config. Keep the rest, such as freeze
+  options, on the outer config.
+- The builder passes the wrapper a language-model factory,
+  `partial(super().build_model, pg_collection)`, in place of
+  `provide_language_model()`, so the encoders and the language model are
+  created in the provider's order. It also passes the process groups,
+  which a provider carries on itself as `_pg_collection`.
+- Checkpoint conversion builds a builder model without the
+  `Float16Module` wrapper, which casts a provider-built model to
+  `params_dtype`. Cast the Hugging Face encoders to `params_dtype` in
+  the wrapper or the builder; `Gemma4VLModel` casts its encoders itself.
+- Hugging Face configs are dataclasses, and Megatron Core's
+  `ModelConfig.as_dict()` reads every field of a nested dataclass.
+  `Gemma4TextConfig` raises on its per-layer attributes, so the Gemma 4
+  VL configs serialize their Hugging Face sub-configs with
+  `_ConfigContainerBase._convert_value_to_dict()`, as provider
+  checkpoints do.
+- A remote-code Hugging Face config sets its settings as attributes that
+  its dataclass does not declare, so the default deserialization drops
+  them. Kimi K2.5 VL (`kimi_vl/kimi_k25_vl_config.py`) restores its
+  vision config with the config class's own `from_dict()`.
+- A wrapper that loads its encoders from the checkpoint's own code, as
+  `KimiK25VLModel` does, needs the checkpoint and the permission to run
+  its code. `get_model_config()` passes the bridge only the Hugging Face
+  config, so the Kimi K2.5 VL bridge records the config's `name_or_path`
+  and the bridge's `trust_remote_code`, which `AutoBridge` sets from its
+  source, as `hf_model_path` and `trust_remote_code` on the model
+  config.
 
 *bridge-skills-adding-model-support-vlm-patterns-weight-mapping-naming-conventions*
 WEIGHT MAPPING NAMING CONVENTIONS
@@ -1887,6 +2287,8 @@ Commit both modified files:
                *bridge-skills-build-and-dependency-SKILL-regenerating-uv-lock*
 Regenerating uv.lock
 
+*bridge-skills-build-and-dependency-SKILL-regenerating-uvlock*
+
 The lockfile is Linux-only (resolves CUDA wheels). Run inside Docker:
 
 >bash
@@ -1993,6 +2395,8 @@ Read first, then follow the steps below:
                 *bridge-skills-bump-dependency-SKILL-step-1-worktree-and-edit*
 STEP 1 --- WORKTREE AND EDIT
 
+*bridge-skills-bump-dependency-SKILL-step-1-worktree-and-edit-2*
+
 Create a worktree off `main` per @CLAUDE.md. Then, before any `uv lock`:
 
 >bash
@@ -2021,6 +2425,8 @@ tip; use a full SHA for reproducibility. TE branches use `release_vX.Y`
           *bridge-skills-bump-dependency-SKILL-step-2-regenerate-the-lockfile*
 STEP 2 --- REGENERATE THE LOCKFILE
 
+*bridge-skills-bump-dependency-SKILL-step-2-regenerate-the-lockfile-2*
+
 Run `uv lock` inside the project container per
 @skills/build-and-dependency/SKILL.md “Regenerating uv.lock”. Then
 confirm only the intended packages moved:
@@ -2038,6 +2444,8 @@ revert them.
                   *bridge-skills-bump-dependency-SKILL-step-3-commit-and-push*
 STEP 3 --- COMMIT AND PUSH
 
+*bridge-skills-bump-dependency-SKILL-step-3-commit-and-push-2*
+
 Sign-off + signed-commit + PR title format per @CONTRIBUTING.md and
 @skills/cicd/SKILL.md “Commit and PR Workflow”. For a bump:
 
@@ -2053,6 +2461,8 @@ on every subsequent SHA in this loop (Step 5).
 
                       *bridge-skills-bump-dependency-SKILL-step-4-open-the-pr*
 STEP 4 --- OPEN THE PR
+
+*bridge-skills-bump-dependency-SKILL-step-4-open-the-pr-2*
 
 Title and labels per @CONTRIBUTING.md. Two bump-specific requirements:
 
@@ -2094,6 +2504,8 @@ To update the PR title or body later, use
       *bridge-skills-bump-dependency-SKILL-step-5-trigger-ci-on-the-exact-sha*
 STEP 5 --- TRIGGER CI ON THE EXACT SHA
 
+*bridge-skills-bump-dependency-SKILL-step-5-trigger-ci-on-the-exact-sha-2*
+
 Trigger mechanics live in @skills/cicd/SKILL.md “How CI Is Triggered”.
 For this loop the rule is simple: on every new SHA you push, post
 `/ok to test $(git rev-parse HEAD)` as a PR comment, even if your
@@ -2102,6 +2514,8 @@ want exercised and re-fires anything that got cancelled or cached.
 
 *bridge-skills-bump-dependency-SKILL-step-6-attach-the-watchdog-always-never-a-cronjob*
 STEP 6 --- ATTACH THE WATCHDOG (ALWAYS; NEVER A CRONJOB)
+
+*bridge-skills-bump-dependency-SKILL-step-6-attach-the-watchdog-always-never-a-cronjob-2*
 
 For a bump PR you want a single live process that emits per-job state
 changes for the CICD NeMo workflow only. Other workflows (docs, wheel,
@@ -2197,6 +2611,8 @@ once the run is green.
     *bridge-skills-bump-dependency-SKILL-why-never-a-cronjob-scheduled-wakeup*
 Why never a cronjob / scheduled wakeup
 
+*bridge-skills-bump-dependency-SKILL-why-never-a-cronjob-scheduled-wakeup-2*
+
 - Cronjobs run blind --- they fire on a clock, not on an event. You'll
   either over-poll (cache miss every wake-up) or miss long stalls.
 - Wakeups can't easily fan out to “tell me whenever a job transitions”
@@ -2206,6 +2622,8 @@ Why never a cronjob / scheduled wakeup
 
    *bridge-skills-bump-dependency-SKILL-step-7-quarantine-on-red-then-iterate*
 STEP 7 --- QUARANTINE ON RED, THEN ITERATE
+
+*bridge-skills-bump-dependency-SKILL-step-7-quarantine-on-red-then-iterate-2*
 
 When a `JOB <name> -> failure` event fires:
 
@@ -2254,6 +2672,8 @@ emits `RUN <id> STARTED` for the new attempt. Loop back to step 1.
                   *bridge-skills-bump-dependency-SKILL-step-8-stop-when-green*
 STEP 8 --- STOP WHEN GREEN
 
+*bridge-skills-bump-dependency-SKILL-step-8-stop-when-green-2*
+
 `RUN <id> COMPLETED conclusion=success` is the exit condition. Then:
 
 >python
@@ -2300,6 +2720,8 @@ ANTI-PATTERNS              *bridge-skills-bump-dependency-SKILL-anti-patterns*
 
 ----------------------------------------------------------------------------
 CI/CD                                               *bridge-skills-cicd-SKILL*
+
+*bridge-skills-cicd-SKILL-cicd*
 
 COMMIT AND PR WORKFLOW       *bridge-skills-cicd-SKILL-commit-and-pr-workflow*
 
@@ -2476,9 +2898,9 @@ not clear, leave the affected verification item unverified instead of
 adding a card-only workaround.
 
 - Validate the result with scripts/validate_card.py
-  https://docs.nvidia.com/nemo/megatron-bridge/0.7.1/_downloads/757db44747c74869fc8ed356145d8050/validate_card.py.
+  https://docs.nvidia.com/nemo/megatron-bridge/0.8.0/_downloads/757db44747c74869fc8ed356145d8050/validate_card.py.
 - Verify deterministic HF output with scripts/verify_hf_inference.py
-  https://docs.nvidia.com/nemo/megatron-bridge/0.7.1/_downloads/d1b372488805806caa7e59449c302a6d/verify_hf_inference.py.
+  https://docs.nvidia.com/nemo/megatron-bridge/0.8.0/_downloads/d1b372488805806caa7e59449c302a6d/verify_hf_inference.py.
 - Use the inventory and field rules below as the format contract. Do not
   infer model-specific settings from another family or variant.
 
@@ -2489,6 +2911,8 @@ WORKFLOW         *bridge-skills-create-model-verification-card-SKILL-workflow*
 
 *bridge-skills-create-model-verification-card-SKILL-pull-facts-before-drafting*
 1. Pull facts before drafting
+
+*bridge-skills-create-model-verification-card-SKILL-1-pull-facts-before-drafting*
 
 Read the model implementation, public HF config, conversion bridge,
 recipes, tests, examples, and the exact revision being verified.
@@ -2516,8 +2940,21 @@ verified must not carry a commit override.
 *bridge-skills-create-model-verification-card-SKILL-create-the-core-inventory-and-add-performance-when-available*
 2. Create the core inventory and add performance when available
 
-Include these twelve required items, even when their status is
-`unsupported` or `not_applicable`:
+*bridge-skills-create-model-verification-card-SKILL-2-create-the-core-inventory-and-add-performance-when-available*
+
+Cards default to `verification_scope: full` (the field may be omitted).
+When the requested scope is only conversion, set
+`verification_scope: import_export`. This scope requires exactly the
+four CPU/GPU import/export items and only the
+`verification_index.model_level` index. Omit inference, training,
+performance items and their indexes. Conversion-only cards do not need a
+performance disclaimer. All conversion evidence, privacy and status
+requirements still apply. For a card with no verified items, label
+`verification_environment` as the target for pending verification; it
+must not be presented as a completed run.
+
+For the default full scope, include these twelve required items, even
+when their status is `unsupported` or `not_applicable`:
 
 1. CPU HF-to-Megatron conversion
 2. GPU HF-to-Megatron conversion
@@ -2541,12 +2978,12 @@ even if its run is still unverified.
 Add `pretrain_fsdp` as an optional hardware-scoped item when a
 first-class Megatron FSDP performance recipe exists for the exact model
 variant. Record the FSDP result under `pretrain_fsdp.<hardware>`. Keep
-it separate from checkpoint-resume and tuned non-FSDP
-`pretrain_performance` results. Do not embed a baseline, control,
-computed delta, or relative speedup under another item; agents can
-derive valid comparisons from the standalone commands, resolved recipes,
-and raw metrics. The FSDP item does not claim checkpoint save/load
-unless a separate functional item records that evidence.
+it separate from checkpoint-resume and non-FSDP `pretrain_performance`
+results. Do not embed a baseline, control, computed delta, or relative
+speedup under another item; agents can derive valid comparisons from the
+standalone commands, resolved recipes, and raw metrics. The FSDP item
+does not claim checkpoint save/load unless a separate functional item
+records that evidence.
 
 Add `pretrain_performance_hsdp` as an optional hardware-scoped item when
 a tuned Hybrid FSDP (HSDP) performance recipe exists for the exact model
@@ -2616,12 +3053,18 @@ Record raw point metrics only; derive aggregate throughput and scaling
 efficiency when reading the card rather than storing comparison
 payloads.
 
-A concrete `pretrain_performance.<hardware>` leaf means a tuned
-canonical performance recipe exists for that hardware. Its item status
-states whether the card's benchmark run has been verified; an
-`unverified` leaf still records the existence of the recipe. If the card
-has no concrete performance leaf, start `summary` with this exact
-disclaimer before the functional-support summary:
+A concrete `pretrain_performance.<hardware>` leaf means a canonical
+performance recipe exists for that hardware, including one explicitly
+marked early, unoptimized. Its item status states whether the card's
+benchmark run has been verified; an `unverified` leaf still records the
+existence of the recipe. Existence or functional verification alone does
+not justify a tuned/optimized claim: require workload-appropriate
+measured performance and preserve any early, unoptimized label in both
+the summary and the affected item's `expected_result` so generated pages
+display it. The library-pretraining readiness targets below are not
+benchmark-recipe acceptance thresholds. If the card has no concrete
+performance leaf, start `summary` with this exact disclaimer before the
+functional-support summary:
 
 >text
     Performance disclaimer: this card does not record a canonical pretrain performance result; reported timing and throughput metrics are functional verification observations, not standalone optimized performance results.
@@ -2789,6 +3232,8 @@ container owns only aggregate `status` plus `variants`.
 *bridge-skills-create-model-verification-card-SKILL-use-the-public-slurm-launchers*
 3. Use the public Slurm launchers
 
+*bridge-skills-create-model-verification-card-SKILL-3-use-the-public-slurm-launchers*
+
 Assume the caller supplies the account, partition, concrete runtime
 image, credentials, and storage mappings outside the card. The top-level
 `verification_environment.base_container` is provenance only; it is not
@@ -2873,6 +3318,8 @@ without printing the private term.
 *bridge-skills-create-model-verification-card-SKILL-freeze-convergence-execution-and-benchmark-contracts*
 4. Freeze convergence, execution, and benchmark contracts
 
+*bridge-skills-create-model-verification-card-SKILL-4-freeze-convergence-execution-and-benchmark-contracts*
+
 Before launching any training item, resolve the selected recipe and
 classify its effective configuration into the three groups below. Do
 this from the built `ConfigContainer`, not only from command-line
@@ -2913,6 +3360,21 @@ hardware. It may vary across models or be tuned for throughput:
 - MoE transport/dispatcher backend such as all-to-all, DeepEP, or
   HybridEP, provided routing, capacity, token dropping, and auxiliary
   losses are unchanged.
+
+For the final verification-card recipe, no recompute and selective
+recompute on cheap supported modules are both appropriate starting
+choices. Choose by measured memory headroom and steady-state
+performance; selective recompute does not require a no-recompute OOM
+first. Full recompute is acceptable temporarily for diagnostic bring-up,
+but can severely reduce throughput. Retain it only when target-scale
+measurements show lighter choices still fail to fit, or matched runs
+show better end-to-end throughput with full recompute, for example
+through larger MBS or lower TP. Keep the workload, GBS, and convergence
+settings fixed; validate recipe-owned MBS/layout changes in the recipe
+rather than overriding batch size in the card. Record memory evidence,
+boundaries/layouts tested, and steady-state performance in the recipe's
+supporting record; keep public card metrics standalone as required
+below.
 
 Treat micro batch size and gradient-accumulation layout as execution
 fingerprints. They may be tuned while global batch size, global batch
@@ -3211,6 +3673,8 @@ dataset are shared.
 *bridge-skills-create-model-verification-card-SKILL-apply-the-verification-gates*
 5. Apply the verification gates
 
+*bridge-skills-create-model-verification-card-SKILL-5-apply-the-verification-gates*
+
 Mark an item `verified` only after the workload represented by its
 command has completed with the recorded model, recipe, data, and
 checkpoint arguments and the concrete expected result has been checked.
@@ -3340,6 +3804,8 @@ recipe unchanged.
 *bridge-skills-create-model-verification-card-SKILL-record-training-metrics-consistently*
 6. Record training metrics consistently
 
+*bridge-skills-create-model-verification-card-SKILL-6-record-training-metrics-consistently*
+
 For every verified training item, record:
 
 - `initial_loss`: loss at the first optimizer step executed by that
@@ -3372,6 +3838,20 @@ Optionally record `peak_allocated_memory_gib` and
 `peak_reserved_memory_gib`. They are required on verified
 `pretrain_fsdp` leaves, including every verified precision variant.
 
+For a new pretraining library recipe used by a card's `pretrain` item,
+apply the
+|bridge-skills-nemo-mbridge-recipe-recommender-SKILL-performance-readiness-for-new-recipes|:
+for BF16, aim for roughly 200 model TFLOP/s/GPU on H100 or 400 on GB200
+using steady-state metrics from the intended library workload. SFT,
+PEFT, and long-context SFT are excluded. A `pretrain_performance`
+benchmark result does not satisfy this library-recipe requirement. For
+other hardware/precisions, use a workload-matched measured target as
+described in that guidance. If performance is severely below the target,
+withhold the library recipe or mark it early, unoptimized in the recipe,
+card summary, affected `pretrain` item's `expected_result`, and PR, with
+its measured performance and limits. Functional verification alone does
+not establish that a recipe is optimized.
+
 Record raw metrics for each run only. Do not store comparison payloads,
 throughput or memory deltas, speedups, or prose ranking one performance
 run against another. Agents can calculate those from standalone leaves
@@ -3398,6 +3878,8 @@ private.
 *bridge-skills-create-model-verification-card-SKILL-record-only-important-enabled-features*
 7. Record only important enabled features
 
+*bridge-skills-create-model-verification-card-SKILL-7-record-only-important-enabled-features*
+
 Use `enabled_features` only on pretrain, SFT, long-context SFT, PEFT,
 and `pretrain_fsdp`. Keep it empty when none of these are central to the
 verification.
@@ -3409,7 +3891,7 @@ cuda_graph.implementation  local or transformer_engine
 cuda_graph.scopes          full_iteration, attn, mlp, moe, moe_router,
                            moe_preprocess, or mamba
 context_parallel_size      integer greater than one
-moe_dispatcher             deepep or hybridep
+moe_dispatcher             deepep, hybridep, or ncclep
 megatron_fsdp              optim_grads_params (only on pretrain_fsdp)
 
 Do not list routine TP/PP/DP sizes, Transformer Engine, fused loss,
@@ -3417,6 +3899,8 @@ distributed optimizer, ordinary communication overlap, LoRA, or DoRA.
 
    *bridge-skills-create-model-verification-card-SKILL-validate-before-review*
 8. Validate before review
+
+*bridge-skills-create-model-verification-card-SKILL-8-validate-before-review*
 
 Run:
 
@@ -3438,6 +3922,8 @@ not mark an item verified merely to make validation pass.
 
 *bridge-skills-create-model-verification-card-SKILL-regenerate-the-catalog-docs*
 9. Regenerate the catalog docs
+
+*bridge-skills-create-model-verification-card-SKILL-9-regenerate-the-catalog-docs*
 
 The model verification catalog docs are generated from the cards. After
 the validator passes, and again after any later card edit, regenerate
@@ -3463,13 +3949,13 @@ generated files; CI does. A new card also needs a canonical guide under
      *bridge-skills-create-model-verification-card-SKILL-completion-checklist*
 COMPLETION CHECKLIST
 
-- Keep all twelve core inventory items and use only the four statuses.
-  Include `pretrain_performance` only when the exact variant has a
-  canonical public performance recipe, and `pretrain_fsdp` only when an
-  exact FSDP performance recipe has a completed standalone verification
-  run. Use precision-keyed variants under one hardware container when
-  multiple FSDP runs exist for the same hardware, and make the container
-  status summarize every variant.
+- Keep the inventory required by `verification_scope` and use only the
+  four statuses. Include `pretrain_performance` only when the exact
+  variant has a canonical public performance recipe, and `pretrain_fsdp`
+  only when an exact FSDP performance recipe has a completed standalone
+  verification run. Use precision-keyed variants under one hardware
+  container when multiple FSDP runs exist for the same hardware, and
+  make the container status summarize every variant.
 - Include `pretrain_weak_scaling` only after at least two
   proportional-GBS points complete on the same public hardware, recipe,
   precision, sequence length, step count, and GPUs-per-node layout;
@@ -3717,6 +4203,8 @@ Scripts live in `skills/nemo-mbridge-memory-snapshot-analysis/scripts/`.
 *bridge-skills-nemo-mbridge-memory-snapshot-analysis-SKILL-single-snapshot-overview*
 1. Single snapshot overview
 
+*bridge-skills-nemo-mbridge-memory-snapshot-analysis-SKILL-1-single-snapshot-overview*
+
 Start here to see what a file actually contains --- especially whether
 it has step annotations and how many events survived the ring buffer.
 
@@ -3731,6 +4219,8 @@ output.
 
   *bridge-skills-nemo-mbridge-memory-snapshot-analysis-SKILL-compare-two-runs*
 2. Compare two runs
+
+*bridge-skills-nemo-mbridge-memory-snapshot-analysis-SKILL-2-compare-two-runs*
 
 The primary use case: explaining why config B uses more memory than
 config A.
@@ -3747,6 +4237,8 @@ delta, and automatic observations.
 
 *bridge-skills-nemo-mbridge-memory-snapshot-analysis-SKILL-visualize-the-timeline*
 3. Visualize the timeline
+
+*bridge-skills-nemo-mbridge-memory-snapshot-analysis-SKILL-3-visualize-the-timeline*
 
 >bash
     python3 skills/nemo-mbridge-memory-snapshot-analysis/scripts/plot_timeline.py snapshot_0.pickle -o timeline.html
@@ -3766,6 +4258,8 @@ min/max per bucket, so busy traces produce more points.
 *bridge-skills-nemo-mbridge-memory-snapshot-analysis-SKILL-drill-into-a-specific-moment*
 4. Drill into a specific moment
 
+*bridge-skills-nemo-mbridge-memory-snapshot-analysis-SKILL-4-drill-into-a-specific-moment*
+
 The natural follow-up to the plot: spot a divergence visually, then find
 out what is responsible.
 
@@ -3781,6 +4275,8 @@ only-in-A and only-in-B sources.
 
 *bridge-skills-nemo-mbridge-memory-snapshot-analysis-SKILL-per-step-drill-down-requires-annotations*
 5. Per-step drill-down (requires annotations)
+
+*bridge-skills-nemo-mbridge-memory-snapshot-analysis-SKILL-5-per-step-drill-down-requires-annotations*
 
 Only works when the snapshot was captured with
 `use_pytorch_profiler=True`.
@@ -4021,6 +4517,8 @@ tokenizer) --- matching MLM `pretrain_gpt.py` defaults with no args.
 *bridge-skills-nemo-mbridge-mlm-bridge-training-SKILL-mlm-correlation-run-2l-256h-1-gpu*
 MLM Correlation Run (2L/256H, 1 GPU)
 
+*bridge-skills-nemo-mbridge-mlm-bridge-training-SKILL-mlm-correlation-run-2l256h-1-gpu*
+
 >bash
     PYTHONPATH=3rdparty/Megatron-LM:$PYTHONPATH \
     uv run python -m torch.distributed.run --nproc_per_node=1 \
@@ -4065,6 +4563,8 @@ MULTI-GPU EXAMPLES
     *bridge-skills-nemo-mbridge-mlm-bridge-training-SKILL-mlm-2-gpu-with-tp-2*
 MLM 2-GPU with TP=2
 
+*bridge-skills-nemo-mbridge-mlm-bridge-training-SKILL-mlm-2-gpu-with-tp2*
+
 >bash
     PYTHONPATH=3rdparty/Megatron-LM:$PYTHONPATH \
     uv run python -m torch.distributed.run --nproc_per_node=2 \
@@ -4081,6 +4581,8 @@ MLM 2-GPU with TP=2
 
  *bridge-skills-nemo-mbridge-mlm-bridge-training-SKILL-bridge-2-gpu-with-tp-2*
 Bridge 2-GPU with TP=2
+
+*bridge-skills-nemo-mbridge-mlm-bridge-training-SKILL-bridge-2-gpu-with-tp2*
 
 >bash
     rm -rf nemo_experiments && \
@@ -4203,6 +4705,8 @@ order:
 *bridge-skills-nemo-mbridge-multi-node-slurm-SKILL-two-approaches-srun-native-vs-uv-run-torch-distributed*
 TWO APPROACHES: SRUN-NATIVE VS UV RUN TORCH.DISTRIBUTED
 
+*bridge-skills-nemo-mbridge-multi-node-slurm-SKILL-two-approaches-srun-native-vs-uv-run-torchdistributed*
+
 Approach             ntasks-per-node  Process spawning     Best for
 -------------------  ---------------  -------------------  -------------------
 srun-native          8                Slurm spawns 8       Conversion,
@@ -4289,12 +4793,16 @@ srun-native Key Points
 *bridge-skills-nemo-mbridge-multi-node-slurm-SKILL-uv-run-torch-distributed-approach-legacy*
 UV RUN TORCH.DISTRIBUTED APPROACH (LEGACY)
 
+*bridge-skills-nemo-mbridge-multi-node-slurm-SKILL-uv-run-torchdistributed-approach-legacy*
+
 Use when the script requires `torch.distributed.run` (e.g., MLM
 pretrain_gpt.py) or when Bridge's `initialize.py` is not in the call
 path.
 
         *bridge-skills-nemo-mbridge-multi-node-slurm-SKILL-add-sbatch-headers*
 1. Add SBATCH Headers
+
+*bridge-skills-nemo-mbridge-multi-node-slurm-SKILL-1-add-sbatch-headers*
 
 >bash
     #SBATCH --job-name=<model>-<framework>
@@ -4315,6 +4823,8 @@ collisions (8 tasks x 8 procs = 64 per node).
 
      *bridge-skills-nemo-mbridge-multi-node-slurm-SKILL-convert-to-multi-node*
 2. Convert to Multi-Node
+
+*bridge-skills-nemo-mbridge-multi-node-slurm-SKILL-2-convert-to-multi-node*
 
 Replace single-node:
 
@@ -4339,6 +4849,8 @@ With multi-node (inside `TRAIN_CMD` string):
 *bridge-skills-nemo-mbridge-multi-node-slurm-SKILL-wrap-in-train-cmd-two-phase-srun*
 3. Wrap in TRAIN_CMD + two-phase srun
 
+*bridge-skills-nemo-mbridge-multi-node-slurm-SKILL-3-wrap-in-train_cmd-two-phase-srun*
+
 Use the same two-phase pattern: first a single-process srun to warm the
 uv cache, then the full run.
 
@@ -4350,11 +4862,15 @@ Keep `HF_HOME`, `UV_CACHE_DIR`, and `NEMO_HOME` on shared storage.
           *bridge-skills-nemo-mbridge-multi-node-slurm-SKILL-launch-two-phase*
 4. Launch (two-phase)
 
+*bridge-skills-nemo-mbridge-multi-node-slurm-SKILL-4-launch-two-phase*
+
 Use the two-phase launch template in `references/templates.md`, keeping
 `#SBATCH --ntasks-per-node=1` for this legacy approach.
 
 *bridge-skills-nemo-mbridge-multi-node-slurm-SKILL-optional-add-loss-extraction-footer*
 5. (Optional) Add Loss Extraction Footer
+
+*bridge-skills-nemo-mbridge-multi-node-slurm-SKILL-5-optional-add-loss-extraction-footer*
 
 >bash
     echo "======================================"
@@ -4367,6 +4883,8 @@ Use the two-phase launch template in `references/templates.md`, keeping
 
 *bridge-skills-nemo-mbridge-multi-node-slurm-SKILL-interactive-gpu-allocation-salloc-srun*
 INTERACTIVE GPU ALLOCATION (`salloc` + `srun`)
+
+*bridge-skills-nemo-mbridge-multi-node-slurm-SKILL-interactive-gpu-allocation-salloc-srun-2*
 
 For ad-hoc testing (inference, conversion debugging), always follow
 these 3 steps:
@@ -4486,6 +5004,8 @@ When a multi-node job fails:
 *bridge-skills-nemo-mbridge-multi-node-slurm-SKILL-nccl-timeout-at-dist-barrier-crash-on-rank-0*
 NCCL Timeout at `dist.barrier()` --- “crash on rank 0”
 
+*bridge-skills-nemo-mbridge-multi-node-slurm-SKILL-nccl-timeout-at-distbarrier-crash-on-rank-0*
+
 Symptom: All ranks on node 2+ show:
 
 >text
@@ -4566,12 +5086,14 @@ Rules of thumb:
 *bridge-skills-nemo-mbridge-multi-node-slurm-SKILL-modulenotfounderror-no-module-named-megatron-core-tensor-parallel*
 `ModuleNotFoundError: No module named 'megatron.core.tensor_parallel'`
 
+*bridge-skills-nemo-mbridge-multi-node-slurm-SKILL-modulenotfounderror-no-module-named-megatroncoretensor_parallel*
+
 Cause: Container's pre-installed megatron-core conflicts with local
 `3rdparty/Megatron-LM`.
 
 Fix: Add `uv sync` before running:
 
->python
+>bash
     CMD="if [ \"\$SLURM_LOCALID\" -eq 0 ]; then uv sync; else sleep 10; fi && "
     CMD="${CMD}uv run --no-sync python <script> <args>"
 <
@@ -4590,6 +5112,8 @@ comparison tolerance is insufficient for the FP8→BF16 precision gap.
 
 *bridge-skills-nemo-mbridge-multi-node-slurm-SKILL-world-size-not-set-with-srun*
 `WORLD_SIZE` Not Set with srun
+
+*bridge-skills-nemo-mbridge-multi-node-slurm-SKILL-world_size-not-set-with-srun*
 
 Symptom: Script exits with “must be launched with torchrun”.
 
@@ -4761,6 +5285,8 @@ FULL TEMPLATE
 *bridge-nemo-mbridge-multi-node-slurm-references-templates-bridge-specific-train-cmd-body*
 BRIDGE-SPECIFIC TRAIN_CMD BODY
 
+*bridge-nemo-mbridge-multi-node-slurm-references-templates-bridge-specific-train_cmd-body*
+
 >bash
     rm -rf nemo_experiments && \
     uv run python -m torch.distributed.run \
@@ -4776,6 +5302,8 @@ BRIDGE-SPECIFIC TRAIN_CMD BODY
 
 *bridge-nemo-mbridge-multi-node-slurm-references-templates-mlm-specific-train-cmd-body*
 MLM-SPECIFIC TRAIN_CMD BODY
+
+*bridge-nemo-mbridge-multi-node-slurm-references-templates-mlm-specific-train_cmd-body*
 
 >bash
     PYTHONPATH=${WORKDIR}/3rdparty/Megatron-LM:\${PYTHONPATH:-} \
@@ -4808,10 +5336,15 @@ QUICK DECISION GUIDE
 1. Confirm the pressure is real allocation, not allocator fragmentation.
    Compare `max_memory_allocated()` with `max_memory_reserved()` on
    every rank.
-2. Keep an explicit no-recompute control when the workload fits. Under
-   selective granularity, `recompute_modules=[]` is valid and useful for
-   this comparison.
-3. Select the first boundary from the architecture and observed peak:
+2. For final library, performance, and verification-card recipes, no
+   recompute and selective recompute on cheap supported modules are both
+   appropriate starting choices. Choose by measured memory headroom and
+   steady-state performance; a no-recompute OOM is not a prerequisite
+   for selective recompute. Keep an explicit no-recompute control when
+   it fits. Under selective granularity, `recompute_modules=[]` is valid
+   and useful for this comparison.
+3. For selective recompute, start with cheap supported boundaries
+   selected from the architecture and observed peak:
 
    - Standard attention: `core_attn` is the common first candidate. It
      is strongest when unfused attention materializes score/probability
@@ -4832,9 +5365,15 @@ QUICK DECISION GUIDE
 4. Change one label at a time. Record per-rank allocated/reserved peaks
    plus steady-state step time or throughput; do not infer a global
    module ranking from one recipe.
-5. Use full-layer recompute only when targeted selective boundaries do
-   not make the workload fit. Full recompute has the broadest memory
-   effect and the largest replay cost.
+5. Full-layer recompute is allowed temporarily for diagnostic bring-up.
+   Retain it in a final recipe only when target-scale measurements show
+   that no recompute and supported selective boundaries still fail to
+   fit, or matched runs show better end-to-end throughput with full
+   recompute (for example, by enabling larger MBS or lower TP). Document
+   the memory/OOM evidence, boundaries and layouts tested, and
+   steady-state performance of the alternatives. Full recompute can
+   severely reduce throughput and must not become the default from a
+   bring-up success alone.
 6. Treat CUDA graphs, FP8, context-parallel communication, and overlap
    features as compatibility constraints, not afterthoughts.
 
@@ -4964,11 +5503,12 @@ Qwen Family Boundary
   a selective list. Verify that label and the recipe's complete layer
   mix on the exact revision rather than describing Qwen3.5 selective
   recompute as unsupported.
-- If the selected Qwen3.5 boundaries still OOM after optimizer
-  initialization, full-layer recompute is the valid capacity fallback.
-  This is more likely at lower EP because EP shards expert weights but
-  not dense or activation state; it is not proof that the selective
-  boundary itself is broken.
+- If no recompute and the supported Qwen3.5 selective boundaries still
+  OOM at target scale, full-layer recompute is the capacity fallback
+  under the evidence requirement above. Test through optimizer
+  initialization and steady steps. OOM is more likely at lower EP
+  because EP shards expert weights but not dense or activation state; it
+  is not proof that the selective boundary itself is broken.
 
 *bridge-skills-nemo-mbridge-perf-activation-recompute-SKILL-measurement-contract*
 MEASUREMENT CONTRACT
@@ -4984,9 +5524,15 @@ For every candidate, capture:
 - steady-state step time or throughput after warmup;
 - a short convergence or numerical-sanity check appropriate to the task.
 
-Use a matched no-recompute control and change one recompute choice at a
-time. Peak memory from different jobs, backends, or parallel layouts is
-not a module-ranking benchmark.
+Use a matched no-recompute control when it fits and change one recompute
+choice at a time to isolate its effect. For a throughput-driven
+full-recompute choice, also compare viable no-recompute/selective
+layouts with the full-recompute layout, including any larger MBS or
+lower TP it enables. Keep hardware, workload, precision, GBS, and
+convergence settings fixed; record all execution changes and check loss.
+Compare useful tokens/s/GPU or complete step time, not replayed FLOPs.
+Such a layout comparison supports the final recipe choice, not a ranking
+of individual modules or checkpoint boundaries.
 
 Do not call a candidate successful merely because it advances farther
 than the control. Run through optimizer-state initialization and
@@ -5022,10 +5568,11 @@ moe_act       35.941       466.26        75.50        -1.85%        +1.99%
 layernorm,    35.949       506.53        70.27        -1.83%        +10.79%
 moe_act
 
-For this exact workload, `moe_act` is the best first boundary: it
-recovered nearly as much allocated memory as `mla_up_proj` for less
-replay cost. `mla_up_proj` is the next candidate if its roughly 39 MB
-additional reduction matters. Adding `mlp` to `mla_up_proj` or
+For this exact workload, both no recompute and cheap selective `moe_act`
+are reasonable choices depending on the desired memory headroom.
+`moe_act` recovered nearly as much allocated memory as `mla_up_proj` for
+less replay cost. `mla_up_proj` is the next candidate if its roughly 39
+MB additional reduction matters. Adding `mlp` to `mla_up_proj` or
 `layernorm` to `moe_act` did not improve the observed peak and made
 steps slower. Explicit `core_attn` added cost without material memory
 benefit under fused attention.
@@ -5101,12 +5648,13 @@ those runs is used here.
 Cross-model conclusion
 
 These measurements do not define one ranking. Moonlight fit with an
-empty control and favored narrow `moe_act`; Nemotron required broad
-whole-`moe` recompute; historical dense Llama evidence found whole-`mlp`
-replay costly and lacked an empty control. The correct first candidate
-is therefore the narrowest boundary implicated by the architecture and
-peak, followed by broader replay only when the narrow choice does not
-pass the complete step.
+empty control, and cheap selective `moe_act` offered additional headroom
+at modest cost. Nemotron required broad whole-`moe` recompute;
+historical dense Llama evidence found whole-`mlp` replay costly and
+lacked an empty control. Start with no recompute or cheap selective
+boundaries, choose by measured memory and performance, and broaden only
+when measured capacity or end-to-end throughput benefits justify the
+replay cost.
 
 *bridge-skills-nemo-mbridge-perf-activation-recompute-SKILL-compatibility-and-validation*
 COMPATIBILITY AND VALIDATION
@@ -5349,6 +5897,8 @@ CLI overrides:
 *bridge-skills-nemo-mbridge-perf-cpu-offloading-SKILL-activation-cpu-offloading-small-medium-models-only*
 Activation CPU offloading (small/medium models only)
 
+*bridge-skills-nemo-mbridge-perf-cpu-offloading-SKILL-activation-cpu-offloading-smallmedium-models-only*
+
 >python
     cfg.model.cpu_offloading = True
     cfg.model.cpu_offloading_num_layers = 16
@@ -5395,6 +5945,8 @@ COMPATIBILITY AND CONSTRAINTS
                     *bridge-skills-nemo-mbridge-perf-cpu-offloading-SKILL-id1*
 Activation offloading
 
+*bridge-skills-nemo-mbridge-perf-cpu-offloading-SKILL-activation-offloading-1*
+
 - `pipeline_model_parallel_size` must be 1
 - `recompute_granularity` must be `None`
 - Cannot combine with `fine_grained_activation_offloading`
@@ -5403,6 +5955,8 @@ Activation offloading
 
                     *bridge-skills-nemo-mbridge-perf-cpu-offloading-SKILL-id2*
 Optimizer offloading
+
+*bridge-skills-nemo-mbridge-perf-cpu-offloading-SKILL-optimizer-offloading-1*
 
 - Requires `use_distributed_optimizer = True` (default in most recipes)
 - No PP, recompute, or CUDA graph restrictions
@@ -5453,7 +6007,7 @@ CODE ANCHORS
 *bridge-skills-nemo-mbridge-perf-cpu-offloading-SKILL-mcore-activation-offload-constraints*
 MCore activation offload constraints
 
->1296
+>python
             if self.cpu_offloading and (
                 self.cpu_offloading_num_layers < 0 or self.cpu_offloading_num_layers >= self.num_layers
             ):
@@ -5473,7 +6027,7 @@ MCore activation offload constraints
 *bridge-skills-nemo-mbridge-perf-cpu-offloading-SKILL-mcore-cuda-graph-incompatibility*
 MCore CUDA graph incompatibility
 
->1943
+>python
                 if self.cpu_offloading:
                     raise ValueError("CUDA graphs not supported with CPU offloading.")
 <
@@ -5481,7 +6035,7 @@ MCore CUDA graph incompatibility
 *bridge-skills-nemo-mbridge-perf-cpu-offloading-SKILL-mcore-fine-grained-offloading-mutual-exclusion*
 MCore fine-grained offloading mutual exclusion
 
->1427
+>python
             if self.fine_grained_activation_offloading:
                 assert (
                     not self.cpu_offloading
@@ -5491,7 +6045,7 @@ MCore fine-grained offloading mutual exclusion
 *bridge-skills-nemo-mbridge-perf-cpu-offloading-SKILL-mcore-hybriddeviceoptimizer-instantiation*
 MCore HybridDeviceOptimizer instantiation
 
->480
+>python
             if config.optimizer_cpu_offload:
                 # ... setup cpu/gpu optimizer classes ...
                 optimizer = HybridDeviceOptimizer(
@@ -5508,14 +6062,14 @@ MCore HybridDeviceOptimizer instantiation
 *bridge-skills-nemo-mbridge-perf-cpu-offloading-SKILL-bridge-cuda-graph-guard*
 Bridge CUDA graph guard
 
->232
+>python
             assert not config.cpu_offloading and config.recompute_granularity is None, "Cudagraphs not supported"
 <
 
 *bridge-skills-nemo-mbridge-perf-cpu-offloading-SKILL-bridge-activation-offloading-in-peft*
 Bridge activation offloading in PEFT
 
->621
+>python
             if self.config.cpu_offloading and self.config.cpu_offloading_activations:
                 x.activation_offloading = True
             x, _ = self.linear_in(x)
@@ -5720,7 +6274,7 @@ CODE ANCHORS  *bridge-skills-nemo-mbridge-perf-cuda-graphs-SKILL-code-anchors*
 *bridge-skills-nemo-mbridge-perf-cuda-graphs-SKILL-bridge-config-and-validation*
 Bridge config and validation
 
->1524
+>python
             # CUDA graph scope validation: check_for_nan_in_loss must be disabled with full_iteration graph
             if self.model.cuda_graph_impl == "local" and CudaGraphScope.full_iteration in self.model.cuda_graph_scope:
                 assert not self.rerun_state_machine.check_for_nan_in_loss, (
@@ -5734,7 +6288,7 @@ Bridge config and validation
 *bridge-skills-nemo-mbridge-perf-cuda-graphs-SKILL-te-rng-tracker-requirement*
 TE RNG tracker requirement
 
->213
+>python
             if self.cuda_graph_impl != "none":
                 assert getattr(self, "use_te_rng_tracker", False), (
                     "Transformer engine's RNG tracker is required for cudagraphs, it can be "
@@ -5744,7 +6298,7 @@ TE RNG tracker requirement
 *bridge-skills-nemo-mbridge-perf-cuda-graphs-SKILL-graph-creation-and-capture-in-training-loop*
 Graph creation and capture in training loop
 
->231
+>python
         # Capture CUDA Graphs.
         cuda_graph_helper = None
         if model_config.cuda_graph_impl == "transformer_engine":
@@ -5759,7 +6313,7 @@ Graph creation and capture in training loop
 *bridge-skills-nemo-mbridge-perf-cuda-graphs-SKILL-te-graph-capture-after-warmup*
 TE graph capture after warmup
 
->338
+>python
             # Capture CUDA Graphs after warmup.
             if (
                 model_config.cuda_graph_impl == "transformer_engine"
@@ -5778,7 +6332,7 @@ TE graph capture after warmup
         *bridge-skills-nemo-mbridge-perf-cuda-graphs-SKILL-rng-initialization*
 RNG initialization
 
->199
+>python
             _set_random_seed(
                 rng_config.seed,
                 rng_config.data_parallel_random_init,
@@ -5792,7 +6346,9 @@ RNG initialization
 *bridge-skills-nemo-mbridge-perf-cuda-graphs-SKILL-delayed-wgrad-cuda-graph-interaction*
 Delayed wgrad + CUDA graph interaction
 
->522
+*bridge-skills-nemo-mbridge-perf-cuda-graphs-SKILL-delayed-wgrad-cuda-graph-interaction-2*
+
+>python
                 cuda_graph_scope = getattr(model_cfg, "cuda_graph_scope", []) or []
                 # ... scope parsing ...
                 if wgrad_in_graph_scope:
@@ -5805,7 +6361,7 @@ Delayed wgrad + CUDA graph interaction
 *bridge-skills-nemo-mbridge-perf-cuda-graphs-SKILL-perf-harness-override-helper*
 Perf harness override helper
 
->102
+>python
     def _set_cuda_graph_overrides(
         recipe, cuda_graph_impl=None, cuda_graph_scope=None
     ):
@@ -5815,13 +6371,15 @@ Perf harness override helper
              *bridge-skills-nemo-mbridge-perf-cuda-graphs-SKILL-graph-cleanup*
 Graph cleanup
 
->1414
+>python
     def _delete_cuda_graphs(cuda_graph_helper):
         # Deletes FullCudaGraphWrapper and TE graph objects to free NCCL buffers
 <
 
 *bridge-skills-nemo-mbridge-perf-cuda-graphs-SKILL-mcore-classes-in-3rdparty-megatron-lm*
 MCore classes (in 3rdparty/Megatron-LM)
+
+*bridge-skills-nemo-mbridge-perf-cuda-graphs-SKILL-mcore-classes-in-3rdpartymegatron-lm*
 
 - `CudaGraphManager`: `megatron/core/transformer/cuda_graphs.py`
 - `TECudaGraphHelper`: `megatron/core/transformer/cuda_graphs.py`
@@ -6260,7 +6818,7 @@ CODE ANCHORS
 *bridge-skills-nemo-mbridge-perf-expert-parallel-overlap-SKILL-bridge-overlap-validation*
 Bridge overlap validation
 
->470
+>python
     if self.user_comm_overlap_cfg.overlap_moe_expert_parallel_comm is True:
         assert model_cfg.expert_model_parallel_size > 1, ...
         assert model_cfg.num_moe_experts > 1, ...
@@ -6273,7 +6831,7 @@ Bridge overlap validation
 *bridge-skills-nemo-mbridge-perf-expert-parallel-overlap-SKILL-delayed-wgrad-validation*
 Delayed wgrad validation
 
->507
+>python
     if self.user_comm_overlap_cfg.delay_wgrad_compute is True:
         # TE version checks for overlap_grad_reduce and gradient_accumulation_fusion
         # CUDA graph scope validations for delayed wgrad
@@ -6283,7 +6841,7 @@ Delayed wgrad validation
 *bridge-skills-nemo-mbridge-perf-expert-parallel-overlap-SKILL-flex-dispatcher-activation*
 Flex-dispatcher activation
 
->27
+>python
     def apply_flex_dispatcher_backend(...):
         # GPU architecture check for DeepEP / HybridEP
         model_config.moe_token_dispatcher_type = "flex"
@@ -6294,7 +6852,7 @@ Flex-dispatcher activation
 *bridge-skills-nemo-mbridge-perf-expert-parallel-overlap-SKILL-perf-harness-override*
 Perf harness override
 
->149
+>python
     def _set_moe_a2a_overlap_overrides(recipe, moe_a2a_overlap=False):
         if moe_a2a_overlap:
             recipe.comm_overlap.overlap_moe_expert_parallel_comm = True
@@ -6414,7 +6972,7 @@ CODE ANCHORS
 
 Upstream config and validation:
 
->45
+>python
     context_parallel_size: int = 1
     """Splits network input along sequence dimension across GPU ranks."""
 
@@ -6427,7 +6985,7 @@ Upstream config and validation:
     """
 <
 
->428
+>python
     if args.hierarchical_context_parallel_sizes:
         from numpy import prod
         assert args.context_parallel_size == prod(args.hierarchical_context_parallel_sizes)
@@ -6438,7 +6996,7 @@ Upstream config and validation:
 
 Bridge MPU path:
 
->613
+>python
     parallel_state.initialize_model_parallel(
         ...
         context_parallel_size=model_config.context_parallel_size,
@@ -6451,7 +7009,7 @@ Bridge MPU path:
 
 Bridge decentralized-PG path:
 
->503
+>python
     pg_collection = ProcessGroupCollection(
         ...
         cp=cp_pg,
@@ -6554,7 +7112,6 @@ ENABLEMENT    *bridge-skills-nemo-mbridge-perf-megatron-fsdp-SKILL-enablement*
 Minimal Megatron FSDP override in Bridge:
 
 >python
-    cfg.dist.use_megatron_fsdp = True
     cfg.ddp.use_megatron_fsdp = True
     cfg.ddp.data_parallel_sharding_strategy = "optim_grads_params"
     cfg.ddp.average_in_collective = False
@@ -6565,7 +7122,6 @@ Example recipe fixup:
 
 >python
     cfg = llama3_8b_pretrain_config()
-    cfg.dist.use_megatron_fsdp = True
     cfg.ddp.use_megatron_fsdp = True
     cfg.ddp.data_parallel_sharding_strategy = "optim_grads_params"
     cfg.ddp.average_in_collective = False
@@ -6583,22 +7139,22 @@ Performance harness note:
             *bridge-skills-nemo-mbridge-perf-megatron-fsdp-SKILL-code-anchors*
 CODE ANCHORS
 
-Bridge config definition:
+Megatron-Core DDP configuration (exposed as `cfg.ddp` in Bridge):
 
->148
-    use_megatron_fsdp: bool = False
-    """Use Megatron's Fully Sharded Data Parallel. Cannot be used together with use_torch_fsdp2."""
+>python
+    from megatron.core.distributed import DistributedDataParallelConfig
 
-    use_torch_fsdp2: bool = False
-    """Use the torch FSDP2 implementation. FSDP2 is not currently working with Pipeline Parallel.
-    It is still not in a stable release stage, and may therefore contain bugs or other
-    potential issues."""
+    ddp_config = DistributedDataParallelConfig(use_megatron_fsdp=True)
 <
+
+`DistributedInitConfig` no longer accepts `use_megatron_fsdp`. Migrate
+existing `cfg.dist.use_megatron_fsdp` overrides to
+`cfg.ddp.use_megatron_fsdp`.
 
 Bridge validation:
 
->1533
-    if self.dist.use_megatron_fsdp and self.dist.use_torch_fsdp2:
+>python
+    if self.ddp.use_megatron_fsdp and self.dist.use_torch_fsdp2:
         raise ValueError(...)
     ...
     assert not self.dist.use_tp_pp_dp_mapping, "use_tp_pp_dp_mapping is not supported with Megatron FSDP"
@@ -6610,7 +7166,7 @@ Bridge validation:
 
 Runtime wrapper selection:
 
->217
+>python
     if use_megatron_fsdp:
         DP = FullyShardedDataParallel
     elif use_torch_fsdp2:
@@ -6629,7 +7185,7 @@ Runtime wrapper selection:
 
 Perf harness overrides:
 
->74
+>python
     recipe.ddp.use_megatron_fsdp = True
     recipe.ddp.data_parallel_sharding_strategy = "optim_grads_params"
     recipe.ddp.keep_fp8_transpose_cache = False
@@ -6810,6 +7366,8 @@ details.
 *bridge-skills-nemo-mbridge-perf-memory-tuning-SKILL-peft-sequence-parallel-input-re-gather*
 PEFT + sequence-parallel input re-gather
 
+*bridge-skills-nemo-mbridge-perf-memory-tuning-SKILL-peft-sequence-parallel-input-re-gather-2*
+
 For `LoRA` training with sequence parallelism, eligible column-parallel
 `linear_qkv` and `linear_fc1` adapters consume a gathered LayerNorm
 output. Because LoRA-A is trainable, the default path retains that full
@@ -6943,6 +7501,8 @@ results.
  *bridge-skills-nemo-mbridge-perf-memory-tuning-SKILL-lora-sp-input-re-gather*
 LoRA + SP input re-gather
 
+*bridge-skills-nemo-mbridge-perf-memory-tuning-SKILL-lora-sp-input-re-gather-2*
+
 Real-checkpoint H100 training with SQuAD showed lower peak memory in all
 tested configurations, with workload-dependent throughput cost:
 
@@ -6979,7 +7539,7 @@ LoRA sequence-parallel input re-gather
 *bridge-skills-nemo-mbridge-perf-memory-tuning-SKILL-cpu-offloading-pp-incompatibility-mcore*
 CPU offloading PP incompatibility (MCore)
 
->1303
+>python
             if self.cpu_offloading and self.pipeline_model_parallel_size > 1:
                 raise ValueError(
                     "Currently there is no support for Pipeline parallelism with CPU offloading"
@@ -6989,7 +7549,7 @@ CPU offloading PP incompatibility (MCore)
 *bridge-skills-nemo-mbridge-perf-memory-tuning-SKILL-vpp-config-and-layer-divisibility-validation-mcore*
 VPP config and layer divisibility validation (MCore)
 
->1581
+>python
                 if pipeline_parallel_size and self.virtual_pipeline_model_parallel_size is not None:
                     num_layers_per_middle_pipeline_rank = num_layers // pipeline_parallel_size
                     if (
@@ -7007,7 +7567,7 @@ VPP config and layer divisibility validation (MCore)
 *bridge-skills-nemo-mbridge-perf-memory-tuning-SKILL-parallelism-docs-on-interleaved-pipeline-schedule*
 Parallelism docs on interleaved pipeline schedule
 
->116
+>markdown
     To minimize the pipeline bubble, the computation on each GPU can be divided into multiple subsets of layers (referred to as model chunks), rather than a single contiguous block. Enable this by setting `virtual_pipeline_model_parallel_size`:
 
     model_config = GPTModelProvider(
@@ -7513,11 +8073,15 @@ WHEN TO USE EACH
 
 DeepEP    *bridge-skills-nemo-mbridge-perf-moe-dispatcher-selection-SKILL-id1*
 
+*bridge-skills-nemo-mbridge-perf-moe-dispatcher-selection-SKILL-deepep-1*
+
 - any supported target runtime where DeepEP imports successfully
 - cross-node EP is clearly visible in profiles
 - a matched steady-state A/B beats the alternatives
 
 HybridEP  *bridge-skills-nemo-mbridge-perf-moe-dispatcher-selection-SKILL-id2*
+
+*bridge-skills-nemo-mbridge-perf-moe-dispatcher-selection-SKILL-hybridep-1*
 
 - NVL72 systems, where the topology makes it a high-priority candidate
 - NVL8 systems when the package supports the topology and a matched A/B
@@ -8388,6 +8952,39 @@ Choose 3D parallel when
 - you can sweep MBS, recompute, and CUDA-graph scope together
 - the goal is best steady-state throughput, not easiest bring-up
 
+*bridge-skills-nemo-mbridge-perf-moe-vlm-training-SKILL-choose-recompute-for-the-final-recipe*
+Choose recompute for the final recipe
+
+For library, performance, and verification-card recipes, no recompute
+and selective recompute on cheap supported modules are both appropriate
+starting choices. Choose using measured memory headroom and steady-state
+performance at target scale; selective recompute does not require a
+no-recompute OOM first. Full recompute can severely reduce throughput.
+It is acceptable temporarily during memory-constrained diagnostic
+bring-up, but a successful bring-up run does not justify publishing it
+as the default. Retain full recompute only when target-scale
+measurements show that no recompute and supported selective boundaries
+still fail to fit, or matched runs show better end-to-end throughput
+with full recompute, for example through larger MBS or lower TP. Keep
+the workload, GBS, and convergence settings fixed. Document layout
+changes, per-rank memory peaks/OOM evidence, boundaries tested, and
+steady-state performance for the alternatives tested.
+
+*bridge-skills-nemo-mbridge-perf-moe-vlm-training-SKILL-check-performance-before-publishing*
+Check performance before publishing
+
+Every new pretraining library recipe needs measured steady-state
+performance on its intended workload and allocation. For BF16, aim for
+roughly 200 model TFLOP/s/GPU on H100 or 400 on GB200. For VLMs, use
+realistic multimodal input. These targets assess the base library
+recipe, not a `perf_recipes` benchmark; SFT/PEFT and long-context SFT
+are excluded. If performance is severely below the target, withhold the
+recipe or clearly mark it early, unoptimized in the recipe, public
+documentation/card, and PR. Follow the
+|bridge-skills-nemo-mbridge-recipe-recommender-SKILL-performance-readiness-for-new-recipes|
+for other hardware/precisions and visible card labels. A successful
+full-recompute bring-up does not waive this requirement.
+
      *bridge-skills-nemo-mbridge-perf-moe-vlm-training-SKILL-key-tuning-knobs*
 KEY TUNING KNOBS
 
@@ -8403,20 +9000,21 @@ KEY TUNING KNOBS
    these as starting points, not unconditional rules: EP does not shard
    dense, vision, embedding, or output-layer weights, and the final
    choice must respect PP/DP rank layout and the hardware topology.
-3. Prefer selective activation recompute after fit is established: use
-   full recompute to get a memory-constrained configuration running,
-   then replace it with the narrowest supported selective modules. This
-   usually recovers more throughput than adding TP solely for activation
-   memory.
+3. Use no recompute or cheap selective recompute: if temporary full
+   recompute was used for bring-up, evaluate these lighter choices
+   before recommending a recipe; broaden selective boundaries only as
+   needed for fit. Measure memory and steady-state throughput rather
+   than carrying the diagnostic setting forward.
 
    Qwen3.5/Qwen3.6 requires special care. Megatron-Core supports the
    targeted `gdn_norm_out` recompute module, but that does not
-   checkpoint the complete GDN recurrence. If `core_attn`,
-   `gdn_norm_out`, and `moe_act` still do not provide enough
-   headroom---commonly with smaller EP such as EP8---retain full
-   recompute rather than claiming unsupported GDN selective coverage.
-   Larger EP, such as EP32, can reduce expert-weight pressure enough to
-   retry the selective policy.
+   checkpoint the complete GDN recurrence. Test supported boundaries
+   such as `core_attn`, `gdn_norm_out`, and `moe_act` on the pinned
+   revision. Smaller EP such as EP8 can leave less headroom, but neither
+   EP size nor incomplete GDN coverage alone justifies full recompute:
+   apply the target-scale evidence requirement above. Larger EP, such as
+   EP32, can reduce expert-weight pressure enough to retry no recompute
+   or a narrower selective policy.
 4. Prefer HybridEP, then measure against AllToAll: HybridEP is the
    default candidate when the topology supports it. Within one 8-GPU
    NVLink domain in BF16, HybridEP and conventional AllToAll can be
@@ -8442,11 +9040,15 @@ Use this order so each measurement answers one question:
 1. Select the largest topology-compatible EP that usefully shards the
    experts.
 2. Minimize TP while retaining enough memory for non-expert weights.
-3. Start with full recompute if needed to obtain a stable real-data run.
-4. Replace full recompute with supported selective modules and remeasure
-   memory.
-5. Inspect per-rank peak allocated and reserved memory in the experiment
-   logger.
+3. Establish a stable real-data run. Temporary full recompute is allowed
+   for diagnostic bring-up when memory fit is uncertain.
+4. Select the final recipe using no recompute or cheap supported
+   selective boundaries, measuring their memory/performance tradeoff at
+   target scale. Retain full recompute only under the documented
+   exception above.
+5. Measure per-rank peak allocated/reserved memory and steady-state step
+   time or throughput through optimizer initialization and multiple
+   complete steps.
 6. If there is headroom, increase MBS; if TP was used for activation
    pressure, lower TP and remeasure. Change one of these two controls at
    a time.
@@ -8469,11 +9071,13 @@ FSDP-first GB200 path
     TP=1  CP=1  PP=1
     EP sized to the expert topology, often large
     Dispatcher: HybridEP on GB200-class systems
-    Recompute: start with full, then relax toward selective recompute
+    Recompute: none or cheap selective by default; full only with measured fit/throughput justification
 <
 
 *bridge-skills-nemo-mbridge-perf-moe-vlm-training-SKILL-d-parallel-gb200-path*
 3D-parallel GB200 path
+
+*bridge-skills-nemo-mbridge-perf-moe-vlm-training-SKILL-3d-parallel-gb200-path*
 
 >text
     TP=1  CP=1  PP=1 or modest PP
@@ -8485,14 +9089,17 @@ FSDP-first GB200 path
         *bridge-skills-nemo-mbridge-perf-moe-vlm-training-SKILL-compatibility*
 COMPATIBILITY
 
-Feature              FSDP                   3D parallel
--------------------  ---------------------  ----------------------------------
-HybridEP on GB200    strong default         strong default once topology is
-                                            stable
-CUDA graphs          useful after bring-up  useful, but more scope-sensitive
-Freeze vision        natural fit            possible, but less often used as
-                                            the headline perf path
-Selective recompute  recommended            recommended
+Feature                   FSDP                       3D parallel
+------------------------  -------------------------  -------------------------
+HybridEP on GB200         strong default             strong default once
+                                                     topology is stable
+CUDA graphs               useful after bring-up      useful, but more
+                                                     scope-sensitive
+Freeze vision             natural fit                possible, but less often
+                                                     used as the headline perf
+                                                     path
+Cheap selective           appropriate alongside no   appropriate alongside no
+recompute                 recompute                  recompute
 
 PITFALLS     *bridge-skills-nemo-mbridge-perf-moe-vlm-training-SKILL-pitfalls*
 
@@ -8597,6 +9204,8 @@ RUN THE ANALYSIS
 *bridge-skills-nemo-mbridge-perf-nsys-analysis-SKILL-establish-iteration-windows*
 1. Establish iteration windows
 
+*bridge-skills-nemo-mbridge-perf-nsys-analysis-SKILL-1-establish-iteration-windows*
+
 Prefer an NVTX range that exactly matches the user's step definition.
 Otherwise select a recurring anchor whose count is stable per iteration:
 
@@ -8630,6 +9239,8 @@ before showing a delta.
 *bridge-skills-nemo-mbridge-perf-nsys-analysis-SKILL-survey-ranks-before-drilling-down*
 2. Survey ranks before drilling down
 
+*bridge-skills-nemo-mbridge-perf-nsys-analysis-SKILL-2-survey-ranks-before-drilling-down*
+
 For every supplied rank, report:
 
 - median/min/max iteration time and `n`;
@@ -8655,6 +9266,8 @@ verdict to those ranks and do not rule out an unsampled straggler.
 
 *bridge-skills-nemo-mbridge-perf-nsys-analysis-SKILL-build-the-per-iteration-device-budget*
 3. Build the per-iteration device budget
+
+*bridge-skills-nemo-mbridge-perf-nsys-analysis-SKILL-3-build-the-per-iteration-device-budget*
 
 Clip all intervals to each iteration window and compute interval unions
 across all streams:
@@ -8682,6 +9295,8 @@ never present them as wall time.
 
 *bridge-skills-nemo-mbridge-perf-nsys-analysis-SKILL-attribute-compute-absent-time*
 4. Attribute compute-absent time
+
+*bridge-skills-nemo-mbridge-perf-nsys-analysis-SKILL-4-attribute-compute-absent-time*
 
 Split each interval with no compute on any stream into:
 
@@ -8713,6 +9328,8 @@ it into the largest bucket.
 
 *bridge-skills-nemo-mbridge-perf-nsys-analysis-SKILL-analyze-communication-and-overlap*
 5. Analyze communication and overlap
+
+*bridge-skills-nemo-mbridge-perf-nsys-analysis-SKILL-5-analyze-communication-and-overlap*
 
 Inventory the active dispatcher and transport before calculating. Do not
 assume that communication is NCCL-only. Flex/HybridEP, DeepEP, NVSHMEM,
@@ -8766,6 +9383,8 @@ A/B measurements to judge whether an overlap knob can help.
 *bridge-skills-nemo-mbridge-perf-nsys-analysis-SKILL-classify-compute-and-transfers*
 6. Classify compute and transfers
 
+*bridge-skills-nemo-mbridge-perf-nsys-analysis-SKILL-6-classify-compute-and-transfers*
+
 Break compute work into at least GEMM, attention, normalization,
 elementwise or fused, optimizer, and other. Keep NCCL, memcpy, and
 memset separate. Inspect every regex-matched kernel above 1% of
@@ -8783,6 +9402,8 @@ duration, not why an individual kernel underuses the GPU.
 
 *bridge-skills-nemo-mbridge-perf-nsys-analysis-SKILL-use-metrics-without-overclaiming*
 7. Use metrics without overclaiming
+
+*bridge-skills-nemo-mbridge-perf-nsys-analysis-SKILL-7-use-metrics-without-overclaiming*
 
 Prefer a separate, short metric-sampling capture over representative
 ranks at 100 kHz. Keep timing and metrics passes separate because
@@ -8804,6 +9425,8 @@ analysis and state the limitation.
 
 *bridge-skills-nemo-mbridge-perf-nsys-analysis-SKILL-link-kernels-to-code-carefully*
 8. Link kernels to code carefully
+
+*bridge-skills-nemo-mbridge-perf-nsys-analysis-SKILL-8-link-kernels-to-code-carefully*
 
 Prefer source evidence from the exact revision. Nsight Runtime API
 correlation can connect a kernel to a CUDA API launch but often not to a
@@ -8834,6 +9457,8 @@ Without source, stop at trace phenomena and proposed verification steps.
 
 *bridge-skills-nemo-mbridge-perf-nsys-analysis-SKILL-estimate-gain-without-double-counting*
 9. Estimate gain without double counting
+
+*bridge-skills-nemo-mbridge-perf-nsys-analysis-SKILL-9-estimate-gain-without-double-counting*
 
 Rank opportunities by recoverable critical-path milliseconds per
 iteration. Use one of these evidence bases:
@@ -9584,7 +10209,7 @@ CODE ANCHORS
 
 Parallelism dimensions set in model provider:
 
->66
+>markdown
     model_config = GPTModelProvider(
         tensor_model_parallel_size=2,
         # ... other model parameters
@@ -9593,13 +10218,13 @@ Parallelism dimensions set in model provider:
 
 DP size calculation:
 
->424
+>markdown
     data_parallel_size = world_size / (tensor_model_parallel_size × pipeline_model_parallel_size × context_parallel_size)
 <
 
 Bridge initialization wires parallelism into process groups:
 
->618
+>python
     parallel_state.initialize_model_parallel(
         tensor_model_parallel_size=model_config.tensor_model_parallel_size,
         pipeline_model_parallel_size=model_config.pipeline_model_parallel_size,
@@ -9825,7 +10450,7 @@ CODE ANCHORS
 
 LLM packed SFT config surface:
 
->128
+>python
     dataset_kwargs = {}
     offline_packing_specs = None
     if enable_offline_packing:
@@ -9851,7 +10476,7 @@ CUDA-graph path requires static width.
 
 Bridge validation:
 
->1220
+>python
     enable_in_batch_packing = getattr(self.dataset, "enable_in_batch_packing", False)
     enable_offline_packing = getattr(self.dataset, "enable_offline_packing", False)
     offline_packing_specs = getattr(self.dataset, "offline_packing_specs", None)
@@ -9868,7 +10493,7 @@ Bridge validation:
         self.dataset.in_batch_packing_pad_to_multiple_of = math.lcm(cp_multiple, sp_multiple)
 <
 
->1400
+>python
     if self.model.context_parallel_size > 1:
         assert self.model.seq_length % (self.model.context_parallel_size * 2) == 0, ...
         if isinstance(self.dataset, FinetuningDatasetConfig):
@@ -9884,7 +10509,7 @@ Bridge validation:
 
 Collate-time in-batch runtime used by VLM providers:
 
->397
+>python
     def prepare_padded_or_packed_sequence_batch(
         batch,
         *,
@@ -9907,7 +10532,7 @@ Collate-time in-batch runtime used by VLM providers:
 
 GPT-SFT direct-row packing:
 
->627
+>python
     def _collate_in_batch(self, batch):
         ...
         return build_mcore_thd_sequence_batch_from_rows(...)
@@ -9915,7 +10540,7 @@ GPT-SFT direct-row packing:
 
 Packed THD runtime constraint:
 
->94
+>python
     if batch.get("cu_seqlens_q") is not None:
         cu_seqlens = batch.get("cu_seqlens_q_padded")
         if cu_seqlens is None:
@@ -9992,6 +10617,8 @@ Success criteria:
                     *bridge-skills-nemo-mbridge-perf-tp-dp-comm-overlap-SKILL*
 TP / DP / PP Communication Overlap Skill
 
+*bridge-skills-nemo-mbridge-perf-tp-dp-comm-overlap-SKILL-tp-dp-pp-communication-overlap-skill*
+
 For stable background and recommendation level, see:
 
 - @docs/training/communication-overlap.md
@@ -10038,7 +10665,7 @@ CODE ANCHORS
 
 Bridge overlap gating:
 
->439
+>python
     if self.user_comm_overlap_cfg.tp_comm_overlap is True:
         if model_cfg.tensor_model_parallel_size < 2:
             ...
@@ -10050,7 +10677,7 @@ Bridge overlap gating:
 
 PP overlap selection:
 
->451
+>python
     if model_cfg.pipeline_model_parallel_size > 1:
         if vp_size > 1:
             comm_overlap_cfg.overlap_p2p_comm = True
@@ -10062,7 +10689,7 @@ PP overlap selection:
 
 DP overlap defaults:
 
->572
+>python
     if self.data_parallel_size > 1:
         comm_overlap_cfg.bucket_size = 128 * 1024 * 1024
         comm_overlap_cfg.overlap_grad_reduce = True
@@ -10071,7 +10698,7 @@ DP overlap defaults:
 
 Launch-time env tuning:
 
->570
+>python
     executor.env_vars["CUDA_DEVICE_MAX_CONNECTIONS"] = str(cuda_device_max_connections)
     ...
     executor.env_vars["NVTE_FWD_LAYERNORM_SM_MARGIN"] = str(self.layernorm_sm_margin)
@@ -10133,6 +10760,8 @@ dynamic-resolution encoder.
 
 *bridge-skills-nemo-mbridge-perf-vision-dp-over-cp-SKILL-do-not-confuse-with-dist-train-vision-context-parallel-size*
 DO NOT CONFUSE WITH `dist_train.vision_context_parallel_size`
+
+*bridge-skills-nemo-mbridge-perf-vision-dp-over-cp-SKILL-do-not-confuse-with-dist_trainvision_context_parallel_size*
 
 Bridge already has a similarly named and completely different knob:
 `vision_context_parallel_size` on the dist-train path
@@ -10352,6 +10981,8 @@ RELATED      *bridge-skills-nemo-mbridge-perf-vision-dp-over-cp-SKILL-related*
                          *bridge-skills-nemo-mbridge-recipe-recommender-SKILL*
 Auto Recipe --- Recipe Index & Recommendation
 
+*bridge-skills-nemo-mbridge-recipe-recommender-SKILL-auto-recipe-recipe-index-recommendation*
+
 This skill indexes every shipped recipe and helps users pick the right
 starting config, adjust parallelism, and avoid common pitfalls.
 
@@ -10391,6 +11022,30 @@ long index details:
 6. State whether each proposed override changes the convergence contract
    or only the execution/performance mapping. Do not trade convergence
    semantics for throughput without calling it a new experiment.
+
+*bridge-skills-nemo-mbridge-recipe-recommender-SKILL-performance-readiness-for-new-recipes*
+PERFORMANCE READINESS FOR NEW RECIPES
+
+Before publishing a new pretraining library recipe under
+`src/megatron/bridge/recipes/`, measure steady-state model TFLOP/s/GPU
+on its intended workload and GPU allocation. For BF16, aim for roughly
+200 TFLOP/s/GPU on H100 and 400 TFLOP/s/GPU on GB200. These are
+approximate readiness targets, not exact pass/fail cutoffs. This
+requirement excludes SFT, PEFT, and long-context SFT; it assesses the
+base pretraining library recipe, not a `perf_recipes` benchmark or its
+result. For other precisions or hardware such as B200/GB300, establish a
+workload-matched measured target rather than silently reusing the BF16
+H100/GB200 numbers.
+
+If measured performance is severely below the target, either withhold
+the recipe until it is improved or clearly label it early, unoptimized
+in the recipe docstring, accompanying public documentation/card, and PR
+description. Record the measured throughput, hardware, precision,
+workload, and GPU layout alongside the limitation. In a card, include
+the label in both the summary and the affected training item's
+`expected_result` so generated pages display it. Do not present it as a
+tuned recommendation or change the intended training workload or
+convergence settings merely to meet a target.
 
 *bridge-skills-nemo-mbridge-recipe-recommender-SKILL-configuration-layers-and-change-control*
 CONFIGURATION LAYERS AND CHANGE CONTROL
@@ -10543,6 +11198,8 @@ packages.
 *bridge-skills-nemo-mbridge-recipe-recommender-SKILL-recipe-index-library-benchmark*
 RECIPE INDEX (LIBRARY & BENCHMARK)
 
+*bridge-skills-nemo-mbridge-recipe-recommender-SKILL-recipe-index-library-benchmark-2*
+
 The full per-family recipe tables --- every shipped library recipe
 (`src/megatron/bridge/recipes/`) and benchmark recipe
 (`src/megatron/bridge/perf_recipes/`), with parallelism degrees, minimum
@@ -10637,11 +11294,20 @@ For an MoE recipe on a fixed allocation, use this practical order:
    common first candidate on a 32-GPU allocation. These are starting
    points, not universal defaults: EP shards expert weights only, not
    dense layers or activations.
-3. Prefer architecture-specific selective recompute. For Qwen3.5 GDN
-   layers, verify `gdn_norm_out` on the exact Megatron Core revision
-   instead of assuming `core_attn` covers the GDN peak. Use full-layer
-   recompute only when the targeted boundaries still do not make the
-   complete step fit.
+3. For final library, benchmark, and verification-card recipes, no
+   recompute and selective recompute on cheap supported modules are both
+   appropriate starting choices. Choose by measured memory headroom and
+   steady-state performance; selective recompute does not require a
+   no-recompute OOM first. Full recompute is acceptable temporarily for
+   diagnostic bring-up, but can severely reduce throughput. Retain it
+   only when target-scale measurements show that lighter choices still
+   fail to fit, or matched runs show better end-to-end throughput with
+   full recompute (for example, by enabling larger MBS or lower TP).
+   Keep the workload, GBS, and convergence settings fixed; document
+   layout changes, memory evidence, and steady-state performance for the
+   alternatives tested. For Qwen3.5 GDN layers, verify `gdn_norm_out` on
+   the exact Megatron Core revision instead of assuming `core_attn`
+   covers the GDN peak.
 4. After a stable baseline completes optimizer initialization and
    several steady steps, inspect W&B memory and confirm every rank's
    peak allocated and reserved memory in the runtime logs; rank 0 can
@@ -10653,10 +11319,10 @@ For an MoE recipe on a fixed allocation, use this practical order:
    headroom for checkpointing, evaluation, routing imbalance, and
    optional CUDA graphs.
 
-On EP=8, a large expert footprint can remain capacity-limited enough to
-need full recompute. EP=32 usually reduces expert-weight pressure
-substantially, making selective recompute a better candidate, but
-Qwen3.5 GDN coverage and the hot rank's measured peak still decide.
+EP=8 can leave less memory headroom than EP=32, but EP size alone does
+not justify full recompute. Measure the hot rank and supported Qwen3.5
+GDN boundaries; retry no recompute or narrower selective recompute when
+a larger EP reduces expert-weight pressure.
 
        *bridge-skills-nemo-mbridge-recipe-recommender-SKILL-batch-size-tuning*
 Batch Size Tuning
@@ -10790,6 +11456,8 @@ Last signature refresh: 2026-08-03.
               *bridge-nemo-mbridge-recipe-recommender-references-recipe-index*
 Recipe Index (Library & Benchmark)
 
+*bridge-nemo-mbridge-recipe-recommender-references-recipe-index-recipe-index-library-benchmark*
+
 Full per-family recipe tables for the `nemo-mbridge-recipe-recommender`
 skill. See |bridge-skills-nemo-mbridge-recipe-recommender-SKILL| for how
 to choose among these (the decision tree, parallelism resizing rules,
@@ -10823,6 +11491,8 @@ llama31_405b_peft_config         PEFT      4   8   ---   ✓   32          8K
 
 *bridge-nemo-mbridge-recipe-recommender-references-recipe-index-qwen2-qwen2-5*
 Qwen2 / Qwen2.5
+
+*bridge-nemo-mbridge-recipe-recommender-references-recipe-index-qwen2-qwen25*
 
 Recipe                          Mode  TP   PP   Sizes
 ------------------------------  ----  ---  ---  ------------------------------
@@ -10881,6 +11551,9 @@ config_32nodes
 deepseek_v4_flash_pretrain_  Pretrain  1   4   16  64 (GB200; VPP4; natural
 64gpu_gb200_fp8mx_library_                         unlimited capacity)
 config
+deepseek_v4_flash_proxy_     Pretrain  1   1   8   8 (GB200; six-layer proxy +
+pretrain_8gpu_gb200_bf16_                          MTP; BF16)
+config
 deepseek_v4_flash_sft_       SFT       1   4   8   32 (GB200; offline packed)
 openmath_thinking_packed_
 gb200_config
@@ -10893,6 +11566,8 @@ gb200_config
 
       *bridge-nemo-mbridge-recipe-recommender-references-recipe-index-glm-4-5*
 GLM-4.5
+
+*bridge-nemo-mbridge-recipe-recommender-references-recipe-index-glm-45*
 
 Recipe                                              Mode      TP  PP  EP  GPUs
 --------------------------------------------------  --------  --  --  --  ----
@@ -10911,6 +11586,8 @@ gemma3_1b_{pretrain,sft,peft}_config             All   1   1   1B (32K seq)
 
 *bridge-nemo-mbridge-recipe-recommender-references-recipe-index-nemotronh-nemotron*
 NemotronH / Nemotron
+
+*bridge-nemo-mbridge-recipe-recommender-references-recipe-index-nemotronh-nemotron-2*
 
 Recipe                     Mode      TP      PP  EP  Notes
 -------------------------  --------  ------  --  --  -------------------------
@@ -10985,6 +11662,8 @@ flat recipe when legacy helper paths still need them.
   *bridge-nemo-mbridge-recipe-recommender-references-recipe-index-llama-3-3-1*
 Llama 3 / 3.1
 
+*bridge-nemo-mbridge-recipe-recommender-references-recipe-index-llama-3-31*
+
 Model           GPUs      GPU Types                  Key Features
 --------------  --------  -------------------------  -------------------------
 Llama 3 8B      8         H100, B200, B300, GB200,   CUDA graphs (local), FSDP
@@ -11010,6 +11689,8 @@ MoE)                             GB200, GB300           MLA recompute, CUDA
 
           *bridge-nemo-mbridge-recipe-recommender-references-recipe-index-id1*
 Qwen3 MoE
+
+*bridge-nemo-mbridge-recipe-recommender-references-recipe-index-qwen3-moe-1*
 
 Model               GPUs    GPU Types                 Key Features
 ------------------  ------  ------------------------  ------------------------
@@ -11100,6 +11781,8 @@ rank_heartbeat_timeout          300      Subsequent heartbeat timeout
 
 *bridge-skills-nemo-mbridge-resiliency-SKILL-option-2-direct-config-ft-launcher*
 Option 2: Direct config + ft_launcher
+
+*bridge-skills-nemo-mbridge-resiliency-SKILL-option-2-direct-config-ft_launcher*
 
 >python
     from megatron.bridge.training.config import FaultToleranceConfig
@@ -11327,6 +12010,8 @@ In-process restart
 
 Preemption                   *bridge-skills-nemo-mbridge-resiliency-SKILL-id1*
 
+*bridge-skills-nemo-mbridge-resiliency-SKILL-preemption-1*
+
 - Plugin: `src/megatron/bridge/recipes/run_plugins.py` ---
   `PreemptionPlugin`
 - Signal handler: `src/megatron/bridge/training/utils/sig_utils.py`
@@ -11371,6 +12056,8 @@ VERIFICATION        *bridge-skills-nemo-mbridge-resiliency-SKILL-verification*
 
 Fault tolerance              *bridge-skills-nemo-mbridge-resiliency-SKILL-id2*
 
+*bridge-skills-nemo-mbridge-resiliency-SKILL-fault-tolerance-1*
+
 >bash
     ./examples/training_features/nemo-mbridge-resiliency/fault_tolerance/run_fault_tolerance.sh
     ./examples/training_features/nemo-mbridge-resiliency/fault_tolerance/run_fault_tolerance.sh --simulate-fault
@@ -11381,6 +12068,8 @@ section timeouts. Simulated fault should trigger restart from
 checkpoint.
 
 Straggler detection          *bridge-skills-nemo-mbridge-resiliency-SKILL-id3*
+
+*bridge-skills-nemo-mbridge-resiliency-SKILL-straggler-detection-1*
 
 >bash
     uv run python -m torch.distributed.run --nproc_per_node=2 \
@@ -11397,6 +12086,8 @@ Look for `Scheduling async checkpoint save` in logs. Training iterations
 should continue while checkpoint files are being written.
 
 In-process restart           *bridge-skills-nemo-mbridge-resiliency-SKILL-id4*
+
+*bridge-skills-nemo-mbridge-resiliency-SKILL-in-process-restart-1*
 
 >bash
     pytest tests/functional_tests/training/test_inprocess_restart.py -v
@@ -13032,6 +13723,8 @@ but not vLLM CUDA graph capture.
                    *bridge-skills-verl-e2e-testing-SKILL-save-resume-coverage*
 SAVE/RESUME COVERAGE
 
+*bridge-skills-verl-e2e-testing-SKILL-saveresume-coverage*
+
 After the minimal run passes, add checkpoint coverage if the change
 touches PEFT, checkpointing, export, or optimizer state:
 
@@ -13116,6 +13809,8 @@ For Bridge-native FSDP behavior and constraints, also read
 
             *bridge-skills-verl-e2e-testing-SKILL-convergence-learning-signal*
 CONVERGENCE / LEARNING SIGNAL
+
+*bridge-skills-verl-e2e-testing-SKILL-convergence-learning-signal-2*
 
 Use Level 5 only when the change affects trainability or when downstream
 validation explicitly asks for convergence. Do not require it for every

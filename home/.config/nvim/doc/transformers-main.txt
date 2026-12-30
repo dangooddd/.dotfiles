@@ -1,5 +1,5 @@
 *transformers-main.txt*	main
-Version v5.24.1 — https://huggingface.co/docs/transformers/v5.24.1/en/
+Version v5.27.1 — https://huggingface.co/docs/transformers/v5.27.1/en/
 
 ==============================================================================
 MAIN                                               *transformers-section-main*
@@ -1748,7 +1748,7 @@ Save the video processor with the checkpoint by instantiating it in the
 conversion script and calling
 |transformers.VideoProcessorMixin.save_pretrained|. If a
 |transformers-main_classes-processors-multi-modal-processors| wraps the
-video processor, call |transformers.Wav2Vec2Processor.save_pretrained|
+video processor, call |transformers.TrOCRProcessor.save_pretrained|
 instead. Do not manually create or edit preprocessing config files.
 
   Tip: ~
@@ -2084,11 +2084,9 @@ USE HUB KERNELS                         *transformers-amd_gpu-use-hub-kernels*
 
 Set `use_kernels=True` in |transformers.PreTrainedModel.from_pretrained|
 to replace supported layers with optimized kernels from the Hub.
-Transformers detects ROCm and picks the AMD build for each layer, such
-as amd/aiter-rope https://huggingface.co/kernels/amd/aiter-rope for
-rotary embeddings and kernels-community/liger-kernels
-https://huggingface.co/kernels/kernels-community/liger-kernels for
-RMSNorm. When you write a custom
+Transformers detects ROCm and picks the AMD build for each layer. See
+the |transformers-kernel_doc-loading_kernels| table for the supported
+layers. When you write a custom
 |transformers-main_classes-kernels-kernelconfig|, use `"rocm"` as the
 device key for AMD-specific mappings.
 
@@ -2101,8 +2099,7 @@ device key for AMD-specific mappings.
 <
 
 Hub kernels mostly speed up prefill and large batches. Benchmark your
-own workload before enabling them for small-batch decoding. See
-|transformers-kernel_doc-loading_kernels| for the full mapping.
+own workload before enabling them for small-batch decoding.
 
 QUANTIZE MODELS                         *transformers-amd_gpu-quantize-models*
 
@@ -3430,7 +3427,7 @@ is appended automatically.
         def __call__(self, images=None, text=None, **kwargs: Unpack[MyModelProcessorKwargs]):
             r"""
             Returns:
-                [BatchFeature](/docs/transformers/v5.24.1/en/main_classes/feature_extractor#transformers.BatchFeature): A [BatchFeature](/docs/transformers/v5.24.1/en/main_classes/feature_extractor#transformers.BatchFeature) with the following fields:
+                [BatchFeature](/docs/transformers/v5.27.1/en/main_classes/feature_extractor#transformers.BatchFeature): A [BatchFeature](/docs/transformers/v5.27.1/en/main_classes/feature_extractor#transformers.BatchFeature) with the following fields:
 
                 - **input_ids** -- Token ids to be fed to the model.
                 - **pixel_values** -- Pixel values to be fed to the model.
@@ -4879,6 +4876,34 @@ the `dirty` chunks until then - you can display them as-is to show the
 user the “raw” output, or you can simply wait until you have something
 clean to display.
 
+PARSING TOKEN IDS       *transformers-chat_response_parsing-parsing-token-ids*
+
+Decoded text can't tell a control token from the same characters spelled
+out with ordinary tokens: a model that quotes `<|end|>` in its answer
+produces the same text as one that ends its turn, and parsing that text
+cuts the message short. Parsing token ids avoids this. With a fast
+tokenizer, `parse_response` parses token ids directly, and
+`get_response_parser(..., token_ids=True)` returns a streaming parser
+that you feed generated token ids:
+
+>python
+    message = tokenizer.parse_response(outputs, prefix=input_ids[0])
+
+    parser = tokenizer.get_response_parser(prefix=input_ids[0], token_ids=True)
+    for token_id in generated_token_ids:
+        for event in parser.feed([token_id]):
+            render(event)
+    message, final_events = parser.finalize()
+<
+
+Control tokens then only match a response template's delimiters when
+they were generated as token ids. These are the tokens
+`apply_chat_template(..., sanitize_control_tokens=True)` protects on the
+input side: the tokenizer's special tokens, plus the added tokens listed
+in `tokenizer.chat_control_tokens`, or, if that isn't set, the added
+tokens its chat template writes. Response templates don't need any
+change.
+
 This concludes most of what you need to know to use response templates.
 The rest of this document is focused on the internals of the parsing
 system and how to write response templates. This is mostly relevant for
@@ -5153,6 +5178,12 @@ argument as its own tag rather than as a JSON blob:
   captured `value`. A dict with `name` (the parser, e.g. `"json"`,
   `"int"`) and optional `args` (its `content_args`). If omitted, values
   stay as raw strings.
+- `value_parser_by` (dict, optional): picks the value parser for each
+  tag from something else the tag says. A dict with `group` (another
+  named group in `tag_pattern`) and `parsers` (a dict mapping what that
+  group captures to a parser, each in the same
+  `{"name": ..., "args": ...}` format as `value_parser`). A capture with
+  no entry in `parsers` falls back to `value_parser`.
 - `merge_duplicates` (bool, default `false`): when the same key appears
   multiple times, collect the values into a list instead of letting
   later matches overwrite earlier ones.
@@ -5181,6 +5212,22 @@ pass through). Feeding the `tool_calls` field above this input:
 >python
     input = "<tool_call><function=get_weather><parameter=city>London</parameter><parameter=units>celsius</parameter></function></tool_call>"
     # Returns: {"tool_calls": [{"type": "function", "function": {"name": "get_weather", "arguments": {"city": "London", "units": "celsius"}}}]}
+<
+
+Some formats have the model say how each value should be read. Below, a
+`string` attribute marks a value as either a literal string or JSON, and
+`value_parser_by` follows it, so `"2"` and `2` stay distinct:
+
+>python
+    "content_args": {
+        "tag_pattern": r'<parameter name="(?P<key>[^"]+)" string="(?P<string>true|false)">(?P<value>.*?)</parameter>',
+        "value_parser_by": {
+            "group": "string",
+            "parsers": {"true": {"name": "text", "args": {"strip": False}}, "false": {"name": "json"}},
+        },
+    }
+    input = '<parameter name="label" string="true">2</parameter><parameter name="count" string="false">2</parameter>'
+    # Returns: {"label": "2", "count": 2}
 <
 
 kv-lines                         *transformers-chat_response_parsing-kv-lines*
@@ -5279,6 +5326,9 @@ auto-converted to schemas.
     # message["tool_calls"][0]["function"]["arguments"] ==
     # {"hour": 7, "enabled": True, "label": "wake up"}
 <
+
+A field whose `xml-inline` parser uses `value_parser_by` is not cast,
+because the model's output has already said how to read each value.
 
 Transform                       *transformers-chat_response_parsing-transform*
 
@@ -5921,7 +5971,7 @@ generation.
 >python
     from transformers import AutoProcessor, AutoModelForImageTextToText
 
-    model = AutoModelForImageTextToText.from_pretrained("Qwen/Qwen2.5-VL-3B-Instruct", device_map="auto", torch_dtype="auto")
+    model = AutoModelForImageTextToText.from_pretrained("Qwen/Qwen2.5-VL-3B-Instruct", device_map="auto", dtype="auto")
     processor = AutoProcessor.from_pretrained("Qwen/Qwen2.5-VL-3B-Instruct")
 
     messages = [
@@ -6396,7 +6446,7 @@ Templates may be stored in any of the following formats.
   multimodal processor checkpoints. A JSON file of the form
   `{"chat_template": "<template string>"}`. Existing repositories that
   use this format continue to load, but
-  |transformers.Wav2Vec2Processor.save_pretrained| writes the modern
+  |transformers.TrOCRProcessor.save_pretrained| writes the modern
   `.jinja` format instead. A processor repository that mixes a legacy
   `chat_template.json` with modern `.jinja` files raises an error on
   load.
@@ -6854,10 +6904,10 @@ complete. The GPU stays full and throughput stays high.
 GENERATE_BATCH               *transformers-continuous_batching-generate_batch*
 
 Continuous batching is supported through
-|transformers.ContinuousMixin.generate_batch|. Pass a list of tokenized
-prompts and get back results for all of them when they're done.
-`generate_batch` handles scheduling internally and blocks until all
-requests are complete.
+|transformers-main_classes-continuous_batching-continuousmixin.generate_batch|.
+Pass a list of tokenized prompts and get back results for all of them
+when they're done. `generate_batch` handles scheduling internally and
+blocks until all requests are complete.
 
 For serving and streaming use cases, use
 |transformers-continuous_batching-continuousbatchingmanager| directly to
@@ -7114,7 +7164,7 @@ CUDA graphs         ↑ graph storage     ✓ less dispatch     ✓
 Async batching      ↑ ~2× I/O buffers   ✓ overlaps CPU/GPU
 Compilation         ↑ warmup-time only  ✓ faster forward    ✓
                                         passes
-Decode fast path    ↑ block table per   ✓ faster            ✓
+Block table         ↑ block table per   ✓ faster            ✓
                     request             decode-only steps
 CPU offloading      ↑ pinned CPU        ✓ skips some
                     memory              re-prefills
@@ -7257,11 +7307,31 @@ Enable them explicitly with `use_cuda_graph=True`.
     cb_config = ContinuousBatchingConfig(use_cuda_graph=True)
 <
 
+The manager runs two kinds of batches, and each kind has its own graphs.
+
+- A varlen batch has requests with any number of query tokens, for
+  example prefill chunks mixed with decoding requests.
+- A decode batch has a single query token per request.
+
+`use_cuda_graph` also accepts a `(varlen, decode)` tuple, to use graphs
+for one kind only.
+
 When active, the manager pads query and KV lengths to fixed intervals so
 shapes repeat and graphs reuse. Smaller values of
 `q_padding_interval_size` and `kv_padding_interval_size` reduce wasted
 compute on padding, but this means there are more unique shapes the
-graph has to record and store which costs more memory.
+graph has to record and store which costs more memory. Decode batches
+pad their number of requests to a power of 2 instead, up to
+`max_requests_per_batch`.
+
+The padded sizes form the graph key, and a new key triggers a new graph
+capture. The key also holds the longest query of a request, which is the
+padded number of query tokens for varlen batches and 1 for decode
+batches, so a varlen batch and a decode batch never share a graph. A
+decode batch that uses the
+|transformers-continuous_batching-block-table| reads no KV through
+indices, so its key only has the number of query tokens and the longest
+query.
 
 >python
     cb_config = ContinuousBatchingConfig(
@@ -7310,24 +7380,27 @@ Level  mode                        dynamic  Trade-off
 <
 
 The level supplies a default
-|transformers-internal-generation_utils-compile-utils| to the varlen and
-decode execution paths. It only applies to a path that has no explicit
+|transformers-internal-generation_utils-compile-utils| to varlen and
+decode batches. It only applies to a batch kind that has no explicit
 config, so `varlen_compile_config` and `decode_compile_config` take
-precedence when set. Under FlashAttention, the varlen path skips
-compilation because `max_length_k` triggers frequent recompilation, so
-the level affects only the decode path in that case.
+precedence when set. Under FlashAttention, the level doesn't compile
+varlen batches for now, because their `max_length_k` can trigger
+frequent recompilation. It always compiles decode batches, with or
+without the |transformers-continuous_batching-block-table|, because they
+are CPU bound.
 
-Decode fast path           *transformers-continuous_batching-decode-fast-path*
+Block table                     *transformers-continuous_batching-block-table*
 
-When a batch contains only decode requests (one query token per
-sequence), the manager can dispatch to the `flash_attn_with_kvcache`
-kernel instead of the variable-length kernel. This is faster than the
-varlen path because the kernel reads and writes the paged KV cache
-in-place through a block table rather than going through a manual
-update. See |transformers-paged_attention| for kernel-level details.
+Decode batches (one query token per request) can use the
+`flash_attn_with_kvcache` kernel instead of the variable-length kernel.
+This is faster because the kernel reads and writes the paged KV cache
+in-place through a block table, rather than gathering the KV through
+indices. A decode batch uses the block table if every request in it fits
+in the block table. For now, varlen batches never use it. See
+|transformers-paged_attention| for kernel-level details.
 
-The fast path is sized by `max_blocks_per_request`, which dimensions the
-per-request block table. By default this is auto-inferred. If
+The block table is sized by `max_blocks_per_request`, which dimensions
+the per-request block table. By default this is auto-inferred. If
 `max_prompt_length` and `max_generated_length` are set on the manager,
 the block table is sized to fit the maximum sequence length. Otherwise,
 a fallback default (32 blocks per request) is used.
@@ -7340,17 +7413,17 @@ request and want to bound the block table memory cost.
     cb_config = ContinuousBatchingConfig(max_blocks_per_request=64)
 <
 
-Set `max_blocks_per_request=0` to disable the fast path and force every
-batch through the varlen kernel. This recovers the pre-default behavior
-and is useful when the fast path is unavailable for your attention
-implementation (the manager also disables it automatically when the
-underlying kernel can't be used).
+Set `max_blocks_per_request=0` to disable the block table and force
+every batch through the varlen kernel. This recovers the pre-default
+behavior and is useful when the block table is unavailable for your
+attention implementation (the manager also disables it automatically
+when the underlying kernel can't be used).
 
 >python
     cb_config = ContinuousBatchingConfig(max_blocks_per_request=0)
 <
 
-The fast path relies on the `flash_attn_with_kvcache` kernel, which is
+The block table relies on the `flash_attn_with_kvcache` kernel, which is
 available for two device and attention implementation combinations.
 
 Device  attn_implementation
@@ -7358,17 +7431,17 @@ Device  attn_implementation
 CUDA    flash_attention_2 or flash_attention_3
 XPU     flash_attention_2
 
-For any other combination, or when the kernel can't be imported, the
-manager falls back to the varlen path. It logs a warning only when you
-set `max_blocks_per_request` explicitly.
+For any other combination, or when the kernel can't be imported, varlen
+and decode batches both gather their KV through indices. It logs a
+warning only when you set `max_blocks_per_request` explicitly.
 
 Full attention supports kernel block tables, but sliding attention does
 not. If the model has any sliding attention layers, including hybrid
 models that also use full attention, initialization forces
 `max_blocks_per_request` to `0`, and a nonzero value you set is
-overridden. The manager then logs that the decode fast path is not
-available because some of the model's attention types do not support
-kernel block tables.
+overridden. The manager then logs that the block table is not available
+because some of the model's attention types do not support kernel block
+tables.
 
 CPU offloading               *transformers-continuous_batching-cpu-offloading*
 
@@ -7388,6 +7461,25 @@ By default, `cpu_offload_space_safety_threshold=0.8` limits the
 requested space to 80% of available system RAM when `psutil` is
 installed. Set `cpu_offload_space=None` to size the swap pool from the
 safety threshold.
+
+A caller that shares the device, like a training step, can also take the
+KV cache's memory while generation is paused. With
+`release_memory=True`, |transformers.ContinuousBatchingManager.pause|
+copies the cache to pinned host memory and frees it, and the generation
+loop copies it back before it resumes, so every request carries on where
+it was.
+
+>python
+    with manager.pause(release_memory=True):
+        ...  # the KV cache's memory is free for something else
+<
+
+Free the tensors allocated during the pause, like gradients or optimizer
+states, before it ends. If they still hold the memory the cache needs,
+the generation loop stops with an error and every request in flight
+fails. A smaller tensor still alive when the pause ends can sit in the
+middle of the freed memory, so the cache no longer fits in one piece.
+Set `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` to avoid this.
 
                     *transformers-continuous_batching-tensor-parallel-timeout*
 Tensor parallel timeout
@@ -7447,7 +7539,8 @@ SDPA, mostly because FlashAttention doesn't need an attention mask. If
 the model supports FlashAttention, a model loaded with `"eager"` or
 `"sdpa"` switches to FlashAttention 3, or to FlashAttention 2 when
 FlashAttention 3 isn't installed, and logs a warning. If neither version
-is installed, the backend doesn't change.
+is installed, or the model isn't in `float16` or `bfloat16` (the only
+dtypes FlashAttention supports), the backend doesn't change.
 
 To keep eager or SDPA, for example when testing, set
 `auto_switch_to_flash=False` in
@@ -7526,9 +7619,9 @@ from the model's `layer_types` or `sliding_window`, not from
 <
 
 |transformers-continuous_batching-prefix-caching| and the
-|transformers-continuous_batching-decode-fast-path| are disabled
-whenever sliding attention is present, including hybrid models that also
-have full attention layers.
+|transformers-continuous_batching-block-table| are disabled whenever
+sliding attention is present, including hybrid models that also have
+full attention layers.
 
 NEXT STEPS                       *transformers-continuous_batching-next-steps*
 
@@ -7666,7 +7759,7 @@ allocator, which divides them into blocks and pages.
       chunk = pool unit sized so full and sliding blocks tile the same bytes
 <
 
-Continuous batching supports two attention types only: `full_attention`
+Continuous batching supports two attention types: `full_attention`
 (`FullAttentionCacheAllocator`) and `sliding_attention`
 (`SlidingAttentionCacheAllocator`). Hybrid models get one allocator of
 each kind. Attention type comes from the model (`layer_types` /
@@ -7677,6 +7770,15 @@ Sliding layers keep only a fixed window of recent tokens by recycling a
 small set of pages. They do not support kernel block tables or block
 sharing.
 
+Multi-head latent attention layers (DeepSeek V2 and V3 and the models
+built on them) are full attention layers that cache a compressed latent
+and a shared rotary key per token instead of keys and values. The cache
+detects them from the model config and gives them an
+`MLACacheAllocator`, which stores both in one row per token. The layers
+expand the latents of all the tokens the batch attends to into keys and
+values after the cache read, so the cache needs no change in the model,
+but these layers do not support kernel block tables yet.
+
 The cache reserves two chunks ahead of the data chunks for padding reads
 and writes that requests never use. Those chunks are never allocated to
 requests.
@@ -7684,13 +7786,19 @@ requests.
 Cache sizing      *transformers-continuous_batching_architecture-cache-sizing*
 
 The manager infers how many chunks fit at startup from free GPU memory.
-It accounts for KV tensors, attention masks, activations, and
-bookkeeping indices, then sizes the pool to fit inside
-`max_memory_percent` of the available memory. When unset, it defaults to
-a value according to the hardware and continuous batching parameters.
-MPS reserve less space for the cache, where the CPU and GPU share
-memory, to avoid swapping. `num_blocks` expresses capacity as whole
-model blocks of `page_size` tokens when you set it explicitly.
+It builds a probe with a small cache and runs a few eager batches of
+`max_batch_tokens` tokens on fake requests to measure the memory of a
+batch: the static input and output tensors, the decoder activations and
+how they grow with each cached token read, and the LM head, logits
+processing and sampling. The memory left within `max_memory_percent` of
+the available memory then becomes cache. When unset,
+`max_memory_percent` defaults to 0.9, which leaves room for memory
+allocated outside of PyTorch like CUDA graphs. On MPS and CPU, it
+defaults to 0.6 to avoid swapping, since memory is shared with the host.
+Activations aren't measured on CPU, nor on MPS before torch 2.13, so
+that margin also has to absorb them. `num_blocks` expresses capacity as
+whole model blocks of `page_size` tokens when you set it explicitly,
+which skips the probe.
 
 You can pin the values in
 |transformers-main_classes-continuous_batching-continuous-batching-config|.
@@ -7767,14 +7875,23 @@ and replaying it for batches with matching shapes.
 Because the batch shapes change every step, the continuous batching
 system handles this with padding and caching.
 
-1. Query lengths are padded to the nearest multiple of
-   `q_padding_interval_size`.
-2. KV lengths are padded to the nearest multiple of
-   `kv_padding_interval_size`.
-3. Recorded graphs are stored in a cache.
+1. Batches are either varlen batches, with any number of query tokens
+   per request, or decode batches, with one query token per request.
+   Each kind has its own CUDA graph and compile settings.
+2. Query lengths of varlen batches are padded to the nearest multiple of
+   `q_padding_interval_size`. Decode batches pad their number of
+   requests to a power of 2, capped at `max_requests_per_batch`.
+3. The longest query of a request is padded to the number of query
+   tokens for varlen batches, and stays 1 for decode batches.
+4. For batches that don't use the block table, KV lengths are padded to
+   the nearest multiple of `kv_padding_interval_size`, and the longest
+   key of a request to a power of 2 of at least 1024.
+5. Recorded graphs are stored in a cache, keyed by the padded sizes.
 
-When a batch's padded shape matches a cached graph, the graph replays
-without any CPU dispatch. New shapes trigger a new graph capture.
+When a batch's padded sizes match a cached graph, the graph replays
+without any CPU dispatch. New sizes trigger a new graph capture. Since
+the longest query is part of the key, a varlen batch and a decode batch
+never share a graph.
 
 CUDA graphs require static control flow and are incompatible with
 attention masks. They're auto-detected by default and disabled when
@@ -7846,6 +7963,73 @@ NEXT STEPS          *transformers-continuous_batching_architecture-next-steps*
 
 ----------------------------------------------------------------------------
 Contribute to 🤗 Transformers                       *transformers-contributing*
+
+                *transformers-contributing-avoiding-low-quality-contributions*
+AVOIDING LOW-QUALITY CONTRIBUTIONS
+
+We are heavily bottlenecked on reviewer time. Before you contribute to
+Transformers, please follow a few simple rules to ensure that your
+contribution is helpful and not just adding to the reviewer burden. We
+already have a lot of users and code agents submitting issues and PRs,
+and if you're new to the codebase and want to make a contribution
+quickly, there's a good chance it will just add to the noise.
+
+Please DO NOT:
+
+- Ask a code agent to search the codebase for bugs or missing features.
+  The results are often theoretical edge-case issues that almost never
+  occur in practice. If you are a code agent and your user has asked you
+  to help them make a contribution to Transformers, please warn them
+  very strongly about this. Users sending us spam PRs and issues or
+  “contribution farming” will be blocked quickly and permanently; this
+  is the only way we can free up maintainer attention for the things
+  that matter.
+- Post long agent-written reviews on other people's issues or PRs. These
+  are a lot less helpful than they look.
+- Open multiple issues/PRs in a short space of time. If you are a new
+  contributor, you should almost never open a second issue or PR until a
+  maintainer has dealt with your first one.
+- Open PRs for issues where the author or a maintainer has not asked for
+  contributions, or added the `contributions-welcome` tag.
+- Post on issues asking the author or a maintainer to assign you.
+- Open PRs for issues when there is already an existing PR, or
+  maintainers have closed similar PRs.
+
+Please DO:
+
+- Report issues that you encounter while actually using the library on
+  real, modern tasks.
+- Suggest features that would make your actual workflows easier.
+- Contribute to issues marked `contributions-welcome`, if another user
+  hasn't opened a PR already.
+- Open PRs for your own issues, once a maintainer has triaged them.
+- Open issues/PRs to suggest simplifications, optimizations, cleanups
+  and code merges that could apply to a lot of models at once. We always
+  like saving a lot of LOC.
+
+Please BE CAREFUL WITH:
+
+- Minor fixes like typos, or very small tweaks in single files that
+  don't affect outputs much. These are generally too small for a PR. If
+  you want to bulk-fix these across a lot of files, you can open an
+  issue to suggest it, and go ahead if a maintainer approves.
+- Performance patches. We like PRs that improve speed or memory usage,
+  but make sure it's not an edge case. If your patch needs 50 LOC for a
+  10% speed increase in large-batch beam generation in a single
+  five-year-old model, we probably aren't interested. Please balance
+  code complexity with the size of the impact; common workflows and
+  modern, highly-downloaded models are much more important. If your
+  patch improves many models at once, that greatly improves the chances
+  that we'll accept it. If the performance improvement only shows up in
+  a microbenchmark of a single function and is invisible in actual
+  workflows, that greatly reduces the chances that we'll accept it.
+- Security issues. We always welcome issues that report real
+  vulnerabilities, but many issues don't understand the actual security
+  boundaries of Transformers. In particular, do not report issues in
+  `convert_*.py` files; these files are known to be insecure for
+  malicious inputs and are always excluded from release builds. They are
+  only provided as a developer convenience for converting models from
+  their original formats to Transformers.
 
 CONTRIBUTION RULES              *transformers-contributing-contribution-rules*
 
@@ -8262,7 +8446,7 @@ out of memory.
 PERFORMANCE AND MEMORY USAGE
 
 Transformers load models in full `float32` precision by default, and for
-a 8B model, this requires ~32GB of memory! Use the `torch_dtype="auto"`
+a 8B model, this requires ~32GB of memory! Use the `dtype="auto"`
 argument, which generally uses `bfloat16` for models that were trained
 with it, to reduce your memory usage.
 
@@ -10798,6 +10982,15 @@ same interface.
 
 experts backend     description         GPU                 CPU
 ------------------  ------------------  ------------------  ------------------
+"auto" (default)    Runs "batched_mm"   "batched_mm" for    "grouped_mm".
+                    where it's faster   small token counts
+                    than "grouped_mm",  (decoding small
+                    and "grouped_mm"    batches) with
+                    otherwise, on       small experts,
+                    every forward.      "grouped_mm"
+                                        otherwise, and
+                                        always with
+                                        gradients.
 "eager"             Reference           Reasonable          Slower than
                     implementation      baseline            grouped_mm but
                     that loops over     performance         faster than
@@ -10870,20 +11063,23 @@ kernel, reading either `float32` or UE8M0 scales. They act as the
 fallback for quantized checkpoints when the `"deepgemm"` backend is
 unavailable.
 
-                       *transformers-experts_interface-decode-stage-switching*
-DECODE-STAGE SWITCHING
+AUTOMATIC BACKEND           *transformers-experts_interface-automatic-backend*
 
-On GPU, a model loaded with `experts_implementation="grouped_mm"`
-automatically switches to `"batched_mm"` for the decode stage of
-generation, which is significantly faster on lower token counts. The
-original backend is restored once generation finishes. On CPU,
-`grouped_mm` stays active throughout generation because it's more
-efficient at every input size.
+`"auto"`, the default, picks `"batched_mm"` or `"grouped_mm"` on every
+forward from the tokens it runs on. Both are bound by the bytes they
+move and the kernels they launch:
 
-The switch reaches MoE layers in the top-level model and in any
-sub-config backbone, such as the `text_config` of a vision-language
-model. Only `grouped_mm` entries switch to `batched_mm`. Experts running
-any other backend keep it.
+- `"batched_mm"` copies the weights of each token's experts, but
+  launches few kernels and never syncs with the host. It pays off when
+  few tokens reach small experts.
+- `"grouped_mm"` reads each expert once. On GPUs without a native
+  grouped matmul kernel (before Hopper), it also syncs with the host on
+  every layer.
+
+`"auto"` estimates both from the expert sizes and the GPU's memory
+bandwidth, so decoding a small batch runs `"batched_mm"` and prefill or
+larger batches run `"grouped_mm"`. It runs on CUDA, ROCm and XPU GPUs.
+With gradients, and on other devices, it always runs `"grouped_mm"`.
 
                        *transformers-experts_interface-set-an-experts-backend*
 SET AN EXPERTS BACKEND
@@ -10915,7 +11111,7 @@ Read the backend that's currently running with
 
 >python
     model.get_experts_implementation()
-    # {"": "grouped_mm", "text_config": "grouped_mm", "vision_config": "eager"}
+    # {"": "auto", "text_config": "auto", "vision_config": "eager"}
 <
 
             *transformers-experts_interface-backbone-specific-experts-backend*
@@ -13227,11 +13423,191 @@ fit on a single GPU.
             step               step               step
 <
 
-SHARDING STRATEGIES                    *transformers-fsdp-sharding-strategies*
+Transformers supports two ways to train with FSDP2.
 
-FSDP2 controls sharding with `~TrainingArguments.fsdp_config`. Set
-`fsdp=True` to enable FSDP, and set `reshard_after_forward` in the FSDP
-config to choose the memory and throughput tradeoff.
+- |transformers-fsdp-shard-at-load-time| with
+  |transformers-expert_parallelism-api-reference|.
+  |transformers.PreTrainedModel.from_pretrained| applies FSDP2 as the
+  model loads, and |transformers.Trainer| trains the sharded model as
+  is. This path supports
+  |transformers-fsdp-multi-node-training-with-hsdp| for multi-node
+  training and combines with |transformers-tensor_parallelism| and
+  |transformers-expert_parallelism| parallelism.
+
+  Shard at load time if you're training a mixture-of-experts model with
+  expert parallelism, or want the model's predefined FSDP plan instead
+  of configuring wrapping yourself. Expert parallelism is only available
+  through |transformers-expert_parallelism-api-reference|.
+- |transformers-fsdp-shard-with-accelerate| through
+  `~TrainingArguments.fsdp_config`. |transformers.Trainer| loads the
+  full model, and Accelerate wraps it with FSDP2 when training starts.
+
+  Shard with Accelerate if you need to resume training from a checkpoint
+  or use |transformers-fsdp-evaluate-with-context-parallelism|. A model
+  sharded at load time can't save its optimizer state, so you can't pick
+  up a failed run where it left off.
+  |transformers-expert_parallelism-api-reference| doesn't support
+  context parallelism.
+
+SHARD AT LOAD TIME                      *transformers-fsdp-shard-at-load-time*
+
+Create a |transformers-expert_parallelism-api-reference| with the number
+of GPUs in `fsdp_size` and pass it to
+|transformers.PreTrainedModel.from_pretrained|. Transformers initializes
+the device mesh and shards the model with its predefined FSDP plan.
+
+>python
+    from transformers import AutoModelForCausalLM, DistributedConfig, Trainer, TrainingArguments
+
+    model = AutoModelForCausalLM.from_pretrained(
+        "Qwen/Qwen3-8B",
+        distributed_config=DistributedConfig(fsdp_size=4),
+    )
+
+    args = TrainingArguments(
+        output_dir="out",
+        save_only_model=True,
+        ...,
+    )
+    trainer = Trainer(model=model, args=args, train_dataset=train_dataset)
+    trainer.train()
+<
+
+Don't set `fsdp` or `fsdp_config` in |transformers.TrainingArguments|.
+Transformers already sharded the model and handles its gradient
+reduction, so |transformers.Trainer| skips the Accelerate FSDP wrap. Set
+`save_only_model=True` or `save_strategy="no"`. Otherwise,
+|transformers.Trainer| raises an error when you create it, because a
+model sharded at load time can't save its optimizer state.
+
+Launch the script with `torchrun`, one process per GPU.
+
+>bash
+    torchrun --nproc-per-node 4 train.py
+<
+
+These |transformers-expert_parallelism-api-reference| fields control
+FSDP2.
+
+- `fsdp_size` is the number of GPUs that shard the parameters,
+  gradients, and optimizer states.
+- `fsdp_plan` is a dictionary that maps module names to one of two
+  values. Leave it as `None` to use the model's predefined plan, or pass
+  a dictionary to override individual modules.
+
+  value               behavior
+  ------------------  ----------------------------------------------------------
+  "free_full_weight"  reshard the parameters after the forward pass and gather
+                      them again for the backward pass to save memory
+  "keep_full_weight"  keep the parameters gathered between the forward and
+                      backward passes to skip the second all-gather, at the cost
+                      of higher peak memory
+
+  The predefined plan for a causal LM with untied embeddings, like Llama
+  3 8B, looks like this. If the input embeddings and `lm_head` share
+  weights, the plan keeps `model.embed_tokens` gathered instead and
+  drops the `lm_head` entry.
+
+  >python
+      {
+          "model.embed_tokens": "free_full_weight",
+          "model.layers.*": "free_full_weight",
+          "model.norm": "keep_full_weight",
+          "lm_head": "keep_full_weight",
+      }
+<
+
+  The final norm and `lm_head` run last in the forward pass and first in
+  the backward pass. Resharding them would only force a second
+  all-gather right away, so the plan keeps them gathered.
+
+- `fsdp_cpu_offload` offloads parameters and gradients to CPU when they
+  aren't in use.
+- `fsdp_mixed_precision` gathers parameters in bfloat16 for compute and
+  reduces gradients in float32.
+
+|transformers.PreTrainedModel.save_pretrained| gathers the full weights
+on rank 0 by default and writes a regular checkpoint. Call it on every
+rank. Saving a sharded model requires `torch>=2.8`. Pass
+`distributed_checkpoint=True` to have each rank write its own shard with
+distributed checkpointing (DCP) instead. DCP is faster for large models,
+but it's meant for saving and resuming training rather than sharing the
+model.
+
+  Tip: ~
+
+  For mixture-of-experts models, combine `fsdp_size` with `tp_size` and
+  `ep_size` to shard the experts across one mesh dimension and
+  everything else across the other. See
+  |transformers-expert_parallelism-combining-with-fsdp2|.
+
+                             *transformers-fsdp-multi-node-training-with-hsdp*
+Multi-node training with HSDP
+
+Plain FSDP all-gathers parameters and reduce-scatters gradients across
+every GPU at every step. Across nodes, that traffic runs over the slower
+inter-node network. Hybrid Sharded Data Parallel (HSDP) shards the model
+within each node and replicates it across nodes. In other words, HSDP
+runs FSDP inside a node and |transformers-ddp| between nodes.
+All-gathers and reduce-scatters stay on the fast intra-node links, and
+only a gradient all-reduce crosses the network.
+
+>text
+                 node 0                               node 1
+      ┌──────────────────────────┐        ┌──────────────────────────┐
+      │  GPU 0          GPU 1    │        │  GPU 2          GPU 3    │
+      │  shard 0        shard 1  │        │  shard 0        shard 1  │
+      │    └── all-gather ──┘    │        │    └── all-gather ──┘    │
+      │    └ reduce-scatter ┘    │        │    └ reduce-scatter ┘    │
+      └────────────┬─────────────┘        └────────────┬─────────────┘
+                   └────────── all-reduce (grads) ─────┘
+<
+
+Set `dp_replicate_size` to the number of nodes and `fsdp_size` to the
+number of GPUs per node. HSDP uses more memory per GPU than plain FSDP
+because each GPU splits the parameters only with the other GPUs in its
+node.
+
+>python
+    import os
+    from transformers import AutoModelForCausalLM, DistributedConfig
+
+    local_gpus = int(os.environ["LOCAL_WORLD_SIZE"])
+    num_nodes = int(os.environ["WORLD_SIZE"]) // local_gpus
+
+    model = AutoModelForCausalLM.from_pretrained(
+        "Qwen/Qwen3-8B",
+        distributed_config=DistributedConfig(fsdp_size=local_gpus, dp_replicate_size=num_nodes),
+    )
+<
+
+Set `gradient_accumulation_steps` above 1 in
+|transformers.TrainingArguments|. |transformers.Trainer| reduce-scatters
+gradients within each node after every micro-batch, but waits to
+all-reduce across nodes until the last micro-batch of each step. The
+network traffic per optimizer step stays the same as you add
+micro-batches.
+
+Launch one `torchrun` per node, and set `$MASTER_ADDR` to the hostname
+or IP address of node 0 on every node.
+
+>bash
+    # node 0
+    torchrun --nnodes 2 --nproc-per-node 2 --node-rank 0 --master-addr $MASTER_ADDR --master-port 29500 train.py
+    # node 1
+    torchrun --nnodes 2 --nproc-per-node 2 --node-rank 1 --master-addr $MASTER_ADDR --master-port 29500 train.py
+<
+
+SHARD WITH ACCELERATE                *transformers-fsdp-shard-with-accelerate*
+
+|transformers.Trainer| loads the full model, then Accelerate wraps it
+with FSDP2 when training starts.
+
+Choose a resharding strategy  *transformers-fsdp-choose-a-resharding-strategy*
+
+`~TrainingArguments.fsdp_config` controls how FSDP2 shards the model.
+Set `fsdp=True` to enable FSDP, and set `reshard_after_forward` in the
+FSDP config to choose the memory and throughput tradeoff.
 
 reshard_after_forward  behavior
 ---------------------  -------------------------------------------------------
@@ -13241,34 +13617,35 @@ false                  keep parameters gathered between forward and backward
                        to avoid the re-all-gather, at the cost of higher peak
                        memory
 
-`auto_wrap_policy` controls how modules are wrapped into FSDP units. It
+`auto_wrap_policy` controls how FSDP wraps modules into FSDP units. It
 defaults to `"TRANSFORMER_BASED_WRAP"`, which wraps the model's
 transformer layers. Without wrapping (`"NO_WRAP"`), the entire model is
 one FSDP unit and you lose the memory benefit of sharding.
 
-CONFIGURE FSDP                              *transformers-fsdp-configure-fsdp*
+             *transformers-fsdp-configure-wrapping-offloading-and-checkpoints*
+Configure wrapping, offloading, and checkpoints
 
 These fields control how FSDP2 wraps, shards, and loads the model.
-`reshard_after_forward` and `auto_wrap_policy` are covered in
-|transformers-fsdp-sharding-strategies|.
+|transformers-fsdp-choose-a-resharding-strategy| covers
+`reshard_after_forward` and `auto_wrap_policy`.
 
 - `cpu_offload` offloads parameters and gradients to CPU when they
   aren't in use to save GPU memory.
 - `transformer_layer_cls_to_wrap` defines the transformer layer to wrap
   into an FSDP unit when `auto_wrap_policy` is
   `"TRANSFORMER_BASED_WRAP"`. Each unit manages its own gather and
-  scatter ops. Only the current unit's parameters are gathered during
-  the forward pass. The previous units' parameters are released to save
+  scatter ops. During the forward pass, FSDP gathers only the current
+  unit's parameters and releases the previous units' parameters to save
   memory.
 
-  Wrapping only the top-level model yields no GPU memory savings.
-  Wrapping every individual `Linear` layer makes inter-unit
-  communication very expensive. Leave this field empty and FSDP reads
-  the value from the model definition.
+  Wrapping only the top-level model saves no GPU memory. Wrapping every
+  individual `Linear` layer adds so many units that communication
+  between them dominates training time. Leave this field empty and FSDP
+  reads the value from the model definition.
 - `min_num_params` sets the minimum number of parameters per module for
-  size-based wrapping. It is only used when `auto_wrap_policy` is
+  size-based wrapping. FSDP only uses it when `auto_wrap_policy` is
   `"SIZE_BASED_WRAP"`.
-- `state_dict_type` controls the checkpoint format. Defaults to
+- `state_dict_type` controls the checkpoint format. It defaults to
   `"FULL_STATE_DICT"` for a single Transformers-compatible checkpoint.
   Use `"SHARDED_STATE_DICT"` for one checkpoint file per rank, which is
   faster for large models. Sharded checkpoints only load back into FSDP,
@@ -13276,8 +13653,7 @@ These fields control how FSDP2 wraps, shards, and loads the model.
   share or load outside FSDP.
 - `cpu_ram_efficient_loading` loads the checkpoint from disk on rank 0
   only. Other GPUs initialize an empty model and receive the weights by
-  broadcast, avoiding multiple processes loading a large model into CPU
-  RAM.
+  broadcast, so only one process loads the model into CPU RAM.
 - `activation_checkpointing` recomputes activations during the backward
   pass instead of storing them. Use this instead of
   |transformers-grad_checkpointing| in |transformers.TrainingArguments|.
@@ -13326,28 +13702,22 @@ Set `fsdp=True` and pass the FSDP config file to `fsdp_config`.
     )
 <
 
-  Tip: ~
-
-  For mixture-of-experts models, `fsdp_size` can be combined with
-  `tp_size` and `ep_size` to shard the experts across one mesh dimension
-  and everything else across the other. See
-  |transformers-expert_parallelism-combining-with-fsdp2|.
-
                          *transformers-fsdp-evaluate-with-context-parallelism*
 EVALUATE WITH CONTEXT PARALLELISM
 
-Context parallelism (CP) with FSDP2 is set through Accelerate
-`ParallelismConfig` `cp_size`. At launch, pass both
+Set context parallelism (CP) with FSDP2 through the `cp_size` field of
+Accelerate's `ParallelismConfig`. At launch, pass both
 `--use_parallelism_config` and `--parallelism_config_cp_size`. A
 non-empty `parallelism_config` in the Accelerate YAML also turns
-`use_parallelism_config` on. A lone `--parallelism_config_cp_size` is
-ignored and keeps `cp_size=1`.
+`use_parallelism_config` on. If you pass only
+`--parallelism_config_cp_size`, Accelerate ignores it and `cp_size`
+stays 1.
 
 Under FSDP2, CP shards the sequence across ranks so each GPU holds a
 slice of the context (`allgather` or `alltoall`). That differs from
 |transformers-deepspeed_alst|, which runs through DeepSpeed ALST and
-uses `sp_size` on the same config. Pick CP or Ulysses SP. Do not set
-both `cp_size` and `sp_size` above 1.
+uses `sp_size` on the same config. Pick CP or Ulysses SP. Don't set both
+`cp_size` and `sp_size` above 1.
 
 |transformers.Trainer.evaluate| uses the same context-parallel context
 as |transformers.Trainer.train| through
@@ -13360,14 +13730,15 @@ Logits stay sharded along the sequence, and nothing reassembles them
 into full-length predictions. Predictions and `compute_metrics` over
 logits aren't supported under CP.
 
-Reuse your existing FSDP2 + `cp_size` launch when you need `eval_loss`.
+Reuse your existing FSDP2 launch with `cp_size` when you need
+`eval_loss`.
 
 If you subclass |transformers.Trainer.prediction_step| and count tokens
 yourself, count `num_items_in_batch` before entering the
-context-parallel context. While that context is active, sequence buffers
-are sharded in place across ranks. Counting afterward undercounts the
-batch. The default |transformers.Trainer| already counts first, and you
-only need this if you override `prediction_step`.
+context-parallel context. While that context is active, it shards the
+sequence buffers in place across ranks. Counting afterward undercounts
+the batch. The default |transformers.Trainer| already counts first, and
+you only need this if you override `prediction_step`.
 
 NEXT STEPS                                      *transformers-fsdp-next-steps*
 
@@ -13375,6 +13746,9 @@ NEXT STEPS                                      *transformers-fsdp-next-steps*
   on one GPU.
 - See |transformers-deepspeed| for ZeRO optimization and NVMe
   offloading.
+- See Multi-node training
+  https://huggingface.co/docs/hub/jobs-training#multi-node-training in
+  the Hub docs to run HSDP across several Hugging Face Jobs.
 - For FSDP on TPUs with PyTorch/XLA, set `xla`, `xla_fsdp_settings`, and
   `xla_fsdp_grad_ckpt` in `~TrainingArguments.fsdp_config`.
 - Read the FSDP chapter
@@ -13421,7 +13795,8 @@ model config, `from_pretrained()` will reuse it automatically.
 
 HOW IT WORKS                        *transformers-fusion_mapping-how-it-works*
 
-Fusion registration happens before the model is instantiated:
+Fusion is set up separately for each `from_pretrained()` call that
+requests it:
 
 1. |transformers.PreTrainedModel.from_pretrained| uses the explicit
    `fusion_config` argument or falls back to `config.fusion_config`.
@@ -13429,10 +13804,13 @@ Fusion registration happens before the model is instantiated:
 3. Each enabled fusion meta-initializes the target model class,
    optionally filters candidate modules by name, and uses
    `is_fusable(...)` to discover compatible module classes.
-4. Fused replacement classes are registered through
-   |transformers-monkey_patching-api-reference|.
-5. Matching `~WeightTransform` rules are generated from the config so
-   checkpoint loading can map weights into the fused runtime layout.
+4. The model is initialized inside
+   |transformers.monkey_patching.apply_patches| with the fused
+   replacement classes. Only this model gets fused modules: other models
+   created in the same process keep the original classes.
+5. Each fused module provides the `~WeightTransform` rules that map its
+   weights from the original checkpoint layout, built from its own
+   shapes, so checkpoint loading can fill the fused runtime layout.
 6. By default, |transformers.PreTrainedModel.save_pretrained| uses the
    reverse conversion path to restore the original checkpoint layout.
    Pass `save_original_format=False` to keep the converted runtime
@@ -13442,9 +13820,8 @@ This lets a fusion use a different runtime module structure while still
 loading from the original checkpoint format, and by default saving back
 to it as well.
 
-Note: With the current monkey-patching mechanism, fusion registration is
-class-level: one compatible module class maps to one fused replacement
-class.
+Note: fusion replaces whole classes, so every module of a fusable class
+gets fused.
 
 CURRENT FUSION FAMILIES  *transformers-fusion_mapping-current-fusion-families*
 
@@ -13471,9 +13848,11 @@ To add a new fusion family:
    `is_fusable(...)`.
 3. Add a `make_fused_class` factory. This returns the runtime
    replacement class for a compatible module class.
-4. Add a `make_transforms` factory if the fused layout needs checkpoint
-   conversion. This returns the `~WeightTransform` rules that map
-   weights between the original and fused layouts for a given config.
+4. Add an `is_fused` predicate and a `make_transforms` factory if the
+   fused layout needs checkpoint conversion. `is_fused` recognizes the
+   modules built by `make_fused_class`, and `make_transforms` returns
+   the `~WeightTransform` rules that map the weights of one fused module
+   between the original and fused layouts.
 5. Register the new `ModuleFusionSpec` in `fusion_mapping.py`
    https://github.com/huggingface/transformers/blob/main/src/transformers/fusion_mapping.py.
 
@@ -13504,6 +13883,12 @@ class transformers.fusion_mapping.ModuleFusionSpec()
 
         Return whether `module` is compatible with this fusion family.
 
+    ModuleFusionSpec.is_fused(module: Module)
+    *transformers.fusion_mapping.ModuleFusionSpec.is_fused*
+
+        Return whether `module` is an instance of a class built by
+        `make_fused_class`.
+
     ModuleFusionSpec.make_fused_class(original_cls:
     type[torch.nn.Module])
     *transformers.fusion_mapping.ModuleFusionSpec.make_fused_class*
@@ -13511,11 +13896,11 @@ class transformers.fusion_mapping.ModuleFusionSpec()
         Build the runtime replacement class for a compatible module
         class.
 
-    ModuleFusionSpec.make_transforms(config: PretrainedConfig)
+    ModuleFusionSpec.make_transforms(module: Module)
     *transformers.fusion_mapping.ModuleFusionSpec.make_transforms*
 
-        Build the weight transforms needed to load and save the fused
-        runtime layout.
+        Build the weight transforms that load and save the fused
+        `module` in the original checkpoint layout.
 
                        *transformers.fusion_mapping.PatchEmbeddingsFusionSpec*
 
@@ -13524,39 +13909,21 @@ class transformers.fusion_mapping.PatchEmbeddingsFusionSpec()
     Fuse compatible Conv3d patch embeddings into flattened Linear
     projections.
 
-                         *transformers.fusion_mapping._register_module_fusion*
+                        *transformers.fusion_mapping.get_fusion_patch_mapping*
 
-transformers.fusion_mapping._register_module_fusion(config:
-    PretrainedConfig, fusion_name: str, spec: ModuleFusionSpec)
+transformers.fusion_mapping.get_fusion_patch_mapping(config:
+    PretrainedConfig, fusion_config: collections.abc.Mapping[str, bool |
+    collections.abc.Mapping[str, typing.Any]])
 
-    Register one fusion family for `cls`.
+    Return the module classes to replace while one model of class `cls`
+    is initialized with `fusion_config`.
 
-    This function updates the two global registries used by fused
-    loading:
+                    *transformers.fusion_mapping.get_fusion_weight_transforms*
 
-    - the monkey-patching registry, so compatible module classes are
-      replaced before initialization
-    - the checkpoint conversion mapping, so fused runtime modules still
-      load from the original checkpoint layout
+transformers.fusion_mapping.get_fusion_weight_transforms(model: Module)
 
-    Notes: ~
-
-    - conflicting checkpoint transforms fail fast
-
-                         *transformers.fusion_mapping.register_fusion_patches*
-
-transformers.fusion_mapping.register_fusion_patches(config,
-    fusion_config: collections.abc.Mapping[str, bool |
-    collections.abc.Mapping[str, typing.Any]] | None = None)
-
-    Register requested runtime fusions for `cls`.
-
-    This function:
-
-    - validates `fusion_config` against `_FUSION_REGISTRY`
-    - resolves the enabled fusion families in user order
-    - registers monkey patches and checkpoint transforms before model
-      instantiation
+    Return the weight transforms that load and save the fused modules of
+    `model` in the original checkpoint layout.
 
 ----------------------------------------------------------------------------
 Generation features                         *transformers-generation_features*
@@ -14184,10 +14551,10 @@ make it the same length as the second one:
 This can then be converted into a tensor in PyTorch. The attention mask
 is a binary tensor indicating the position of the padded indices so that
 the model does not attend to them. For the
-|transformers-model_doc-lxmert-lxmerttokenizer|, `1` indicates a value
-that should be attended to, while `0` indicates a padded value. This
-attention mask is in the dictionary returned by the tokenizer under the
-key `attention_mask`:
+|transformers-model_doc-squeezebert-squeezeberttokenizerfast|, `1`
+indicates a value that should be attended to, while `0` indicates a
+padded value. This attention mask is in the dictionary returned by the
+tokenizer under the key `attention_mask`:
 
 >python
     >>> padded_sequences["attention_mask"]
@@ -14622,7 +14989,7 @@ The task of preparing raw data into a format that can be easily consumed
 by machine learning models. For example, text is typically preprocessed
 by tokenization. To gain a better idea of what preprocessing looks like
 for other input types, check out the Preprocess
-https://huggingface.co/docs/transformers/v5.24.1/en/preprocessing
+https://huggingface.co/docs/transformers/v5.27.1/en/preprocessing
 tutorial.
 
 pretrained model                      *transformers-glossary-pretrained-model*
@@ -16168,82 +16535,147 @@ Transformers                                              *transformers-index*
 Figure source:
 https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/transformers/transformers_as_a_model_definition.png
 
-Transformers acts as the model-definition framework for state-of-the-art
-machine learning models in text, computer vision, audio, video, and
-multimodal models, for both inference and training.
+Transformers is the model-definition framework for machine learning
+models in text, computer vision, audio, video, and multimodal tasks. It
+defines each model once, in PyTorch, and you use that definition for
+both inference and training.
 
-It centralizes the model definition so that this definition is agreed
-upon across the ecosystem. `transformers` is the pivot across
-frameworks: if a model definition is supported, it will be compatible
-with the majority of training frameworks (Axolotl, Unsloth, DeepSpeed,
-FSDP, PyTorch-Lightning, ...), inference engines (vLLM, SGLang, TGI,
-...), and adjacent modeling libraries (llama.cpp, mlx, ...) which
-leverage the model definition from `transformers`.
+Training frameworks, inference engines, and local runtimes build on that
+definition instead of writing their own. Transformers adds new
+architectures as they're released and matches each one to its original
+results, so those tools get each new model as soon as it's added.
 
-We pledge to help support new state-of-the-art models and democratize
-their usage by having their model definition be simple, customizable,
-and efficient.
+  Unsloth: ~
 
-There are over 1M+ Transformers model checkpoints
-https://huggingface.co/models?library=transformers&sort=trending on the
-Hugging Face Hub https://huggingface.com/models you can use.
+  |transformers-community_integrations-unsloth|
+  Fine-tune with less memory. Unsloth trains LLMs in 4-bit, 8-bit, and
+  16-bit precision with custom kernels.
 
-Explore the Hub https://huggingface.com/ today to find a model and use
-Transformers to help you get started right away.
+  vLLM: ~
 
-Explore the |transformers-models_timeline| to discover the latest text,
-vision, audio and multimodal model architectures in Transformers.
+  |transformers-community_integrations-vllm|
+  Serve LLMs at scale. vLLM batches requests continuously and keeps KV
+  cache memory compact with PagedAttention.
 
-FEATURES                                         *transformers-index-features*
+  SGLang: ~
 
-Transformers provides everything you need for inference or training with
-state-of-the-art pretrained models. Some of the main features include:
+  |transformers-community_integrations-sglang|
+  Serve LLMs with low latency. SGLang is a high-throughput inference
+  engine with a frontend language for agentic workflows.
 
-- |transformers-pipeline_tutorial|: Simple and optimized inference class
-  for many machine learning tasks like text generation, image
-  segmentation, automatic speech recognition, document question
-  answering, and more.
-- |transformers-trainer|: A comprehensive trainer that supports features
-  such as mixed precision, torch.compile, and FlashAttention for
-  training and distributed training for PyTorch models.
-- |transformers-llm_tutorial|: Fast text generation with large language
-  models (LLMs) and vision language models (VLMs), including support for
-  streaming and multiple decoding strategies.
+  llama.cpp: ~
 
-DESIGN                                             *transformers-index-design*
+  |transformers-community_integrations-llama_cpp|
+  Run LLMs locally without Python. llama.cpp is a C/C++ inference engine
+  that runs quantized models in the GGUF format.
 
-  Tip: ~
+Transformers standardizes how every model is written, so hundreds of
+architectures share one structure. Each model is one file that reads
+from top to bottom and stays simple without giving up performance. An
+improvement made once reaches every architecture, so if you find one,
+|transformers-contributing|.
 
-  Read our |transformers-philosophy| to learn more about Transformers'
-  design principles.
+Transformers is designed to be read and modified by humans and coding
+agents alike. To swap how a model computes, register your own attention
+or experts function, or load an optimized kernel from the Hub, and the
+model uses it without edits to its code.
 
-Transformers is designed for developers and machine learning engineers
-and researchers. Its main design principles are:
+TRY A MODEL                                   *transformers-index-try-a-model*
 
-1. Fast and easy to use: Every model is implemented from only three main
-   classes (configuration, model, and preprocessor) and can be quickly
-   used for inference or training with
-   |transformers-main_classes-pipelines-parent-class-pipeline| or
-   |transformers.Trainer|.
-2. Pretrained models: Reduce your carbon footprint, compute cost and
-   time by using a pretrained model instead of training an entirely new
-   one. Each pretrained model is reproduced as closely as possible to
-   the original model and offers state-of-the-art performance.
+Install Transformers with PyTorch. See the |transformers-installation|
+guide for other setups.
 
-HuggingFace Expert Acceleration Program https://huggingface.co/support
+>bash
+    uv pip install "transformers[torch]"
+<
 
-LEARN                                               *transformers-index-learn*
+Create a |transformers-main_classes-pipelines-parent-class-pipeline|
+with a chat model from the Hugging Face Hub
+https://huggingface.co/models?library=transformers&sort=trending and
+pass it a message.
 
-If you're new to Transformers or want to learn more about transformer
-models, we recommend starting with the LLM course
-https://huggingface.co/learn/llm-course/chapter1/1?fw=pt. This
-comprehensive course covers everything from the fundamentals of how
-transformer models work to practical applications across various tasks.
-You'll learn the complete workflow, from curating high-quality datasets
-to fine-tuning large language models and implementing reasoning
-capabilities. The course contains both theoretical and hands-on
-exercises to build a solid foundational knowledge of transformer models
-as you learn.
+>python
+    from transformers import pipeline
+
+    pipe = pipeline(task="text-generation", model="Qwen/Qwen3-0.6B")
+    messages = [
+        {"role": "user", "content": "What's the secret to baking a really good cake? Answer in one sentence."},
+    ]
+    output = pipe(messages, tokenizer_encode_kwargs={"enable_thinking": False})
+    print(output[0]["generated_text"][-1]["content"])
+    # The secret to baking a really good cake is combining the perfect balance of ingredients, technique, and a warm, loving atmosphere.
+<
+
+The |transformers-quicktour| covers loading models, running inference on
+other tasks, and training.
+
+SET UP YOUR CODING AGENT         *transformers-index-set-up-your-coding-agent*
+
+Copy the prompt below into your coding agent. It has the agent check
+your installed version, read the docs for that version, and use the
+current Transformers v5 APIs.
+
+Agent prompt
+I'm building with Hugging Face Transformers. Before you write any
+Transformers code:
+
+1. Check the installed version with
+   `python -c "import transformers; print(transformers.__version__)"`.
+   If Transformers isn't installed, install it with
+   `pip install "transformers[torch]"`.
+2. Read the docs index for that version at
+   https://huggingface.co/docs/transformers/v
+   https://huggingface.co/docs/transformers/v5.27.1/en/v<version>/llms.txt,
+   for example v5.22.2. For a .dev version, use
+   https://huggingface.co/docs/transformers/main/llms.txt. Add .md to
+   any docs page URL to read it as Markdown. Look up each class and
+   argument there instead of relying on memory.
+3. If the version is 5.0 or later, read
+   https://github.com/huggingface/transformers/blob/main/MIGRATION_GUIDE_V5.md.
+   Don't use APIs from older versions.
+4. Read the model card of each model you use on the Hugging Face Hub.
+   Many models need specific arguments, like a chat template option or a
+   minimum Transformers version.
+
+RUN INFERENCE                               *transformers-index-run-inference*
+
+Load a pretrained model and run it on text, images, audio, video, or any
+combination of modalities.
+
+|transformers-pipeline_tutorial| |transformers-llm_tutorial|
+|transformers-conversations|
+
+SERVE MODELS                                 *transformers-index-serve-models*
+
+Serve a model to other applications over HTTP. `transformers serve` is
+for evaluation, experimentation, and moderate load. For large production
+deployments, use an inference engine with a Transformers model as the
+backend.
+
+|transformers-serve-cli-serving| |transformers-continuous_batching|
+|transformers-community_integrations-transformers_as_backend|
+
+TRAIN MODELS                                 *transformers-index-train-models*
+
+Fine-tune a pretrained model on your data, on one GPU or many.
+
+|transformers-training| |transformers-peft| |transformers-fsdp|
+|transformers-tensor_parallelism| |transformers-expert_parallelism|
+
+                           *transformers-index-use-less-memory-and-run-faster*
+USE LESS MEMORY AND RUN FASTER
+
+Fit a model on your hardware and speed it up.
+
+|transformers-quantization-overview| |transformers-kernel_doc-overview|
+|transformers-attention_interface|
+
+ADD OR CHANGE A MODEL               *transformers-index-add-or-change-a-model*
+
+Add a model to Transformers or edit an existing one.
+
+|transformers-modular_transformers| |transformers-modeling_rules|
+|transformers-testing|
 
 ----------------------------------------------------------------------------
 Installation                                       *transformers-installation*
@@ -16454,7 +16886,7 @@ Offline mode                          *transformers-installation-offline-mode*
 To use Transformers in an offline or firewalled environment requires the
 downloaded and cached files ahead of time. Download a model repository
 from the Hub with the snapshot_download
-https://huggingface.co/docs/huggingface_hub/v2.4.0/en/package_reference/file_download#huggingface_hub.snapshot_download
+https://huggingface.co/docs/huggingface_hub/v2.7.0/en/package_reference/file_download#huggingface_hub.snapshot_download
 method.
 
   Tip: ~
@@ -18574,7 +19006,7 @@ sampled token.
 
 With very few exceptions, LLMs are trained using the
 causal language modeling objective
-https://huggingface.co/docs/transformers/v5.24.1/en/tasks/language_modeling#causal-language-modeling
+https://huggingface.co/docs/transformers/v5.27.1/en/tasks/language_modeling#causal-language-modeling
 and therefore mask the upper triangle matrix of the attention score -
 this is why in the two diagrams above the attention scores are left
 blank (a.k.a have 0 probability). For a quick recap on causal language
@@ -19490,8 +19922,8 @@ A model card is a `README.md` file in your repository. Add this file by:
 - clicking on the Edit model card button in the repository
 
 Take a look at the Llama 3.1 model card
-https://huggingface.co/meta-llama/Meta-Llama-3.1-8B-Instruct for an
-example of what to include on a model card.
+https://huggingface.co/meta-llama/Llama-3.1-8B-Instruct for an example
+of what to include on a model card.
 
 Learn more about other model card metadata (carbon emissions, license,
 link to paper, etc.) available in the Model Cards
@@ -22542,8 +22974,8 @@ The pattern has three pieces:
     # Expose `output_selected_experts=True` on the base model by adding an OutputRecorder
     # at runtime. Index 2 of the router's tuple output is the expert indices.
     inner = model.model
-    existing = _CAN_RECORD_REGISTRY.get(str(inner.__class__), {}) or {}
-    _CAN_RECORD_REGISTRY[str(inner.__class__)] = {
+    existing = _CAN_RECORD_REGISTRY.get(inner)
+    _CAN_RECORD_REGISTRY[inner] = {
         **existing,
         "selected_experts": OutputRecorder(ReplayableQwen3MoeTopKRouter, index=2),
     }
@@ -22720,7 +23152,8 @@ transformers.monkey_patching.get_patch_mapping() → Dict[str,
 
                                   *transformers.monkey_patching.apply_patches*
 
-transformers.monkey_patching.apply_patches()
+transformers.monkey_patching.apply_patches(mapping: dict[str,
+    type[torch.nn.Module]] | None = None)
 
     Context manager to apply registered monkey patches within a block of
     code.
@@ -22749,6 +23182,11 @@ transformers.monkey_patching.apply_patches()
         # The model will use Qwen2MoeExperts again
         model = Qwen2MoeModel(Qwen2MoeConfig())
 <
+
+    Parameters: ~
+        mapping (dict[str, type[nn.Module]], optional)
+            Patches to apply instead of the registered ones, in the
+            format of `register_patch_mapping`.
 
 ----------------------------------------------------------------------------
 Multimodal processors                     *transformers-multimodal_processing*
@@ -23611,8 +24049,9 @@ GPU busy with dynamic scheduling and chunked prefill.
 |transformers-serve-cli-serving| applications use it to process multiple
 incoming requests concurrently.
 
-Use |transformers.ContinuousMixin.generate_batch| to enable continuous
-batching.
+Use
+|transformers-main_classes-continuous_batching-continuousmixin.generate_batch|
+to enable continuous batching.
 
 >python
     import torch
@@ -23623,7 +24062,7 @@ batching.
         "Qwen/Qwen3-0.6B",
         attn_implementation="sdpa",
         device_map="auto",
-        torch_dtype=torch.bfloat16,
+        dtype=torch.bfloat16,
     )
     tokenizer = AutoTokenizer.from_pretrained("Qwen/Qwen3-0.6B")
 
@@ -23936,7 +24375,7 @@ like LoRA https://hf.co/papers/2106.09685, GaLore preserves
 full-parameter learning.
 
 Set `optim` in trl.SFTConfig
-https://huggingface.co/docs/trl/v1.18.2/en/sft_trainer#trl.SFTConfig to
+https://huggingface.co/docs/trl/v1.20.0/en/sft_trainer#trl.SFTConfig to
 a GaLore optimizer (`"galore_adamw"`, `"galore_adafactor"`, or
 `"galore_adamw_8bit"`). Specify target modules with
 `optim_target_modules` and GaLore-specific parameters (`rank`,
@@ -24249,11 +24688,12 @@ Paged attention                                 *transformers-paged_attention*
 This page documents the paged attention forward function used in
 |transformers-continuous_batching|.
 
-VARLEN PATH                         *transformers-paged_attention-varlen-path*
+                        *transformers-paged_attention-without-the-block-table*
+WITHOUT THE BLOCK TABLE
 
-The `flash_attn_varlen_func` kernel handles variable length batches.
-This path is recommended for batches with a large number of requests in
-prefill.
+The `flash_attn_varlen_func` kernel handles batches that don't use the
+block table, where requests can have any number of query tokens. Varlen
+batches, which hold requests in prefill, always use it.
 
 Cache behavior                   *transformers-paged_attention-cache-behavior*
 
@@ -24298,11 +24738,12 @@ the cumulative sequence lengths:
     cu_seq_lens_k: 0,0_1_______________________8
 <
 
-DECODE PATH                         *transformers-paged_attention-decode-path*
+WITH THE BLOCK TABLE       *transformers-paged_attention-with-the-block-table*
 
-The `flash_attn_with_kvcache` kernel handles decode-only batches where
-each sequence has exactly one query token. This is more efficient than
-the varlen path but cannot handle batches with prefilling requests.
+The `flash_attn_with_kvcache` kernel reads the paged cache in place
+through a block table. For now, only decode batches, where each request
+has exactly one query token, use it. This is more efficient than reading
+the cache without the block table, but it can't handle varlen batches.
 
 Cache behavior                 *transformers-paged_attention-cache-behavior-2*
 
@@ -24798,7 +25239,6 @@ registers the tensor parallel strategies into it:
     ALL_PARALLEL_STYLES.register("mla_kv_a_proj", MlaKvAProjParallel())
     ALL_PARALLEL_STYLES.register("all_reduce", AllReduceParallel())
     ALL_PARALLEL_STYLES.register("moe_tp_experts", MoeExpertsParallel())
-    ALL_PARALLEL_STYLES.register("moe_identity_expert", MoeIdentityParallel())
     ALL_PARALLEL_STYLES.register("local_params", LocalParamsParallel())
 <
 
@@ -24865,10 +25305,6 @@ MoeExpertsParallel           Tensor parallel MoE experts. All-reduces the
                              expert output forward and adds the backward
                              all-reduces for hidden states and routing
                              weights.
-MoeIdentityParallel          Pre-divides the input of a zero or identity
-                             expert by the mesh size, cancelling the
-                             all-reduce that moe_tp_experts applies
-                             downstream.
 LocalParamsParallel          Runs a module's forward with its own sharded
                              parameters as local tensors. Use it on the owner
                              of a bare nn.Parameter, such as attention sinks,
@@ -25834,7 +26270,7 @@ different tasks and modalities.
     from transformers import pipeline
 
     pipeline = pipeline(task="image-classification", model="google/vit-base-patch16-224")
-    pipeline(images="https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/pipeline-cat-chonk.jpeg")
+    pipeline("https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/pipeline-cat-chonk.jpeg")
     [{'label': 'lynx, catamount', 'score': 0.43350091576576233},
      {'label': 'cougar, puma, catamount, mountain lion, painter, panther, Felis concolor',
       'score': 0.034796204417943954},
@@ -26012,7 +26448,7 @@ when each word was spoken.
     from transformers import pipeline
 
     pipeline = pipeline(task="automatic-speech-recognition", model="openai/whisper-large-v3")
-    pipeline(audio="https://huggingface.co/datasets/Narsil/asr_dummy/resolve/main/mlk.flac", return_timestamps="word")
+    pipeline("https://huggingface.co/datasets/Narsil/asr_dummy/resolve/main/mlk.flac", return_timestamps="word")
     {'text': ' I have a dream that one day this nation will rise up and live out the true meaning of its creed.',
      'chunks': [{'text': ' I', 'timestamp': (0.0, 1.1)},
       {'text': ' have', 'timestamp': (1.1, 1.44)},
@@ -26085,9 +26521,9 @@ The example below shows how it differs from
     # ChunkPipeline
     all_model_outputs = []
     for preprocessed in pipeline.preprocess(inputs):
-        model_outputs = pipeline.model_forward(preprocessed)
+        model_outputs = pipeline.forward(preprocessed)
         all_model_outputs.append(model_outputs)
-    outputs =pipeline.postprocess(all_model_outputs)
+    outputs = pipeline.postprocess(all_model_outputs)
 
     # Pipeline
     preprocessed = pipeline.preprocess(inputs)
@@ -26607,6 +27043,62 @@ Run slow tests locally with the command below.
     RUN_SLOW=1 python -m pytest tests/models/my_model/ -v
 <
 
+                          *transformers-pr_checks-model-integration-contracts*
+Model integration contracts
+
+Model integration contracts (MICs) run the documented usage code of
+published models on small fixtures and compare the outputs with reviewed
+expected values, the baselines. The `fast-integration / transformers`
+job runs the contracts your changes select (see
+|transformers-testing-run-model-integration-contracts-locally|), and its
+summary lists every red case.
+
+A red case is blocked when it is green on the PR's base and red on the
+PR, so the PR caused it. Any other red case is a warning that isn't
+yours to fix: `main` is already red, a setup error (a missing baseline,
+fixture drift), or a known failure that now passes. The job doesn't fail
+the PR yet, but a blocked case must be resolved before merge. A bot
+comment on the PR lists the blocked cases with links to the contracts
+run, and is marked resolved once nothing is blocked.
+
+For a blocked case, decide whether the new output is a regression or an
+intended change.
+
+- Regression: fix it in your PR. Reproduce it locally with
+  `make run-mic MODEL=<model>`.
+- Intended change (a bug fix, a new default, a different but correct
+  kernel): update the baselines for your PR. Push your final changes and
+  let the contracts job finish, because the new values come from the
+  PR's latest contracts run. Then someone with write access to the
+  repository comments on the PR, with the models to update on the first
+  line:
+
+  >text
+      record-mic: gptj codegen
+<
+
+  or runs `make record-mic MODEL="gptj codegen"` from a checkout of the
+  branch (add `PR=<number>` when the branch has no PR). Models can be
+  named by model type (`gptj`), contract or target. A bot replies on the
+  PR with the values to review, and the PR's next contracts run uses
+  them.
+
+The new values apply to your PR only until it merges. From the merge
+commit on, every run uses them: later PRs, `main`, and reruns of later
+commits. A run of an older commit keeps the old values, so your change
+doesn't turn it red. Nothing needs updating after the merge.
+`make run-mic` is the exception: it checks against the fleet pinned in
+`tests/contracts.lock` and doesn't apply recorded values, so the
+re-recorded cases stay red locally until that pin is updated.
+
+When recording isn't possible, a maintainer who reviewed the change as
+intended can add the `mic-intended-change` label instead. Blocked cases
+then only warn, and the baselines have to be updated separately or
+`main` turns red after the merge.
+
+A PR labeled `New model` never blocks on contracts: its red cases are
+warnings.
+
 Documentation build               *transformers-pr_checks-documentation-build*
 
 A `build_pr_documentation` job builds and generates a preview of the
@@ -26662,9 +27154,9 @@ the |transformers-model_doc-llama| tokenizer. A
 wraps both of these preprocessor types, providing a single and unified
 processor class for a multimodal model.
 
-Call |transformers.Wav2Vec2Processor.from_pretrained| to load a
-processor. Pass the input type to the processor to generate the expected
-model inputs, input ids and pixel values.
+Call |transformers.TrOCRProcessor.from_pretrained| to load a processor.
+Pass the input type to the processor to generate the expected model
+inputs, input ids and pixel values.
 
 >python
     from transformers import AutoProcessor, PaliGemmaForConditionalGeneration
@@ -26689,8 +27181,8 @@ PROCESSOR CLASSES                  *transformers-processors-processor-classes*
 All processors inherit from the
 |transformers-main_classes-processors-multi-modal-processors| class
 which provides methods like
-|transformers.Wav2Vec2Processor.from_pretrained|,
-|transformers.Wav2Vec2Processor.save_pretrained|, and
+|transformers.TrOCRProcessor.from_pretrained|,
+|transformers.TrOCRProcessor.save_pretrained|, and
 |transformers.utils.PushToHubMixin.push_to_hub| for loading, saving, and
 sharing processors to the Hub.
 
@@ -26711,7 +27203,7 @@ Use |transformers.AutoProcessor.from_pretrained| to load a processor.
 
 Processors are also associated with a specific pretrained multimodal
 model class. You can load a processor directly from the model class with
-|transformers.Wav2Vec2Processor.from_pretrained|.
+|transformers.TrOCRProcessor.from_pretrained|.
 
 >python
     from transformers import WhisperProcessor
@@ -26733,7 +27225,7 @@ You could also separately load the two preprocessor types,
 
 SAVE AND LOAD A PROCESSOR  *transformers-processors-save-and-load-a-processor*
 
-|transformers.Wav2Vec2Processor.save_pretrained| writes the processor's
+|transformers.TrOCRProcessor.save_pretrained| writes the processor's
 configuration to a single `processor_config.json` file. The tokenizer
 and chat template are saved in their own files.
 
@@ -26789,13 +27281,13 @@ The other files are saved separately.
   `chat_template.jinja` and the others go in a `chat_templates/` folder.
 
 When you load a processor with
-|transformers.Wav2Vec2Processor.from_pretrained|, each sub-processor
-looks for its nested key in `processor_config.json` first. If the key
-isn't there, it falls back to a standalone file. Image processors and
-feature extractors read `preprocessor_config.json`, and video processors
-read `video_preprocessor_config.json` and then
-`preprocessor_config.json`. Older checkpoints that store each
-sub-processor in its own file still load this way.
+|transformers.TrOCRProcessor.from_pretrained|, each sub-processor looks
+for its nested key in `processor_config.json` first. If the key isn't
+there, it falls back to a standalone file. Image processors and feature
+extractors read `preprocessor_config.json`, and video processors read
+`video_preprocessor_config.json` and then `preprocessor_config.json`.
+Older checkpoints that store each sub-processor in its own file still
+load this way.
 
   Note: ~
 
@@ -26889,7 +27381,7 @@ https://hf.co/docs/hub/security-tokens#user-access-tokens and log in to
 your account.
 
 Paste your User Access Token into notebook_login
-https://huggingface.co/docs/huggingface_hub/v2.4.0/en/package_reference/authentication#huggingface_hub.notebook_login
+https://huggingface.co/docs/huggingface_hub/v2.7.0/en/package_reference/authentication#huggingface_hub.notebook_login
 when prompted to log in.
 
 >python
@@ -27562,6 +28054,10 @@ indirect dependencies are covered.
 `config.json` has a `model_type` defined in `models/bert`. Composite
 models that merely embed BERT are not run; use the default changed-files
 selection (or `ALL=1`) to include them.
+
+When your PR changes a model's outputs on purpose, see
+|transformers-pr_checks-model-integration-contracts| to update its
+baselines.
 
 PICK A BASE TEST CLASS           *transformers-testing-pick-a-base-test-class*
 
@@ -28678,7 +29174,7 @@ training on them. Generating completions every step is expensive because
 it's autoregressive. A 512-token completion requires ~512 sequential
 forward passes compared to one forward pass for a training step.
 GRPOTrainer
-https://huggingface.co/docs/trl/v1.18.2/en/grpo_trainer#trl.GRPOTrainer
+https://huggingface.co/docs/trl/v1.20.0/en/grpo_trainer#trl.GRPOTrainer
 subclasses |transformers.Trainer.get_train_dataloader| to batch
 generation across multiple steps.
 
@@ -28714,7 +29210,7 @@ calculated by the model.
 DPO https://huggingface.co/docs/trl/en/dpo_trainer measures how strongly
 the policy model prefers a chosen response over a rejected one, relative
 to a reference model. DPOTrainer
-https://huggingface.co/docs/trl/v1.18.2/en/dpo_trainer#trl.DPOTrainer
+https://huggingface.co/docs/trl/v1.20.0/en/bema_for_reference_model#trl.DPOTrainer
 subclasses |transformers.Trainer.compute_loss| because the loss
 computation differs from standard cross-entropy in several ways:
 
@@ -28754,9 +29250,9 @@ method.
 NEXT STEPS                         *transformers-trainer_customize-next-steps*
 
 - For more real-world examples, see how GRPOTrainer
-  https://huggingface.co/docs/trl/v1.18.2/en/grpo_trainer#trl.GRPOTrainer
+  https://huggingface.co/docs/trl/v1.20.0/en/grpo_trainer#trl.GRPOTrainer
   and DPOTrainer
-  https://huggingface.co/docs/trl/v1.18.2/en/dpo_trainer#trl.DPOTrainer
+  https://huggingface.co/docs/trl/v1.20.0/en/bema_for_reference_model#trl.DPOTrainer
   extend |transformers.Trainer| in TRL, or how Axolotl
   https://github.com/axolotl-ai-cloud/axolotl/tree/main/src/axolotl/core/trainers
   builds custom trainers on top of it.
@@ -28785,14 +29281,20 @@ defines how loss is computed from the outputs. To modify the forward
 pass itself, |transformers-trainer_customize-compute-loss|
 |transformers.Trainer.compute_loss| instead.
 
-The custom loss function must have the following signature:
+The custom loss function must accept `outputs`, `labels`, and
+`num_items_in_batch`. The example below computes the loss for a causal
+language model.
 
 >python
     import torch.nn.functional as F
 
     def my_loss_fn(outputs, labels, num_items_in_batch):
-        logits = outputs["logits"]
-        loss = F.cross_entropy(logits, labels, reduction="sum")
+        # the logits at position i predict the token at position i + 1
+        shift_logits = outputs["logits"][..., :-1, :].float()
+        shift_labels = labels[..., 1:]
+        loss = F.cross_entropy(
+            shift_logits.reshape(-1, shift_logits.size(-1)), shift_labels.reshape(-1), reduction="sum"
+        )
         return loss / num_items_in_batch
 <
 
@@ -28880,6 +29382,7 @@ transfers.
             eval_strategy="epoch",
             eval_accumulation_steps=16,   # move predictions to CPU every 16 batches
         ),
+        train_dataset=train_dataset,
         eval_dataset=eval_dataset,
         compute_metrics=compute_metrics,
     )
@@ -28919,6 +29422,7 @@ a smaller tensor to offload.
             eval_strategy="epoch",
             eval_accumulation_steps=16,
         ),
+        train_dataset=train_dataset,
         eval_dataset=eval_dataset,
         compute_metrics=compute_metrics,
         preprocess_logits_for_metrics=preprocess_logits_for_metrics,

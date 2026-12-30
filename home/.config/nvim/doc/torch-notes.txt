@@ -1,5 +1,5 @@
 *torch-notes.txt*	PyTorch documentation: notes
-Version 2.15 — https://docs.pytorch.org/docs/2.15/
+Version 2.16 — https://docs.pytorch.org/docs/2.16/
 
 ==============================================================================
 NOTES                                                    *torch-section-notes*
@@ -349,7 +349,7 @@ AUTOCAST AND CUSTOM AUTOGRAD FUNCTIONS
 *notes-amp_examples-amp-custom-examples*
 
 If your network uses custom autograd functions
-https://docs.pytorch.org/docs/2.15/notes/extending.html#extending-autograd
+https://docs.pytorch.org/docs/2.16/notes/extending.html#extending-autograd
 (subclasses of |torch.autograd.Function|), changes are required for autocast
 compatibility if any function
 
@@ -489,7 +489,7 @@ pass in order to execute the backward pass. For example, the function
 When defining a custom Python |torch.autograd.Function|, you can use
 `save_for_backward()` to save tensors during the forward pass and
 `saved_tensors` to retrieve them during the backward pass. See
-Extending PyTorch https://docs.pytorch.org/docs/2.15/notes/extending.html
+Extending PyTorch https://docs.pytorch.org/docs/2.16/notes/extending.html
 for more information.
 
 For operations that PyTorch defines (e.g. |torch.pow|), tensors are
@@ -573,7 +573,7 @@ definitions. Overload resolution occurs before autograd applies these rules;
 Python-level syntax does not redefine the function's input space. For
 details about how Python values select Scalar and Tensor overloads, see
 Python argument binding and dispatcher overloads
-https://docs.pytorch.org/docs/2.15/notes/extending.html#python-number-overload-resolution.
+https://docs.pytorch.org/docs/2.16/notes/extending.html#python-number-overload-resolution.
 
 All differentiable Tensor arguments in the selected dispatcher signature
 jointly form the function's input space, regardless of whether a particular
@@ -853,6 +853,82 @@ Once you access `self.saved_tensors` it is checked, and if it is greater
 than the saved value an error is raised. This ensures that if you're using
 in-place functions and not seeing any errors, you can be sure that the
 computed gradients are correct.
+
+                   *notes-autograd-disallowing-implicit-gradient-accumulation*
+DISALLOWING IMPLICIT GRADIENT ACCUMULATION
+
+*notes-autograd-disallow-implicit-grad-accumulation*
+
+When a tensor is used by more than one operation in forward, for example `h`
+in a residual connection `h + attn(norm(h))`, the autograd engine is
+responsible for accumulating the gradient contributions from each use during
+the backward.
+
+Passing `disallow_implicit_grad_accumulation=True` to
+|torch.Tensor.backward|, |torch.autograd.backward| or |torch.autograd.grad|
+makes it so that whenever such an accumulation is needed, we raise an error
+instead. This is useful for finding places in your code relies on autograd
+to accumulate gradients, when you might actually want to do it explicitly so
+you can have finer control over it. For example, you may want to control
+what precision the accumulation or how the rounding is performed when
+casting to the desired precision.
+
+Note that while a leaf tensor used twice during a forward raises an error
+during backward under this flag, a leaf tensor that is only used once, but
+whose `.grad` field is accumulated into over several `.backward()` calls is
+not covered by this flag and does NOT raise an error.
+
+>python
+    a = torch.randn(3, requires_grad=True)
+    x = a.sin()
+    loss = (x * 2 + x * 3).sum()
+    loss.backward(disallow_implicit_grad_accumulation=True)
+    # RuntimeError: Gradients would be summed implicitly into output 0 of SinBackward0
+    # (shape [3], dtype float): it already received a gradient, and MulBackward0
+    # produced another. ...
+<
+
+Run under |torch.autograd.detect_anomaly| to also print the forward
+traceback of the operation that produced the second gradient.
+
+To do the accumulation explicitly, give each use its own tensor with a
+custom |torch.autograd.Function| whose forward returns the tensor once per
+use and whose backward sums the gradients of those uses:
+
+>python
+    class Split(torch.autograd.Function):
+        @staticmethod
+        def forward(ctx, x):
+            return x, x
+
+        @staticmethod
+        def backward(ctx, grad_a, grad_b):
+            # Accumulate here however you need, e.g. in float32.
+            return grad_a + grad_b
+
+    a = torch.randn(3, requires_grad=True)
+    x = a.sin()
+    x1, x2 = Split.apply(x)
+    loss = (x1 * 2 + x2 * 3).sum()
+    loss.backward(disallow_implicit_grad_accumulation=True)  # no error
+<
+
+Autograd returns each input that `forward` returns as a new view of it, so
+`x1` and `x2` are separate tensors, each used once: backward does not
+accumulate into either, and `Split.backward` combines their gradients.
+Because they are views of `x`, do not modify them in place.
+
+If you are using |torch.autograd.function.FunctionCtx.input_grad_buffers|
+and returned `None`, this flag will not raise.
+
+A backward started while another one runs, such as the recomputation done by
+|torch.utils.checkpoint.checkpoint| with `use_reentrant=True`, inherits the
+setting. Derivative formulas can use their inputs more than once, so a graph
+built with `create_graph=True` accumulates gradients when it is
+differentiated; do not pass the flag when computing such higher-order
+gradients. The flag is not supported with compiled autograd, and is only
+available from Python for now: the C++ `torch::autograd::backward` and
+`torch::autograd::grad` do not accept it.
 
 MULTITHREADED AUTOGRAD                 *notes-autograd-multithreaded-autograd*
 
@@ -1727,7 +1803,7 @@ CUDA semantics                                              *torch-notes-cuda*
 
 *notes-cuda-id1*
 
-`torch.cuda` https://docs.pytorch.org/docs/2.15/cuda.html#module-torch.cuda
+`torch.cuda` https://docs.pytorch.org/docs/2.16/cuda.html#module-torch.cuda
 is used to set up and run CUDA operations. It keeps track of the currently
 selected GPU, and all CUDA tensors you allocate will by default be created
 on that device. The selected device can be changed with a
@@ -1854,6 +1930,20 @@ For above 2 cases, both `torch.backends.cudnn.conv.fp32_precision` and
 
 We suggest to use the new settings for better control. And we do not support
 to use mix of old and new settings.
+
+On NVIDIA GPUs, the convolution kernels that `torch.compile` generates
+itself (for example with `mode="max-autotune"`) use TF32 only if
+`torch.backends.cudnn.conv.fp32_precision` is `tf32`, like eager cuDNN
+convolutions. When cuDNN is turned off
+(`torch.backends.cudnn.enabled = False`), they use full FP32. 1x1
+convolutions that `torch.compile` turns into matrix multiplications follow
+`torch.backends.cuda.matmul.fp32_precision` instead. For example, this turns
+off TF32 for eager convolutions and for the generated convolution kernels:
+
+>python
+    torch.backends.cudnn.conv.fp32_precision = "ieee"
+    model = torch.compile(model, mode="max-autotune")
+<
 
   Warning: ~
 
@@ -2127,7 +2217,7 @@ Operations inside each stream are serialized in the order they are created,
 but operations from different streams can execute concurrently in any
 relative order, unless explicit synchronization functions (such as
 |torch.cuda.synchronize| or `wait_stream()`
-https://docs.pytorch.org/docs/2.15/generated/torch.cuda.Stream_class.html#torch.cuda.Stream.wait_stream)
+https://docs.pytorch.org/docs/2.16/generated/torch.cuda.Stream_class.html#torch.cuda.Stream.wait_stream)
 are used. For example, the following code is incorrect:
 
 >python
@@ -2156,7 +2246,7 @@ example is:
 <
 
 There are two new additions. The `torch.cuda.Stream.wait_stream()`
-https://docs.pytorch.org/docs/2.15/generated/torch.cuda.Stream_class.html#torch.cuda.Stream.wait_stream
+https://docs.pytorch.org/docs/2.16/generated/torch.cuda.Stream_class.html#torch.cuda.Stream.wait_stream
 call ensures that the `normal_()` execution has finished before we start
 running `sum(A)` on a side stream. The |torch.Tensor.record_stream| (see for
 more details) ensures that we do not deallocate A before `sum(A)` has
@@ -2765,6 +2855,158 @@ The following `torch.cuda.MemPool.use_count()` and
     `CU_MULTICAST_GRANULARITY_MINIMUM`), and can cause your workload to run
     out of memory.
 
+PINNED HOST MEMORY POOLS                 *notes-cuda-pinned-host-memory-pools*
+
+*notes-cuda-cuda-pinned-host-memory-pools*
+
+Given a `torch.cuda.HostMemPool`, a pool of pinned host memory,
+|torch.cuda.use_mem_pool| routes the current thread's pinned host
+allocations, such as `torch.empty(n, pin_memory=True)`,
+`tensor.pin_memory()` and the outputs of
+`tensor.to("cpu", non_blocking=True)`, to the pool:
+
+>python
+    host_pool = torch.cuda.HostMemPool()
+    with torch.cuda.use_mem_pool(host_pool):
+        buf = torch.empty(1024, pin_memory=True)  # pinned memory from host_pool
+<
+
+What a pool guarantees is cache isolation: a pinned block freed by any
+thread returns to the pool it came from, and is handed out again only to
+threads inside that pool.
+
+Routing follows the thread:
+
+- Only the thread that entered the context routes to the pool; threads it
+  starts do not.
+- Contexts nest: the innermost one wins. Several threads can route pinned
+  memory to one HostMemPool at the same time.
+- Contexts that route pinned memory must be exited in reverse order, on the
+  thread that entered them; anything else raises an error and changes
+  nothing. When a thread exits inside a context, its pinned routes are
+  ended.
+- CUDA graph capture follows the same rules as for a MemPool: the newest of
+  the capture and the context takes the capturing stream. Entered inside a
+  capture, the context wins and the graph keeps the pool until it is reset.
+  A HostMemPool cannot be the `pool` of a graph. Pinned blocks allocated on
+  the capturing stream and then used by a stream are reused only once every
+  graph that uses the capture's pool is reset.
+- Use contexts from synchronous code, on threads you control. A context that
+  stays open across an `await` or a generator's `yield` also routes whatever
+  runs on the thread in between. The pin-memory thread of
+  |torch.utils.data.DataLoader| is not covered yet.
+- Pools are local to the process. Using them across `fork` is not supported.
+
+`torch.cuda.HostMemPool.use_count()` is 1 for the pool object, plus 1 for
+each open context on any thread and each graph that keeps the pool.
+
+Creating a pool allocates nothing. While the pool is alive, emptying the
+host cache, which |torch.cuda.graph| does on entry, leaves its cache alone.
+Once the pool is deleted and no graph keeps it, its cached pinned blocks are
+freed at once, by the deletion or by the reset of the last graph that keeps
+it. Deleting a HostMemPool frees them with the GIL released, since
+`cudaFreeHost` waits for the work already issued on the current device.
+Blocks that tensors, pending copies or other graphs still use are freed by a
+later `torch.accelerator.empty_host_cache()`.
+
+One pool per NUMA node                     *notes-cuda-one-pool-per-numa-node*
+
+`cudaHostAlloc` places and pins all pages of a new block on the NUMA node of
+the calling thread, or on the node its memory policy names, and pinned pages
+never move. A thread inside a pool allocates the pool's new blocks itself.
+So to keep the buffers of each node on that node, create one pool per node
+and enter `pools[k]` only from threads bound to node `k`:
+
+>python
+    import os
+    import threading
+
+    import torch
+
+    # cpus_of_node[k]: the CPUs of NUMA node k, e.g. from
+    # /sys/devices/system/node/node{k}/cpulist
+    pools = [torch.cuda.HostMemPool() for _ in cpus_of_node]
+
+    def loader(node):
+        os.sched_setaffinity(0, cpus_of_node[node])  # before entering the pool
+        with torch.cuda.use_mem_pool(pools[node]):
+            ...  # pinned buffers for the GPUs attached to this node
+
+    threads = [threading.Thread(target=loader, args=(k,)) for k in range(len(pools))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+<
+
+The allocator knows nothing about NUMA, so placement depends on the setup:
+
+- Bind the thread, or set its memory policy, before it enters the pool. A
+  block allocated by an unbound thread stays in the pool on whatever node it
+  landed. With CPU affinity alone, the kernel can fall back to another node
+  when the local one is full; `MPOL_BIND` does not.
+- `pinned_use_cuda_host_register` with `pinned_num_register_threads` greater
+  than 1 touches the pages from a shared thread pool, which then decides
+  where they go.
+- A pool's new blocks never come from the `pinned_reserve_segment_size_mb`
+  segment, which the first allocating thread placed for the whole process.
+- On ROCm 7.2 and later, a pool's new blocks come from `hipHostMalloc` with
+  `hipHostMallocNumaUser`, so HIP follows the thread's memory policy, but
+  only `MPOL_BIND` and `MPOL_PREFERRED`: with CPU affinity alone, or on
+  earlier ROCm, HIP takes the pages from the node nearest a GPU. With
+  `pinned_use_cuda_host_register`, the thread that touches the pages places
+  them, as on CUDA.
+
+PYTHON-DEFINED CUDA ALLOCATORS     *notes-cuda-python-defined-cuda-allocators*
+
+*notes-cuda-cuda-memory-python-allocators*
+
+Use `torch.cuda.MemPool.from_py_allocator()` to implement a pool's segment
+allocator with Python callables:
+
+>python
+    from cuda.bindings import runtime
+
+
+    def alloc(size: int, _device: int, _stream: int) -> int | None:
+        err, ptr = runtime.cudaMalloc(size)
+        return int(ptr) if err == runtime.cudaError_t.cudaSuccess else None
+
+
+    def free(ptr: int, _size: int, _device: int, _stream: int) -> None:
+        (err,) = runtime.cudaFree(ptr)
+        if err != runtime.cudaError_t.cudaSuccess:
+            raise RuntimeError(f"cudaFree failed with error {err}")
+
+
+    pool = torch.cuda.MemPool.from_py_allocator(alloc, free)
+<
+
+The size passed to the free callback is the size of the backing segment. An
+allocator may use it when releasing the segment, as needed, or ignore it
+when the pointer alone is sufficient.
+
+Return `None` or zero when an allocation cannot be satisfied. This lets the
+caching allocator release cached blocks, retry the allocation, notify OOM
+observers, and report a normal |torch.cuda.OutOfMemoryError| if recovery
+fails. Other exceptions raised by the allocation callback propagate
+normally. Exceptions raised by the free callback produce a warning and are
+swallowed.
+
+The `device` argument is the segment's CUDA device ordinal and `stream` is
+the raw address of its allocation stream. PyTorch does not make them current
+before entering the callback. Allocators using APIs that rely on current
+CUDA state are responsible for establishing the appropriate device and
+stream.
+
+Callbacks can be invoked concurrently from multiple threads, so their Python
+and native state must be thread-safe, including in a no-GIL Python build.
+
+During CUDA graph capture, the allocation callback runs in relaxed capture
+mode. It may call allocation APIs such as `cudaMalloc` or CUDA
+virtual-memory APIs, but it must not launch work on or synchronize the
+capturing stream, synchronize the device, or begin or end capture.
+
 *notes-cuda-tuning-nvlink-performance-with-custom-memory-allocator-on-h100-h200-gpus*
 TUNING NVLINK PERFORMANCE WITH CUSTOM MEMORY ALLOCATOR ON H100/H200 GPUS
 
@@ -3109,6 +3351,129 @@ with computation.
 You can make the |torch.utils.data.DataLoader| return batches placed in
 pinned memory by passing `pin_memory=True` to its constructor.
 
+                      *notes-cuda-device-to-host-copies-on-nvlink-c2c-systems*
+Device-to-host copies on NVLink-C2C systems
+
+*notes-cuda-cuda-device-to-host-copies*
+
+On systems such as NVIDIA Grace Hopper and Grace Blackwell, NVLink-C2C
+connects the GPU to its local CPU. Transfers between the GPU and local CPU
+memory use this connection without a PyTorch configuration option. PyTorch
+delegates transfers made with |torch.Tensor.cpu|, |torch.Tensor.to|, and
+|torch.Tensor.copy_| to CUDA.
+
+A fast interconnect does not eliminate the cost of preparing CPU memory. For
+a CUDA tensor, `tensor.cpu()` allocates a CPU result in pageable memory and
+waits for the copy to finish. Fresh allocations can require physical pages
+to be allocated and mapped on first access, so the first copy can be limited
+by memory allocation and page faults rather than link bandwidth. CUDA may
+stage a copy into fresh pageable memory through an intermediate pinned
+buffer, adding a CPU copy into the destination. Pinned memory also has
+allocation and registration costs, but they are paid upfront during
+allocation. For benchmarking, this must be taken into account, see further
+below. However, pinned memory always avoids the CPU-based staging buffer and
+copy that may be used for pageable memory.
+
+Reusing a pageable buffer can also amortize these costs as long as its pages
+remain mapped and physically allocated. On hardware-coherent NVLink-C2C
+systems, populated pageable and pinned buffers on the CPU NUMA node local to
+the source tensor's GPU can have similar transfer performance: either
+NVLink-C2C bandwidth or GPU copy-engine throughput limits both. This does
+not extend to buffers on remote CPU NUMA nodes, where differences in memory
+mapping can lead to different data paths. Reuse does not pin pageable
+memory: it remains eligible for swapping or migration to another CPU NUMA
+node. Pinned buffers remain useful for large, repeated transfers because
+they prevent these movements and help maintain transfer performance across
+hardware-coherent and non-coherent systems. However, excessive pinning can
+put pressure on available RAM (see |notes-cuda-cuda-memory-pinning|).
+
+  Note: ~
+
+  The term “pinning” has two meanings. In CUDA, pinned memory cannot migrate
+  from the CPU to the GPU or to another CPU NUMA node. In the Linux kernel,
+  pinning refers to page-locking, which makes the physical pages immovable.
+
+  On non-coherent systems, both meanings apply: CUDA must page-lock host
+  memory to make it accessible to the GPU, as `cudaMallocHost` does on these
+  systems. On hardware-coherent systems, only the CUDA meaning applies.
+  Pinned memory is automatically populated and mapped for GPU access.
+
+  On hardware-coherent systems, pinned memory does not guarantee immovable
+  physical pages. Operating system memory compaction can still cause page
+  faults, including for memory allocated with `cudaMallocHost` or registered
+  with `cudaHostRegister`. Buffer reuse reduces allocation overhead but does
+  not guarantee fault-free transfers.
+
+For direct |torch.Tensor.copy_| transfers between contiguous CPU and CUDA
+tensors of the same dtype, host blocking depends on `non_blocking` and the
+CPU memory:
+
+- With `non_blocking=False`, PyTorch synchronizes the CUDA stream before
+  returning, so the call blocks the host regardless of whether the CPU
+  memory is pinned or whether the copy reads from or writes to it.
+- With `non_blocking=True` and pinned or registered CPU memory, ordinary
+  copies do not block the host in either direction. For device-to-host
+  copies, explicitly synchronize before accessing the result on the CPU.
+- With `non_blocking=True` and pageable CPU memory, the call may block the
+  host. The behavior depends on staging and other system conditions,
+  including hardware coherence, and cannot be inferred from the flag alone.
+  Blocking can occur in either direction, with additional conditions when
+  writing to CPU memory.
+
+Even with pinned memory and `non_blocking=True`, CUDA calls can block the
+host when stream queues are full or when another thread holds a driver lock
+during a memory management operation. Other exceptions include
+`CUDA_LAUNCH_BLOCKING=1` when CUDA implements the copy with a kernel, and
+special confidential computing operations such as key rotation.
+
+Copies that require temporary buffers, such as non-contiguous copies or
+dtype conversions, can involve additional allocations and copy operations.
+The behavior above describes the underlying transfer, rather than all work
+performed by such a |torch.Tensor.copy_| call.
+
+For repeated transfers, such as activation offloading, allocate pinned CPU
+buffers once and reuse them with |torch.Tensor.copy_|:
+
+>python
+    # Allocate once for a CUDA tensor t with a fixed shape and dtype.
+    cpu_buf = torch.empty(t.shape, dtype=t.dtype, device="cpu", pin_memory=True)
+    copy_done = torch.cuda.Event()
+
+    # Repeat for each transfer, after producing t on the current stream.
+    with torch.no_grad():
+        cpu_buf.copy_(t, non_blocking=True)
+    copy_done.record(torch.cuda.current_stream(t.device))
+
+    # Independent CPU work can run here while the copy is in flight.
+    copy_done.synchronize()
+    # cpu_buf is now safe to read on the CPU.
+<
+
+Wait for the copy to complete before reading or modifying `cpu_buf` on the
+CPU, and finish consuming its contents before reusing it. Do not modify the
+source tensor while the copy is in flight. `non_blocking=True` avoids
+waiting on the host, but operations on the same CUDA stream still execute in
+order. To overlap the transfer with independent GPU computation, use a
+separate stream and establish the required dependencies and tensor lifetimes
+as described in |notes-cuda-cuda-stream-semantics|.
+
+For a dense CUDA tensor, `tensor.to("cpu", non_blocking=True)` allocates its
+CPU output in pinned memory. Apply the same synchronization described above
+for |torch.Tensor.copy_|: wait for the transfer to complete before accessing
+the result on the CPU.
+
+PyTorch's caching host allocator can reuse freed pinned allocations, which
+amortizes allocation costs. See the `pinned_*` options in
+|notes-cuda-cuda-memory-envvars| for allocator configuration.
+
+When measuring bandwidth, distinguish allocation and the first transfer from
+transfers into a reused buffer, and synchronize to measure completion rather
+than enqueue time. Hardware-coherent systems can access pageable memory
+directly, so do not assume every pageable transfer requires a staging
+buffer. See NVIDIA's Unified Memory performance tuning guidance
+https://docs.nvidia.com/cuda/cuda-programming-guide/04-special-topics/unified-memory.html#performance-tuning
+for details on populated buffers and memory placement.
+
 *notes-cuda-use-nn-parallel-distributeddataparallel-instead-of-multiprocessing-or-nn-dataparallel*
 Use nn.parallel.DistributedDataParallel instead of multiprocessing or
 nn.DataParallel
@@ -3120,7 +3485,7 @@ using |torch.nn.parallel.DistributedDataParallel| to utilize more than one
 GPU.
 
 There are significant caveats to using CUDA models with `multiprocessing`
-https://docs.pytorch.org/docs/2.15/multiprocessing.html#module-torch.multiprocessing;
+https://docs.pytorch.org/docs/2.16/multiprocessing.html#module-torch.multiprocessing;
 unless care is taken to meet the data handling requirements exactly, it is
 likely that your program will have incorrect or undefined behavior.
 
@@ -3910,7 +4275,7 @@ Extending torch.func with autograd.Function       *torch-notes-extending.func*
 *notes-extending.func-func-autograd-function*
 
 So you'd like to use |torch.autograd.Function| with the `torch.func`
-https://docs.pytorch.org/docs/2.15/func.api.html#module-torch.func
+https://docs.pytorch.org/docs/2.16/func.api.html#module-torch.func
 transforms like |torch.vmap|, |torch.func.grad|, etc.
 
 There are two main use cases:
@@ -3928,7 +4293,7 @@ PyTorch combines both of these concepts into |torch.autograd.Function|.
 BASIC USAGE                                 *notes-extending.func-basic-usage*
 
 This guide assumes you are familiar with Extending torch.autograd
-https://docs.pytorch.org/docs/2.15/notes/extending.html#extending-autograd,
+https://docs.pytorch.org/docs/2.16/notes/extending.html#extending-autograd,
 which explains how to use |torch.autograd.Function|.
 
 |torch.autograd.Function| can either have a
@@ -4253,7 +4618,7 @@ We do recommend ensuring all of your |torch.autograd.Function| have support
 for |torch.vmap| though, especially if you are writing a third-party library
 and you want your |torch.autograd.Function| to work with all combinations of
 `torch.func()`
-https://docs.pytorch.org/docs/2.15/func.api.html#module-torch.func
+https://docs.pytorch.org/docs/2.16/func.api.html#module-torch.func
 transforms.
 
 Conceptually, the vmap staticmethod is responsible for defining how the
@@ -4433,7 +4798,7 @@ TORCH.FUNC.JVP() SUPPORT
 
 To support forward-mode AD, a |torch.autograd.Function| must have a
 |torch.autograd.Function.jvp| staticmethod. Please see Forward mode AD
-https://docs.pytorch.org/docs/2.15/notes/extending.html#forward-ad-autograd-function
+https://docs.pytorch.org/docs/2.16/notes/extending.html#forward-ad-autograd-function
 for details.
 
 ----------------------------------------------------------------------------
@@ -4652,34 +5017,33 @@ WSL2 Ubuntu 24.04/26.04             Alchemist) Intel® Arc™ B-Series Graphics
                                     (CodeName: Lunar Lake)
 Windows 11 & Ubuntu 26.04 & WSL2    Intel® Core™ Ultra Mobile Processors
 Ubuntu 24.04/26.04                  (Series 3) with Intel® Arc™ Graphics
-                                    (CodeName: Panther Lake)
+                                    (CodeName: Panther Lake) CodeName: Nova
+                                    Lake S
 
-Intel GPUs support (Prototype) is ready from PyTorch* 2.5 for Intel® Client
-GPUs and Intel® Data Center GPU Max Series on both Linux and Windows, which
-brings Intel GPUs and the SYCL* software stack into the official PyTorch
-stack with consistent user experience to embrace more AI application
-scenarios.
+Intel GPUs support is ready from PyTorch* 2.5 for Intel® Client GPUs and
+Intel® Data Center GPU Max Series on both Linux and Windows, which brings
+Intel GPUs and the SYCL* software stack into the official PyTorch stack with
+consistent user experience to embrace more AI application scenarios.
 
 SOFTWARE PREREQUISITE              *notes-get_start_xpu-software-prerequisite*
 
-To use PyTorch on Intel GPUs, you need to complete the Intel GPU
-prerequisites first. For the installation guide, visit
-Intel GPU Prerequisites
-https://www.intel.com/content/www/us/en/developer/articles/tool/pytorch-prerequisites-for-intel-gpu.html.
+To use PyTorch on Intel GPUs, install the Intel GPU driver by following
+Install the Intel GPU Driver
+https://www.intel.com/content/www/us/en/developer/articles/tool/pytorch-prerequisites-for-intel-gpu.html#driver.
+The driver is all you need to run PyTorch binaries; the runtime libraries
+come with the wheel dependencies.
 
-If you install from binaries, you can skip the build-from-source setup
-below. For building from source, follow the full setup in
-PyTorch Installation Prerequisites for Intel GPUs
-https://www.intel.com/content/www/us/en/developer/articles/tool/pytorch-prerequisites-for-intel-gpu.html.
+Building from source additionally requires the development dependencies
+described in Build from Source Dependencies
+https://www.intel.com/content/www/us/en/developer/articles/tool/pytorch-prerequisites-for-intel-gpu.html#build-from-source.
 
 INSTALLATION                                *notes-get_start_xpu-installation*
 
 Binaries                                        *notes-get_start_xpu-binaries*
 
-See the Intel GPU prerequisites
-https://www.intel.com/content/www/us/en/developer/articles/tool/pytorch-prerequisites-for-intel-gpu.html
-to set up your GPU. Install `pytorch`, `torchvision`, `torchaudio` using the
-following commands.
+After installing the Intel GPU driver
+https://www.intel.com/content/www/us/en/developer/articles/tool/pytorch-prerequisites-for-intel-gpu.html#driver,
+install `pytorch`, `torchvision`, `torchaudio` using the following commands.
 
 Stable Releases                          *notes-get_start_xpu-stable-releases*
 
@@ -4709,10 +5073,11 @@ and use the `xpu` index URL:
 
 From Source                                  *notes-get_start_xpu-from-source*
 
-See the Intel GPU prerequisites
-https://www.intel.com/content/www/us/en/developer/articles/tool/pytorch-prerequisites-for-intel-gpu.html
-for the prerequisite toolkit setup. Follow the guides below to build
-`pytorch`, `torchvision`, `torchaudio` from source.
+Install the Intel GPU driver and the development dependencies by following
+Build from Source Dependencies
+https://www.intel.com/content/www/us/en/developer/articles/tool/pytorch-prerequisites-for-intel-gpu.html#build-from-source.
+Then follow the guides below to build `pytorch`, `torchvision`, `torchaudio`
+from source.
 
 Build from source for `torch` refer to
 PyTorch Installation Build from source
@@ -5389,12 +5754,12 @@ HIP INTERFACES REUSE THE CUDA INTERFACES
 *notes-hip-hip-as-cuda*
 
 PyTorch for HIP intentionally reuses the existing `torch.cuda`
-https://docs.pytorch.org/docs/2.15/cuda.html#module-torch.cuda interfaces.
+https://docs.pytorch.org/docs/2.16/cuda.html#module-torch.cuda interfaces.
 This helps to accelerate the porting of existing PyTorch code and models
 because very few code changes are necessary, if any.
 
 The example from CUDA semantics
-https://docs.pytorch.org/docs/2.15/notes/cuda.html#cuda-semantics will work
+https://docs.pytorch.org/docs/2.16/notes/cuda.html#cuda-semantics will work
 exactly the same for HIP:
 
 >python
@@ -5489,6 +5854,8 @@ accepted for ease of porting.
 
 HIPBLAS WORKSPACES                              *notes-hip-hipblas-workspaces*
 
+*notes-hip-id2*
+
 As on CUDA, ATen allocates a hipBLAS workspace for each operation from the
 HIP caching allocator and releases it when the operation returns. Set
 `TORCH_CUBLAS_WORKSPACE_CACHE=1` to instead retain one workspace for each
@@ -5512,29 +5879,59 @@ workspace size described below, so a `ROCBLAS_DEVICE_MEMORY_SIZE` below that
 size has no effect. rocBLAS never grows a bound workspace: GEMMs that need
 more fall back to kernels that use less, and other calls that need more fail
 with `rocblas_status_memory_error`. Handles are never destroyed. When a
-thread exits, its handles pass to other threads and streams, so the buffer
-stays allocated for the life of the process, and `torch.cuda.empty_cache()`
-does not release it. Where rocBLAS runs GEMMs through hipBLASLt, as on
-MI355X, each rocBLAS handle also holds about 25 MiB that hipBLASLt allocates
-when the handle is created, outside the caching allocator, and no API
-replaces it.
+thread exits, each of its handles passes only to a later thread using the
+same stream, and a handle for `hipStreamPerThread` passes to none, so the
+buffer stays allocated for the life of the process, and
+`torch.cuda.empty_cache()` does not release it. Where rocBLAS runs GEMMs
+through hipBLASLt, as on MI355X, each rocBLAS handle also holds about 25 MiB
+that hipBLASLt allocates when the handle is created, outside the caching
+allocator, and no API replaces it.
+
+ATen operations use rocBLAS handles of their own, which are also never
+destroyed: one for each thread and stream for eager operations, and one for
+each thread for captures, which a thread's first rocBLAS operation or
+`torch.cuda.current_blas_handle()` call creates even if the thread never
+captures. Without workspaces bound, each holds about 1 MiB, or about 27 MiB
+where rocBLAS runs GEMMs through hipBLASLt (measured on MI300X with ROCm 7.0
+and `ROCBLAS_USE_HIPBLASLT=1`).
+
+Each stream keeps the handles used on it, as many of each kind as threads
+used it at once. The default stream and the pool streams that
+`torch.cuda.Stream()` returns are a fixed set for each device, but each new
+address of a stream created outside PyTorch, such as one wrapped in
+`torch.cuda.ExternalStream`, adds handles that stay allocated after the
+stream is destroyed, until a stream created at the same address uses them.
+Besides the rocBLAS handles above, each hipBLASLt handle holds about 25 MiB
+of device memory, which hipBLASLt allocates outside the caching allocator.
 
 A workspace bound with `rocblas_set_workspace` stays bound, even after the
 buffer is freed, and after the thread exits and the handle passes to another
-thread. Unbind it with `rocblas_set_workspace(handle, nullptr, 0)` before
-freeing the buffer. The handle then has no workspace, and ATen does not bind
-its own buffer again, so GEMMs on it use kernels that need none and other
-calls make rocBLAS allocate a workspace outside the caching allocator, which
-is not allowed during capture. A caller that needs its own workspace can
-create its own rocBLAS handle instead. Synchronize a handle's stream before
-its thread exits, and before moving the handle to another stream with
-`rocblas_set_stream`, as rocBLAS requires.
+thread using the same stream. Unbind it with
+`rocblas_set_workspace(handle, nullptr, 0)` before freeing the buffer. The
+handle then has no workspace, and ATen does not bind its own buffer again,
+so GEMMs on it use kernels that need none and other calls make rocBLAS
+allocate a workspace outside the caching allocator, which is not allowed
+during capture. A caller that needs its own workspace can create its own
+rocBLAS handle instead.
 
-Call `torch.cuda.current_blas_handle()` on each thread before capture
-begins. It also creates ATen's handle for that thread; an ATen warmup
-operation alone does not create the handle the function returns.
-`hipblasCreate` initializes hipBLASLt, which allocates device memory that
-HIP rejects on a capturing stream.
+Outside capture, run work on a handle only on the stream it was returned
+for: calling `torch.cuda.current_blas_handle()` on that stream again points
+the handle back at it without waiting for other streams, and when its thread
+exits, the handle passes to the next thread on that stream, whose work is
+ordered only after work queued there. To move a handle to another stream
+with `rocblas_set_stream`, synchronize its stream first, as rocBLAS
+requires, and synchronize the other stream before calling the function on
+the original stream again or letting the thread exit. With caching enabled,
+the function returns the handle that ATen's own rocBLAS operations use on
+that stream, and each of them points it back the same way, so also
+synchronize the other stream before running them on the original stream.
+
+Call `torch.cuda.current_blas_handle()` on each thread, on each stream it
+will use, before capture begins. It also creates ATen's own rocBLAS handles
+for that thread and stream; with caching disabled, an ATen warmup operation
+alone does not create the handle the function returns. `hipblasCreate`
+initializes hipBLASLt, which allocates device memory that HIP rejects on a
+capturing stream.
 
 With caching disabled, while the current stream is capturing,
 `torch.cuda.current_blas_handle()` returns a capture handle instead. There
@@ -5557,8 +5954,25 @@ supports hipBLASLt, in both workspace modes, so in a capture that forks two
 new side streams running hipBLASLt operations such as `torch._scaled_mm`,
 the second raises. Run a hipBLASLt operation on each such stream before
 capture begins. TunableOp's tuning benchmarks must also run outside capture.
-See ROCm/rocm-libraries#11838
+ATen's own rocBLAS handles for eager operations are likewise created for
+each thread and stream on first use, which allocates device memory and frees
+some, synchronizing the device. A capture in global mode, the default
+`capture_error_mode`, forbids creating either kind of handle from every
+thread, because both allocate device memory. So before one begins, on each
+thread that will run eager operations while it is underway and each stream
+that thread will use, run a hipBLASLt operation, and call
+`torch.cuda.current_blas_handle()` or run a rocBLAS operation. See
+ROCm/rocm-libraries#11838
 https://github.com/ROCm/rocm-libraries/issues/11838.
+
+Graph replay is not covered: a captured GEMM keeps using the handle it was
+captured with each time the graph is replayed, so a replay can overlap other
+work on that handle, and hang or produce wrong results. That work can be
+eager operations on the capture stream, from the capturing thread or a later
+thread on that stream, another graph the same thread captured, or, where
+rocBLAS runs GEMMs through hipBLASLt, a parallel branch of the same capture,
+since a capture's branches share the thread's rocBLAS handles. See #203474
+https://github.com/pytorch/pytorch/issues/203474.
 
 Extensions that call hipBLASLt themselves can use the workspace
 `at::cuda::getCUDABlasLtWorkspace()` returns: a buffer cached for each
@@ -5572,9 +5986,10 @@ combination of hipBLAS handle and HIP stream that executes a hipBLAS kernel
 requiring a workspace. In order to avoid repeatedly allocating workspaces,
 these workspaces are not deallocated unless
 `torch._C._cuda_clearCublasWorkspaces()` is called; note that it's the same
-function for CUDA or HIP. The workspace size per allocation can be specified
-via the environment variable `HIPBLAS_WORKSPACE_CONFIG` with the format
-`:[SIZE]:[COUNT]`. As an example, the environment variable
+function for CUDA or HIP. Resetting a graph also frees every workspace
+cached for the stream it was captured on. The workspace size per allocation
+can be specified via the environment variable `HIPBLAS_WORKSPACE_CONFIG`
+with the format `:[SIZE]:[COUNT]`. As an example, the environment variable
 `HIPBLAS_WORKSPACE_CONFIG=:4096:2:16:8` specifies a total size of
 `2 * 4096 + 8 * 16 KiB` or 8 MIB. The default workspace size is 32 MiB;
 MI300 and newer defaults to 128 MiB. `HIPBLAS_WORKSPACE_CONFIG=:0:0` makes
@@ -5582,6 +5997,18 @@ rocBLAS GEMMs use kernels that need no workspace. Unlike on CUDA, other
 rocBLAS calls such as `torch.dot` then have rocBLAS allocate a workspace
 itself, outside the caching allocator, so they cannot be captured. For
 convenience, `CUBLAS_WORKSPACE_CONFIG` is also accepted.
+
+With caching enabled, `torch.cuda.current_blas_handle()` returns ATen's own
+handles: outside capture, the thread's handle for the current stream; while
+the current stream is capturing, the thread's own handle for the device,
+which serves every stream in the capture. That handle is not the capture
+handle described above: the thread's first rocBLAS operation creates it,
+graph capture creates neither it nor a spare, and it is not unbound when the
+capture ends. So a pointer mode set on the handle returned outside capture
+does not apply inside it. Its workspace for each stream is first allocated
+during capture, from the graph's memory pool; one for a stream other than
+the capture stream stays allocated, and keeps part of that pool in use,
+until the workspace cache is cleared.
 
 HIPFFT/ROCFFT PLAN CACHE                  *notes-hip-hipfft-rocfft-plan-cache*
 
@@ -5603,12 +6030,17 @@ hipFile is Linux-only, so a Windows ROCm build never has GDS support.
 
 Each wrapper in `torch.cuda.gds` calls the hipFile counterpart of the cuFile
 function named in its docstring: `hipFileRead`, `hipFileWrite`,
-`hipFileBufRegister`, `hipFileBufDeregister`, `hipFileHandleRegister` and
+`hipFileReadAsync`, `hipFileWriteAsync`, `hipFileBufRegister`,
+`hipFileBufDeregister`, `hipFileHandleRegister` and
 `hipFileHandleDeregister`. Errors quote the hipFile name, so a failed read
 raises `hipFileRead failed: ...`. hipFile is close to cuFile but not
 identical; the known divergences, including that numeric error codes are not
 guaranteed to match, are listed in cuFile compatibility
 https://rocm.docs.amd.com/projects/hipFile/en/latest/reference/hipFile-cuFile-compatibility.html.
+
+hipFile transfers at most `2**31` bytes minus the page size per call and
+silently truncates larger transfers, so the |torch.cuda.gds.GdsFile| load
+and save methods raise a `RuntimeError` for a larger storage instead.
 
 Configuring a system for GDS on ROCm differs from CUDA, and the NVIDIA
 GPUDirect Storage installation and troubleshooting guide does not apply.
@@ -5625,7 +6057,7 @@ Refer instead to the hipFile documentation:
 
 TORCH.DISTRIBUTED BACKENDS              *notes-hip-torch-distributed-backends*
 
-*notes-hip-id2*
+*notes-hip-id4*
 
 Currently, only the “nccl” and “gloo” backends for torch.distributed are
 supported on ROCm.
@@ -5665,7 +6097,7 @@ REFER TO CUDA SEMANTICS DOC            *notes-hip-refer-to-cuda-semantics-doc*
 
 For any sections not listed here, please refer to the CUDA semantics doc:
 CUDA semantics
-https://docs.pytorch.org/docs/2.15/notes/cuda.html#cuda-semantics
+https://docs.pytorch.org/docs/2.16/notes/cuda.html#cuda-semantics
 
 ENABLING KERNEL ASSERTS                    *notes-hip-enabling-kernel-asserts*
 
@@ -5706,7 +6138,7 @@ routes to aotriton.
 
 SDPA INPUT LAYOUT ON ROCM                *notes-hip-sdpa-input-layout-on-rocm*
 
-*notes-hip-id3*
+*notes-hip-id5*
 
 The AOTriton backend for |torch.nn.functional.scaled_dot_product_attention|
 selects kernel configurations from a tuning database that assumes contiguous
@@ -5753,7 +6185,7 @@ initialization code.
 FLEET-WIDE OPERATOR PROFILING
 
 PyTorch comes with `torch.autograd.profiler`
-https://docs.pytorch.org/docs/2.15/autograd.html#module-torch.autograd.profiler
+https://docs.pytorch.org/docs/2.16/autograd.html#module-torch.autograd.profiler
 capable of measuring time taken by individual operators on demand. One can
 use the same mechanism to do “always ON” measurements for any process
 running PyTorch. It might be useful for gathering information about PyTorch
@@ -5843,8 +6275,8 @@ component with specialized version. Common extension points include:
   https://pytorch.org/tutorials/advanced/cpp_extension.html.
 - Custom data reading can be often integrated directly by invoking
   corresponding python library. Existing functionality of `torch.utils.data`
-  https://docs.pytorch.org/docs/2.15/data.html#module-torch.utils.data can
-  be utilized by extending |torch.utils.data.Dataset| or
+  https://docs.pytorch.org/docs/2.16/utils/data.html#module-torch.utils.data
+  can be utilized by extending |torch.utils.data.Dataset| or
   |torch.utils.data.IterableDataset|.
 
 ----------------------------------------------------------------------------
@@ -6256,7 +6688,7 @@ These examples show how elaborate neural networks can be formed through
 module composition and conveniently manipulated. To allow for quick and easy
 construction of neural networks with minimal boilerplate, PyTorch provides a
 large library of performant modules within the `torch.nn`
-https://docs.pytorch.org/docs/2.15/nn.html#module-torch.nn namespace that
+https://docs.pytorch.org/docs/2.16/nn.html#module-torch.nn namespace that
 perform common neural network operations like pooling, convolutions, loss
 functions, etc.
 
@@ -6276,7 +6708,7 @@ NEURAL NETWORK TRAINING WITH MODULES
 
 Once a network is built, it has to be trained, and its parameters can be
 easily optimized with one of PyTorch's Optimizers from `torch.optim`
-https://docs.pytorch.org/docs/2.15/optim.html#module-torch.optim:
+https://docs.pytorch.org/docs/2.16/optim.html#module-torch.optim:
 
 >python
     # Create the network (from previous section) and optimizer
@@ -6548,7 +6980,7 @@ For more information, check out:
 MODULE INITIALIZATION                    *notes-modules-module-initialization*
 
 By default, parameters and floating-point buffers for modules provided by
-`torch.nn` https://docs.pytorch.org/docs/2.15/nn.html#module-torch.nn are
+`torch.nn` https://docs.pytorch.org/docs/2.16/nn.html#module-torch.nn are
 initialized during module instantiation as 32-bit floating point values on
 the CPU using an initialization scheme determined to perform well
 historically for the module type. For certain use cases, it may be desired
@@ -6583,14 +7015,14 @@ their custom modules, good practice is to use `dtype=torch.float` and
 `device='cpu'` by default as well. Optionally, you can provide full
 flexibility in these areas for your custom module by conforming to the
 convention demonstrated above that all `torch.nn`
-https://docs.pytorch.org/docs/2.15/nn.html#module-torch.nn modules follow:
+https://docs.pytorch.org/docs/2.16/nn.html#module-torch.nn modules follow:
 
 - Provide a `device` constructor kwarg that applies to any parameters /
   buffers registered by the module.
 - Provide a `dtype` constructor kwarg that applies to any parameters /
   floating-point buffers registered by the module.
 - Only use initialization functions (i.e. functions from `torch.nn.init`
-  https://docs.pytorch.org/docs/2.15/nn.html#module-torch.nn.init) on
+  https://docs.pytorch.org/docs/2.16/nn.html#module-torch.nn.init) on
   parameters and buffers within the module's constructor. Note that this is
   only required to use |torch.nn.utils.skip_init|; see this page
   https://docs.pytorch.org/docs/stable/generated/torch.nn.utils.skip_init.html
@@ -6844,7 +7276,7 @@ Multiprocessing best practices                   *torch-notes-multiprocessing*
 *notes-multiprocessing-id1*
 
 `torch.multiprocessing`
-https://docs.pytorch.org/docs/2.15/multiprocessing.html#module-torch.multiprocessing
+https://docs.pytorch.org/docs/2.16/multiprocessing.html#module-torch.multiprocessing
 is a drop in replacement for Python's `multiprocessing`
 https://docs.python.org/3/library/multiprocessing.html#module-multiprocessing
 module. It supports the exact same operations, but extends it, so that all
@@ -6948,7 +7380,7 @@ you avoid a copy when sending next batch.
 Asynchronous multiprocess training (e.g. Hogwild)
 
 Using `torch.multiprocessing`
-https://docs.pytorch.org/docs/2.15/multiprocessing.html#module-torch.multiprocessing,
+https://docs.pytorch.org/docs/2.16/multiprocessing.html#module-torch.multiprocessing,
 it is possible to train a model asynchronously, with parameters either
 shared all the time, or being periodically synchronized. In the first case,
 we recommend sending over the whole model object, while in the latter, we
@@ -7540,9 +7972,14 @@ For example, running the nondeterministic CUDA implementation of
     'torch.use_deterministic_algorithms(True)'. ...
 <
 
-When |torch.bmm| is called with sparse-dense CUDA tensors it typically uses
-a nondeterministic algorithm, but when the deterministic flag is turned on,
-its alternate deterministic implementation will be used:
+When |torch.bmm|, |torch.baddbmm|, |torch.mm|, |torch.addmm|,
+|torch.sparse.mm|, |torch.sparse.addmm|, |torch.hspmm|, |torch.mv| or
+|torch.addmv| are called with sparse-dense CUDA tensors they typically use a
+nondeterministic algorithm, but when the deterministic flag is turned on,
+their alternate deterministic implementation will be used (see
+|torch.use_deterministic_algorithms| for the supported sparse layouts). On
+ROCm these operations have no deterministic implementation and raise an
+error instead, except for |torch.bmm| with a sparse COO tensor:
 
 >python
     >>> import torch
@@ -7694,9 +8131,9 @@ an operation, then this setting can be turned off for better performance.
 
 DATALOADER                                       *notes-randomness-dataloader*
 
-DataLoader will reseed workers following the |data-loading-randomness|
-algorithm. Use `worker_init_fn()` and `generator` to preserve
-reproducibility:
+DataLoader will reseed workers following the
+|utils-data-data-loading-randomness| algorithm. Use `worker_init_fn()` and
+`generator` to preserve reproducibility:
 
 >python
     def seed_worker(worker_id):
@@ -7900,6 +8337,8 @@ SERIALIZED FILE FORMAT FOR TORCH.SAVE
 
 Since PyTorch 1.6.0, `torch.save` defaults to returning an uncompressed
 ZIP64 archive unless the user sets `_use_new_zipfile_serialization=False`.
+Files in the older non-zip format can only be loaded with
+`weights_only=False`.
 
 In this archive, the files are ordered as such
 
@@ -7986,6 +8425,12 @@ TORCH.LOAD WITH WEIGHTS_ONLY=TRUE
 
 Starting in version 2.6, `torch.load` will use `weights_only=True` if the
 `pickle_module` argument is not passed.
+
+`weights_only=True` only supports the zipfile format that `torch.save` has
+used by default since PyTorch 1.6. Checkpoints in the older format (saved
+before 1.6, or with `_use_new_zipfile_serialization=False`) are rejected. If
+such a checkpoint comes from a trusted source, load it once with
+`weights_only=False` and re-save it with `torch.save`.
 
 weights_only security              *notes-serialization-weights-only-security*
 

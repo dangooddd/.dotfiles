@@ -1,0 +1,1952 @@
+*tokenizers-guides.txt*	Tokenizers documentation: guides
+Version v1.0.1 — https://huggingface.co/docs/tokenizers/v1.0.1/en/
+
+==============================================================================
+GUIDES                                             *tokenizers-section-guides*
+
+
+----------------------------------------------------------------------------
+Build and edit a custom tokenizer                    *tokenizers-guides-build*
+
+In Python, you can assemble a tokenizer from individual components, edit
+an existing one, add tokens, and save the result as a `tokenizer.json`.
+Read |tokenizers-guides-compiled-tokenizer| first if you haven't used
+the two-object API yet.
+
+                           *guides-build-assemble-a-tokenizer-from-components*
+ASSEMBLE A TOKENIZER FROM COMPONENTS
+
+A `Tokenizer` is an editable specification. You can either load one from
+a file or the Hub and tweak it, or assemble one from scratch by passing
+a |tokenizers-api-python-models| and assigning its pipeline components:
+
+>python
+    from tokenizers import Tokenizer, decoders, models, normalizers, piece_normalizers, pre_tokenizers
+
+    # 1. Start from a model
+    bpe = models.BPE(
+        vocab={
+            "[UNK]": 0,
+            "▁": 1,
+            "h": 2,
+            "u": 3,
+            "g": 4,
+            "s": 5,
+            "▁h": 6,
+            "▁hu": 7,
+            "▁hug": 8,
+            "▁hugs": 9,
+        },
+        merges=[("▁", "h"), ("▁h", "u"), ("▁hu", "g"), ("▁hug", "s")],
+        unk_token="[UNK]",
+    )
+    tokenizer = Tokenizer(bpe)
+
+    # 2. Attach pipeline components: lowercase, mark word starts with "▁", split before each "▁"
+    tokenizer.normalizer = normalizers.Lowercase()
+    tokenizer.piece_normalizer = piece_normalizers.Metaspace()
+    tokenizer.pre_tokenizer = pre_tokenizers.Split("▁", behavior="merged_with_next")
+    tokenizer.decoder = decoders.Metaspace()
+
+    # 3. Compile into a fast, read-only CompiledTokenizer
+    compiled = tokenizer.compile()
+    encoding = compiled.encode("Hugs hug")
+    print(encoding.ids)                   # [9, 8]
+    print(compiled.decode(encoding.ids))  # "hugs hug"
+<
+
+SHARE OR COPY COMPONENTS               *guides-build-share-or-copy-components*
+
+Components point to a shared specification object. Assigning the same
+component to two tokenizers links them, so editing one updates both. Use
+`copy.deepcopy(...)` when you want an independent copy:
+
+>python
+    import copy
+
+    # Shared: changing a.normalizer also changes b.normalizer
+    b.normalizer = a.normalizer
+
+    # Independent: editing one leaves the other untouched
+    b.normalizer = copy.deepcopy(a.normalizer)
+<
+
+Copying a whole `Tokenizer` with `copy.copy(tokenizer)` or
+`copy.deepcopy(tokenizer)` always returns an independent copy (and is
+cheap even with a large vocabulary).
+
+A `CompiledTokenizer` is a snapshot of the settings at the time you
+called `compile()`. Call `compile()` again after you edit a tokenizer.
+See |guides-compiled-tokenizer-a-compiled-tokenizer-is-a-snapshot|.
+
+ADD TOKENS AND SPECIAL TOKENS     *guides-build-add-tokens-and-special-tokens*
+
+Register new literal tokens (or special control tokens) with
+|tokenizers.Tokenizer.add_tokens| and
+|tokenizers.Tokenizer.add_special_tokens|:
+
+>python
+    from tokenizers import AddedToken, Tokenizer
+
+    tokenizer = Tokenizer.from_pretrained("Qwen/Qwen3-0.6B")
+
+    # Add special tokens (skipped by default in decode())
+    tokenizer.add_special_tokens(["<|doc_start|>", "<|doc_end|>"])
+
+    # Add a token with custom matching flags
+    tokenizer.add_tokens([
+        AddedToken("MyBrandName", single_word=True, normalized=False),
+    ])
+
+    compiled = tokenizer.compile()
+<
+
+New tokens not already in the model vocabulary receive the next free
+token IDs when `.compile()` runs.
+
+SAVE A TOKENIZER                               *guides-build-save-a-tokenizer*
+
+Persist your modified tokenizer in the canonical `2.0` `tokenizer.json`
+format with |tokenizers.Tokenizer.save| or
+|tokenizers.Tokenizer.to_str|:
+
+>python
+    tokenizer.save("my-tokenizer.json", pretty=True)
+
+    # Or serialize to a JSON string
+    json_str = tokenizer.to_str(pretty=False)
+<
+
+NEXT STEPS                                           *guides-build-next-steps*
+
+- Learn what each component does in |tokenizers-guides-pipeline|.
+- Browse every component in the |tokenizers-api-python-models|.
+
+----------------------------------------------------------------------------
+Tokenizer and CompiledTokenizer         *tokenizers-guides-compiled-tokenizer*
+
+In Python, Tokenizers v1 splits a tokenizer into two objects. A
+|tokenizers.Tokenizer| is the editable configuration from a
+`tokenizer.json`. A |tokenizers.CompiledTokenizer| is the read-only
+object that encodes and decodes. You get the second from the first with
+|tokenizers.Tokenizer.compile|.
+
+>python
+    from tokenizers import Tokenizer, Truncation
+
+    tokenizer = Tokenizer.from_pretrained("Qwen/Qwen3-0.6B")  # editable
+    tokenizer.truncation = Truncation(max_length=512)
+
+    compiled = tokenizer.compile()                            # read-only
+    compiled.encode("Hello, world!").ids
+<
+
+In `0.x`, one `Tokenizer` object did both jobs. This page explains why
+v1 separates them and what that means for your code.
+
+WHAT EACH OBJECT HOLDS      *guides-compiled-tokenizer-what-each-object-holds*
+
+A `Tokenizer` holds the tokenizer's settings and nothing else. You can
+read and replace its components (`model`, `normalizer`,
+`piece_normalizer`, `pre_tokenizer`, `post_processor`, `decoder`), set
+default `padding` and `truncation`, add tokens with
+|tokenizers.Tokenizer.add_tokens| and
+|tokenizers.Tokenizer.add_special_tokens|, and write it back out with
+|tokenizers.Tokenizer.save| or |tokenizers.Tokenizer.to_str|. It has no
+`encode` or `decode` method.
+
+A `CompiledTokenizer` holds the pipeline built from those settings. It
+has the methods that run text through the pipeline
+(|tokenizers.CompiledTokenizer.encode|,
+|tokenizers.CompiledTokenizer.encode_batch|,
+|tokenizers.CompiledTokenizer.tokenize|,
+|tokenizers.CompiledTokenizer.decode|,
+|tokenizers.CompiledTokenizer.decode_tokens|,
+|tokenizers.CompiledTokenizer.decode_stream|) and the vocabulary lookups
+(|tokenizers.CompiledTokenizer.get_vocab|,
+|tokenizers.CompiledTokenizer.get_vocab_size|,
+|tokenizers.CompiledTokenizer.token_to_id|,
+|tokenizers.CompiledTokenizer.id_to_token|, `added_tokens`
+https://huggingface.co/docs/tokenizers/v1.0.1/en/api/python/tokenizer#tokenizers.CompiledTokenizer.added_tokens).
+It has no setters.
+
+                    *guides-compiled-tokenizer-why-compile-is-a-separate-step*
+WHY COMPILE IS A SEPARATE STEP
+
+Building the pipeline is the expensive part of loading a tokenizer.
+`compile()` does it once, so every later `encode` call runs against a
+pipeline that's already built.
+
+Because a `CompiledTokenizer` can't change, you can share one across as
+many threads as you want without locks. `compile()` and `encode()` both
+release the GIL while they run in Rust, so other Python threads keep
+working. See |tokenizers-guides-parallelism| for what each call does
+with the GIL.
+
+The split also moves validation to one place. `Tokenizer.from_file` and
+`Tokenizer.from_pretrained` parse the JSON and upgrade legacy files, but
+don't check each component. `compile()` raises `ValueError` if a
+component has an unknown type or an invalid setting.
+
+                *guides-compiled-tokenizer-a-compiled-tokenizer-is-a-snapshot*
+A COMPILED TOKENIZER IS A SNAPSHOT
+
+`compile()` copies the settings the `Tokenizer` has at the moment you
+call it. Edits you make to the `Tokenizer` afterwards don't reach the
+`CompiledTokenizer`. Call `compile()` again to pick them up:
+
+>python
+    compiled = tokenizer.compile()
+
+    tokenizer.truncation = Truncation(max_length=16)
+    compiled.encode("Hello, world!")          # still truncates at 512
+
+    compiled = tokenizer.compile()
+    compiled.encode("Hello, world!")          # truncates at 16
+<
+
+Copying behaves differently for the two objects. `copy.copy(tokenizer)`
+and `copy.deepcopy(tokenizer)` return an independent `Tokenizer`, and
+copying is cheap even with a large vocabulary. Copying a
+`CompiledTokenizer` returns the same object, because a copy of something
+that can't change would be identical.
+
+                  *guides-compiled-tokenizer-components-are-shared-not-copied*
+COMPONENTS ARE SHARED, NOT COPIED
+
+Assigning a component to a `Tokenizer` shares it. If you assign the same
+normalizer to two tokenizers, editing it through one tokenizer changes
+it in both. `Tokenizer(model)` shares `model` the same way. Use
+`copy.deepcopy` when you want an independent component.
+|guides-build-share-or-copy-components| shows an example.
+
+PICKLING RECOMPILES            *guides-compiled-tokenizer-pickling-recompiles*
+
+Pickling a `CompiledTokenizer` stores its `tokenizer.json`, and
+unpickling it runs `compile()` again. Unpickle a compiled tokenizer once
+per process, not once per task.
+|guides-parallelism-avoid-repeated-compilation-when-pickling| shows how
+to set up a worker pool so each worker compiles once.
+
+           *guides-compiled-tokenizer-rust-and-javascript-use-a-single-object*
+RUST AND JAVASCRIPT USE A SINGLE OBJECT
+
+Only the Python package has the two-object split. In Rust,
+`tokenizers::Tokenizer` is already read-only once loaded. In JavaScript
+(`tokenizers` for Node.js, Bun, and Deno) and WebAssembly
+(`tokenizers-wasm`), the `Tokenizer` returned by `fromPretrained` or
+`fromJson` (or `fromFile` in native JavaScript) encodes and decodes
+directly.
+
+NEXT STEPS                              *guides-compiled-tokenizer-next-steps*
+
+- Edit components, add tokens, and save in |tokenizers-guides-build|.
+- See the full list of methods in the |tokenizers-api-python-tokenizer|.
+
+----------------------------------------------------------------------------
+Decoding and streaming                            *tokenizers-guides-decoding*
+
+Decoding turns a sequence of token IDs, such as output generated by an
+LLM, back into readable text. This guide explains the difference between
+`decode` and `decode_tokens` across Python, Rust, and JavaScript, and
+shows how to stream LLM output token by token with `DecodeStream`
+without breaking multi-byte UTF-8 characters or spacing.
+
+DECODE VS. DECODE_TOKENS            *guides-decoding-decode-vs.-decode_tokens*
+
+Tokenizers provides two ways to inspect token IDs, and they serve
+different purposes:
+
+Method         Runs the decoder?    Default               When to use
+                                    skip_special_tokens
+                                    (Python / JS)
+-------------  -------------------  --------------------  --------------------
+decode         Yes                  True (hides special   Displaying readable
+                                    tokens)               text to a user or
+                                                          downstream app
+decode_tokens  No (raw vocabulary   False (keeps special  Inspecting or
+               strings)             tokens)               debugging how a
+                                                          tokenizer split the
+                                                          text
+
+Here is how both methods behave on `"Hello, tokenizers!"` across three
+model families, highlighting special tokens alongside byte-level `Ġ`
+spaces and WordPiece `##` subwords:
+
+Special token Text / subword token
+Llama 3 `meta-llama/Llama-3.1-8B`
+`decode_tokens(ids)` (default)
+<|begin_of_text|> Hello , Ġtoken izers !
+`decode(ids)` (default)
+`Hello, tokenizers!`
+`decode(ids, skip_special_tokens=False)`
+`<|begin_of_text|>Hello, tokenizers!`
+BERT `google-bert/bert-base-uncased`
+`decode_tokens(ids)` (default)
+[CLS] hello , token ##izer ##s ! [SEP]
+`decode(ids)` (default)
+`hello, tokenizers!`
+`decode(ids, skip_special_tokens=False)`
+`[CLS] hello, tokenizers! [SEP]`
+RoBERTa `FacebookAI/roberta-base`
+`decode_tokens(ids)` (default)
+<s> Hello , Ġtoken izers ! </s>
+`decode(ids)` (default)
+`Hello, tokenizers!`
+`decode(ids, skip_special_tokens=False)`
+`<s>Hello, tokenizers!</s>`
+
+>python
+    from tokenizers import Tokenizer
+
+    compiled = Tokenizer.from_pretrained("Qwen/Qwen3-0.6B").compile()
+    encoding = compiled.encode("Hello, world!")
+
+    # Clean text for users (special tokens skipped by default)
+    print(compiled.decode(encoding.ids))
+    # "Hello, world!"
+
+    # Keep special tokens visible
+    print(compiled.decode(encoding.ids, skip_special_tokens=False))
+
+    # Raw vocabulary tokens (special tokens kept by default)
+    print(compiled.decode_tokens(encoding.ids))
+    # ['Hello', ',', 'Ġworld', '!']
+<
+
+`decode` and `decode_tokens` accept an `Encoding`, a Python list or
+tuple of ints, or a NumPy array directly.
+
+>rust
+    use tokenizers::{DecodeOptions, EncodeOptions};
+
+    let encodings = tokenizer.encode("Hello, world!", &EncodeOptions::default()).wait()?;
+    let ids = encodings[0].ids();
+
+    // Decode one sequence (skips special tokens by default)
+    let text = tokenizer.decode(ids, &DecodeOptions::default())?;
+
+    // Keep special tokens visible
+    let with_specials = tokenizer.decode(ids, &DecodeOptions::keep_specials())?;
+
+    // Decode a batch of ID sequences
+    let texts = tokenizer.decode_batch(&[ids], &DecodeOptions::default())?;
+
+    // Raw vocabulary tokens (keep special tokens explicitly)
+    let raw_tokens = tokenizer.decode_tokens(ids, &DecodeOptions::keep_specials());
+<
+
+In Rust, `decode`, `decode_batch`, `decode_tokens`, `decode_stream`, and
+`DecodeStream::new` all take a `DecodeOptions`.
+`DecodeOptions::default()` skips special tokens
+(`skip_special_tokens = true`), `DecodeOptions::keep_specials()` keeps
+them (`skip_special_tokens = false`), and
+`DecodeOptions::default().with_skip_special_tokens(skip)` sets it from a
+`bool`.
+
+>typescript
+    const encoding = tokenizer.encode("Hello, world!");
+
+    // Clean text (skipSpecialTokens defaults to true)
+    const text = tokenizer.decode(encoding.ids);
+
+    // Keep special tokens
+    const withSpecials = tokenizer.decode(encoding.ids, false);
+
+    // Raw vocabulary tokens (skipSpecialTokens defaults to false)
+    const rawTokens = tokenizer.decodeTokens(encoding.ids);
+<
+
+                          *guides-decoding-stream-decoded-output-decodestream*
+STREAM DECODED OUTPUT ( DECODESTREAM )
+
+When a language model generates text, it emits one token ID at a time.
+Calling `decode([token_id])` on each ID independently breaks in two
+common situations:
+
+1. Multi-byte characters: Emojis (`😁`) and many non-Latin characters
+   take 2 to 4 bytes in UTF-8 and are often split across multiple
+   tokens. Decoding the first half alone produces an invalid replacement
+   character (`U+FFFD`).
+2. Context-dependent spacing: Decoders such as `Metaspace` (`▁`) or
+   `WordPiece` (`##`) decide whether to insert or drop a leading space
+   based on what came before the current token.
+
+`DecodeStream` solves both problems (see the `DecodeStream` Python API
+https://huggingface.co/docs/tokenizers/v1.0.1/en/api/python/decoders#tokenizers.decoders.DecodeStream).
+Feed it each new token ID as it arrives via `.step(...)`:
+
+- While the output ends on an incomplete character, `step` buffers the
+  token and returns `None`.
+- As soon as the character is complete, `step` returns only the newly
+  completed text delta.
+
+How `DecodeStream` handles a multi-byte emoji (`"Hi 😁"` in Qwen3)
+Step 1 13048 (Hi) → `"Hi"`
+Step 2 26525 (ĠðŁĺ) → `None` (incomplete UTF-8 bytes buffered)
+Step 3 223 (ģ) → `" 😁"` (emoji complete, delta emitted)
+
+>python
+    from tokenizers import Tokenizer
+
+    compiled = Tokenizer.from_pretrained("Qwen/Qwen3-0.6B").compile()
+    ids = compiled.encode("Hello, streaming world! 😁").ids
+
+    stream = compiled.decode_stream(skip_special_tokens=True)
+    for token_id in ids:
+        chunk = stream.step(token_id)
+        if chunk is not None:
+            print(chunk, end="", flush=True)
+    print()
+<
+
+You can also pass multiple newly generated IDs to `step` at once (for
+example, from speculative decoding):
+
+>python
+    chunk = stream.step([9707, 11])
+<
+
+|tokenizers.CompiledTokenizer.decode_stream| is shorthand for
+`DecodeStream(compiled, ...)`. Because the stream is bound to
+`compiled`, `step` takes only the new token ID(s).
+
+>rust
+    use tokenizers::{DecodeOptions, EncodeOptions};
+
+    let encodings = tokenizer
+        .encode("Hello, streaming world! 😁", &EncodeOptions::default())
+        .wait()?;
+    let ids = encodings[0].ids();
+
+    let mut stream = tokenizer.decode_stream(Vec::new(), DecodeOptions::default());
+    for &id in ids {
+        if let Some(chunk) = stream.step(&[id])? {
+            print!("{chunk}");
+        }
+    }
+    println!();
+<
+
+`tokenizer.decode_stream()` is shorthand for
+`DecodeStream::new(tokenizer.clone(), ...)`. Cloning `Tokenizer` only
+increments a reference count.
+
+Provide prompt context                *guides-decoding-provide-prompt-context*
+
+Some decoders (especially SentencePiece `Metaspace` tokenizers) strip a
+leading space from the very first token of a sequence. If you start a
+`DecodeStream` right after a prompt, pass the trailing prompt token IDs
+when creating the stream so the decoder knows it is mid-sequence. `step`
+uses those IDs as context without emitting their text:
+
+>python
+    prompt_ids = compiled.encode("The capital of France is").ids
+    stream = compiled.decode_stream(ids=prompt_ids, skip_special_tokens=True)
+
+    # Stands in for the IDs your model generates after the prompt
+    generated_ids = compiled.encode(" Paris.").ids
+
+    # Now feed only the model's newly generated token IDs
+    for next_id in generated_ids:
+        chunk = stream.step(next_id)
+        if chunk is not None:
+            print(chunk, end="", flush=True)
+<
+
+NEXT STEPS                                        *guides-decoding-next-steps*
+
+- Configure padding, truncation, and DLPack tensors in
+  |tokenizers-guides-encoding|.
+- See how decoders reverse each pipeline stage in
+  |guides-pipeline-decoding|.
+- Browse every built-in decoder in the |tokenizers-api-python-decoders|,
+  |tokenizers-api-rust|, |tokenizers-api-node|, or
+  |tokenizers-api-wasm|.
+
+----------------------------------------------------------------------------
+Encoding, padding, and truncation                 *tokenizers-guides-encoding*
+
+Encoding turns text into the numerical arrays an AI model expects: token
+`ids`, `type_ids`, and `attention_mask`. This guide covers single texts,
+pairs, batches, special token flags, padding, truncation, and fast
+tensor interoperability via DLPack.
+
+                              *guides-encoding-single-texts-pairs-and-batches*
+SINGLE TEXTS, PAIRS, AND BATCHES
+
+Every binding supports encoding a single text, a pair of texts (such as
+a question and context), or a batch mixing both:
+
+>python
+    from tokenizers import Tokenizer
+
+    compiled = Tokenizer.from_pretrained("Qwen/Qwen3-0.6B").compile()
+
+    # Single text
+    single = compiled.encode("Hello, world!")
+
+    # Pair of texts (tuple or 2-element list)
+    pair = compiled.encode(("What is a tokenizer?", "It turns text into numbers."))
+
+    # Batch (runs in parallel across CPU cores on large inputs)
+    batch = compiled.encode_batch([
+        "First sentence.",
+        ("Question?", "Answer."),
+    ])
+
+    # Shorthand if you only need token strings (not IDs)
+    tokens = compiled.tokenize("Hello, world!")
+<
+
+>rust
+    use tokenizers::{EncodeOptions, Input, Inputs, Token};
+
+    // Single text
+    let single = tokenizer.encode("Hello, world!", &EncodeOptions::default()).wait()?;
+
+    // Pair of texts
+    let pair = tokenizer
+        .encode(("What is a tokenizer?", "It turns text into numbers."), &EncodeOptions::default())
+        .wait()?;
+
+    // Mixed batch
+    let batch = tokenizer
+        .encode(
+            Inputs::Batch(vec![
+                Input::Single("First sentence.".into()),
+                Input::Pair("Question?".into(), "Answer.".into()),
+            ]),
+            &EncodeOptions::default(),
+        )
+        .wait()?;
+<
+
+>typescript
+    // Single text
+    const single = tokenizer.encode("Hello, world!");
+
+    // Pair of texts
+    const pair = tokenizer.encode(["What is a tokenizer?", "It turns text into numbers."]);
+
+    // Mixed batch
+    const batch = tokenizer.encodeBatch([
+      "First sentence.",
+      ["Question?", "Answer."],
+    ]);
+
+    // Token strings only
+    const tokens = tokenizer.tokenize("Hello, world!");
+<
+
+COUNT TOKENS                                    *guides-encoding-count-tokens*
+
+To count how many tokens a prompt uses (for example, to check an LLM
+context window limit), encode the text and read the length of `ids`:
+
+>python
+    token_count = len(compiled.encode("Hello, world!"))
+    # Exclude automatic framing special tokens if you only want content tokens
+    raw_count = len(compiled.encode("Hello, world!", add_special_tokens=False))
+<
+
+>rust
+    use tokenizers::EncodeOptions;
+
+    let encodings = tokenizer.encode("Hello, world!", &EncodeOptions::default()).wait()?;
+    let token_count = encodings[0].ids().len();
+<
+
+>typescript
+    const tokenCount = tokenizer.encode("Hello, world!").length;
+    const rawCount = tokenizer.encode("Hello, world!", { addSpecialTokens: false }).length;
+<
+
+CONTROL SPECIAL TOKENS                *guides-encoding-control-special-tokens*
+
+Two boolean flags control how special tokens behave during encoding.
+They do different things, so it helps to keep them distinct:
+
+Option (Python / Rust / JS)        Default  What it controls
+---------------------------------  -------  ----------------------------------
+add_special_tokens /               True     Whether the post-processor adds
+with_add_special_tokens /                   automatic framing tokens such as
+addSpecialTokens                            [CLS], [SEP], or `<
+encode_special_tokens /            False    What happens when a special token
+with_encode_special_tokens /                appears inside your input text
+encodeSpecialTokens                         (e.g., "<\|endoftext\|>"). False
+                                            matches it as its single special
+                                            token ID; True treats it as
+                                            ordinary text and splits it
+                                            through the model.
+
+>python
+    # Omit automatic [CLS] / [SEP] or BOS tokens
+    raw = compiled.encode("Hello, world!", add_special_tokens=False)
+
+    # Treat "<|endoftext|>" written in user input as plain text instead of a special token
+    literal = compiled.encode("The tag is <|endoftext|>", encode_special_tokens=True)
+<
+
+  Tip: ~
+
+  Setting `encode_special_tokens=True` is useful when tokenizing
+  untrusted user text so users can't inject control tokens like
+  `<|endoftext|>` into a prompt.
+
+PADDING                                              *guides-encoding-padding*
+
+Neural networks process batches as rectangular tensors, which means
+every sequence in a batch must have the same length. Padding adds a
+filler token (`pad_id`) to shorter sequences and sets their
+`attention_mask` entries to `0` so the model ignores them.
+
+Right vs. left padding
+Real token (mask = 1) Padding token (mask = 0)
+`direction="right"` (default)
+Hello1 !1 [PAD]0 [PAD]0 [PAD]0 [PAD]0
+Hello1 ,1 Ġhow1 Ġare1 Ġyou1 ?1
+`direction="left"` (common for causal LLMs)
+[PAD]0 [PAD]0 [PAD]0 [PAD]0 Hello1 !1
+Hello1 ,1 Ġhow1 Ġare1 Ġyou1 ?1
+You can configure default padding before compiling (or in
+`tokenizer.json`), or override it for a single call:
+
+>python
+    from tokenizers import Padding, Tokenizer
+
+    tokenizer = Tokenizer.from_pretrained("Qwen/Qwen3-0.6B")
+
+    # Option 1: Set default padding on the spec before compiling
+    tokenizer.padding = Padding(
+        direction="left",          # "right" (default) or "left" (common for causal LLMs)
+        pad_id=151643,
+        pad_token="<|endoftext|>",
+        pad_to_multiple_of=8,      # Helpful for GPU Tensor Core alignment
+    )
+    compiled = tokenizer.compile()
+
+    # Uses the configured default padding
+    padded = compiled.encode_batch(["Short", "A much longer sentence here."])
+
+    # Override for one call (replaces the default Padding as a whole)
+    fixed = compiled.encode("Hello", padding=Padding(length=16, pad_id=151643))
+
+    # Disable padding for one call
+    unpadded = compiled.encode("Hello", padding=None)
+<
+
+>rust
+    use tokenizers::EncodeOptions;
+    use tokenizers::{PaddingDirection, PaddingParams};
+
+    // Pad a batch to its longest item (rounded up to a multiple of 8)
+    let options = EncodeOptions::default().with_padding(
+        PaddingParams::batch_longest()
+            .with_direction(PaddingDirection::Left)
+            .with_pad_id(151643)
+            .with_pad_token("<|endoftext|>")
+            .with_pad_to_multiple_of(8),
+    );
+    let batch = tokenizer
+        .encode(vec!["Short", "A much longer sentence here."], &options)
+        .wait()?;
+
+    // Pad a single sequence to an exact length
+    let fixed_opts = EncodeOptions::default()
+        .with_padding(PaddingParams::fixed(16).with_pad_id(151643));
+    let fixed = tokenizer.encode("Hello", &fixed_opts).wait()?;
+
+    // Disable the tokenizer's configured padding for one call
+    let unpadded = tokenizer
+        .encode("Hello", &EncodeOptions::default().without_padding())
+        .wait()?;
+<
+
+>typescript
+    // Pad a batch to its longest item
+    const batch = tokenizer.encodeBatch(
+      ["Short", "A much longer sentence here."],
+      {
+        padding: {
+          direction: "left",
+          padId: 151643,
+          padToken: "<|endoftext|>",
+          padToMultipleOf: 8,
+        },
+      },
+    );
+
+    // Pad a single sequence to an exact length
+    const fixed = tokenizer.encode("Hello", {
+      padding: { length: 16, padId: 151643 },
+    });
+
+    // Disable the tokenizer's configured padding for one call
+    const unpadded = tokenizer.encode("Hello", { padding: false });
+<
+
+  Tip: ~
+
+  A per-call `padding` argument replaces the tokenizer's configured
+  padding as a whole. Any field you leave out in the per-call `Padding`
+  takes its default value (`direction="right"`, `pad_id=0`,
+  `length=None`, etc.), not the value configured on the tokenizer.
+
+Every padding option and its default is listed in the
+|tokenizers.Padding| reference for Python, and in the |api-node-padding|
+and WebAssembly
+https://huggingface.co/docs/tokenizers/v1.0.1/en/api/wasm#encodeoptions-padding-and-truncation
+references.
+
+TRUNCATION                                        *guides-encoding-truncation*
+
+Most models have a maximum context window. Truncation trims sequences
+that exceed `max_length` tokens (counting any special tokens added by
+the post-processor):
+
+>python
+    from tokenizers import Tokenizer, Truncation
+
+    tokenizer = Tokenizer.from_pretrained("Qwen/Qwen3-0.6B")
+    tokenizer.truncation = Truncation(
+        max_length=512,
+        strategy="longest_first",  # "longest_first" (default), "only_first", or "only_second"
+        direction="right",         # "right" (default) or "left"
+    )
+    compiled = tokenizer.compile()
+
+    # Override or disable for a single call
+    short = compiled.encode("A very long document...", truncation=Truncation(max_length=32))
+    full = compiled.encode("A very long document...", truncation=None)
+<
+
+>rust
+    use tokenizers::EncodeOptions;
+    use tokenizers::{TruncationDirection, TruncationParams, TruncationStrategy};
+
+    let options = EncodeOptions::default().with_truncation(
+        TruncationParams::new(32)
+            .with_strategy(TruncationStrategy::LongestFirst)
+            .with_direction(TruncationDirection::Right),
+    );
+    let short = tokenizer.encode("A very long document...", &options).wait()?;
+
+    // Disable the tokenizer's configured truncation for one call
+    let full = tokenizer
+        .encode("A very long document...", &EncodeOptions::default().without_truncation())
+        .wait()?;
+<
+
+>typescript
+    const short = tokenizer.encode("A very long document...", {
+      truncation: {
+        maxLength: 32,
+        strategy: "longest_first",
+        direction: "right",
+      },
+    });
+
+    // Disable the tokenizer's configured truncation for one call
+    const full = tokenizer.encode("A very long document...", { truncation: false });
+<
+
+When encoding a pair of texts, `strategy` chooses which sequence loses
+tokens:
+
+- `"longest_first"` (default): Trims tokens one by one from whichever
+  sequence is longer, keeping both halves balanced.
+- `"only_first"`: Only trims the first sequence (raises an error if the
+  second sequence alone plus special tokens already exceeds
+  `max_length`).
+- `"only_second"`: Only trims the second sequence (useful when keeping a
+  fixed system prompt or question intact while trimming a long retrieved
+  document).
+
+Pair truncation strategies (`max_length=5`, `direction="right"`)
+Kept Dropped
+`longest_first`
+A1 A2 A3 A4 | B1 B2 B3
+`only_first`
+A1 A2 A3 A4 | B1 B2 B3
+`only_second`
+A1 A2 A3 A4 | B1 B2 B3
+
+                   *guides-encoding-dlpack-interoperability-with-ml-libraries*
+DLPACK INTEROPERABILITY WITH ML LIBRARIES
+
+Converting thousands of token IDs into a Python `list[int]` allocates a
+separate Python integer object for every single token. Every Python
+`Encoding` exposes DLPack exporters (`ids_dlpack`, `type_ids_dlpack`,
+`attention_mask_dlpack`) so numerical and deep learning libraries can
+ingest token buffers directly as `int64` arrays:
+
+>python
+    import numpy as np
+    import torch
+    from tokenizers import Tokenizer
+
+    compiled = Tokenizer.from_pretrained("Qwen/Qwen3-0.6B").compile()
+    encoding = compiled.encode("Hello, world!")
+
+    # PyTorch (2.6+): creates an int64 tensor directly via DLPack
+    input_ids = torch.tensor(encoding.ids_dlpack)
+    attention_mask = torch.tensor(encoding.attention_mask_dlpack)
+
+    # NumPy: creates an int64 ndarray via DLPack
+    ids_np = np.from_dlpack(encoding.ids_dlpack)
+    type_ids_np = np.from_dlpack(encoding.type_ids_dlpack)
+
+    # JAX: also supports the standard DLPack protocol
+    # import jax.dlpack
+    # ids_jax = jax.dlpack.from_dlpack(encoding.ids_dlpack)
+<
+
+Each DLPack read copies the underlying Rust buffer into a contiguous
+`int64` array owned by the target library, avoiding Python object boxing
+completely.
+
+NEXT STEPS                                        *guides-encoding-next-steps*
+
+- Turn token IDs back into text or stream LLM output in
+  |tokenizers-guides-decoding|.
+- Tune CPU threading and Python `multiprocessing` in
+  |tokenizers-guides-parallelism|.
+- See all encoding parameters in the |tokenizers-api-python-tokenizer|,
+  |tokenizers-api-node|, or |tokenizers-api-wasm|.
+
+----------------------------------------------------------------------------
+Load a tokenizer from the Hugging Face Hub             *tokenizers-guides-hub*
+
+Each binding has a loader that downloads a model repo's `tokenizer.json`
+from the Hugging Face Hub https://huggingface.co/models and loads it:
+`from_pretrained` in Python and Rust, and `fromPretrained` in
+JavaScript. The loaders differ in how they authenticate, where they
+cache the file, and which options they take. This guide covers private
+and gated repos, pinned revisions, subfolders, caching, and offline use.
+
+The repo must contain a `tokenizer.json`. Legacy `1.0` files are
+upgraded on load, as described in |tokenizers-guides-tokenizer-json|.
+
+LOAD A PUBLIC TOKENIZER                   *guides-hub-load-a-public-tokenizer*
+
+Pass the repo ID:
+
+>python
+    from tokenizers import Tokenizer
+
+    tokenizer = Tokenizer.from_pretrained("Qwen/Qwen3-0.6B")
+    compiled = tokenizer.compile()
+<
+
+`from_pretrained` needs the `http` Cargo feature, which is off by
+default:
+
+>bash
+    cargo add tokenizers@1.0.1 --features http
+<
+
+>rust
+    let tokenizer = tokenizers::from_pretrained("Qwen/Qwen3-0.6B", None)?;
+<
+
+>typescript
+    import { Tokenizer } from "tokenizers";
+
+    const tokenizer = await Tokenizer.fromPretrained("Qwen/Qwen3-0.6B");
+<
+
+>typescript
+    import { Tokenizer } from "tokenizers-wasm";
+
+    using tokenizer = await Tokenizer.fromPretrained("Qwen/Qwen3-0.6B");
+<
+
+LOAD A PRIVATE OR GATED REPO         *guides-hub-load-a-private-or-gated-repo*
+
+A private or gated repo needs an access token. Each binding finds a
+token differently:
+
+Binding                   Token it uses by default   Pass a token explicitly
+------------------------  -------------------------  -------------------------
+Python                    The token stored by hf     token="hf_...".
+                          auth login or set in       token=True requires the
+                          HF_TOKEN, if there is one  stored token, and
+                                                     token=False sends none.
+Rust                      HF_TOKEN, or the token     FromPretrainedParameters:
+                          stored by hf auth login    :default().with_
+                                                     token("hf_...")
+JavaScript (Node.js,      HF_TOKEN, but only when    token: "hf_...". An empty
+Bun, Deno)                you don't set hubUrl       string sends none.
+WebAssembly               None                       token: "hf_..."
+
+>python
+    tokenizer = Tokenizer.from_pretrained("meta-llama/Llama-3.2-1B", token="hf_...")
+<
+
+>rust
+    use tokenizers::FromPretrainedParameters;
+
+    let params = FromPretrainedParameters::default().with_token("hf_...");
+    let tokenizer = tokenizers::from_pretrained("meta-llama/Llama-3.2-1B", Some(params))?;
+<
+
+>typescript
+    const tokenizer = await Tokenizer.fromPretrained("meta-llama/Llama-3.2-1B", {
+      token: "hf_...",
+    });
+<
+
+>typescript
+    using tokenizer = await Tokenizer.fromPretrained("meta-llama/Llama-3.2-1B", {
+      token: "hf_...",
+    });
+<
+
+  Warning: ~
+
+  Don't use your Hugging Face access token in client-side browser code;
+  anyone who can inspect your page's JavaScript can read it. To load a
+  private or gated repo in a browser app, proxy `tokenizer.json` through
+  your backend instead.
+
+                               *guides-hub-pin-a-revision-or-read-a-subfolder*
+PIN A REVISION OR READ A SUBFOLDER
+
+Every binding downloads from the `main` branch by default. Pin a branch,
+tag, or commit ID with `revision` so a later change to the repo doesn't
+change your tokenizer. If the repo keeps `tokenizer.json` in a
+subfolder, pass `subfolder`. The Rust loader has no `subfolder` option.
+
+>python
+    tokenizer = Tokenizer.from_pretrained(
+        "Qwen/Qwen3-0.6B",
+        revision="c1899de289a04d12100db370d81485cdf75e47ca",
+    )
+<
+
+>rust
+    use tokenizers::FromPretrainedParameters;
+
+    let params = FromPretrainedParameters::default()
+        .with_revision("c1899de289a04d12100db370d81485cdf75e47ca");
+    let tokenizer = tokenizers::from_pretrained("Qwen/Qwen3-0.6B", Some(params))?;
+<
+
+>typescript
+    const tokenizer = await Tokenizer.fromPretrained("Qwen/Qwen3-0.6B", {
+      revision: "c1899de289a04d12100db370d81485cdf75e47ca",
+    });
+<
+
+>typescript
+    using tokenizer = await Tokenizer.fromPretrained("Qwen/Qwen3-0.6B", {
+      revision: "c1899de289a04d12100db370d81485cdf75e47ca",
+    });
+<
+
+CACHING AND OFFLINE USE                   *guides-hub-caching-and-offline-use*
+
+Python and Rust cache the downloaded file and reuse it on later calls.
+The JavaScript (`tokenizers`) and WebAssembly (`tokenizers-wasm`)
+packages don't keep a cache of their own.
+
+- Python downloads through `huggingface_hub.hf_hub_download`
+  https://huggingface.co/docs/huggingface_hub/package_reference/file_download#huggingface_hub.hf_hub_download,
+  so the file lands in the standard Hugging Face cache. Pass `cache_dir`
+  to use another directory, `force_download=True` to download again, or
+  `local_files_only=True` to read only from the cache without contacting
+  the Hub.
+- Rust caches through the `hf-hub` crate. It reads the cache location
+  from `HF_HOME` and the Hub URL from `HF_ENDPOINT`.
+- JavaScript (`tokenizers`) and WebAssembly (`tokenizers-wasm`) call
+  `fetch` on every `fromPretrained` call. Load the tokenizer once and
+  reuse it. To work offline, save the `tokenizer.json` and load it with
+  `Tokenizer.fromFile` (native JavaScript) or `Tokenizer.fromJson`.
+
+USE A MIRROR OR A CUSTOM FETCH     *guides-hub-use-a-mirror-or-a-custom-fetch*
+
+To download from a Hub mirror, set `HF_ENDPOINT` (Python, Rust, and
+native JavaScript) or pass `hubUrl` (JavaScript and WebAssembly). The
+native JavaScript package doesn't send `HF_TOKEN` to a URL you set with
+`hubUrl`, so pass `token` explicitly if the mirror needs one.
+
+Both JavaScript packages also accept a `fetch` option, which replaces
+the global `fetch` for the download. Use it to add headers, route
+through a proxy, or serve the file from your own cache.
+
+COMMON LOADING ERRORS                       *guides-hub-common-loading-errors*
+
+Error                     Cause                      How to fix
+------------------------  -------------------------  -------------------------
+401 Unauthorized / 403    The repo is private or     Log in with hf auth
+Forbidden (Python:        gated, your token is       login, set HF_TOKEN, or
+GatedRepoError, JS: 401   missing/expired, or you    pass token explicitly.
+fetching ... / 403        haven't accepted the       For gated models, accept
+fetching ...)             repo's access terms.       the license on the repo
+                                                     page first.
+404 Not Found (Python:    The repo ID or revision    Check the repo's Files
+RepositoryNotFoundError,  doesn't exist, the repo    tab on the Hub, verify
+RevisionNotFoundError or  has no tokenizer.json, or  revision, and pass
+EntryNotFoundError; JS:   the file lives in a        subfolder if
+404 fetching ...)         subfolder.                 tokenizer.json isn't at
+                                                     the repo root.
+Model "..." contains      The repo ID or revision    Pass a plain owner/model
+invalid characters /      contains characters other  repo ID and valid git
+Revision "..." contains   than letters, digits, /,   branch, tag, or commit
+invalid characters        -, _, or ..                hash.
+(Rust)
+Network or offline        The environment has no     Pass
+errors                    Hub access or sits behind  local_files_only=True in
+                          a proxy/mirror.            Python, set HF_ENDPOINT /
+                                                     hubUrl, or load a saved
+                                                     file with from_file /
+                                                     fromFile / fromJson.
+
+NEXT STEPS                                             *guides-hub-next-steps*
+
+- See every option in the |tokenizers.Tokenizer.from_pretrained|,
+  |api-node-pretrainedoptions|, and |api-wasm-pretrainedoptions|
+  references.
+- Learn what happens to legacy files on load in
+  |tokenizers-guides-tokenizer-json|.
+
+----------------------------------------------------------------------------
+Parallelism and multiprocessing                *tokenizers-guides-parallelism*
+
+Tokenizers is designed to use all available CPU cores automatically when
+encoding large texts or batches. This guide explains how work is split
+across threads, how the Python GIL behaves, how to control thread
+counts, and how to combine Tokenizers with Python `multiprocessing`.
+
+HOW MULTI-THREADING WORKS       *guides-parallelism-how-multi-threading-works*
+
+Lazy thread pool creation       *guides-parallelism-lazy-thread-pool-creation*
+
+Tokenizers does not spawn worker threads when you import the library or
+when you call `Tokenizer.compile()`. Instead, it creates its dedicated
+Rayon thread pool lazily on the first parallel encode that is large
+enough to benefit from multiple threads.
+
+                        *guides-parallelism-serial-fast-path-for-small-inputs*
+Serial fast-path for small inputs
+
+Coordinating threads has a small fixed overhead. For tiny inputs,
+encoding directly on the calling thread is faster:
+
+- A batch with fewer than 8 KiB of total input text
+  (`PARALLEL_MIN_BYTES`) always runs serially on the calling thread.
+- A single input string shorter than 16 KiB (`2 × PARALLEL_MIN_BYTES`)
+  also runs serially on the calling thread.
+
+                     *guides-parallelism-splitting-work-across-worker-threads*
+Splitting work across worker threads
+
+When an encode call crosses those thresholds, the planner divides the
+work across threads in four steps:
+
+1. Split large sequences into chunks: Short sequences stay intact as one
+   chunk. Long sequences (≥ 16 KiB) are split along special-token
+   boundaries into smaller `SequenceChunk`s so even a single huge
+   document can run across multiple cores.
+2. Schedule large chunks first: Chunks ≥ 8 KiB are moved to the front of
+   the work list so a single huge chunk doesn't start late and become a
+   tail straggler.
+3. Group tiny chunks into tasks: Small chunks are packed into tasks of
+   at least 8 KiB each so worker threads process meaningful batches of
+   bytes instead of contending on an atomic counter for every short
+   sentence.
+4. Lock-free work pulling + caller participation: Worker threads pull
+   tasks via a cache-padded atomic cursor, each using its own reusable
+   scratch buffers (`ScratchPool`, skipping busy sub-pools via
+   `try_lock` rather than blocking). The calling thread also pulls and
+   encodes tasks while waiting for results instead of sitting idle.
+
+How an encode call is scheduled
+Small input (< 8 KiB batch, or < 16 KiB single)
+Runs directly on the calling thread with zero thread-pool overhead.
+
+Large input (≥ threshold)
+Split into chunks → Large chunks first → Pack ≥ 8 KiB tasks
+Worker 1
+own scratch
+Worker 2...N−1
+own scratch
+Caller thread
+helps encode
+Outputs are reassembled into `Encoding`s in original input order.
+
+CONTROL PARALLELISM                   *guides-parallelism-control-parallelism*
+
+By default, Tokenizers uses up to the number of CPU cores available to
+your process (`std::thread::available_parallelism()`). You can read or
+change this process-wide limit at runtime across Python, Rust, and
+native JavaScript (Node.js, Bun, Deno).
+
+The limit includes the calling thread:
+
+- `1` disables the worker pool and runs everything serially on the
+  calling thread.
+- Any `n > 1` runs up to `n` total threads (`n - 1` pool workers plus
+  the calling thread).
+- Default (`None` in Python, `null`/`undefined`/omitted in JavaScript,
+  `0` in Rust) restores the limit to every available CPU core.
+
+Use |api-python-tokenizer-parallelism| and |tokenizers.set_max_threads|:
+
+>python
+    import tokenizers
+
+    tokenizers.get_max_threads()      # defaults to the number of available CPU cores
+    tokenizers.set_max_threads(4)     # cap encoding to 4 threads (caller + 3 workers)
+    tokenizers.set_max_threads(1)     # disable the worker pool (encode serially)
+    tokenizers.set_max_threads(None)  # restore the default
+<
+
+Use `tokenizers::parallelism::max_threads` and
+`tokenizers::parallelism::set_max_threads`:
+
+>rust
+    use tokenizers::parallelism;
+
+    let current = parallelism::max_threads(); // defaults to available_parallelism()
+    parallelism::set_max_threads(4);          // cap encoding to 4 threads (caller + 3 workers)
+    parallelism::set_max_threads(1);          // disable the worker pool (encode serially)
+    parallelism::set_max_threads(0);          // restore the default
+<
+
+Use |api-node-parallelism|:
+
+>typescript
+    import { getMaxThreads, setMaxThreads } from "tokenizers";
+
+    getMaxThreads();     // defaults to the number of available CPU cores
+    setMaxThreads(4);    // cap encoding to 4 threads (caller + 3 workers)
+    setMaxThreads(1);    // disable the worker pool (encode serially)
+    setMaxThreads(null); // restore the default (undefined or no argument also works)
+<
+
+                      *guides-parallelism-migrate-from-tokenizers_parallelism*
+Migrate from TOKENIZERS_PARALLELISM
+
+In `0.x`, setting `TOKENIZERS_PARALLELISM=false` disabled
+multi-threading to silence fork warnings. In v1,
+`TOKENIZERS_PARALLELISM` and `RAYON_RS_NUM_THREADS` no longer control
+encoding; the encode path uses its own dedicated thread pool rather than
+Rayon's global pool, and forked processes fall back to serial encoding
+automatically instead of deadlocking.
+
+To disable or cap multi-threading in v1, call `set_max_threads(1)`
+(Python / Rust) or `setMaxThreads(1)` (JavaScript).
+
+               *guides-parallelism-python-gil-release-mechanics-and-threading*
+PYTHON GIL RELEASE MECHANICS AND THREADING
+
+In Python, |tokenizers-guides-compiled-tokenizer| is immutable and safe
+to share across as many Python `threading.Thread` workers as you want.
+It also supports free-threaded Python (3.13+) (`Py_GIL_DISABLED`).
+
+When the GIL is released         *guides-parallelism-when-the-gil-is-released*
+
+Before entering heavy Rust work, the Python bindings call PyO3's
+`py.detach()`, which releases the Global Interpreter Lock (GIL). While
+Rust is running, other Python threads can execute freely.
+
+Operation                       Releases GIL?  Notes
+------------------------------  -------------  -------------------------------
+Tokenizer.from_file(),          Yes            Releases the GIL while reading
+    Tokenizer.from_str()                           and parsing tokenizer.json.
+    Tokenizer.to_str(),             Mostly yes     Copies the tokenizer while
+    Tokenizer.save()                               holding the GIL, then releases
+                                               it to write the JSON (and the
+                                               file, for save).
+Tokenizer.compile()             Yes            Releases the GIL while building
+                                               the compiled Rust pipeline.
+CompiledTokenizer.encode()      Yes            Releases the GIL for the entire
+                                               encode.
+CompiledTokenizer.encode_       Mostly yes     Releases the GIL for all Rust
+batch()                                        encoding, but holds the GIL
+                                               while copying Python strings
+                                               into Rust inputs beforehand and
+                                               wrapping Encoding objects
+                                               afterwards.
+CompiledTokenizer.tokenize()    Yes            Releases the GIL while encoding
+                                               and decoding tokens.
+CompiledTokenizer.decode()      Yes            Releases the GIL while decoding
+                                               IDs to a string.
+CompiledTokenizer.decode_       Yes            Releases the GIL while looking
+tokens()                                       up vocabulary strings.
+    CompiledTokenizer.get_vocab()   Partially      Releases the GIL while
+                                               collecting the Rust map, but
+                                               holds the GIL while building
+                                               the Python dict (which can be
+                                               noticeable for 100k--250k+ token
+                                               vocabularies).
+CompiledTokenizer.get_vocab_    Yes            Releases the GIL.
+size()
+    pickle.dumps(), pickle.loads()  Mostly yes     Releases the GIL while writing
+                                               and parsing tokenizer.json.
+                                               Pickling a Tokenizer first
+                                               copies it with the GIL held.
+                                               Unpickling a CompiledTokenizer
+                                               also compiles it without the
+                                               GIL.
+
+*guides-parallelism-calls-that-hold-the-gil-and-can-block-other-python-threads*
+Calls that hold the GIL (and can block other Python threads)
+
+Keep these operations off latency-sensitive event loops or background
+threads if you have large vocabularies or very large batches:
+
+- `Encoding.ids`, `Encoding.type_ids`, `Encoding.attention_mask`: Each
+  property allocates a new Python `list[int]` while holding the GIL. For
+  large sequences or batches going into PyTorch/NumPy/JAX, use the
+  |guides-encoding-dlpack-interoperability-with-ml-libraries|
+  (`ids_dlpack`, `type_ids_dlpack`, `attention_mask_dlpack`) instead.
+- `CompiledTokenizer.encode_batch()` input/output boundary: Extremely
+  large batches (tens of thousands of strings in one call) spend time
+  converting Python `str` objects before `py.detach()` and creating
+  Python `Encoding` wrappers afterwards. Splitting into moderate batch
+  chunks keeps GIL hold times short.
+- `DecodeStream.step()`: Doesn't release the GIL (typically
+  sub-microsecond per token).
+
+                       *guides-parallelism-multiprocessing-and-fork-in-python*
+MULTIPROCESSING AND FORK() IN PYTHON
+
+  Tip: ~
+
+  Prefer `encode_batch` in a single process first. Because
+  `encode_batch` already runs multi-threaded in Rust without the GIL,
+  it's usually faster and uses far less memory than Python
+  `multiprocessing`.
+
+If your pipeline already uses worker processes (such as
+`multiprocessing.Pool`, a PyTorch `DataLoader(num_workers=...)`, or
+`datasets.map(num_proc=...)`), two behaviors matter: lazy pool ownership
+across `fork()` and compilation cost when pickling.
+
+                              *guides-parallelism-lazy-pool-creation-and-fork*
+Lazy pool creation and fork()
+
+Because the Rust thread pool is created lazily on the first large encode
+(≥ 8 KiB), whether the parent process encoded before calling `fork()`
+changes how child processes run:
+
+  Rule: The first process to encode a large input (≥ 8 KiB) owns the
+  thread pool. Any child process forked from it afterwards encodes
+  serially, regardless of `set_max_threads`.
+
+Here is what that means in practice:
+
+- Load and compile in the parent, then fork (for example, a pre-fork web
+  server like Gunicorn): The parent never started the thread pool. Each
+  forked worker inherits the already-compiled tokenizer in memory and
+  creates its own thread pool on its first large encode.
+- Encode a large input in the parent, then fork: The parent already owns
+  the thread pool. Forked children deliberately run serially on their
+  own thread instead of trying to start new threads after `fork()`. This
+  guarantees forked children never deadlock on locks held by parent
+  threads. When you run many worker processes (for example, 16 to 32
+  workers), serial encoding inside each worker also avoids thread
+  oversubscription and delivers higher total throughput.
+- `spawn` or `forkserver`: Every worker starts as a fresh process with
+  no inherited threads, so every worker gets its own thread pool.
+
+                 *guides-parallelism-avoid-repeated-compilation-when-pickling*
+Avoid repeated compilation when pickling
+
+Every `tokenizers` class can be pickled. However, pickling a
+`CompiledTokenizer` sends the bytes of `tokenizer.json`, and unpickling
+runs `.compile()` again (which can take a second or more for a large
+vocabulary).
+
+How you pass the tokenizer to workers determines how many times it
+compiles:
+
+How the tokenizer         fork                       spawn / forkserver
+reaches the workers
+------------------------  -------------------------  -------------------------
+CompiledTokenizer         Once, in the parent        n/a
+compiled before the pool
+Tokenizer in initargs,    Once per worker            Once per worker
+compiled in initializer
+CompiledTokenizer in      Once, in the parent        Once in parent + once per
+initargs                                             worker
+CompiledTokenizer passed  Once per chunk of tasks    Once per chunk of tasks
+as a task argument        (avoid!)                   (avoid!)
+
+Never pass a tokenizer as a per-task argument (such as
+`pool.imap(partial(encode, compiled), texts)`), because the pool pickles
+and recompiles it on every single chunk.
+
+Instead, with `"spawn"` or `"forkserver"`, pass the uncompiled
+`Tokenizer` via `initializer` and compile it once per worker:
+
+>python
+    import multiprocessing
+    from tokenizers import CompiledTokenizer, Encoding, Tokenizer
+
+    COMPILED: CompiledTokenizer
+
+
+    def compile_tokenizer(tokenizer: Tokenizer) -> None:
+        """Runs once when each worker process starts."""
+        global COMPILED
+        COMPILED = tokenizer.compile()
+
+
+    def encode(text: str) -> Encoding:
+        """Runs in a worker process for each text."""
+        return COMPILED.encode(text)
+
+
+    if __name__ == "__main__":
+        tokenizer = Tokenizer.from_pretrained("Qwen/Qwen3-0.6B")
+        texts = ["Hello, world!", "Tokenizers runs fast in worker pools."] * 100
+
+        with multiprocessing.get_context("spawn").Pool(
+            4,
+            initializer=compile_tokenizer,
+            initargs=(tokenizer,),
+        ) as pool:
+            encoded = list(pool.imap(encode, texts, chunksize=32))
+<
+
+NEXT STEPS                                     *guides-parallelism-next-steps*
+
+- Understand why `compile()` is immutable and thread-safe in
+  |tokenizers-guides-compiled-tokenizer|.
+- Avoid Python list allocation overhead with DLPack in
+  |guides-encoding-dlpack-interoperability-with-ml-libraries|.
+- Configure Rust Cargo features and SIMD kernels in
+  |tokenizers-guides-rust-binary|.
+
+----------------------------------------------------------------------------
+The tokenization pipeline                         *tokenizers-guides-pipeline*
+
+Every Hugging Face tokenizer turns raw text into token IDs through a
+fixed sequence of modular stages: added-token extraction, normalization,
+piece normalization, pre-tokenization, the core model (BPE, WordPiece,
+Unigram, or WordLevel), post-processing, and decoding. This page
+explains what each stage does so you can inspect unexpected tokens,
+debug a `tokenizer.json`, or assemble a custom pipeline.
+
+WHAT IS A TOKENIZER?                     *guides-pipeline-what-is-a-tokenizer*
+
+AI language models can't read raw text directly. They only work with
+numbers.
+
+A tokenizer translates between human text and model numbers:
+
+1. Encoding splits a sentence into small pieces called tokens (words,
+   parts of words, punctuation, or characters) and maps each piece to a
+   number called a token ID.
+2. Decoding takes a list of token IDs produced by a model and turns them
+   back into readable text.
+
+For example, given `"Hello, world!"`, the Qwen3 tokenizer maps each
+piece to its token ID and back:
+
+Input text
+Hello, world!
+Encoded tokens & IDs (Qwen3)
+Hello 9707
+, 11
+Ġworld 1879
+! 0
+The exact rules for splitting text and assigning IDs depend on the
+model. Every model on the Hugging Face Hub https://huggingface.co/models
+ships its rules in a single `tokenizer.json` file.
+
+HOW THE PIPELINE WORKS                *guides-pipeline-how-the-pipeline-works*
+
+Turning text into token IDs happens in a fixed sequence of small,
+focused steps called the tokenization pipeline. Understanding these
+steps makes it much easier to debug unexpected tokens, configure an
+existing tokenizer, or assemble a custom one.
+
+During encoding, text moves through seven steps to produce token IDs,
+and decoding reverses the process back into readable text:
+
+>text
+    Text
+      ↓  Raw added-token extraction
+      ↓  Normalization
+      ↓  Normalized added-token extraction
+      ↓  Piece normalization
+      ↓  Pre-tokenization
+      ↓  Model
+      ↓  Post-processing
+    Token IDs
+      ↓  Decoding
+    Text
+<
+
+Every step except the Model is optional. Each step has one clear job so
+components stay simple and predictable.
+
+ADDED-TOKEN EXTRACTION                *guides-pipeline-added-token-extraction*
+
+Alongside regular words learned from text, AI models rely on special
+control tokens that mark structure rather than ordinary language. For
+example, chat models use tags like `<|im_start|>` and `<|im_end|>` to
+separate user and assistant turns, `<|endoftext|>` to signal the end of
+a document, and `[MASK]` (as in the diagram above) to mark a missing
+word to predict. You can also register your own custom tags after a
+tokenizer has been trained. Together, these are called added tokens.
+
+Why extract them as-is first? If a control token went through the rest
+of the pipeline like normal text, normalization could change its casing
+(turning `[MASK]` into `[mask]`) and pre-tokenization would chop its
+punctuation apart (`<`, `|`, `im`, `_`, `end`, `|`, `>`). The model
+would receive several unrelated token IDs instead of the single control
+signal it expects. Extracting added tokens up front locks each one to
+its exact token ID, leaving only the ordinary text around it to go
+through the remaining steps.
+
+Tokenizers runs this extraction in two passes:
+
+1. Step 1, Raw pass (before normalization): Matches added tokens with
+   `normalized=False` directly against the original input string. This
+   is the default for special and control tokens (`[MASK]`,
+   `<|im_end|>`, `<|endoftext|>`), so case or punctuation rules never
+   touch them.
+2. Step 3, Normalized pass (after normalization): Matches added tokens
+   with `normalized=True` against the normalized text. This is useful
+   for non-special custom terms you want matched after cleanup (for
+   example, matching regardless of uppercase or accents).
+
+By default, an added token can match inside a longer word. WordLevel can
+emit its configured unknown token for a resulting pre-token that is
+missing from the vocabulary. Register
+`AddedToken("mask", single_word=True)` to match `mask` on its own and
+leave `bitmask` intact for the rest of the pipeline.
+
+  Tip: ~
+
+  Because added tokens are matched literally before piece normalization
+  and pre-tokenization, regex splitters, digit splitters, and
+  prefix-space rules never see them. If you want a word to go through
+  the pre-tokenizer and be split normally, add it to the model
+  vocabulary instead of registering it as an `AddedToken`.
+
+NORMALIZATION                                  *guides-pipeline-normalization*
+
+Normalization cleans up raw text before splitting it. Common examples
+include:
+
+- Lowercasing (`"Hello"` to `"hello"`)
+- Unicode normalization (`NFC`, `NFD`, `NFKC`, `NFKD`) so visually
+  identical characters use the same bytes
+- Stripping accents (`"café"` to `"cafe"`)
+- Removing control characters or extra whitespace
+
+You can chain multiple normalizers in order using a `Sequence`. See the
+|tokenizers-api-python-normalizers| for every built-in normalizer.
+
+PIECE NORMALIZATION                      *guides-pipeline-piece-normalization*
+
+After added tokens are cut out, what remains is a sequence of ordinary
+text pieces sitting between those added tokens. Piece normalization
+rewrites each piece on its own before pre-tokenization.
+
+Why keep this separate from whole-text normalization? Some tokenizers
+prepend a marker at the start of text or replace spaces with a special
+symbol:
+
+- `Metaspace` (used by SentencePiece models such as T5, ALBERT, XLM-R,
+  and Mistral): replaces spaces (or runs of Unicode whitespace when
+  `whitespace_match="any_unicode"`) with `▁` (`U+2581`) and optionally
+  prepends `▁` to each piece (`"always"`, `"first"`, or `"never"`).
+- `PrefixSpace` (used by RoBERTa and other `add_prefix_space=True`
+  byte-level tokenizers): adds a leading space to each piece that
+  doesn't already start with one.
+
+Running these rules per piece guarantees the prefix always lands at the
+start of a text piece and never in front of an added token. Legacy `1.0`
+`tokenizer.json` files using `Metaspace` or
+`ByteLevel(add_prefix_space=True)` pre-tokenizers are converted to the
+corresponding piece normalizer automatically on load.
+
+See the |tokenizers-api-python-piece-normalizers| for all available
+piece normalizers.
+
+PRE-TOKENIZATION                            *guides-pipeline-pre-tokenization*
+
+Pre-tokenization splits each text piece into initial word-like chunks.
+The model only builds tokens inside these chunks and never across chunk
+boundaries. For example, splitting on whitespace stops the model from
+creating a single token that glues two unrelated words together.
+
+Pre-tokenizers range from simple rules (splitting on whitespace,
+punctuation, or digits) to regular-expression splitters (`Split`).
+
+For the most common LLM pre-tokenization regexes (GPT-2, cl100k / GPT-4,
+o200k / GPT-4o, Tekken / Mistral, DeepSeek, and Kimi-K2), Tokenizers
+automatically runs a SIMD-accelerated bitstream engine (`bitcannon`)
+instead of a general-purpose regex engine. It produces byte-exact
+results at much higher throughput.
+
+See the |tokenizers-api-python-pre-tokenizers| for all available
+pre-tokenizers.
+
+MODEL                                                  *guides-pipeline-model*
+
+The Model is the core tokenization algorithm. It takes each
+pre-tokenized chunk, splits it into subword tokens from its vocabulary,
+and looks up each token's integer ID.
+
+Tokenizers supports four algorithms:
+
+Algorithm                 How it works               Typical models
+------------------------  -------------------------  -------------------------
+BPE (Byte-Pair Encoding)  Starts from characters or  GPT-2, Llama 3, Qwen,
+                          UTF-8 bytes and            DeepSeek, Mistral,
+                          repeatedly merges the      RoBERTa
+                          highest-priority learned
+                          pairs until no more
+                          merges apply. With
+                          byte_level=True (or
+                          byte_fallback=True), any
+                          UTF-8 text can be encoded
+                          with zero unknown tokens.
+WordPiece                 Greedily matches the       BERT, DistilBERT, Electra
+                          longest prefix in the
+                          vocabulary, then
+                          continues matching the
+                          remainder using a
+                          continuation prefix
+                          (usually ##, e.g.,
+                          ["tok", "##eni",
+                          "##zer"]).
+Unigram                   Assigns a log-probability  T5, ALBERT, XLM-R, XLNet
+                          score to every token in
+                          its vocabulary and uses
+                          the Viterbi algorithm to
+                          pick the segmentation
+                          with the highest total
+                          score.
+WordLevel                 Direct dictionary lookup   Classic word-based
+                          from each pre-token to an  models, custom taggers
+                          ID, with no subword
+                          splitting. Simple and
+                          fast, but unknown words
+                          become the unk_token.
+
+See the |tokenizers-api-python-models| for model parameters and options.
+
+POST-PROCESSING                              *guides-pipeline-post-processing*
+
+Post-processing finishes the |tokenizers.Encoding| right before it is
+returned. Its main jobs are:
+
+- Inserting model-specific framing tokens (for example,
+  `[CLS] ... [SEP]` for BERT or `<|begin_of_text|> ...` for Llama 3).
+- Joining pairs of inputs and assigning `type_ids` (`0` for the first
+  sequence, `1` for the second).
+
+`TemplateProcessing` is the single canonical post-processor. It
+expresses single-sequence and pair templates directly with token IDs.
+See the |tokenizers-api-python-post-processors|.
+
+DECODING                                            *guides-pipeline-decoding*
+
+Decoding runs in reverse. It maps token IDs back to vocabulary strings,
+optionally drops special tokens, and passes the strings through a
+Decoder to undo model-specific formatting, such as:
+
+- Turning `##` subwords back into whole words (`WordPiece`)
+- Turning `▁` back into spaces (`Metaspace`)
+- Reassembling UTF-8 bytes from byte-level characters (`ByteLevel`) or
+  `<0xNN>` fallback tokens (`ByteFallback`)
+
+See |tokenizers-guides-decoding| and the
+|tokenizers-api-python-decoders| for details.
+
+NEXT STEPS                                        *guides-pipeline-next-steps*
+
+- Learn how editing works in |tokenizers-guides-compiled-tokenizer|.
+- Assemble or edit a tokenizer in |tokenizers-guides-build|.
+
+----------------------------------------------------------------------------
+Rust features and binary size                  *tokenizers-guides-rust-binary*
+
+Tokenizers is built to scale from multi-core inference servers down to
+compact edge binaries. This guide shows how to shrink a Rust binary with
+Cargo feature flags, how to drop legacy file support from a build, and
+which SIMD kernels each CPU target uses.
+
+                 *guides-rust-binary-rust-binary-footprint-and-cargo-features*
+RUST BINARY FOOTPRINT AND CARGO FEATURES
+
+The core inference engine (`tk-encode`) and canonical JSON reader
+(`tk-serialize`) have zero `serde` dependency and bake Unicode
+classification tables directly into compact static arrays (`bitcannon`).
+
+By default, the `tokenizers` crate enables every model and inference
+feature so any `tokenizer.json` works out of the box. For edge, mobile,
+or WebAssembly builds where binary size matters, turn off default
+features and enable only what your target model uses:
+
+>toml
+    [dependencies]
+    # Minimal BPE-only inference build
+    tokenizers = { version = "1.0.1", default-features = false, features = ["bpe"] }
+<
+
+  Tip: ~
+
+  If you compile out a model or component (for example, `wordpiece` or
+  `normalizers`), loading a `tokenizer.json` that requires it fails
+  cleanly at load time rather than silently mis-tokenizing.
+
+Cargo feature flags                   *guides-rust-binary-cargo-feature-flags*
+
+Feature          Default  What it enables
+---------------  -------  ----------------------------------------------------
+bpe              Yes      Byte-Pair Encoding (BPE) model.
+unigram          Yes      SentencePiece Unigram model.
+wordpiece        Yes      BERT WordPiece model.
+wordlevel        Yes      WordLevel dictionary model.
+normalizers      Yes      Table-backed Unicode normalizers (NFC, NFD, NFKC,
+                          NFKD, Nmt, BertNormalizer, Precompiled,
+                          StripAccents, ~150 KB of tables). Simpler
+                          normalizers (Lowercase, Strip, Prepend, Replace,
+                          ByteLevel) and piece normalizers (Metaspace,
+                          PrefixSpace) are always built.
+unicode-scripts  Yes      The UnicodeScripts pre-tokenizer.
+parallelism      Yes      Multi-threaded batch encoding with Rayon.
+serialize        Yes      Writing a tokenizer back out as JSON (to_json).
+                          Reading canonical JSON is always built.
+convert          Yes      Loads older 1.0 tokenizer.json files by upgrading
+                          them in memory (pulls in tk-convert and serde_json).
+                          Turn off for a smaller, serde-free build that only
+                          reads 2.0 files.
+http             No       Loads tokenizer.json directly from the Hugging Face
+                          Hub (from_pretrained).
+regex            No       Fallback regex engine (fancy-regex) for custom regex
+                          patterns in Split and Replace that aren't covered by
+                          bitcannon's built-in grammars. Plain literal
+                          patterns work without it.
+
+Minimal release builds             *guides-rust-binary-minimal-release-builds*
+
+A minimal BPE-only build compiled with size optimizations
+(`opt-level = "z"`, LTO, stripped) is roughly ~325 KB gzipped on stable
+Rust. Using nightly Rust with
+`-Z build-std=std,panic_abort -Z build-std-features=panic_immediate_abort`
+drops panic unwinding and backtrace symbols, bringing the gzipped binary
+down to roughly ~213 KB. This trades panic messages for immediate
+aborts, which works well in embedded or edge environments.
+
+Drop legacy file support         *guides-rust-binary-drop-legacy-file-support*
+
+The `convert` feature is what lets a build read legacy `1.0`
+`tokenizer.json` files. To drop it, convert your `tokenizer.json` to
+`2.0` ahead of time, then build without `convert` (for example,
+`default-features = false, features = ["bpe"]`). This removes
+`tk-convert` and `serde_json` from your binary, and the loader calls
+stay the same. See |guides-tokenizer-json-convert-a-file-ahead-of-time|.
+
+HARDWARE ACCELERATION (SIMD)   *guides-rust-binary-hardware-acceleration-simd*
+
+Every hot kernel in Tokenizers ships a portable scalar fallback that is
+always compiled and acts as the byte-exact correctness oracle. Hardware
+SIMD kernels accelerate throughput automatically without changing a
+single output token ID:
+
+Operation       ARM (aarch64)  x86 (x86_64)        WebAssembly   Portable
+                                                   (wasm32)      fallback
+--------------  -------------  ------------------  ------------  -------------
+Unicode atom    NEON           AVX-512 VBMI →      SIMD128       Scalar
+classification  (compile-time  SSE4.1/SSSE3
+                baseline)      (runtime-detected)
+Bitstream       NEON           SSE / AVX           N/A           Scalar
+block building
+Literal &       NEON           x86_64 SIMD         N/A           Scalar
+added-token
+scan
+Vocab bucket    NEON           N/A                 N/A           Scalar
+nibble match
+
+On `x86_64`, CPU features are detected at runtime
+(`is_x86_feature_detected!`), so a single compiled binary automatically
+picks the fastest available instruction set on any x86-64 CPU since
+2008.
+
+NEXT STEPS                                     *guides-rust-binary-next-steps*
+
+- Run Tokenizers in the browser in |tokenizers-guides-wasm|.
+- Read what the `convert` feature does in
+  |tokenizers-guides-tokenizer-json|.
+- Browse the |tokenizers-api-rust|.
+
+----------------------------------------------------------------------------
+The tokenizer.json format                   *tokenizers-guides-tokenizer-json*
+
+A `tokenizer.json` file holds everything needed to rebuild a tokenizer:
+the model and its vocabulary, the pipeline components, the added tokens,
+and the default padding and truncation. Tokenizers v1 reads one
+canonical version of this format, `2.0`. Files written by `0.x` releases
+are version `1.0`, and v1 upgrades them to `2.0` when it loads them.
+
+This page explains what changes between the two versions, where the
+upgrade runs, and which `1.0` files can't be upgraded.
+
+                         *guides-tokenizer-json-why-v1-has-a-canonical-format*
+WHY V1 HAS A CANONICAL FORMAT
+
+Over the `0.x` releases, `tokenizer.json` collected several ways to
+write the same thing. Merges could be a `"a b"` string or an
+`["a", "b"]` pair. Byte-level encoding was a pre-tokenizer, a
+post-processor, and a decoder at once. `BertProcessing` and
+`RobertaProcessing` were fixed spellings of what `TemplateProcessing`
+already expresses.
+
+The `2.0` format keeps one spelling for each of these. The reader in
+`tk-serialize` only accepts `2.0`, which keeps it small and free of
+`serde`. Everything needed to read older files lives in a separate pass,
+`tk-convert`, that rewrites `1.0` JSON into `2.0` JSON before the reader
+sees it.
+
+WHAT THE UPGRADE REWRITES    *guides-tokenizer-json-what-the-upgrade-rewrites*
+
+The upgrade is a JSON-to-JSON rewrite. It produces the same tokenizer in
+the `2.0` spelling:
+
+In a 1.0 file                       In the 2.0 file
+----------------------------------  ------------------------------------------
+No version, or "version": "1.0"     "version": "2.0"
+Merges written as "a b"             Merges written as ["a", "b"]
+A Metaspace pre-tokenizer           A Metaspace piece normalizer, plus a Split
+                                    on ▁ when split is true
+A ByteLevel pre-tokenizer           byte_level: true on the BPE model, plus a
+                                    Split with the GPT-2 regex when use_regex
+                                    is true
+A ByteLevel pre-tokenizer with      The same as above, plus a PrefixSpace
+add_prefix_space: true              piece normalizer
+A ByteLevel pre-tokenizer followed  The same as above, with the digit splits
+by Digits or a Split on [0-9], as   moved in front of the byte-level mapping.
+in Falcon                           Digits becomes a Split on [0-9]
+A BertProcessing or                 A TemplateProcessing post-processor
+RobertaProcessing post-processor
+A ByteLevel post-processor          Removed
+A Sequence post-processor           The one member that adds tokens, or the
+                                    first member if none do
+A {"Regex": "..."} pattern in a     {"Regex": {"pattern": "...", "syntax":
+Split or Replace                    "oniguruma"}}
+(?<!\n)^ regex pattern              \A regex pattern: same behavior without
+                                    look-arounds
+(?:\r?\n)+(?!\r?\n) regex pattern   (?:\r?\n)+ regex pattern: same behavior
+                                    without look-arounds
+
+`0.x` releases compiled every regex with Oniguruma. v1 compiles them
+with fancy-regex, which reads a few constructs differently: `\d{3}+`
+repeats `\d{3}` in Oniguruma and is possessive in fancy-regex. A pattern
+such as `{"Regex": {"pattern": "\\d{3}+", "syntax": "oniguruma"}}` is
+compiled in fancy-regex's Oniguruma mode, which reads those constructs
+as Oniguruma does, with `^` and `$` matching at every line. `\w`, `\W`,
+`\b` and `\B` use Oniguruma's set of word characters, which takes `½`
+and leaves out the zero-width joiner. A `"2.0"` file always states the
+syntax: `oniguruma` or `fancy_regex`.
+
+|migration-removed-and-replaced-components| explains why each component
+changed, and |guides-pipeline-piece-normalization| explains what a piece
+normalizer does.
+
+WHERE THE UPGRADE RUNS          *guides-tokenizer-json-where-the-upgrade-runs*
+
+Every binding runs the upgrade when it loads a file, so you don't call
+it yourself:
+
+- In Python, |tokenizers.Tokenizer.from_file|,
+  |tokenizers.Tokenizer.from_str|, and
+  |tokenizers.Tokenizer.from_pretrained| upgrade the file.
+- In JavaScript (`tokenizers`) and WebAssembly (`tokenizers-wasm`),
+  `Tokenizer.fromJson` and `Tokenizer.fromPretrained` upgrade the file,
+  and so does `Tokenizer.fromFile` in native JavaScript.
+- In Rust, `tokenizers::from_file`, `from_str`, `from_bytes`, and
+  `from_pretrained` upgrade the file when the `convert` feature is on,
+  which it is by default. Without `convert`, these loaders only accept
+  `2.0` files.
+
+The upgrade happens in memory and doesn't change the file on disk.
+
+                          *guides-tokenizer-json-convert-a-file-ahead-of-time*
+CONVERT A FILE AHEAD OF TIME
+
+Convert a file ahead of time when you want to ship only `2.0` files, for
+example to |guides-rust-binary-drop-legacy-file-support|. In Python,
+load the file and save it again. |tokenizers.Tokenizer.save| always
+writes `2.0`:
+
+>python
+    from tokenizers import Tokenizer
+
+    Tokenizer.from_file("tokenizer.json").save("tokenizer-v2.json")
+<
+
+In Rust, `tokenizers::canonicalize_file` and
+`tokenizers::canonicalize_str` return the upgraded JSON as a string.
+
+                          *guides-tokenizer-json-files-that-can-t-be-upgraded*
+FILES THAT CAN'T BE UPGRADED
+
+The upgrade refuses a file when the `1.0` pipeline has no exact `2.0`
+equivalent, rather than guessing and producing a tokenizer that encodes
+differently. Loading the file raises an error that names the problem. In
+Python the error is a `ValueError`.
+
+The most common cases are:
+
+Error message                       Cause
+----------------------------------  ------------------------------------------
+tokenizers v1 cannot load this      A Sequence pre-tokenizer has another
+tokenizer: its pre-tokenizer        pre-tokenizer after ByteLevel, and the
+sequence has a Split after a        message names it. v1 applies the
+ByteLevel                           byte-level mapping after every
+                                    pre-tokenizer. It can move a Split on
+                                    [0-9] and most Digits in front of the
+                                    mapping, but no other pre-tokenizer.
+tokenizers v1 cannot load this      A Sequence pre-tokenizer has a ByteLevel
+tokenizer: its pre-tokenizer        that adds a prefix space, and other
+sequence has a ByteLevel with       pre-tokenizers before or after it.
+add_prefix_space: true combined
+with other pre-tokenizers
+a ByteLevel pre-tokenizer needs a   A ByteLevel pre-tokenizer is used with a
+BPE model                           WordPiece, Unigram, or WordLevel model.
+a Sequence post-processor with      Two post-processors in a Sequence both
+more than one member that adds      insert special tokens, so there's no
+tokens is not supported             single template.
+unknown keys in the tokenizer.json  The file has a top-level key that its
+                                    version doesn't define.
+
+See `ConvertError`
+https://github.com/huggingface/tokenizers/blob/main/tokenizers/tk-convert/src/convert.rs
+for every error the upgrade can raise.
+
+To use one of these tokenizers, edit the `tokenizer.json` so the
+pipeline has a `2.0` equivalent, then check that the new file encodes
+your text to the same token IDs as the original under `0.x`.
+
+NEXT STEPS                                  *guides-tokenizer-json-next-steps*
+
+- Edit components and save a `2.0` file in |tokenizers-guides-build|.
+- Shrink your Rust binary by disabling `convert` in
+  |guides-rust-binary-drop-legacy-file-support|.
+- Review every breaking change in |tokenizers-migration|.
+
+----------------------------------------------------------------------------
+                                                      *tokenizers-guides-wasm*
+Use Hugging Face Tokenizers in the browser with WebAssembly
+
+The `tokenizers-wasm` npm package runs Hugging Face Tokenizers directly
+in the browser using WebAssembly SIMD128, supporting BPE, WordPiece,
+Unigram, and WordLevel `tokenizer.json` files for client-side token
+counting, prompt validation, and in-browser LLM apps. For installation
+and basic encoding/decoding, see
+|tokenizers-getting-started-javascript|.
+
+MINIMUM BROWSER VERSIONS                *guides-wasm-minimum-browser-versions*
+
+`tokenizers-wasm` requires WebAssembly SIMD support. Importing the
+package in an older browser throws a `WebAssembly.CompileError`.
+
+Browser                                       Minimum version
+--------------------------------------------  --------------------------------
+Chrome                                        96
+Edge                                          96
+Firefox                                       89
+Safari (macOS & iOS)                          16.4
+
+                              *guides-wasm-module-initialization-and-bundlers*
+MODULE INITIALIZATION AND BUNDLERS
+
+`tokenizers-wasm` ships as an ES module (`"type": "module"`) and
+initializes `tokenizers_wasm_bg.wasm` automatically on import using
+top-level `await`. In browsers it fetches the `.wasm` binary relative to
+the module URL; when imported under Node.js, its `"node"` export reads
+the `.wasm` file from disk synchronously.
+
+If you use a bundler such as Vite, Webpack, Rollup, or esbuild, make
+sure your target supports top-level `await` (ES2022+) and bundles or
+serves `.wasm` assets alongside the JavaScript output.
+
+                    *guides-wasm-load-and-cache-tokenizer.json-in-the-browser*
+LOAD AND CACHE TOKENIZER.JSON IN THE BROWSER
+
+`Tokenizer.fromPretrained` fetches `tokenizer.json` from the Hugging
+Face Hub on every call and doesn't keep a cache of its own. To avoid
+re-downloading a multi-megabyte vocabulary on every page load:
+
+- Reuse one `Tokenizer` instance across calls instead of recreating it
+  per request.
+- Serve `tokenizer.json` from your own origin or CDN and load it with
+  `Tokenizer.fromJson`:
+
+>typescript
+    import { Tokenizer } from "tokenizers-wasm";
+
+    const json = await fetch("/assets/tokenizer.json").then((res) => res.text());
+    const tokenizer = Tokenizer.fromJson(json);
+<
+
+- Cache Hub downloads with a custom `fetch` (for example, backed by the
+  browser `Cache` API):
+
+>typescript
+    import { Tokenizer } from "tokenizers-wasm";
+
+    const tokenizer = await Tokenizer.fromPretrained("Qwen/Qwen3-0.6B", {
+      fetch: async (url, init) => {
+        const cache = await caches.open("tokenizers-v1");
+        const cached = await cache.match(url);
+        if (cached) return cached;
+        const response = await fetch(url, init);
+        if (response.ok) await cache.put(url, response.clone());
+        return response;
+      },
+    });
+<
+
+Don't use Hugging Face access tokens in client-side browser code; see
+|guides-hub-load-a-private-or-gated-repo|.
+
+                         *guides-wasm-keep-the-ui-responsive-with-web-workers*
+KEEP THE UI RESPONSIVE WITH WEB WORKERS
+
+`encode` and `encodeBatch` run synchronously on the calling JavaScript
+thread. Short inputs (such as |guides-encoding-count-tokens| for a
+prompt) finish in microseconds, but if your app encodes large documents
+or runs on every keystroke, move `tokenizers-wasm` into a Web Worker so
+tokenization never blocks rendering or user input.
+
+MANAGE WEBASSEMBLY MEMORY              *guides-wasm-manage-webassembly-memory*
+
+Each `Tokenizer` and `Encoding` instance allocates its vocabulary or
+token buffers inside linear WebAssembly memory. JavaScript's garbage
+collector eventually frees unreachable objects, or you can reclaim
+memory immediately with `using` (`Symbol.dispose`) or `.free()`:
+
+>typescript
+    import { Tokenizer } from "tokenizers-wasm";
+
+    {
+      using tokenizer = await Tokenizer.fromPretrained("Qwen/Qwen3-0.6B");
+      using encoding = tokenizer.encode("Hello, browser!");
+      console.log(encoding.ids);
+    } // Both tokenizer and encoding are freed immediately here
+<
+
+`using` needs a browser or bundler that supports explicit resource
+management. Otherwise, call `tokenizer.free()` and `encoding.free()`
+when you're done.
+
+NEXT STEPS                                            *guides-wasm-next-steps*
+
+- Configure padding and truncation in |tokenizers-guides-encoding|.
+- Load pinned revisions or mirrors in |tokenizers-guides-hub|.
+- Read the full |tokenizers-api-wasm|.
+
+ vim:tw=78:ts=8:ft=help:norl:

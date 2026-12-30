@@ -1,0 +1,192 @@
+*torchtitan-torchtitan_recipes.txt*     TorchTitan documentation:
+torchtitan_recipes
+Version 23b730648d70 — https://github.com/pytorch/torchtitan
+
+==============================================================================
+TORCHTITAN_RECIPES                     *torchtitan-section-torchtitan_recipes*
+
+
+----------------------------------------------------------------------------
+                               *torchtitan-torchtitan_recipes-decision-readme*
+Typed-decision (Jev-style) fine-tuning
+
+Fine-tune Qwen3-1.7B-Base to answer typed questions about a state without
+generating text, following TypeSafe's Jev: `choice` (categorical), `noul`
+(yes/no), and `score` (ordered scale). Each question gets one probability
+per option from a single forward pass, read at the answer slot:
+
+>python
+    Context:
+    <state>
+
+    Question (choice): Which team should handle this ticket?
+    Options:
+    A) Payments and refunds
+    B) Login and account access
+    C) Something else
+    Answer:  --one forward pass--> next-token logits
+                                   keep only " A", " B", " C"
+                                   softmax(logits / temperature)
+                                   -> {payments: 0.91, account: 0.06, other: 0.03}
+<
+
+Training supervises only the answer-letter token. Each question is packed as
+a separate document, so questions cannot attend to each other.
+
+RUN                        *torchtitan-torchtitan_recipes-decision-readme-run*
+
+>bash
+    python scripts/download_hf_assets.py --repo_id Qwen/Qwen3-1.7B-Base \
+      --assets tokenizer safetensors config
+    python -m torchtitan_recipes.decision.prepare_data
+    python -m torchtitan_recipes.decision.evaluate --hf-assets \
+      ./assets/hf/Qwen3-1.7B-Base
+    NGPU=2 MODULE=torchtitan_recipes.decision.qwen3 \
+      CONFIG=qwen3_1_7b_decision ./run_train.sh --output-dir \
+      outputs/decision
+    python -m torchtitan_recipes.decision.evaluate --hf-assets \
+      ./assets/hf/Qwen3-1.7B-Base --checkpoint \
+      outputs/decision/checkpoint/exports/step-600
+<
+
+`prepare_data` downloads `avbiswas/bev-decision-150K`
+https://huggingface.co/datasets/avbiswas/bev-decision-150K and writes one
+prompt per question to `./assets/hf/bev-decision-150K/` (about 247K training
+questions). A seeded shuffle randomizes `choice` options and `noul` Yes/No
+order in every split; `score` levels stay ordered. Training is a 600-step
+full fine-tune.
+
+Supported parallelism: FSDP by default; pass a `ParallelismConfig` to
+`qwen3_1_7b_decision` from your own config function for tensor parallelism
+(with loss parallel) or context parallelism (Ulysses varlen attention).
+Pipeline parallelism is unsupported because Qwen3-1.7B ties its embedding
+and output weights.
+
+Rows average ~180 tokens with one supervised token. `AnswerTokenLoss`
+applies `lm_head` only at supervised positions; the recipe also uses a
+single data reader, prefetches 16 microbatches, disables activation
+recomputation, and caps documents per microbatch at 256. On one GB300 these
+raise throughput from 68.7K to 105.5K tokens/s (mean of steps 21-80 of an
+80-step run) over the same recipe with `ChunkedLossWrapper`, default
+recompute and data loading, and 512 documents per microbatch.
+
+RESULTS                *torchtitan-torchtitan_recipes-decision-readme-results*
+
+1,500 test questions; temperature fitted on questions from 250 other test
+states. Training, calibration, and evaluation share no states. Pairs are
+base -> fine-tuned.
+
+type    n     accuracy        Brier (lower    ECE (lower is    answered at 5%
+              (higher is      is better)      better)          error (higher
+              better)                                          is better)
+------  ----  --------------  --------------  ---------------  ---------------
+all     1500  0.611 -> 0.873  0.491 -> 0.177  0.062 -> 0.016   0.10 -> 0.79
+choice  576   0.552 -> 0.889  0.528 -> 0.158  0.053 -> 0.019   0.25 -> 0.86
+noul    609   0.783 -> 0.933  0.352 -> 0.097  0.103 -> 0.015   0.00 -> 0.96
+score   315   0.384 -> 0.727  0.690 -> 0.369  0.086 -> 0.065   0.00 -> 0.34
+
+"Answered" is the largest fraction of questions, taken most-confident first,
+whose error rate stays at or below 5%. These are in-distribution results:
+test questions come from the same source datasets as training.
+
+----------------------------------------------------------------------------
+TorchTitan recipes                      *torchtitan-torchtitan_recipes-readme*
+
+This package contains complete, runnable training configurations. Core model
+packages under `torchtitan.models` contain architecture definitions and
+model flavors, but do not select datasets, optimizers, parallelism, or
+cluster paths.
+
+Public recipes are limited to configurations that have been exercised by the
+project in training, convergence, performance, or maintained feature
+workflows. Configurations used only for CI live under
+`torchtitan_recipes.tests` and are not recommendations for real training.
+
+The package is organized by ownership:
+
+- `models/` contains verified recipes for core models.
+- `sft/` contains supervised fine-tuning recipes, one module per dataset.
+- `graph_trainer/`, `torchft/`, and `rl/` mirror their owning experimental
+  or training subsystem.
+- `perf_benchmark/` contains throughput benchmarks that mirror published
+  reference configurations (MLPerf), one module per trainer type.
+- `overrides/` contains opt-in component implementations.
+- `tests/` contains CI-only model fixtures (integration-suite configurations
+  live with their test definitions in the repository's
+  `tests/integration_tests/`).
+
+Module                    Scope                      Validation reference
+------------------------  -------------------------  -------------------------
+torchtitan_recipes.       Llama 3 pretraining        torchtitan/models/llama3/
+models.llama3                                        README.md,
+                                                     docs/benchmarks/
+torchtitan_recipes.       DeepSeek V3 pretraining    torchtitan/models/
+models.deepseek_v3                                   deepseek_v3/README.md
+torchtitan_recipes.       K3 pretraining             torchtitan/models/kimi_
+models.kimi_k3                                       k3/README.md
+torchtitan_recipes.       Qwen3 pretraining and SFT  torchtitan/models/qwen3/
+models.qwen3                                         README.md
+torchtitan_recipes.       Flux pretraining           torchtitan/models/flux/
+models.flux                                          README.md
+torchtitan_recipes.       Muse Glimmer pretraining   torchtitan/models/muse_
+models.muse_glimmer                                  glimmer/README.md
+torchtitan_recipes.       Muse Spark pretraining     torchtitan/models/muse_
+models.muse_spark                                    spark/README.md
+torchtitan_recipes.       GraphTrainer Llama 3       torchtitan/experiments/
+graph_trainer.llama3                                 graph_trainer/README.md
+torchtitan_recipes.       GraphTrainer Qwen3         torchtitan/experiments/
+graph_trainer.qwen3                                  graph_trainer/README.md
+torchtitan_recipes.       GraphTrainer DeepSeek V3   torchtitan/experiments/
+graph_trainer.deepseek_                              graph_trainer/README.md
+v3
+torchtitan_recipes.perf_  Pretraining throughput     torchtitan_recipes/perf_
+benchmark.pretrain        benchmarks matched to      benchmark/pretrain.py
+                          MLPerf
+torchtitan_recipes.rl.    RL alphabet sort           torchtitan/rl/examples/
+alphabet_sort                                        alphabet_sort/
+torchtitan_recipes.rl.    RL DAPO math               torchtitan/rl/examples/
+dapo_math                                            dapo_math/
+torchtitan_recipes.rl.    RL Search-R1               torchtitan/rl/examples/
+search_r1                                            search_r1/
+torchtitan_recipes.rl.    RL verifiers DAPO math     torchtitan/rl/examples/
+verifiers_dapo_math                                  verifiers/dapo_math/
+torchtitan_recipes.rl.    RL verifiers terminal      torchtitan/rl/examples/
+verifiers_terminal_bench  bench                      verifiers/terminal_bench/
+torchtitan_recipes.sft.   SLAKE medical VQA LoRA     torchtitan_recipes/sft/
+slake                     SFT (Muse Spark, Muse      slake.py
+                          Glimmer 1.0, Muse Glimmer
+                          1.5)
+torchtitan_recipes.       Typed-decision             torchtitan_recipes/
+decision.qwen3            (Jev-style) fine-tuning    decision/README.md
+torchtitan_recipes.       TorchFT replicated         torchtitan/experiments/
+torchft.llama3            training                   torchft/README.md
+
+Select a recipe by its exact import path:
+
+>bash
+    MODULE=torchtitan_recipes.models.llama3 CONFIG=llama3_8b ./run_train.sh
+<
+
+Bundled opt-in component overrides live under
+`torchtitan_recipes.overrides`. The generic override mechanism is documented
+in `torchtitan/config/OVERRIDE.md` and accepts external modules as well.
+
+----------------------------------------------------------------------------
+Test recipes                      *torchtitan-torchtitan_recipes-tests-readme*
+
+These recipes exist to exercise TorchTitan in CI. They are not
+recommendations for production training.
+
+- `models/` contains reusable debug configurations for individual models.
+- `graph_trainer/` and `torchft/` contain subsystem-specific test recipes.
+- `rl/` contains debug-model and CI recipes for RL examples, one module per
+  example (verified recipes live in `torchtitan_recipes/rl/`).
+- `transformers_modeling_backend.py` contains the test recipes for that
+  standalone test surface.
+
+Keep a configuration with its model when it only changes model-local test
+setup. A configuration that represents one entry of a cross-model or
+hardware test matrix lives next to its test definition in
+`tests/integration_tests/`, so adding an integration test edits one file.
+
+ vim:tw=78:ts=8:ft=help:norl:

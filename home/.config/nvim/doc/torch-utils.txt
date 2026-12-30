@@ -1,0 +1,3939 @@
+*torch-utils.txt*	PyTorch documentation: utils
+Version 2.16 — https://docs.pytorch.org/docs/2.16/
+
+==============================================================================
+UTILS                                                    *torch-section-utils*
+
+
+----------------------------------------------------------------------------
+Benchmark Utils - torch.utils.benchmark          *torch.utils.benchmark.Timer*
+
+*utils-benchmark-benchmark-utils-torch-utils-benchmark*
+
+class torch.utils.benchmark.Timer(stmt='pass', setup='pass',
+    global_setup='', timer=<function timer>, globals=None, label=None,
+    sub_label=None, description=None, env=None, num_threads=1,
+    language=Language.PYTHON)
+
+    Helper class for measuring execution time of PyTorch statements.
+
+    For a full tutorial on how to use this class, see:
+    https://pytorch.org/tutorials/recipes/recipes/benchmark.html
+
+    The PyTorch Timer is based on timeit.Timer (and in fact uses
+    timeit.Timer internally), but with several key differences:
+
+    1. Runtime aware: ~
+
+       Timer will perform warmups (important as some elements of PyTorch are
+       lazily initialized), set threadpool size so that comparisons are
+       apples-to-apples, and synchronize asynchronous accelerator functions
+       when necessary.
+
+    2. Focus on replicates: ~
+
+       When measuring code, and particularly complex kernels / models,
+       run-to-run variation is a significant confounding factor. It is
+       expected that all measurements should include replicates to quantify
+       noise and allow median computation, which is more robust than mean.
+       To that effect, this class deviates from the timeit API by
+       conceptually merging timeit.Timer.repeat and timeit.Timer.autorange.
+       (Exact algorithms are discussed in method docstrings.) The timeit
+       method is replicated for cases where an adaptive strategy is not
+       desired.
+
+    3. Optional metadata: ~
+
+       When defining a Timer, one can optionally specify label, sub_label,
+       description, and env. (Defined later) These fields are included in
+       the representation of result object and by the Compare class to group
+       and display results for comparison.
+
+    4. Instruction counts
+           In addition to wall times, Timer can run a statement under
+           Callgrind and report instructions executed.
+
+    Directly analogous to timeit.Timer constructor arguments:
+
+      stmt, setup, timer, globals
+
+    PyTorch Timer specific constructor arguments:
+
+      label, sub_label, description, env, num_threads
+
+    Parameters: ~
+        - stmt (str) -- Code snippet to be run in a loop and timed.
+        - setup (str) -- Optional setup code. Used to define variables used
+          in stmt
+        - global_setup (str) -- (C++ only) Code which is placed at the top
+          level of the file for things like #include statements.
+        - timer (Callable[[], float]) -- Callable which returns the current
+          time. If PyTorch was built without accelerators or there is no
+          accelerator present, this defaults to timeit.default_timer;
+          otherwise it will synchronize accelerators before measuring the
+          time.
+        - globals (dict[str, Any] | None) -- A dict which defines the global
+          variables when stmt is being executed. This is the other method
+          for providing variables which stmt needs.
+        - label (str | None) -- String which summarizes stmt. For instance,
+          if stmt is “torch.nn.functional.relu(torch.add(x, 1, out=out))”
+          one might set label to “ReLU(x + 1)” to improve readability.
+        - sub_label (str | None) --
+
+          Provide supplemental information to disambiguate measurements with
+          identical stmt or label. For instance, in our example above
+          sub_label might be “float” or “int”, so that it is easy to
+          differentiate: “ReLU(x + 1): (float)”
+
+          ”ReLU(x + 1): (int)” when printing Measurements or summarizing
+          using Compare.
+        - description (str | None) --
+
+          String to distinguish measurements with identical label and
+          sub_label. The principal use of description is to signal to
+          Compare the columns of data. For instance one might set it based
+          on the input size to create a table of the form:
+
+          >python
+                                      | n=1 | n=4 | ...
+                                      ------------- ...
+              ReLU(x + 1): (float)    | ... | ... | ...
+              ReLU(x + 1): (int)      | ... | ... | ...
+<
+
+          using Compare. It is also included when printing a Measurement.
+
+        - env (str | None) -- This tag indicates that otherwise identical
+          tasks were run in different environments, and are therefore not
+          equivalent, for instance when A/B testing a change to a kernel.
+          Compare will treat Measurements with different env specification
+          as distinct when merging replicate runs.
+        - num_threads (int) -- The size of the PyTorch threadpool when
+          executing stmt. Single threaded performance is important as both a
+          key inference workload and a good indicator of intrinsic
+          algorithmic efficiency, so the default is set to one. This is in
+          contrast to the default PyTorch threadpool size which tries to
+          utilize all cores.
+
+    adaptive_autorange(threshold=0.1, *, min_run_time=0.01,
+    max_run_time=10.0, callback=None)
+    *torch.utils.benchmark.Timer.adaptive_autorange*
+
+        Similar to blocked_autorange but also checks for variability in
+        measurements and repeats until iqr/median is smaller than threshold
+        or max_run_time is reached.
+
+        At a high level, adaptive_autorange executes the following
+        pseudo-code:
+
+        >python
+            `setup`
+
+            times = []
+            while times.sum < max_run_time
+                start = timer()
+                for _ in range(block_size):
+                    `stmt`
+                times.append(timer() - start)
+
+                enough_data = len(times)>3 and times.sum > min_run_time
+                small_iqr=times.iqr/times.mean<threshold
+
+                if enough_data and small_iqr:
+                    break
+<
+
+        Parameters: ~
+            - threshold (float) -- value of iqr/median threshold for
+              stopping
+            - min_run_time (float) -- total runtime needed before checking
+              threshold
+            - max_run_time (float) -- total runtime for all measurements
+              regardless of threshold
+
+        Returns: ~
+            A Measurement object that contains measured runtimes and
+            repetition counts, and can be used to compute statistics. (mean,
+            median, etc.)
+
+        Return type: ~
+            |torch.utils.benchmark.Measurement|
+
+    blocked_autorange(callback=None, min_run_time=0.2)
+    *torch.utils.benchmark.Timer.blocked_autorange*
+
+        Measure many replicates while keeping timer overhead to a minimum.
+
+        At a high level, blocked_autorange executes the following
+        pseudo-code:
+
+        >python
+            `setup`
+
+            total_time = 0
+            while total_time < min_run_time
+                start = timer()
+                for _ in range(block_size):
+                    `stmt`
+                total_time += (timer() - start)
+<
+
+        Note the variable block_size in the inner loop. The choice of block
+        size is important to measurement quality, and must balance two
+        competing objectives:
+
+          1. A small block size results in more replicates and generally
+             better statistics.
+          2. A large block size better amortizes the cost of timer
+             invocation, and results in a less biased measurement. This is
+             important because accelerator synchronization time is
+             non-trivial (order single to low double digit microseconds) and
+             would otherwise bias the measurement.
+
+        blocked_autorange sets block_size by running a warmup period,
+        increasing block size until timer overhead is less than 0.1% of the
+        overall computation. This value is then used for the main
+        measurement loop.
+
+        Returns: ~
+            A Measurement object that contains measured runtimes and
+            repetition counts, and can be used to compute statistics. (mean,
+            median, etc.)
+
+        Return type: ~
+            |torch.utils.benchmark.Measurement|
+
+    collect_callgrind(number: int, *, repeats: None, collect_baseline: bool,
+    retain_out_file: bool) → |torch.utils.benchmark.CallgrindStats|
+    *torch.utils.benchmark.Timer.collect_callgrind*
+    collect_callgrind(number: int, *, repeats: int, collect_baseline: bool,
+    retain_out_file: bool) → tuple[|torch.utils.benchmark.CallgrindStats|,
+    ...]
+
+        Collect instruction counts using Callgrind.
+
+        Unlike wall times, instruction counts are deterministic (modulo
+        non-determinism in the program itself and small amounts of jitter
+        from the Python interpreter.) This makes them ideal for detailed
+        performance analysis. This method runs stmt in a separate process so
+        that Valgrind can instrument the program. Performance is severely
+        degraded due to the instrumentation, however this is ameliorated by
+        the fact that a small number of iterations is generally sufficient
+        to obtain good measurements.
+
+        In order to use this method valgrind, callgrind_control, and
+        callgrind_annotate must be installed.
+
+        Because there is a process boundary between the caller (this
+        process) and the stmt execution, globals cannot contain arbitrary
+        in-memory data structures. (Unlike timing methods) Instead, globals
+        are restricted to builtins, nn.Modules's, and TorchScripted
+        functions/modules to reduce the surprise factor from serialization
+        and subsequent deserialization. The GlobalsBridge class provides
+        more detail on this subject. Take particular care with nn.Modules:
+        they rely on pickle and you may need to add an import to setup for
+        them to transfer properly.
+
+        By default, a profile for an empty statement will be collected and
+        cached to indicate how many instructions are from the Python loop
+        which drives stmt.
+
+        Returns: ~
+            A CallgrindStats object which provides instruction counts and
+            some basic facilities for analyzing and manipulating results.
+
+    timeit(number=1000000)
+    *torch.utils.benchmark.Timer.timeit*
+
+        Mirrors the semantics of timeit.Timer.timeit().
+
+        Execute the main statement (stmt) number times.
+        https://docs.python.org/3/library/timeit.html#timeit.Timer.timeit
+
+        Return type: ~
+            |torch.utils.benchmark.Measurement|
+
+                                           *torch.utils.benchmark.Measurement*
+class torch.utils.benchmark.Measurement(number_per_run, raw_times,
+    task_spec, metadata=None)
+
+    The result of a Timer measurement.
+
+    This class stores one or more measurements of a given statement. It is
+    serializable and provides several convenience methods (including a
+    detailed __repr__) for downstream consumers.
+
+static merge(measurements) *torch.utils.benchmark.Measurement.merge*
+
+    Convenience method for merging replicates.
+
+    Merge will extrapolate times to number_per_run=1 and will not transfer
+    any metadata. (Since it might differ between replicates)
+
+    Return type: ~
+        list[|torch.utils.benchmark.Measurement|]
+
+                       *torch.utils.benchmark.Measurement.significant_figures*
+
+property significant_figures : int
+
+    Approximate significant figure estimate.
+
+    This property is intended to give a convenient way to estimate the
+    precision of a measurement. It only uses the interquartile region to
+    estimate statistics to try to mitigate skew from the tails, and uses a
+    static z value of 1.645 since it is not expected to be used for small
+    values of n, so z can approximate t.
+
+    The significant figure estimation used in conjunction with the
+    trim_sigfig method to provide a more human interpretable data summary.
+    __repr__ does not use this method; it simply displays raw values.
+    Significant figure estimation is intended for Compare.
+
+                                        *torch.utils.benchmark.CallgrindStats*
+class torch.utils.benchmark.CallgrindStats(task_spec, number_per_run,
+    built_with_debug_symbols, baseline_inclusive_stats,
+    baseline_exclusive_stats, stmt_inclusive_stats, stmt_exclusive_stats,
+    stmt_callgrind_out)
+
+    Top level container for Callgrind results collected by Timer.
+
+    Manipulation is generally done using the FunctionCounts class, which is
+    obtained by calling CallgrindStats.stats(...). Several convenience
+    methods are provided as well; the most significant is
+    CallgrindStats.as_standardized().
+
+                        *torch.utils.benchmark.CallgrindStats.as_standardized*
+
+as_standardized()
+
+    Strip library names and some prefixes from function strings.
+
+    When comparing two different sets of instruction counts, on stumbling
+    block can be path prefixes. Callgrind includes the full filepath when
+    reporting a function (as it should). However, this can cause issues when
+    diffing profiles. If a key component such as Python or PyTorch was built
+    in separate locations in the two profiles, which can result in something
+    resembling:
+
+    >text
+        23234231 /tmp/first_build_dir/thing.c:foo(...)
+         9823794 /tmp/first_build_dir/thing.c:bar(...)
+          ...
+           53453 .../aten/src/Aten/...:function_that_actually_changed(...)
+          ...
+         -9823794 /tmp/second_build_dir/thing.c:bar(...)
+        -23234231 /tmp/second_build_dir/thing.c:foo(...)
+<
+
+    Stripping prefixes can ameliorate this issue by regularizing the strings
+    and causing better cancellation of equivalent call sites when diffing.
+
+    Return type: ~
+        |torch.utils.benchmark.CallgrindStats|
+
+                                 *torch.utils.benchmark.CallgrindStats.counts*
+
+counts(*, denoise=False)
+
+    Returns the total number of instructions executed.
+
+    See FunctionCounts.denoise() for an explanation of the denoise arg.
+
+    Return type: ~
+        int
+
+                                  *torch.utils.benchmark.CallgrindStats.delta*
+
+delta(other, inclusive=False)
+
+    Diff two sets of counts.
+
+    One common reason to collect instruction counts is to determine the
+    effect that a particular change will have on the number of instructions
+    needed to perform some unit of work. If a change increases that number,
+    the next logical question is “why”. This generally involves looking at
+    what part if the code increased in instruction count. This function
+    automates that process so that one can easily diff counts on both an
+    inclusive and exclusive basis.
+
+    Return type: ~
+        |torch.utils.benchmark.FunctionCounts|
+
+                                  *torch.utils.benchmark.CallgrindStats.stats*
+
+stats(inclusive=False)
+
+    Returns detailed function counts.
+
+    Conceptually, the FunctionCounts returned can be thought of as a tuple
+    of (count, path_and_function_name) tuples.
+
+    inclusive matches the semantics of callgrind. If True, the counts
+    include instructions executed by children. inclusive=True is useful for
+    identifying hot spots in code; inclusive=False is useful for reducing
+    noise when diffing counts from two different runs. (See
+    CallgrindStats.delta(...) for more details)
+
+    Return type: ~
+        |torch.utils.benchmark.FunctionCounts|
+
+                                        *torch.utils.benchmark.FunctionCounts*
+class torch.utils.benchmark.FunctionCounts(_data, inclusive,
+    truncate_rows=True, _linewidth=None)
+
+    Container for manipulating Callgrind results.
+
+    It supports: ~
+
+    1. Addition and subtraction to combine or diff results.
+    2. Tuple-like indexing.
+    3. A denoise function which strips CPython calls which are known to be
+       non-deterministic and quite noisy.
+    4. Two higher order methods (filter and transform) for custom
+       manipulation.
+
+                                *torch.utils.benchmark.FunctionCounts.denoise*
+
+denoise()
+
+    Remove known noisy instructions.
+
+    Several instructions in the CPython interpreter are rather noisy. These
+    instructions involve unicode to dictionary lookups which Python uses to
+    map variable names. FunctionCounts is generally a content agnostic
+    container, however this is sufficiently important for obtaining reliable
+    results to warrant an exception.
+
+    Return type: ~
+        |torch.utils.benchmark.FunctionCounts|
+
+                                 *torch.utils.benchmark.FunctionCounts.filter*
+
+filter(filter_fn)
+
+    Keep only the elements where filter_fn applied to function name returns
+    True.
+
+    Return type: ~
+        |torch.utils.benchmark.FunctionCounts|
+
+                              *torch.utils.benchmark.FunctionCounts.transform*
+
+transform(map_fn)
+
+    Apply map_fn to all of the function names.
+
+    This can be used to regularize function names (e.g. stripping irrelevant
+    parts of the file path), coalesce entries by mapping multiple functions
+    to the same name (in which case the counts are added together), etc.
+
+    Return type: ~
+        |torch.utils.benchmark.FunctionCounts|
+
+                                               *torch.utils.benchmark.Compare*
+
+class torch.utils.benchmark.Compare(results)
+
+    Helper class for displaying the results of many measurements in a
+    formatted table.
+
+    The table format is based on the information fields provided in
+    |torch.utils.benchmark.Timer| (description, label, sub_label,
+    num_threads, etc).
+
+    The table can be directly printed using
+    |torch.utils.benchmark.Compare.print| or casted as a str.
+
+    For a full tutorial on how to use this class, see:
+    https://pytorch.org/tutorials/recipes/recipes/benchmark.html
+
+    Parameters: ~
+        results (list[|torch.utils.benchmark.Measurement|]) -- List of
+        Measurement to display.
+
+    colorize(rowwise=False)
+    *torch.utils.benchmark.Compare.colorize*
+
+        Colorize formatted table.
+
+        Colorize columnwise by default.
+
+                                *torch.utils.benchmark.Compare.extend_results*
+
+extend_results(results)
+
+    Append results to already stored ones.
+
+    All added results must be instances of `Measurement`.
+
+                            *torch.utils.benchmark.Compare.highlight_warnings*
+
+highlight_warnings()
+
+    Enables warning highlighting when building formatted table.
+
+                                         *torch.utils.benchmark.Compare.print*
+
+print()
+
+    Print formatted table
+
+                      *torch.utils.benchmark.Compare.trim_significant_figures*
+
+trim_significant_figures()
+
+    Enables trimming of significant figures when building the formatted
+    table.
+
+              *torch.utils.benchmark.examples.op_benchmark.assert_dicts_equal*
+torch.utils.benchmark.examples.op_benchmark.assert_dicts_equal(dict_0,
+    dict_1)
+
+    Builtin dict comparison will not compare numpy arrays.
+
+    e.g.:
+
+    >python
+        x = {"a": np.ones((2, 1))}
+        x == x  # Raises ValueError
+<
+
+                                     *torch.utils.benchmark.utils.fuzzer.prod*
+
+torch.utils.benchmark.utils.fuzzer.prod(values, base=1)
+
+    np.prod can overflow, so for sizes the product should be done in Python.
+
+    Even though np.prod type promotes to int64, it can still overflow in
+    which case the negative value will pass the size check and OOM when
+    attempting to actually allocate the Tensor.
+
+                              *torch.utils.benchmark.utils.common.select_unit*
+
+torch.utils.benchmark.utils.common.select_unit(t)
+
+    Determine how to scale times for O(1) magnitude.
+
+    This utility is used to format numbers for human consumption.
+
+    Return type: ~
+        tuple[str, float]
+
+                              *torch.utils.benchmark.utils.common.trim_sigfig*
+
+torch.utils.benchmark.utils.common.trim_sigfig(x, n)
+
+    Trim x to n significant figures. (e.g. 3.14159, 2 -> 3.10000)
+
+    Return type: ~
+        float
+
+                               *torch.utils.benchmark.utils.compile.bench_all*
+
+torch.utils.benchmark.utils.compile.bench_all(model, sample_input,
+    num_iters=5, optimizer=None, loss_fn=None)
+
+    This is a simple utility that can be used to benchmark torch.compile In
+    particular it ensures that your GPU is setup to use tensor cores if it
+    supports its It also tries out all the main backends and prints a table
+    of results so you can easily compare them all Many of the backends have
+    their own optional dependencies so please pip install them separately
+
+    You will get one table for inference and another for training If you'd
+    like to leverage this utility for training make sure to pass in a
+    torch.optim.Optimizer
+
+    The important warnings are Your GPU supports tensor cores we will enable
+    it automatically by setting torch.set_float32_matmul_precision(‘high’)
+
+    If a compilation fails for any reason including the dependency not being
+    included then we will print Failed to compile {backend} with mode {mode}
+
+                       *torch.utils.benchmark.utils.compile.benchmark_compile*
+
+torch.utils.benchmark.utils.compile.benchmark_compile(model, sample_input,
+    num_iters=5, backend=None, mode='default', optimizer=None, loss_fn=None)
+
+    Use this utility to benchmark torch.compile
+
+----------------------------------------------------------------------------
+                       *utils-benchmark-module-torch.utils.benchmark.examples*
+torch.utils.benchmark.examples
+
+*utils-benchmark-torch-utils-benchmark-examples*
+
+----------------------------------------------------------------------------
+*utils-benchmark-module-torch.utils.benchmark.examples.spectral_ops_fuzz_test*
+torch.utils.benchmark.examples.spectral_ops_fuzz_test
+
+*utils-benchmark-torch-utils-benchmark-examples-spectral-ops-fuzz-test*
+
+Microbenchmarks for the torch.fft module
+
+run_benchmark
+
+----------------------------------------------------------------------------
+torch.utils.checkpoint                     *torch.utils.checkpoint.checkpoint*
+
+  Note: ~
+
+  Checkpointing is implemented by rerunning a forward-pass segment for each
+  checkpointed segment during backward propagation. This can cause
+  persistent states like the RNG state to be more advanced than they would
+  without checkpointing. By default, checkpointing includes logic to juggle
+  the RNG state such that checkpointed passes making use of RNG (through
+  dropout for example) have deterministic output as compared to
+  non-checkpointed passes. The logic to stash and restore RNG states can
+  incur a moderate performance hit depending on the runtime of checkpointed
+  operations. If deterministic output compared to non-checkpointed passes is
+  not required, supply `preserve_rng_state=False` to `checkpoint` or
+  `checkpoint_sequential` to omit stashing and restoring the RNG state
+  during each checkpoint.
+
+  The stashing logic saves and restores the RNG state for CPU and another
+  device type (infer the device type from Tensor arguments excluding CPU
+  tensors by `_infer_device_type`) to the `run_fn`. If there are multiple
+  devices, device state will only be saved for devices of a single device
+  type, and the remaining devices will be ignored. Consequently, if any
+  checkpointed functions involve randomness, this may result in incorrect
+  gradients. (Note that if CUDA devices are among the devices detected, it
+  will be prioritized; otherwise, the first device encountered will be
+  selected.) If there are no CPU-tensors, the default device type state
+  (default value is `cuda`, and it could be set to other device by
+  `DefaultDeviceType`) will be saved and restored. However, the logic has no
+  way to anticipate if the user will move Tensors to a new device within the
+  `run_fn` itself. Therefore, if you move Tensors to a new device (“new”
+  meaning not belonging to the set of [current device + devices of Tensor
+  arguments]) within `run_fn`, deterministic output compared to
+  non-checkpointed passes is never guaranteed.
+
+`checkpoint` may also be called without a function to produce a decorator.
+This keeps checkpoint configuration separate from the keyword arguments
+passed to the checkpointed function:
+
+>python
+    checkpointed_fn = checkpoint(use_reentrant=False, preserve_rng_state=False)(fn)
+    out = checkpointed_fn(*args, **kwargs)
+<
+
+torch.utils.checkpoint.checkpoint(function: Callable[[...], _T], *args: Any,
+    use_reentrant: bool | None = None, preserve_rng_state: bool = True,
+    context_fn: Callable[[], Tuple[ContextManager, ContextManager]] =
+    noop_context_fn, determinism_check: str = _DEFAULT_DETERMINISM_MODE, debug:
+    bool = False, early_stop: bool = True, respect_saved_tensors_hooks: bool |
+    None = None, **kwargs: Any) → _T
+    torch.utils.checkpoint.checkpoint(function: None = None, *, use_reentrant:
+    bool | None = None, preserve_rng_state: bool = True, context_fn:
+    Callable[[], Tuple[ContextManager, ContextManager]] = noop_context_fn,
+    determinism_check: str = _DEFAULT_DETERMINISM_MODE, debug: bool = False,
+    early_stop: bool = True, respect_saved_tensors_hooks: bool | None = None) →
+    Callable[[Callable[[_P], _T]], Callable[[_P], _T]]
+
+    Checkpoint a model or part of the model.
+
+    Activation checkpointing is a technique that trades compute for memory.
+    By default, tensors computed during the forward pass are kept alive
+    until they are used in gradient computations in the backward pass. To
+    reduce this memory usage, tensors produced in the passed `function` are
+    not kept alive until the backward pass. Instead, any passed tensors in
+    `args` are kept alive, and the unsaved tensors are recomputed by
+    re-invoking `function` in the backward pass as needed for gradient
+    computation. Activation checkpointing can be applied to any part of a
+    model -- this is sometimes described as “checkpointing” that part of the
+    model.
+
+    There are currently two checkpointing implementations available,
+    determined by the `use_reentrant` parameter. It is recommended that you
+    use `use_reentrant=False`. Please refer the note below for a discussion
+    of their differences.
+
+      Warning: ~
+
+      If the `function` invocation during the backward pass differs from the
+      forward pass, e.g., due to a global variable, the checkpointed version
+      may not be equivalent, potentially causing an error being raised or
+      leading to silently incorrect gradients.
+
+      Warning: ~
+
+      The `use_reentrant` parameter should be passed explicitly. In a future
+      release, we will raise an exception if `use_reentrant` is not passed.
+      If you are using the `use_reentrant=True` variant, please refer to the
+      note below for important considerations and potential limitations.
+
+      Note: ~
+
+      The reentrant variant of checkpoint (`use_reentrant=True`) and the
+      non-reentrant variant of checkpoint (`use_reentrant=False`) differ in
+      the following ways:
+
+      - Non-reentrant checkpoint stops recomputation as soon as all needed
+        intermediate activations have been recomputed. This feature is
+        enabled by default, but can be disabled with
+        |torch.utils.checkpoint.set_checkpoint_early_stop|. Reentrant
+        checkpoint always recomputes `function` in its entirety during the
+        backward pass.
+      - The reentrant variant does not record the autograd graph during the
+        forward pass, as it runs with the forward pass under
+        |torch.no_grad|. The non-reentrant version does record the autograd
+        graph, allowing one to perform backward on the graph within
+        checkpointed regions.
+      - The reentrant checkpoint only supports the |torch.autograd.backward|
+        API for the backward pass without its inputs argument, while the
+        non-reentrant version supports all ways of performing the backward
+        pass.
+      - At least one input and output must have `requires_grad=True` for the
+        reentrant variant. If this condition is unmet, the checkpointed part
+        of the model will not have gradients. The non-reentrant version does
+        not have this requirement.
+      - The reentrant version does not consider tensors in nested structures
+        (e.g., custom objects, lists, dicts, etc) as participating in
+        autograd, while the non-reentrant version does.
+      - The reentrant checkpoint does not support checkpointed regions with
+        detached tensors from the computational graph, whereas the
+        non-reentrant version does. For the reentrant variant, if the
+        checkpointed segment contains tensors detached using `detach()` or
+        with |torch.no_grad|, the backward pass will raise an error. This is
+        because `checkpoint` makes all the outputs require gradients and
+        this causes issues when a tensor is defined to have no gradient in
+        the model. To avoid this, detach the tensors outside of the
+        `checkpoint` function.
+
+    Parameters: ~
+        - function -- describes what to run in the forward pass of the model
+          or part of the model. It should also know how to handle the inputs
+          passed as the tuple. For example, in LSTM, if user passes
+          `(activation, hidden)`, `function` should correctly use the first
+          input as `activation` and the second input as `hidden`. If
+          omitted, `checkpoint` returns a decorator that can be used to wrap
+          a function before passing user arguments.
+        - args -- tuple containing inputs to the `function`
+
+    Keyword Arguments: ~
+        - preserve_rng_state (bool, optional) -- Omit stashing and restoring
+          the RNG state during each checkpoint. Note that under
+          torch.compile, this flag doesn't take effect and we always
+          preserve RNG state. Default: `True`
+        - use_reentrant (bool) -- specify whether to use the activation
+          checkpoint variant that requires reentrant autograd. This
+          parameter should be passed explicitly. In a future release, we
+          will raise an exception if `use_reentrant` is not passed. If
+          `use_reentrant=False`, `checkpoint` will use an implementation
+          that does not require reentrant autograd. This allows `checkpoint`
+          to support additional functionality, such as working as expected
+          with `torch.autograd.grad` and support for keyword arguments input
+          into the checkpointed function.
+        - context_fn (Callable, optional) -- A callable returning a tuple of
+          two context managers. The function and its recomputation will be
+          run under the first and second context managers respectively. This
+          argument is only supported if `use_reentrant=False`.
+        - determinism_check (str, optional) -- A string specifying the
+          determinism check to perform. By default it is set to `"default"`
+          which compares the shapes, dtypes, and devices of the recomputed
+          tensors against those the saved tensors. To turn off this check,
+          specify `"none"`. Currently these are the only two supported
+          values. Please open an issue if you would like to see more
+          determinism checks. This argument is only supported if
+          `use_reentrant=False`, if `use_reentrant=True`, the determinism
+          check is always disabled.
+        - debug (bool, optional) -- If `True`, error messages will also
+          include a trace of the operators ran during the original forward
+          computation as well as the recomputation. This argument is only
+          supported if `use_reentrant=False`.
+        - early_stop (bool, optional) -- If `True`, non-reentrant checkpoint
+          stops recomputation as soon as it has computed all needed Tensors.
+          This argument is ignored if `use_reentrant=True`. Can be
+          overridden globally using
+          |torch.utils.checkpoint.set_checkpoint_early_stop| context
+          manager. Default: `True`.
+        - respect_saved_tensors_hooks (bool, optional) -- Whether tensors
+          that selective activation checkpointing (SAC) saves are routed
+          through the surrounding user
+          |torch.autograd.graph.saved_tensors_hooks| (e.g.
+          |torch.autograd.graph.save_on_cpu|). Such tensors are held outside
+          the autograd graph, so historically these hooks did not see them;
+          a future release will make checkpoint honor the hooks by default.
+          Until then the default (`None`) raises an error when SAC saves a
+          tensor while a user hook is in scope, so the behavior must be
+          chosen explicitly: pass `True` to route these tensors through the
+          hooks or `False` to keep the legacy behavior. Has no effect
+          without SAC (plain checkpoint recomputes rather than saves) or
+          when `use_reentrant=True`. This argument is only supported if
+          `use_reentrant=False`.
+
+    Returns: ~
+        Output of running `function` on `*args`, or a decorator when
+        `function` is omitted.
+
+    Example: ~
+
+    >python
+        >>> # Direct call: checkpoint the function immediately.
+        >>> out = torch.utils.checkpoint.checkpoint(
+        ...     fn, *args, use_reentrant=False, **kwargs
+        ... )
+        >>> # Decorator/curried form: configure once, then call.
+        >>> checkpointed_fn = torch.utils.checkpoint.checkpoint(
+        ...     use_reentrant=False,
+        ...     preserve_rng_state=False,
+        ... )(fn)
+        >>> out = checkpointed_fn(*args, **kwargs)
+        >>> # The same decorator can be applied directly to a function or method.
+        >>> @torch.utils.checkpoint.checkpoint(use_reentrant=False)
+        ... def fn(*args, **kwargs):
+        ...     ...
+        >>> out = fn(*args, **kwargs)
+<
+
+                                *torch.utils.checkpoint.checkpoint_sequential*
+torch.utils.checkpoint.checkpoint_sequential(functions, segments, input,
+    use_reentrant=None, **kwargs)
+
+    Checkpoint a sequential model to save memory.
+
+    Sequential models execute a list of modules/functions in order
+    (sequentially). Therefore, we can divide such a model in various
+    segments and checkpoint each segment. All segments except the last will
+    not store the intermediate activations. The inputs of each checkpointed
+    segment will be saved for re-running the segment in the backward pass.
+
+      Warning: ~
+
+      The `use_reentrant` parameter should be passed explicitly. In a future
+      release, we will raise an exception if `use_reentrant` is not passed.
+      If you are using the `use_reentrant=True` variant, please see
+      |torch.utils.checkpoint.checkpoint| for the important considerations
+      and limitations of this variant. It is recommended that you use
+      `use_reentrant=False`.
+
+    Parameters: ~
+        - functions -- A |torch.nn.Sequential| or the list of modules or
+          functions (comprising the model) to run sequentially.
+        - segments -- Number of chunks to create in the model
+        - input -- A Tensor that is input to `functions`
+        - preserve_rng_state (bool, optional) -- Omit stashing and restoring
+          the RNG state during each checkpoint. Default: `True`
+        - use_reentrant (bool) -- specify whether to use the activation
+          checkpoint variant that requires reentrant autograd. This
+          parameter should be passed explicitly. In version 2.5 we will
+          raise an exception if `use_reentrant` is not passed. If
+          `use_reentrant=False`, `checkpoint` will use an implementation
+          that does not require reentrant autograd. This allows `checkpoint`
+          to support additional functionality, such as working as expected
+          with `torch.autograd.grad` and support for keyword arguments input
+          into the checkpointed function.
+
+    Returns: ~
+        Output of running `functions` sequentially on `*inputs`
+
+    Example: ~
+
+    >python
+        >>> model = nn.Sequential(...)
+        >>> input_var = checkpoint_sequential(model, chunks, input_var)
+<
+
+                         *torch.utils.checkpoint.set_checkpoint_debug_enabled*
+
+torch.utils.checkpoint.set_checkpoint_debug_enabled(enabled)
+
+    Context manager that sets whether checkpoint should print additional
+    debug information when running. See the `debug` flag for
+    |torch.utils.checkpoint.checkpoint| for more information. Note that when
+    set, this context manager overrides the value of `debug` passed to
+    checkpoint. To defer to the local setting, pass `None` to this context.
+
+    Parameters: ~
+        enabled (bool) -- Whether checkpoint should print debug information.
+        Default is `'None'`.
+
+                                     *torch.utils.checkpoint.CheckpointPolicy*
+
+class torch.utils.checkpoint.CheckpointPolicy(value, names=None, *,
+    module=None, qualname=None, type=None, start=1, boundary=None)
+
+    Enum for specifying the policy for checkpointing during backpropagation.
+
+    The following policies are supported:
+
+    - `{MUST,PREFER}_SAVE`: The operation's output will be saved during the
+      forward pass and will not be recomputed during the backward pass
+    - `{MUST,PREFER}_RECOMPUTE`: The operation's output will not be saved
+      during the forward pass and will be recomputed during the backward
+      pass
+    - `{MUST,PREFER}_CPU_OFFLOAD`: The operation's output will be saved
+      during the forward pass, offloaded to CPU, and reloaded to GPU during
+      the backward pass
+
+    Use `MUST_*` over `PREFER_*` to indicate that the policy should not be
+    overridden by other subsystems like torch.compile.
+
+      Note: ~
+
+      A policy function that always returns `PREFER_RECOMPUTE` is equivalent
+      to vanilla checkpointing.
+
+      A policy function that returns `PREFER_SAVE` every op is NOT
+      equivalent to not using checkpointing. Using such a policy would save
+      additional tensors not limited to ones that are actually needed for
+      gradient computation.
+
+      For example, eager selective checkpointing overrides
+      `PREFER_RECOMPUTE` to save the outputs of non-aliasing operators with
+      an ordered effect. An operator may be explicitly registered with an
+      ordered effect through `torch.library` or inferred to have one from
+      non-whitelisted TorchBind arguments. This override does not apply to
+      `MUST_RECOMPUTE` or operators in the `c10d` namespace.
+
+                           *torch.utils.checkpoint.SelectiveCheckpointContext*
+class torch.utils.checkpoint.SelectiveCheckpointContext(*, is_recompute,
+    op_output=None)
+
+    Context passed to policy function during selective checkpointing.
+
+    This class is used to pass relevant metadata to the policy function
+    during selective checkpointing.
+
+    The policy function is only called during the forward pass. During
+    recomputation, cached values are retrieved by index, so `is_recompute`
+    is deprecated and always `False`.
+
+    Example: ~
+
+    >python
+        >>>
+        >>> def policy_fn(ctx, op, *args, **kwargs):
+        >>>    print(ctx.op_output)
+        >>>
+        >>> context_fn = functools.partial(create_selective_checkpoint_contexts, policy_fn)
+        >>>
+        >>> out = torch.utils.checkpoint.checkpoint(
+        >>>     fn, x, y,
+        >>>     use_reentrant=False,
+        >>>     context_fn=context_fn,
+        >>> )
+<
+
+                 *torch.utils.checkpoint.create_selective_checkpoint_contexts*
+
+torch.utils.checkpoint.create_selective_checkpoint_contexts(policy_fn_or_list,
+    allow_cache_entry_mutation=False)
+
+    Helper to avoid recomputing certain ops during activation checkpointing.
+
+    Use this with torch.utils.checkpoint.checkpoint to control which
+    operations are recomputed during the backward pass.
+
+      Note: ~
+
+      This API expresses selective activation checkpointing policies at the
+      level of individual ATen operators. If you would rather define
+      save/recompute decisions over regions of source code, we recommend
+      trying the separate torch_remat https://github.com/meta-pytorch/remat
+      package. Its region-based API lets you:
+
+      - assign different policies to different uses of the same operator;
+      - apply policies to arbitrary multi-operation code, including custom
+        |torch.autograd.Function| implementations, without wrapping the
+        region in a custom operator;
+      - in eager mode, retain only tensors needed for backward or subsequent
+        recomputation instead of caching every output of a selected
+        operator; and
+      - avoid the eager-mode `TorchDispatchMode` overhead of per-operator
+        policies.
+
+      `torch_remat` also provides eager-mode tracing and memory diagnostics
+      for named regions, while its core save/recompute policy works with
+      |torch.compile|.
+
+    Parameters: ~
+        - policy_fn_or_list (Callable or List) --
+
+          - If a policy function is provided, it should accept a
+            |torch.utils.checkpoint.SelectiveCheckpointContext|, the
+            `OpOverload`, args and kwargs to the op, and return a
+            |torch.utils.checkpoint.CheckpointPolicy| enum value indicating
+            whether the execution of the op should be recomputed or not.
+          - If a list of operations is provided, it is equivalent to a
+            policy returning CheckpointPolicy.MUST_SAVE for the specified
+            operations and CheckpointPolicy.PREFER_RECOMPUTE for all other
+            operations.
+
+        - allow_cache_entry_mutation (bool, optional) -- By default, an
+          error is raised if any tensors cached by selective activation
+          checkpoint are mutated in order to ensure correctness. If set to
+          True, this check is disabled.
+
+    Returns: ~
+        A tuple of two context managers.
+
+    Example: ~
+
+    >python
+        >>> import functools
+        >>>
+        >>> x = torch.rand(10, 10, requires_grad=True)
+        >>> y = torch.rand(10, 10, requires_grad=True)
+        >>>
+        >>> ops_to_save = [
+        >>>    torch.ops.aten.mm.default,
+        >>> ]
+        >>>
+        >>> def policy_fn(ctx, op, *args, **kwargs):
+        >>>    if op in ops_to_save:
+        >>>        return CheckpointPolicy.MUST_SAVE
+        >>>    else:
+        >>>        return CheckpointPolicy.PREFER_RECOMPUTE
+        >>>
+        >>> context_fn = functools.partial(create_selective_checkpoint_contexts, policy_fn)
+        >>>
+        >>> # or equivalently
+        >>> context_fn = functools.partial(create_selective_checkpoint_contexts, ops_to_save)
+        >>>
+        >>> def fn(x, y):
+        >>>     return torch.sigmoid(torch.matmul(torch.matmul(x, y), y)) * y
+        >>>
+        >>> out = torch.utils.checkpoint.checkpoint(
+        >>>     fn, x, y,
+        >>>     use_reentrant=False,
+        >>>     context_fn=context_fn,
+        >>> )
+<
+
+class torch.utils.checkpoint.GraphExecGroup
+*torch.utils.checkpoint.GraphExecGroup*
+
+    Any checkpointed regions encountered by backward under the same instance
+    of this context manager will trigger recompute at most once, even if
+    there are multiple calls to backward.
+
+    Backward calls under the same instance of this context manager must
+    execute over non-overlapping regions of the backward graph even if
+    retain_graph=True. In particular, any two backward call cannot use the
+    same saved activation for gradient computation.
+
+      Note: ~
+
+      This context manager only affects checkpoint with use_reentrant=False,
+      and is a no-op otherwise.
+
+                            *torch.utils.checkpoint.set_checkpoint_early_stop*
+
+torch.utils.checkpoint.set_checkpoint_early_stop(enable)
+
+    Controls whether checkpoint should stop recomputation early.
+
+    By default, non-reentrant checkpoint stops recomputation as soon as it
+    has computed all needed Tensors. This context manager can be used to
+    disable that feature if it is problematic for your specific application.
+
+    This context manager only needs to be active when forward is run. It
+    does not need to be active during backward.
+
+    Example: ~
+
+    >python
+        >>> message = "saved tensors default hooks are disabled"
+        >>> with set_checkpoint_early_stop(False):
+        ...     # Any checkpoint under this context manager will respect this
+        ...     # context manager, even if its backward is performed outside.
+        ...     out = checkpoint(fn, inputs)
+        ...
+        >>> out.backward()
+<
+
+                                    *torch.utils.checkpoint.set_device_states*
+torch.utils.checkpoint.set_device_states(devices, states, *,
+    device_type=None)
+
+    Sets random number generator states for the specified devices.
+
+    Parameters: ~
+        - devices -- Device ids to set states for.
+        - states -- States to set.
+        - device_type -- `device_type` of the devices to set states for.
+          Default is the device returned by a call to
+          `DefaultDeviceType.get_device_type()`, which is `cuda` if not
+          changed by calling `DefaultDeviceType::set_device_type()`.
+
+----------------------------------------------------------------------------
+torch.utils.cpp_extension             *torch.utils.cpp_extension.CppExtension*
+
+torch.utils.cpp_extension.CppExtension(name, sources, *args, **kwargs)
+
+    Create a `setuptools.Extension` for C++.
+
+    Convenience method that creates a `setuptools.Extension` with the bare
+    minimum (but often sufficient) arguments to build a C++ extension.
+
+    All arguments are forwarded to the `setuptools.Extension` constructor.
+    Full list arguments can be found at
+    https://setuptools.pypa.io/en/latest/userguide/ext_modules.html#extension-api-reference
+
+      Warning: ~
+
+      The PyTorch python API (as provided in libtorch_python) cannot be
+      built with the flag `py_limited_api=True`. When this flag is passed,
+      it is the user's responsibility in their library to not use APIs from
+      libtorch_python (in particular pytorch/python bindings) and to only
+      use APIs from libtorch (aten objects, operators and the dispatcher).
+      For example, to give access to custom ops from python, the library
+      should register the ops through the dispatcher.
+
+      Contrary to CPython setuptools, who does not define -DPy_LIMITED_API
+      as a compile flag when py_limited_api is specified as an option for
+      the “bdist_wheel” command in `setup`, PyTorch does! We will specify
+      -DPy_LIMITED_API=min_supported_cpython to best enforce consistency,
+      safety, and sanity in order to encourage best practices. To target a
+      different version, set min_supported_cpython to the hexcode of the
+      CPython version of choice.
+
+    Example: ~
+
+    >python
+        >>> from setuptools import setup
+        >>> from torch.utils.cpp_extension import BuildExtension, CppExtension
+        >>> setup(
+        ...     name='extension',
+        ...     ext_modules=[
+        ...         CppExtension(
+        ...             name='extension',
+        ...             sources=['extension.cpp'],
+        ...             extra_compile_args=['-g'],
+        ...             extra_link_args=['-Wl,--no-as-needed', '-lm'])
+        ...     ],
+        ...     cmdclass={
+        ...         'build_ext': BuildExtension
+        ...     })
+<
+
+                                     *torch.utils.cpp_extension.CUDAExtension*
+
+torch.utils.cpp_extension.CUDAExtension(name, sources, *args, **kwargs)
+
+    Create a `setuptools.Extension` for CUDA/C++.
+
+    Convenience method that creates a `setuptools.Extension` with the bare
+    minimum (but often sufficient) arguments to build a CUDA/C++ extension.
+    This includes the CUDA include path, library path and runtime library.
+
+    All arguments are forwarded to the `setuptools.Extension` constructor.
+    Full list arguments can be found at
+    https://setuptools.pypa.io/en/latest/userguide/ext_modules.html#extension-api-reference
+
+      Warning: ~
+
+      The PyTorch python API (as provided in libtorch_python) cannot be
+      built with the flag `py_limited_api=True`. When this flag is passed,
+      it is the user's responsibility in their library to not use APIs from
+      libtorch_python (in particular pytorch/python bindings) and to only
+      use APIs from libtorch (aten objects, operators and the dispatcher).
+      For example, to give access to custom ops from python, the library
+      should register the ops through the dispatcher.
+
+      Contrary to CPython setuptools, who does not define -DPy_LIMITED_API
+      as a compile flag when py_limited_api is specified as an option for
+      the “bdist_wheel” command in `setup`, PyTorch does! We will specify
+      -DPy_LIMITED_API=min_supported_cpython to best enforce consistency,
+      safety, and sanity in order to encourage best practices. To target a
+      different version, set min_supported_cpython to the hexcode of the
+      CPython version of choice.
+
+    Example: ~
+
+    >python
+        >>> from setuptools import setup
+        >>> from torch.utils.cpp_extension import BuildExtension, CUDAExtension
+        >>> setup(
+        ...     name='cuda_extension',
+        ...     ext_modules=[
+        ...         CUDAExtension(
+        ...                 name='cuda_extension',
+        ...                 sources=['extension.cpp', 'extension_kernel.cu'],
+        ...                 extra_compile_args={'cxx': ['-g'],
+        ...                                     'nvcc': ['-O2']},
+        ...                 extra_link_args=['-Wl,--no-as-needed', '-lcuda'])
+        ...     ],
+        ...     cmdclass={
+        ...         'build_ext': BuildExtension
+        ...     })
+<
+
+    Compute capabilities:
+
+    By default the extension will be compiled to run on all archs of the
+    cards visible during the building process of the extension, plus PTX. If
+    down the road a new card is installed the extension may need to be
+    recompiled. If a visible card has a compute capability (CC) that's newer
+    than the newest version for which your nvcc can build fully-compiled
+    binaries, PyTorch will make nvcc fall back to building kernels with the
+    newest version of PTX your nvcc does support (see below for details on
+    PTX).
+
+    You can override the default behavior using TORCH_CUDA_ARCH_LIST to
+    explicitly specify which CCs you want the extension to support:
+
+    `TORCH_CUDA_ARCH_LIST="6.1 8.6" python build_my_extension.py`
+    `TORCH_CUDA_ARCH_LIST="5.2 6.0 6.1 7.0 7.5 8.0 8.6+PTX" python build_my_extension.py`
+
+    The +PTX option causes extension kernel binaries to include PTX
+    instructions for the specified CC. PTX is an intermediate representation
+    that allows kernels to runtime-compile for any CC >= the specified CC
+    (for example, 8.6+PTX generates PTX that can runtime-compile for any GPU
+    with CC >= 8.6). This improves your binary's forward compatibility.
+    However, relying on older PTX to provide forward compat by
+    runtime-compiling for newer CCs can modestly reduce performance on those
+    newer CCs. If you know exact CC(s) of the GPUs you want to target,
+    you're always better off specifying them individually. For example, if
+    you want your extension to run on 8.0 and 8.6, “8.0+PTX” would work
+    functionally because it includes PTX that can runtime-compile for 8.6,
+    but “8.0 8.6” would be better.
+
+    Note that while it's possible to include all supported archs, the more
+    archs get included the slower the building process will be, as it will
+    build a separate kernel image for each arch.
+
+    Note that CUDA-11.5 nvcc will hit internal compiler error while parsing
+    torch/extension.h on Windows. To workaround the issue, move python
+    binding logic to pure C++ file.
+
+    Example use: ~
+
+    #include <ATen/ATen.h> at::Tensor SigmoidAlphaBlendForwardCuda(....)
+
+    Instead of: ~
+
+    #include <torch/extension.h> torch::Tensor
+    SigmoidAlphaBlendForwardCuda(...)
+
+Currently open issue for nvcc bug: pytorch/pytorch#69460
+https://github.com/pytorch/pytorch/issues/69460 Complete workaround code
+example: facebookresearch/pytorch3d
+https://github.com/facebookresearch/pytorch3d/commit/cb170ac024a949f1f9614ffe6af1c38d972f7d48
+
+Relocatable device code linking:
+
+If you want to reference device symbols across compilation units (across
+object files), the object files need to be built with relocatable device
+code (-rdc=true or -dc). An exception to this rule is “dynamic parallelism”
+(nested kernel launches) which is not used a lot anymore. Relocatable device
+code is less optimized so it needs to be used only on object files that need
+it. Using -dlto (Device Link Time Optimization) at the device code
+compilation step and dlink step helps reduce the potential perf degradation
+of -rdc. Note that it needs to be used at both steps to be useful.
+
+If you have rdc objects you need to have an extra -dlink (device linking)
+step before the CPU symbol linking step. There is also a case where -dlink
+is used without -rdc: when an extension is linked against a static lib
+containing rdc-compiled objects like the [NVSHMEM
+library](https://developer.nvidia.com/nvshmem).
+
+Note: Ninja is required to build a CUDA Extension with RDC linking.
+
+On ROCm there is no separate device-link step. With `dlink=True` (or
+`dlink_libraries`) every HIP source is compiled with `-fgpu-rdc` and the
+extension is linked with `hipcc -fgpu-rdc --hip-link` plus the compile's
+arch (`--offload-arch`, ...), `--[no-]offload-new-driver`, `-O`, `-g`,
+`-Xarch_device` and `--offload-compress` flags, since device code is
+generated at that link; `dlink_libraries` are linked as ordinary libraries.
+nvcc's relocatable-code and device-link flags (`-rdc`, `-dc`, `-dlink`,
+`-dlto`, ...) and `nvcc_dlink` arguments are dropped, and Ninja is not
+required. The extension must be built with
+|torch.utils.cpp_extension.BuildExtension|, which does that link. Not
+supported on Windows.
+
+Example: ~
+
+>python
+    >>> CUDAExtension(
+    ...        name='cuda_extension',
+    ...        sources=['extension.cpp', 'extension_kernel.cu'],
+    ...        dlink=True,
+    ...        dlink_libraries=["dlink_lib"],
+    ...        extra_compile_args={'cxx': ['-g'],
+    ...                            'nvcc': ['-O2', '-rdc=true']})
+<
+
+                                     *torch.utils.cpp_extension.SyclExtension*
+
+torch.utils.cpp_extension.SyclExtension(name, sources, *args, **kwargs)
+
+    Creates a `setuptools.Extension` for SYCL/C++.
+
+    Convenience method that creates a `setuptools.Extension` with the bare
+    minimum (but often sufficient) arguments to build a SYCL/C++ extension.
+
+    All arguments are forwarded to the `setuptools.Extension` constructor.
+
+      Warning: ~
+
+      The PyTorch python API (as provided in libtorch_python) cannot be
+      built with the flag `py_limited_api=True`. When this flag is passed,
+      it is the user's responsibility in their library to not use APIs from
+      libtorch_python (in particular pytorch/python bindings) and to only
+      use APIs from libtorch (aten objects, operators and the dispatcher).
+      For example, to give access to custom ops from python, the library
+      should register the ops through the dispatcher.
+
+      Contrary to CPython setuptools, who does not define -DPy_LIMITED_API
+      as a compile flag when py_limited_api is specified as an option for
+      the “bdist_wheel” command in `setup`, PyTorch does! We will specify
+      -DPy_LIMITED_API=min_supported_cpython to best enforce consistency,
+      safety, and sanity in order to encourage best practices. To target a
+      different version, set min_supported_cpython to the hexcode of the
+      CPython version of choice.
+
+    Example: ~
+
+    >python
+        >>> from torch.utils.cpp_extension import BuildExtension, SyclExtension
+        >>> setup(
+        ...     name='xpu_extension',
+        ...     ext_modules=[
+        ...     SyclExtension(
+        ...                 name='xpu_extension',
+        ...                 sources=['extension.cpp', 'extension_kernel.cpp'],
+        ...                 extra_compile_args={'cxx': ['-g', '-std=c++20', '-fPIC']})
+        ...     ],
+        ...     cmdclass={
+        ...         'build_ext': BuildExtension
+        ...     })
+<
+
+    By default the extension will be compiled to run on all archs of the
+    cards visible during the building process of the extension. If down the
+    road a new card is installed the extension may need to be recompiled.
+    You can override the default behavior using TORCH_XPU_ARCH_LIST to
+    explicitly specify which device architectures you want the extension to
+    support:
+
+    `TORCH_XPU_ARCH_LIST="pvc,xe-lpg" python build_my_extension.py`
+
+    Note that while it's possible to include all supported archs, the more
+    archs get included the slower the building process will be, as it will
+    build a separate kernel image for each arch.
+
+    Note: Ninja is required to build SyclExtension.
+
+                                    *torch.utils.cpp_extension.BuildExtension*
+
+torch.utils.cpp_extension.BuildExtension(*args, **kwargs)
+
+    A custom `setuptools` build extension .
+
+    This `setuptools.build_ext` subclass takes care of passing the minimum
+    required compiler flags (e.g. `-std=c++20`) as well as mixed
+    C++/CUDA/SYCL compilation (and support for CUDA/SYCL files in general).
+
+    When using |torch.utils.cpp_extension.BuildExtension|, it is allowed to
+    supply a dictionary for `extra_compile_args` (rather than the usual
+    list) that maps from languages/compilers (the only expected values are
+    `cxx`, `nvcc` or `sycl`) to a list of additional compiler flags to
+    supply to the compiler. This makes it possible to supply different flags
+    to the C++, CUDA and SYCL compiler during mixed compilation.
+
+    `use_ninja` (bool): If `use_ninja` is `True` (default), then we attempt
+    to build using the Ninja backend. Ninja greatly speeds up compilation
+    compared to the standard `setuptools.build_ext`. Fallbacks to the
+    standard distutils backend if Ninja is not available.
+
+      Note: ~
+
+      By default, the Ninja backend uses #CPUS + 2 workers to build the
+      extension. This may use up too many resources on some systems. One can
+      control the number of workers by setting the MAX_JOBS environment
+      variable to a non-negative number.
+
+                                              *torch.utils.cpp_extension.load*
+torch.utils.cpp_extension.load(name, sources, extra_cflags=None,
+    extra_cuda_cflags=None, extra_sycl_cflags=None, extra_ldflags=None,
+    extra_include_paths=None, build_directory=None, verbose=False,
+    with_cuda=None, with_sycl=None, is_python_module=True, is_standalone=False,
+    keep_intermediates=True)
+
+    Load a PyTorch C++ extension just-in-time (JIT).
+
+    To load an extension, a Ninja build file is emitted, which is used to
+    compile the given sources into a dynamic library. This library is
+    subsequently loaded into the current Python process as a module and
+    returned from this function, ready for use.
+
+    By default, the directory to which the build file is emitted and the
+    resulting library compiled to is `<tmp>/torch_extensions/<name>`, where
+    `<tmp>` is the temporary folder on the current platform and `<name>` the
+    name of the extension. This location can be overridden in two ways.
+    First, if the `TORCH_EXTENSIONS_DIR` environment variable is set, it
+    replaces `<tmp>/torch_extensions` and all extensions will be compiled
+    into subfolders of this directory. Second, if the `build_directory`
+    argument to this function is supplied, it overrides the entire path,
+    i.e. the library will be compiled into that folder directly.
+
+    To compile the sources, the default system compiler (`c++`) is used,
+    which can be overridden by setting the `CXX` environment variable. To
+    pass additional arguments to the compilation process, `extra_cflags` or
+    `extra_ldflags` can be provided. For example, to compile your extension
+    with optimizations, pass `extra_cflags=['-O3']`. You can also use
+    `extra_cflags` to pass further include directories.
+
+    CUDA support with mixed compilation is provided. Simply pass CUDA source
+    files (`.cu` or `.cuh`) along with other sources. Such files will be
+    detected and compiled with nvcc rather than the C++ compiler. This
+    includes passing the CUDA lib64 directory as a library directory, and
+    linking `cudart`. You can pass additional flags to nvcc via
+    `extra_cuda_cflags`, just like with `extra_cflags` for C++. Various
+    heuristics for finding the CUDA install directory are used, which
+    usually work fine. If not, setting the `CUDA_HOME` environment variable
+    is the safest option.
+
+    SYCL support with mixed compilation is provided. Simply pass SYCL source
+    files (`.sycl`) along with other sources. Such files will be detected
+    and compiled with SYCL compiler (such as Intel DPC++ Compiler) rather
+    than the C++ compiler. You can pass additional flags to SYCL compiler
+    via `extra_sycl_cflags`, just like with `extra_cflags` for C++. SYCL
+    compiler is expected to be found via system PATH environment variable.
+
+    Parameters: ~
+        - name -- The name of the extension to build. This MUST be the same
+          as the name of the pybind11 module!
+        - sources (str | list[str]) -- A list of relative or absolute paths
+          to C++ source files.
+        - extra_cflags -- optional list of compiler flags to forward to the
+          build.
+        - extra_cuda_cflags -- optional list of compiler flags to forward to
+          nvcc when building CUDA sources.
+        - extra_sycl_cflags -- optional list of compiler flags to forward to
+          SYCL compiler when building SYCL sources.
+        - extra_ldflags -- optional list of linker flags to forward to the
+          build.
+        - extra_include_paths -- optional list of include directories to
+          forward to the build.
+        - build_directory -- optional path to use as build workspace.
+        - verbose -- If `True`, turns on verbose logging of load steps.
+        - with_cuda (bool | None) -- Determines whether CUDA headers and
+          libraries are added to the build. If set to `None` (default), this
+          value is automatically determined based on the existence of `.cu`
+          or `.cuh` in `sources`. Set it to True` to force CUDA headers and
+          libraries to be included.
+        - with_sycl (bool | None) -- Determines whether SYCL headers and
+          libraries are added to the build. If set to `None` (default), this
+          value is automatically determined based on the existence of
+          `.sycl` in `sources`. Set it to True` to force SYCL headers and
+          libraries to be included.
+        - is_python_module -- If `True` (default), imports the produced
+          shared library as a Python module. If `False`, behavior depends on
+          `is_standalone`.
+        - is_standalone -- If `False` (default) loads the constructed
+          extension into the process as a plain dynamic library. If `True`,
+          build a standalone executable.
+
+    Returns: ~
+        Returns the loaded PyTorch extension as a Python module.
+
+        If `is_standalone` is `True`.
+            Return the path to the executable. (On Windows, TORCH_LIB_PATH
+            is added to the PATH environment variable as a side effect.)
+
+    Return type: ~
+        If `is_python_module` is `True`
+
+    Example: ~
+
+    >python
+        >>> from torch.utils.cpp_extension import load
+        >>> module = load(
+        ...     name='extension',
+        ...     sources=['extension.cpp', 'extension_kernel.cu'],
+        ...     extra_cflags=['-O2'],
+        ...     verbose=True)
+<
+
+                                       *torch.utils.cpp_extension.load_inline*
+
+torch.utils.cpp_extension.load_inline(name, cpp_sources, cuda_sources=None,
+    sycl_sources=None, functions=None, extra_cflags=None,
+    extra_cuda_cflags=None, extra_sycl_cflags=None, extra_ldflags=None,
+    extra_include_paths=None, build_directory=None, verbose=False,
+    with_cuda=None, with_sycl=None, is_python_module=True,
+    with_pytorch_error_handling=True, keep_intermediates=True, use_pch=False,
+    no_implicit_headers=False, gil_not_used=False)
+
+    Load a PyTorch C++ extension just-in-time (JIT) from string sources.
+
+    This function behaves exactly like |torch.utils.cpp_extension.load|, but
+    takes its sources as strings rather than filenames. These strings are
+    stored to files in the build directory, after which the behavior of
+    |torch.utils.cpp_extension.load_inline| is identical to
+    |torch.utils.cpp_extension.load|.
+
+    See the tests
+    https://github.com/pytorch/pytorch/blob/master/test/test_cpp_extensions_jit.py
+    for good examples of using this function.
+
+    Sources may omit two required parts of a typical non-inline C++
+    extension: the necessary header includes, as well as the (pybind11)
+    binding code. More precisely, strings passed to `cpp_sources` are first
+    concatenated into a single `.cpp` file. This file is then prepended with
+    `#include <torch/extension.h>`
+
+    Furthermore, if the `functions` argument is supplied, bindings will be
+    automatically generated for each function specified. `functions` can
+    either be a list of function names, or a dictionary mapping from
+    function names to docstrings. If a list is given, the name of each
+    function is used as its docstring.
+
+    The sources in `cuda_sources` are concatenated into a separate `.cu`
+    file and prepended with `torch/types.h`, `cuda.h` and `cuda_runtime.h`
+    includes. The `.cpp` and `.cu` files are compiled separately, but
+    ultimately linked into a single library. Note that no bindings are
+    generated for functions in `cuda_sources` per se. To bind to a CUDA
+    kernel, you must create a C++ function that calls it, and either declare
+    or define this C++ function in one of the `cpp_sources` (and include its
+    name in `functions`).
+
+    The sources in `sycl_sources` are concatenated into a separate `.sycl`
+    file and prepended with `torch/types.h`, `sycl/sycl.hpp` includes. The
+    `.cpp` and `.sycl` files are compiled separately, but ultimately linked
+    into a single library. Note that no bindings are generated for functions
+    in `sycl_sources` per se. To bind to a SYCL kernel, you must create a
+    C++ function that calls it, and either declare or define this C++
+    function in one of the `cpp_sources` (and include its name in
+    `functions`).
+
+    See |torch.utils.cpp_extension.load| for a description of arguments
+    omitted below.
+
+    Parameters: ~
+        - cpp_sources -- A string, or list of strings, containing C++ source
+          code.
+        - cuda_sources -- A string, or list of strings, containing CUDA
+          source code.
+        - sycl_sources -- A string, or list of strings, containing SYCL
+          source code.
+        - functions -- A list of function names for which to generate
+          function bindings. If a dictionary is given, it should map
+          function names to docstrings (which are otherwise just the
+          function names).
+        - with_cuda -- Determines whether CUDA headers and libraries are
+          added to the build. If set to `None` (default), this value is
+          automatically determined based on whether `cuda_sources` is
+          provided. Set it to `True` to force CUDA headers and libraries to
+          be included.
+        - with_sycl -- Determines whether SYCL headers and libraries are
+          added to the build. If set to `None` (default), this value is
+          automatically determined based on whether `sycl_sources` is
+          provided. Set it to `True` to force SYCL headers and libraries to
+          be included.
+        - with_pytorch_error_handling -- Determines whether pytorch error
+          and warning macros are handled by pytorch instead of pybind. To do
+          this, each function `foo` is called via an intermediary
+          `_safe_foo` function. This redirection might cause issues in
+          obscure cases of cpp. This flag should be set to `False` when this
+          redirect causes issues.
+        - no_implicit_headers -- If `True`, skips automatically adding
+          headers, most notably `#include <torch/extension.h>` and
+          `#include <torch/types.h>` lines. Use this option to improve cold
+          start times when you already include the necessary headers in your
+          source code. Default: `False`.
+        - gil_not_used -- If `True`, generated bindings declare that they
+          support running with the GIL disabled. The bound functions and any
+          state they access must be thread-safe. Default: `False`.
+
+    Example: ~
+
+    >python
+        >>> from torch.utils.cpp_extension import load_inline
+        >>> source = """
+        at::Tensor sin_add(at::Tensor x, at::Tensor y) {
+          return x.sin() + y.sin();
+        }
+        """
+        >>> module = load_inline(name='inline_extension',
+        ...                      cpp_sources=[source],
+        ...                      functions=['sin_add'])
+<
+
+      Note: ~
+
+      Since load_inline will just-in-time compile the source code, please
+      ensure that you have the right toolchains installed in the runtime.
+      For example, when loading C++, make sure a C++ compiler is available.
+      If you're loading a CUDA extension, you will need to additionally
+      install the corresponding CUDA toolkit (nvcc and any other
+      dependencies your code has). Compiling toolchains are not included
+      when you install torch and must be additionally installed.
+
+      During compiling, by default, the Ninja backend uses #CPUS + 2 workers
+      to build the extension. This may use up too many resources on some
+      systems. One can control the number of workers by setting the MAX_JOBS
+      environment variable to a non-negative number.
+
+                                     *torch.utils.cpp_extension.include_paths*
+torch.utils.cpp_extension.include_paths(device_type='cpu',
+    torch_include_dirs=True)
+
+    Get the include paths required to build a C++ or CUDA or SYCL extension.
+
+    Parameters: ~
+        device_type (str) -- Defaults to `cpu`.
+
+    Returns: ~
+        A list of include path strings.
+
+    Return type: ~
+        list[str]
+
+        *torch.utils.cpp_extension.get_compiler_abi_compatibility_and_version*
+
+torch.utils.cpp_extension.get_compiler_abi_compatibility_and_version(compiler)
+
+    Determine if the given compiler is ABI-compatible with PyTorch alongside
+    its version.
+
+    Parameters: ~
+        compiler (str) -- The compiler executable name to check (e.g.
+        `g++`). Must be executable in a shell process.
+
+    Returns: ~
+        A tuple that contains a boolean that defines if the compiler is
+        (likely) ABI-incompatible with PyTorch, followed by a TorchVersion
+        string that contains the compiler version separated by dots.
+
+    Return type: ~
+        tuple[bool, TorchVersion]
+
+                         *torch.utils.cpp_extension.verify_ninja_availability*
+
+torch.utils.cpp_extension.verify_ninja_availability()
+
+    Raise `RuntimeError` if ninja https://ninja-build.org/ build system is
+    not available on the system, does nothing otherwise.
+
+                                *torch.utils.cpp_extension.is_ninja_available*
+
+torch.utils.cpp_extension.is_ninja_available()
+
+    Return `True` if the ninja https://ninja-build.org/ build system is
+    available on the system, `False` otherwise.
+
+    Return type: ~
+        bool
+
+----------------------------------------------------------------------------
+torch.utils.data                                 *torch.utils.data.DataLoader*
+
+*utils-data-torch-utils-data*
+
+At the heart of PyTorch data loading utility is the
+|torch.utils.data.DataLoader| class. It represents a Python iterable over a
+dataset, with support for
+
+- |utils-data-dataset-types|,
+- |utils-data-data-loading-order-and-sampler|,
+- |utils-data-loading-batched-and-non-batched-data|,
+- |utils-data-single-and-multi-process-data-loading|,
+- |utils-data-memory-pinning|.
+
+These options are configured by the constructor arguments of a
+|torch.utils.data.DataLoader|, which has signature:
+
+>python
+    DataLoader(dataset, batch_size=1, shuffle=False, sampler=None,
+               batch_sampler=None, num_workers=0, collate_fn=None,
+               pin_memory=False, drop_last=False, timeout=0,
+               worker_init_fn=None, *, prefetch_factor=2,
+               persistent_workers=False)
+<
+
+The sections below describe in details the effects and usages of these
+options.
+
+DATASET TYPES                                       *utils-data-dataset-types*
+
+*utils-data-id1*
+
+The most important argument of |torch.utils.data.DataLoader| constructor is
+`dataset`
+https://docs.pytorch.org/docs/2.16/utils.html#module-torch.utils.data.dataset,
+which indicates a dataset object to load data from. PyTorch supports two
+different types of datasets:
+
+- |utils-data-map-style-datasets|,
+- |utils-data-iterable-style-datasets|.
+
+Map-style datasets                             *utils-data-map-style-datasets*
+
+*utils-data-id2*
+
+A map-style dataset is one that implements the `__getitem__()` and
+`__len__()` protocols, and represents a map from (possibly non-integral)
+indices/keys to data samples.
+
+For example, such a dataset, when accessed with `dataset[idx]`, could read
+the `idx`-th image and its corresponding label from a folder on the disk.
+
+See |torch.utils.data.Dataset| for more details.
+
+Iterable-style datasets                   *utils-data-iterable-style-datasets*
+
+*utils-data-id3*
+
+An iterable-style dataset is an instance of a subclass of
+|torch.utils.data.IterableDataset| that implements the `__iter__()`
+protocol, and represents an iterable over data samples. This type of
+datasets is particularly suitable for cases where random reads are expensive
+or even improbable, and where the batch size depends on the fetched data.
+
+For example, such a dataset, when called `iter(dataset)`, could return a
+stream of data reading from a database, a remote server, or even logs
+generated in real time.
+
+See |torch.utils.data.IterableDataset| for more details.
+
+  Note: ~
+
+  When using a |torch.utils.data.IterableDataset| with
+  |utils-data-multi-process-data-loading|. The same dataset object is
+  replicated on each worker process, and thus the replicas must be
+  configured differently to avoid duplicated data. See
+  |torch.utils.data.IterableDataset| documentations for how to achieve this.
+
+DATA LOADING ORDER AND SAMPLER     *utils-data-data-loading-order-and-sampler*
+
+*utils-data-id4*
+
+For |utils-data-iterable-style-datasets|, data loading order is entirely
+controlled by the user-defined iterable. This allows easier implementations
+of chunk-reading and dynamic batch size (e.g., by yielding a batched sample
+at each time).
+
+The rest of this section concerns the case with
+|utils-data-map-style-datasets|. |torch.utils.data.Sampler| classes are used
+to specify the sequence of indices/keys used in data loading. They represent
+iterable objects over the indices to datasets. E.g., in the common case with
+stochastic gradient decent (SGD), a |torch.utils.data.Sampler| could
+randomly permute a list of indices and yield each one at a time, or yield a
+small number of them for mini-batch SGD.
+
+A sequential or shuffled sampler will be automatically constructed based on
+the `shuffle` argument to a |torch.utils.data.DataLoader|. Alternatively,
+users may use the `sampler`
+https://docs.pytorch.org/docs/2.16/utils.html#module-torch.utils.data.sampler
+argument to specify a custom |torch.utils.data.Sampler| object that at each
+time yields the next index/key to fetch.
+
+A custom |torch.utils.data.Sampler| that yields a list of batch indices at a
+time can be passed as the `batch_sampler` argument. Automatic batching can
+also be enabled via `batch_size` and `drop_last` arguments. See
+|utils-data-loading-batched-and-non-batched-data| for more details on this.
+
+  Note: ~
+
+  Neither `sampler`
+  https://docs.pytorch.org/docs/2.16/utils.html#module-torch.utils.data.sampler
+  nor `batch_sampler` is compatible with iterable-style datasets, since such
+  datasets have no notion of a key or an index.
+
+                             *utils-data-loading-batched-and-non-batched-data*
+LOADING BATCHED AND NON-BATCHED DATA
+
+*utils-data-id5*
+
+|torch.utils.data.DataLoader| supports automatically collating individual
+fetched data samples into batches via arguments `batch_size`, `drop_last`,
+`batch_sampler`, and `collate_fn` (which has a default function).
+
+Automatic batching (default)           *utils-data-automatic-batching-default*
+
+*utils-data-id6*
+
+This is the most common case, and corresponds to fetching a minibatch of
+data and collating them into batched samples, i.e., containing Tensors with
+one dimension being the batch dimension (usually the first).
+
+When `batch_size` (default `1`) is not `None`, the data loader yields
+batched samples instead of individual samples. `batch_size` and `drop_last`
+arguments are used to specify how the data loader obtains batches of dataset
+keys. For map-style datasets, users can alternatively specify
+`batch_sampler`, which yields a list of keys at a time.
+
+  Note: ~
+
+  The `batch_size` and `drop_last` arguments essentially are used to
+  construct a `batch_sampler` from `sampler`
+  https://docs.pytorch.org/docs/2.16/utils.html#module-torch.utils.data.sampler.
+  For map-style datasets, the `sampler`
+  https://docs.pytorch.org/docs/2.16/utils.html#module-torch.utils.data.sampler
+  is either provided by user or constructed based on the `shuffle` argument.
+  For iterable-style datasets, the `sampler`
+  https://docs.pytorch.org/docs/2.16/utils.html#module-torch.utils.data.sampler
+  is a dummy infinite one. See |utils-data-data-loading-order-and-sampler|
+  on more details on samplers.
+
+  Note: ~
+
+  When fetching from |utils-data-iterable-style-datasets| with
+  |utils-data-multi-process-data-loading| the `drop_last` argument drops the
+  last non-full batch of each worker's dataset replica.
+
+After fetching a list of samples using the indices from sampler, the
+function passed as the `collate_fn` argument is used to collate lists of
+samples into batches.
+
+In this case, loading from a map-style dataset is roughly equivalent with:
+
+>python
+    for indices in batch_sampler:
+        yield collate_fn([dataset[i] for i in indices])
+<
+
+and loading from an iterable-style dataset is roughly equivalent with:
+
+>python
+    dataset_iter = iter(dataset)
+    for indices in batch_sampler:
+        yield collate_fn([next(dataset_iter) for _ in indices])
+<
+
+A custom `collate_fn` can be used to customize collation, e.g., padding
+sequential data to max length of a batch. See
+|utils-data-dataloader-collate-fn| on more about `collate_fn`.
+
+Disable automatic batching             *utils-data-disable-automatic-batching*
+
+*utils-data-id7*
+
+In certain cases, users may want to handle batching manually in dataset
+code, or simply load individual samples. For example, it could be cheaper to
+directly load batched data (e.g., bulk reads from a database or reading
+continuous chunks of memory), or the batch size is data dependent, or the
+program is designed to work on individual samples. Under these scenarios,
+it's likely better to not use automatic batching (where `collate_fn` is used
+to collate the samples), but let the data loader directly return each member
+of the `dataset`
+https://docs.pytorch.org/docs/2.16/utils.html#module-torch.utils.data.dataset
+object.
+
+When both `batch_size` and `batch_sampler` are `None` (default value for
+`batch_sampler` is already `None`), automatic batching is disabled. Each
+sample obtained from the `dataset`
+https://docs.pytorch.org/docs/2.16/utils.html#module-torch.utils.data.dataset
+is processed with the function passed as the `collate_fn` argument.
+
+When automatic batching is disabled, the default `collate_fn` simply
+converts NumPy arrays into PyTorch Tensors, and keeps everything else
+untouched.
+
+In this case, loading from a map-style dataset is roughly equivalent with:
+
+>python
+    for index in sampler:
+        yield collate_fn(dataset[index])
+<
+
+and loading from an iterable-style dataset is roughly equivalent with:
+
+>python
+    for data in iter(dataset):
+        yield collate_fn(data)
+<
+
+See |utils-data-dataloader-collate-fn| on more about `collate_fn`.
+
+Working with `collate_fn`                 *utils-data-working-with-collate-fn*
+
+*utils-data-dataloader-collate-fn*
+
+The use of `collate_fn` is slightly different when automatic batching is
+enabled or disabled.
+
+When automatic batching is disabled, `collate_fn` is called with each
+individual data sample, and the output is yielded from the data loader
+iterator. In this case, the default `collate_fn` simply converts NumPy
+arrays in PyTorch tensors.
+
+When automatic batching is enabled, `collate_fn` is called with a list of
+data samples at each time. It is expected to collate the input samples into
+a batch for yielding from the data loader iterator. The rest of this section
+describes the behavior of the default `collate_fn`
+(|torch.utils.data.default_collate|).
+
+For instance, if each data sample consists of a 3-channel image and an
+integral class label, i.e., each element of the dataset returns a tuple
+`(image, class_index)`, the default `collate_fn` collates a list of such
+tuples into a single tuple of a batched image tensor and a batched class
+label Tensor. In particular, the default `collate_fn` has the following
+properties:
+
+- It always prepends a new dimension as the batch dimension.
+- It automatically converts NumPy arrays and Python numerical values into
+  PyTorch Tensors.
+- It preserves the data structure, e.g., if each sample is a dictionary, it
+  outputs a dictionary with the same set of keys but batched Tensors as
+  values (or lists if the values can not be converted into Tensors). Same
+  for `list` s, `tuple` s, `namedtuple` s, etc.
+
+Users may use customized `collate_fn` to achieve custom batching, e.g.,
+collating along a dimension other than the first, padding sequences of
+various lengths, or adding support for custom data types.
+
+If you run into a situation where the outputs of
+|torch.utils.data.DataLoader| have dimensions or type that is different from
+your expectation, you may want to check your `collate_fn`.
+
+                            *utils-data-single-and-multi-process-data-loading*
+SINGLE- AND MULTI-PROCESS DATA LOADING
+
+*utils-data-id8*
+
+A |torch.utils.data.DataLoader| uses single-process data loading by default.
+
+Within a Python process, the Global Interpreter Lock (GIL)
+https://wiki.python.org/moin/GlobalInterpreterLock prevents true fully
+parallelizing Python code across threads. To avoid blocking computation code
+with data loading, PyTorch provides an easy switch to perform multi-process
+data loading by simply setting the argument `num_workers` to a positive
+integer.
+
+                              *utils-data-single-process-data-loading-default*
+Single-process data loading (default)
+
+*utils-data-id9*
+
+In this mode, data fetching is done in the same process a
+|torch.utils.data.DataLoader| is initialized. Therefore, data loading may
+block computing. However, this mode may be preferred when resource(s) used
+for sharing data among processes (e.g., shared memory, file descriptors) is
+limited, or when the entire dataset is small and can be loaded entirely in
+memory. Additionally, single-process loading often shows more readable error
+traces and thus is useful for debugging.
+
+Multi-process data loading             *utils-data-multi-process-data-loading*
+
+*utils-data-id10*
+
+Setting the argument `num_workers` as a positive integer will turn on
+multi-process data loading with the specified number of loader worker
+processes.
+
+  Warning: ~
+
+  After several iterations, the loader worker processes will consume the
+  same amount of CPU memory as the parent process for all Python objects in
+  the parent process which are accessed from the worker processes. This can
+  be problematic if the Dataset contains a lot of data (e.g., you are
+  loading a very large list of filenames at Dataset construction time)
+  and/or you are using a lot of workers (overall memory usage is
+  `number of workers * size of parent process`). The simplest workaround is
+  to replace Python objects with non-refcounted representations such as
+  Pandas, Numpy or PyArrow objects. Check out issue #13246
+  https://github.com/pytorch/pytorch/issues/13246#issuecomment-905703662 for
+  more details on why this occurs and example code for how to workaround
+  these problems.
+
+In this mode, each time an iterator of a |torch.utils.data.DataLoader| is
+created (e.g., when you call `enumerate(dataloader)`), `num_workers` worker
+processes are created. At this point, the `dataset`
+https://docs.pytorch.org/docs/2.16/utils.html#module-torch.utils.data.dataset,
+`collate_fn`, and `worker_init_fn` are passed to each worker, where they are
+used to initialize, and fetch data. This means that dataset access together
+with its internal IO, transforms (including `collate_fn`) runs in the worker
+process.
+
+|torch.utils.data.get_worker_info| returns various useful information in a
+worker process (including the worker id, dataset replica, initial seed,
+etc.), and returns `None` in main process. Users may use this function in
+dataset code and/or `worker_init_fn` to individually configure each dataset
+replica, and to determine whether the code is running in a worker process.
+For example, this can be particularly helpful in sharding the dataset.
+
+For map-style datasets, the main process generates the indices using
+`sampler`
+https://docs.pytorch.org/docs/2.16/utils.html#module-torch.utils.data.sampler
+and sends them to the workers. So any shuffle randomization is done in the
+main process which guides loading by assigning indices to load.
+
+For iterable-style datasets, since each worker process gets a replica of the
+`dataset`
+https://docs.pytorch.org/docs/2.16/utils.html#module-torch.utils.data.dataset
+object, naive multi-process loading will often result in duplicated data.
+Using |torch.utils.data.get_worker_info| and/or `worker_init_fn`, users may
+configure each replica independently. (See
+|torch.utils.data.IterableDataset| documentations for how to achieve this. )
+For similar reasons, in multi-process loading, the `drop_last` argument
+drops the last non-full batch of each worker's iterable-style dataset
+replica.
+
+Workers are shut down once the end of the iteration is reached, or when the
+iterator becomes garbage collected.
+
+  Warning: ~
+
+  It is generally not recommended to return CUDA tensors in multi-process
+  loading because of many subtleties in using CUDA and sharing CUDA tensors
+  in multiprocessing (see
+  |notes-multiprocessing-multiprocessing-cuda-note|). Instead, we recommend
+  using |utils-data-memory-pinning| (i.e., setting `pin_memory=True`), which
+  enables fast data transfer to CUDA-enabled GPUs.
+
+Platform-specific behaviors           *utils-data-platform-specific-behaviors*
+
+*utils-data-id11*
+
+Since workers rely on Python `multiprocessing`
+https://docs.python.org/3/library/multiprocessing.html#module-multiprocessing,
+worker launch behavior is different on Windows compared to Unix.
+
+- On Unix, The default `multiprocessing`
+  https://docs.python.org/3/library/multiprocessing.html#module-multiprocessing
+  start method is `forkserver()` for Python >= 3.14; `fork()` for Python <
+  3.14. Using `fork()`, child workers typically can access the `dataset`
+  https://docs.pytorch.org/docs/2.16/utils.html#module-torch.utils.data.dataset
+  and Python argument functions directly through the cloned address space.
+  This can have a fast start up, but can lead to problems with
+  multi-threaded applications. On Unix platforms that support it,
+  `forkserver()` starts a separate server process first, and all new worker
+  processes are then spawned by that server, providing safer isolation than
+  `fork()` (especially with threads) while avoiding some of the overhead of
+  pure `spawn()`.
+- On Windows and MacOS, `spawn()` is the default `multiprocessing`
+  https://docs.python.org/3/library/multiprocessing.html#module-multiprocessing
+  start method. Using `spawn()`, another interpreter is launched which runs
+  your main script, followed by the internal worker function that receives
+  the `dataset`
+  https://docs.pytorch.org/docs/2.16/utils.html#module-torch.utils.data.dataset,
+  `collate_fn` and other arguments through `pickle`
+  https://docs.python.org/3/library/pickle.html#module-pickle serialization.
+
+This separate serialization means that you should take two steps to ensure
+you are compatible with Windows while using multi-process data loading:
+
+- Wrap most of you main script's code within `if __name__ == '__main__':`
+  block, to make sure it doesn't run again (most likely generating error)
+  when each worker process is launched. You can place your dataset and
+  |torch.utils.data.DataLoader| instance creation logic here, as it doesn't
+  need to be re-executed in workers.
+- Make sure that any custom `collate_fn`, `worker_init_fn` or `dataset`
+  https://docs.pytorch.org/docs/2.16/utils.html#module-torch.utils.data.dataset
+  code is declared as top level definitions, outside of the `__main__`
+  check. This ensures that they are available in worker processes. (this is
+  needed since functions are pickled as references only, not `bytecode`.)
+
+                         *utils-data-randomness-in-multi-process-data-loading*
+Randomness in multi-process data loading
+
+*utils-data-data-loading-randomness*
+
+By default, each worker will have its PyTorch seed set to
+`base_seed + worker_id`, where `base_seed` is a long generated by main
+process using its RNG (thereby, consuming a RNG state mandatorily) or a
+specified `generator`. However, seeds for other libraries may be duplicated
+upon initializing workers, causing each worker to return identical random
+numbers. (See |notes-faq-dataloader-workers-random-seed| in FAQ.).
+
+In `worker_init_fn`, you may access the PyTorch seed set for each worker
+with either |torch.utils.data.get_worker_info| or |torch.initial_seed|, and
+use it to seed other libraries before data loading.
+
+MEMORY PINNING                                     *utils-data-memory-pinning*
+
+*utils-data-id12*
+
+Host to GPU copies are much faster when they originate from pinned
+(page-locked) memory. See |notes-cuda-cuda-memory-pinning| for more details
+on when and how to use pinned memory generally.
+
+For data loading, passing `pin_memory=True` to a
+|torch.utils.data.DataLoader| will automatically put the fetched data
+Tensors in pinned memory, and thus enables faster data transfer to
+CUDA-enabled GPUs.
+
+The default memory pinning logic only recognizes Tensors and maps and
+iterables containing Tensors. By default, if the pinning logic sees a batch
+that is a custom type (which will occur if you have a `collate_fn` that
+returns a custom batch type), or if each element of your batch is a custom
+type, the pinning logic will not recognize them, and it will return that
+batch (or those elements) without pinning the memory. To enable memory
+pinning for custom batch or data type(s), define a `pin_memory()` method on
+your custom type(s).
+
+See the example below.
+
+Example: ~
+
+>python
+    class SimpleCustomBatch:
+        def __init__(self, data):
+            transposed_data = list(zip(*data))
+            self.inp = torch.stack(transposed_data[0], 0)
+            self.tgt = torch.stack(transposed_data[1], 0)
+
+        # custom memory pinning method on custom type
+        def pin_memory(self):
+            self.inp = self.inp.pin_memory()
+            self.tgt = self.tgt.pin_memory()
+            return self
+
+    def collate_wrapper(batch):
+        return SimpleCustomBatch(batch)
+
+    inps = torch.arange(10 * 5, dtype=torch.float32).view(10, 5)
+    tgts = torch.arange(10 * 5, dtype=torch.float32).view(10, 5)
+    dataset = TensorDataset(inps, tgts)
+
+    loader = DataLoader(dataset, batch_size=2, collate_fn=collate_wrapper,
+                        pin_memory=True)
+
+    for batch_ndx, sample in enumerate(loader):
+        print(sample.inp.is_pinned())
+        print(sample.tgt.is_pinned())
+<
+
+class torch.utils.data.DataLoader(dataset, batch_size=1, shuffle=None,
+    sampler=None, batch_sampler=None, num_workers=0, collate_fn=None,
+    pin_memory=False, drop_last=False, timeout=0, worker_init_fn=None,
+    multiprocessing_context=None, generator=None, *, prefetch_factor=None,
+    persistent_workers=False, pin_memory_device='', in_order=True)
+
+    Data loader combines a dataset and a sampler, and provides an iterable
+    over the given dataset.
+
+    The |torch.utils.data.DataLoader| supports both map-style and
+    iterable-style datasets with single- or multi-process loading,
+    customizing loading order and optional automatic batching (collation)
+    and memory pinning.
+
+    See `torch.utils.data`
+    https://docs.pytorch.org/docs/2.16/utils/data.html#module-torch.utils.data
+    documentation page for more details.
+
+    Parameters: ~
+        - dataset (|torch.utils.data.Dataset|) -- dataset from which to load
+          the data.
+        - batch_size (int, optional) -- how many samples per batch to load
+          (default: `1`).
+        - shuffle (bool, optional) -- set to `True` to have the data
+          reshuffled at every epoch (default: `False`).
+        - sampler (|torch.utils.data.Sampler| or Iterable, optional) --
+          defines the strategy to draw samples from the dataset. Can be any
+          `Iterable` with `__len__` implemented. If specified, `shuffle`
+          must not be specified.
+        - batch_sampler (|torch.utils.data.Sampler| or Iterable, optional)
+          -- like `sampler`
+          https://docs.pytorch.org/docs/2.16/utils.html#module-torch.utils.data.sampler,
+          but returns a batch of indices at a time. Mutually exclusive with
+          `batch_size`, `shuffle`, `sampler`
+          https://docs.pytorch.org/docs/2.16/utils.html#module-torch.utils.data.sampler,
+          and `drop_last`.
+        - num_workers (int, optional) -- how many subprocesses to use for
+          data loading. `0` means that the data will be loaded in the main
+          process. (default: `0`)
+        - collate_fn (Callable, optional) -- merges a list of samples to
+          form a mini-batch of Tensor(s). Used when using batched loading
+          from a map-style dataset.
+        - pin_memory (bool, optional) -- If `True`, the data loader will
+          copy Tensors into device/CUDA pinned memory before returning them.
+          If your data elements are a custom type, or your `collate_fn`
+          returns a batch that is a custom type, see the example below.
+        - drop_last (bool, optional) -- set to `True` to drop the last
+          incomplete batch, if the dataset size is not divisible by the
+          batch size. If `False` and the size of dataset is not divisible by
+          the batch size, then the last batch will be smaller. (default:
+          `False`)
+        - timeout (numeric, optional) -- if positive, the timeout value for
+          collecting a batch from workers. Should always be non-negative.
+          (default: `0`)
+        - worker_init_fn (Callable, optional) -- If not `None`, this will be
+          called on each worker subprocess with the worker id (an int in
+          `[0, num_workers - 1]`) as input, after seeding and before data
+          loading. (default: `None`)
+        - multiprocessing_context (str or
+          multiprocessing.context.BaseContext, optional) -- If `None`, the
+          default multiprocessing context
+          https://docs.python.org/3/library/multiprocessing.html#contexts-and-start-methods
+          # noqa: D401 of your operating system will be used. (default:
+          `None`)
+        - generator (|torch.Generator|, optional) -- If not `None`, this RNG
+          will be used by RandomSampler to generate random indexes and
+          multiprocessing to generate `base_seed` for workers. (default:
+          `None`)
+        - prefetch_factor (int, optional, keyword-only arg) -- Number of
+          batches loaded in advance by each worker. `2` means there will be
+          a total of 2 * num_workers batches prefetched across all workers.
+          (default value depends on the set value for num_workers. If value
+          of num_workers=0 default is `None`. Otherwise, if value of
+          `num_workers > 0` default is `2`).
+        - persistent_workers (bool, optional) -- If `True`, the data loader
+          will not shut down the worker processes after a dataset has been
+          consumed once. This allows to maintain the workers Dataset
+          instances alive. (default: `False`)
+        - pin_memory_device (str, optional) -- Deprecated, the current
+          |torch-accelerators| will be used as the device if
+          `pin_memory=True`.
+        - in_order (bool, optional) -- If `False`, the data loader will not
+          enforce that batches are returned in a first-in, first-out order.
+          Only applies when `num_workers > 0`. (default: `True`)
+
+      Warning: ~
+
+      If the `spawn` start method is used, `worker_init_fn` cannot be an
+      unpicklable object, e.g., a lambda function. See
+      Multiprocessing best practices
+      https://docs.pytorch.org/docs/2.16/notes/multiprocessing.html#multiprocessing-best-practices
+      on more details related to multiprocessing in PyTorch.
+
+      Warning: ~
+
+      `len(dataloader)` heuristic is based on the length of the sampler
+      used. When `dataset`
+      https://docs.pytorch.org/docs/2.16/utils.html#module-torch.utils.data.dataset
+      is an |torch.utils.data.IterableDataset|, it instead returns an
+      estimate based on `len(dataset) / batch_size`, with proper rounding
+      depending on `drop_last`, regardless of multi-process loading
+      configurations. This represents the best guess PyTorch can make
+      because PyTorch trusts user `dataset`
+      https://docs.pytorch.org/docs/2.16/utils.html#module-torch.utils.data.dataset
+      code in correctly handling multi-process loading to avoid duplicate
+      data.
+
+      However, if sharding results in multiple workers having incomplete
+      last batches, this estimate can still be inaccurate, because (1) an
+      otherwise complete batch can be broken into multiple ones and (2) more
+      than one batch worth of samples can be dropped when `drop_last` is
+      set. Unfortunately, PyTorch can not detect such cases in general.
+
+      See |utils-data-id1| for more details on these two types of datasets
+      and how |torch.utils.data.IterableDataset| interacts with
+      |utils-data-id10|.
+
+      Warning: ~
+
+      See Reproducibility
+      https://docs.pytorch.org/docs/2.16/notes/randomness.html#reproducibility,
+      and |notes-faq-dataloader-workers-random-seed|, and
+      |utils-data-data-loading-randomness| notes for random seed related
+      questions.
+
+      Warning: ~
+
+      Setting in_order to False can harm reproducibility and may lead to a
+      skewed data distribution being fed to the trainer in cases with
+      imbalanced data.
+
+class torch.utils.data.Dataset *torch.utils.data.Dataset*
+
+    An abstract class representing a |torch.utils.data.Dataset|.
+
+    All datasets that represent a map from keys to data samples should
+    subclass it. All subclasses should overwrite `__getitem__()`, supporting
+    fetching a data sample for a given key. Subclasses could also optionally
+    overwrite `__len__()`, which is expected to return the size of the
+    dataset by many |torch.utils.data.Sampler| implementations and the
+    default options of |torch.utils.data.DataLoader|. Subclasses could also
+    optionally implement `__getitems__()`, for speedup batched samples
+    loading. This method accepts list of indices of samples of batch and
+    returns list of samples.
+
+      Note: ~
+
+      |torch.utils.data.DataLoader| by default constructs an index sampler
+      that yields integral indices. To make it work with a map-style dataset
+      with non-integral indices/keys, a custom sampler must be provided.
+
+class torch.utils.data.IterableDataset *torch.utils.data.IterableDataset*
+
+    An iterable Dataset.
+
+    All datasets that represent an iterable of data samples should subclass
+    it. Such form of datasets is particularly useful when data come from a
+    stream.
+
+    All subclasses should overwrite `__iter__()`, which would return an
+    iterator of samples in this dataset.
+
+    When a subclass is used with |torch.utils.data.DataLoader|, each item in
+    the dataset will be yielded from the |torch.utils.data.DataLoader|
+    iterator. When `num_workers > 0`, each worker process will have a
+    different copy of the dataset object, so it is often desired to
+    configure each copy independently to avoid having duplicate data
+    returned from the workers. |torch.utils.data.get_worker_info|, when
+    called in a worker process, returns information about the worker. It can
+    be used in either the dataset's `__iter__()` method or the
+    |torch.utils.data.DataLoader| ‘s `worker_init_fn` option to modify each
+    copy's behavior.
+
+    Example 1: splitting workload across all workers in `__iter__()`:
+
+    >python
+        >>> class MyIterableDataset(torch.utils.data.IterableDataset):
+        ...     def __init__(self, start, end):
+        ...         super(MyIterableDataset).__init__()
+        ...         assert end > start, "this example only works with end >= start"
+        ...         self.start = start
+        ...         self.end = end
+        ...
+        ...     def __iter__(self):
+        ...         worker_info = torch.utils.data.get_worker_info()
+        ...         if worker_info is None:  # single-process data loading, return the full iterator
+        ...             iter_start = self.start
+        ...             iter_end = self.end
+        ...         else:  # in a worker process
+        ...             # split workload
+        ...             per_worker = int(math.ceil((self.end - self.start) / float(worker_info.num_workers)))
+        ...             worker_id = worker_info.id
+        ...             iter_start = self.start + worker_id * per_worker
+        ...             iter_end = min(iter_start + per_worker, self.end)
+        ...         return iter(range(iter_start, iter_end))
+        ...
+        >>> # should give same set of data as range(3, 7), i.e., [3, 4, 5, 6].
+        >>> ds = MyIterableDataset(start=3, end=7)
+
+        >>> # Single-process loading
+        >>> print(list(torch.utils.data.DataLoader(ds, num_workers=0)))
+        [tensor([3]), tensor([4]), tensor([5]), tensor([6])]
+
+        >>> # Multi-process loading with two worker processes
+        >>> # Worker 0 fetched [3, 4].  Worker 1 fetched [5, 6].
+        >>> print(list(torch.utils.data.DataLoader(ds, num_workers=2)))
+        [tensor([3]), tensor([5]), tensor([4]), tensor([6])]
+
+        >>> # With even more workers
+        >>> print(list(torch.utils.data.DataLoader(ds, num_workers=12)))
+        [tensor([3]), tensor([5]), tensor([4]), tensor([6])]
+<
+
+    Example 2: splitting workload across all workers using `worker_init_fn`:
+
+    >python
+        >>> class MyIterableDataset(torch.utils.data.IterableDataset):
+        ...     def __init__(self, start, end):
+        ...         super(MyIterableDataset).__init__()
+        ...         assert end > start, "this example only works with end >= start"
+        ...         self.start = start
+        ...         self.end = end
+        ...
+        ...     def __iter__(self):
+        ...         return iter(range(self.start, self.end))
+        ...
+        >>> # should give same set of data as range(3, 7), i.e., [3, 4, 5, 6].
+        >>> ds = MyIterableDataset(start=3, end=7)
+
+        >>> # Single-process loading
+        >>> print(list(torch.utils.data.DataLoader(ds, num_workers=0)))
+        [3, 4, 5, 6]
+        >>>
+        >>> # Directly doing multi-process loading yields duplicate data
+        >>> print(list(torch.utils.data.DataLoader(ds, num_workers=2)))
+        [3, 3, 4, 4, 5, 5, 6, 6]
+
+        >>> # Define a `worker_init_fn` that configures each dataset copy differently
+        >>> def worker_init_fn(worker_id):
+        ...     worker_info = torch.utils.data.get_worker_info()
+        ...     dataset = worker_info.dataset  # the dataset copy in this worker process
+        ...     overall_start = dataset.start
+        ...     overall_end = dataset.end
+        ...     # configure the dataset to only process the split workload
+        ...     per_worker = int(math.ceil((overall_end - overall_start) / float(worker_info.num_workers)))
+        ...     worker_id = worker_info.id
+        ...     dataset.start = overall_start + worker_id * per_worker
+        ...     dataset.end = min(dataset.start + per_worker, overall_end)
+        ...
+
+        >>> # Multi-process loading with the custom `worker_init_fn`
+        >>> # Worker 0 fetched [3, 4].  Worker 1 fetched [5, 6].
+        >>> print(list(torch.utils.data.DataLoader(ds, num_workers=2, worker_init_fn=worker_init_fn)))
+        [3, 5, 4, 6]
+
+        >>> # With even more workers
+        >>> print(list(torch.utils.data.DataLoader(ds, num_workers=12, worker_init_fn=worker_init_fn)))
+        [3, 4, 5, 6]
+<
+
+                                              *torch.utils.data.TensorDataset*
+
+class torch.utils.data.TensorDataset(*tensors)
+
+    Dataset wrapping tensors.
+
+    Each sample will be retrieved by indexing tensors along the first
+    dimension.
+
+    Parameters: ~
+        *tensors (|torch.Tensor|) -- tensors that have the same size of the
+        first dimension.
+
+                                               *torch.utils.data.StackDataset*
+
+class torch.utils.data.StackDataset(*args, **kwargs)
+
+    Dataset as a stacking of multiple datasets.
+
+    This class is useful to assemble different parts of complex input data,
+    given as datasets.
+
+    Example: ~
+
+    >python
+        >>> images = ImageDataset()
+        >>> texts = TextDataset()
+        >>> tuple_stack = StackDataset(images, texts)
+        >>> tuple_stack[0] == (images[0], texts[0])
+        >>> dict_stack = StackDataset(image=images, text=texts)
+        >>> dict_stack[0] == {"image": images[0], "text": texts[0]}
+<
+
+    Parameters: ~
+        - *args (|torch.utils.data.Dataset|) -- Datasets for stacking
+          returned as tuple.
+        - **kwargs (|torch.utils.data.Dataset|) -- Datasets for stacking
+          returned as dict.
+
+                                              *torch.utils.data.ConcatDataset*
+
+class torch.utils.data.ConcatDataset(datasets)
+
+    Dataset as a concatenation of multiple datasets.
+
+    This class is useful to assemble different existing datasets.
+
+    Parameters: ~
+        datasets (sequence) -- List of datasets to be concatenated
+
+                                               *torch.utils.data.ChainDataset*
+
+class torch.utils.data.ChainDataset(datasets)
+
+    Dataset for chaining multiple |torch.utils.data.IterableDataset| s.
+
+    This class is useful to assemble different existing dataset streams. The
+    chaining operation is done on-the-fly, so concatenating large-scale
+    datasets with this class will be efficient.
+
+    Parameters: ~
+        datasets (iterable of |torch.utils.data.IterableDataset|) --
+        datasets to be chained together
+
+                                                     *torch.utils.data.Subset*
+
+class torch.utils.data.Subset(dataset, indices)
+
+    Subset of a dataset at specified indices.
+
+      Note: ~
+
+      When subclassing Subset and overriding __getitem__, you must also
+      override __getitems__ to ensure DataLoader works correctly with your
+      custom logic. If you override only __getitem__, a NotImplementedError
+      will be raised when using DataLoader.
+
+      A simple implementation of __getitems__ can delegate to __getitem__:
+
+      >python
+          def __getitems__(self, indices):
+              return [self.__getitem__(idx) for idx in indices]
+<
+
+      For better performance, consider implementing batch-aware logic in
+      __getitems__ instead of calling __getitem__ multiple times.
+
+    Parameters: ~
+        - dataset (|torch.utils.data.Dataset|) -- The whole Dataset
+        - indices (sequence) -- Indices in the whole set selected for subset
+
+                                     *torch.utils.data._utils.collate.collate*
+
+torch.utils.data._utils.collate.collate(batch, *, collate_fn_map=None)
+
+    General collate function that handles collection type of element within
+    each batch.
+
+    The function also opens function registry to deal with specific element
+    types. default_collate_fn_map provides default collate functions for
+    tensors, numpy arrays, numbers and strings.
+
+    Parameters: ~
+        - batch -- a single batch to be collated
+        - collate_fn_map (dict[type
+          https://docs.python.org/3/builtins/functions.html#type |
+          tuple[type https://docs.python.org/3/builtins/functions.html#type,
+          ...], Callable] | None) -- Optional dictionary mapping from
+          element type to the corresponding collate function. If the element
+          type isn't present in this dictionary, this function will go
+          through each key of the dictionary in the insertion order to
+          invoke the corresponding collate function if the element type is a
+          subclass of the key.
+
+    Examples: ~
+
+    >python
+        >>> def collate_tensor_fn(batch, *, collate_fn_map):
+        ...     # Extend this function to handle batch of tensors
+        ...     return torch.stack(batch, 0)
+        >>> def custom_collate(batch):
+        ...     collate_map = {torch.Tensor: collate_tensor_fn}
+        ...     return collate(batch, collate_fn_map=collate_map)
+        >>> # Extend `default_collate` by in-place modifying `default_collate_fn_map`
+        >>> default_collate_fn_map.update({torch.Tensor: collate_tensor_fn})
+<
+
+      Note: ~
+
+      Each collate function requires a positional argument for batch and a
+      keyword argument for the dictionary of collate functions as
+      collate_fn_map.
+
+                                            *torch.utils.data.default_collate*
+
+torch.utils.data.default_collate(batch)
+
+    Take in a batch of data and put the elements within the batch into a
+    tensor with an additional outer dimension - batch size.
+
+    The exact output type can be a |torch.Tensor|, a Sequence of
+    |torch.Tensor|, a Collection of |torch.Tensor|, or left unchanged,
+    depending on the input type. This is used as the default function for
+    collation when batch_size or batch_sampler is defined in
+    |torch.utils.data.DataLoader|.
+
+    Here is the general input type (based on the type of the element within
+    the batch) to output type mapping:
+
+      - |torch.Tensor| -> |torch.Tensor| (with an added outer dimension
+        batch size)
+      - NumPy Arrays -> |torch.Tensor|
+      - float -> |torch.Tensor|
+      - int -> |torch.Tensor|
+      - str -> str (unchanged)
+      - bytes -> bytes (unchanged)
+      - Mapping[K, V_i] -> Mapping[K, default_collate([V_1, V_2, ...])]
+      - NamedTuple[V1_i, V2_i, ...] -> NamedTuple[default_collate([V1_1,
+        V1_2, ...]), default_collate([V2_1, V2_2, ...]), ...]
+      - Sequence[V1_i, V2_i, ...] -> Sequence[default_collate([V1_1, V1_2,
+        ...]), default_collate([V2_1, V2_2, ...]), ...]
+
+    Parameters: ~
+        batch -- a single batch to be collated
+
+    Examples: ~
+
+    >python
+        >>> # Example with a batch of `int`s:
+        >>> default_collate([0, 1, 2, 3])
+        tensor([0, 1, 2, 3])
+        >>> # Example with a batch of `str`s:
+        >>> default_collate(["a", "b", "c"])
+        ['a', 'b', 'c']
+        >>> # Example with `Map` inside the batch:
+        >>> default_collate([{"A": 0, "B": 1}, {"A": 100, "B": 100}])
+        {'A': tensor([  0, 100]), 'B': tensor([  1, 100])}
+        >>> # Example with `NamedTuple` inside the batch:
+        >>> Point = namedtuple("Point", ["x", "y"])
+        >>> default_collate([Point(0, 0), Point(1, 1)])
+        Point(x=tensor([0, 1]), y=tensor([0, 1]))
+        >>> # Example with `Tuple` inside the batch:
+        >>> default_collate([(0, 1), (2, 3)])
+        [tensor([0, 2]), tensor([1, 3])]
+        >>> # Example with `List` inside the batch:
+        >>> default_collate([[0, 1], [2, 3]])
+        [tensor([0, 2]), tensor([1, 3])]
+        >>> # Two options to extend `default_collate` to handle specific type
+        >>> # Option 1: Write custom collate function and invoke `default_collate`
+        >>> def custom_collate(batch):
+        ...     elem = batch[0]
+        ...     if isinstance(elem, CustomType):  # Some custom condition
+        ...         return ...
+        ...     else:  # Fall back to `default_collate`
+        ...         return default_collate(batch)
+        >>> # Option 2: In-place modify `default_collate_fn_map`
+        >>> def collate_customtype_fn(batch, *, collate_fn_map=None):
+        ...     return ...
+        >>> default_collate_fn_map.update(CustomType, collate_customtype_fn)
+        >>> default_collate(batch)  # Handle `CustomType` automatically
+<
+
+                                            *torch.utils.data.default_convert*
+
+torch.utils.data.default_convert(data)
+
+    Convert each NumPy array element into a |torch.Tensor|.
+
+    If the input is a Sequence, Collection, or Mapping, it tries to convert
+    each element inside to a |torch.Tensor|. If the input is not a NumPy
+    array, it is left unchanged. This is used as the default function for
+    collation when both batch_sampler and batch_size are NOT defined in
+    |torch.utils.data.DataLoader|.
+
+    The general input type to output type mapping is similar to that of
+    |torch.utils.data.default_collate|. See the description there for more
+    details.
+
+    Parameters: ~
+        data -- a single data point to be converted
+
+    Examples: ~
+
+    >python
+        >>> # Example with `int`
+        >>> default_convert(0)
+        0
+        >>> # Example with NumPy array
+        >>> default_convert(np.array([0, 1]))
+        tensor([0, 1])
+        >>> # Example with NamedTuple
+        >>> Point = namedtuple("Point", ["x", "y"])
+        >>> default_convert(Point(0, 0))
+        Point(x=0, y=0)
+        >>> default_convert(Point(np.array(0), np.array(0)))
+        Point(x=tensor(0), y=tensor(0))
+        >>> # Example with List
+        >>> default_convert([np.array([0, 1]), np.array([2, 3])])
+        [tensor([0, 1]), tensor([2, 3])]
+<
+
+                                            *torch.utils.data.get_worker_info*
+
+torch.utils.data.get_worker_info()
+
+    Returns the information about the current |torch.utils.data.DataLoader|
+    iterator worker process.
+
+    When called in a worker, this returns an object guaranteed to have the
+    following attributes:
+
+    - `id`: the current worker id.
+    - `num_workers`: the total number of workers.
+    - `seed`: the random seed set for the current worker. This value is
+      determined by main process RNG and the worker id. See
+      |torch.utils.data.DataLoader|'s documentation for more details.
+    - `dataset`
+      https://docs.pytorch.org/docs/2.16/utils.html#module-torch.utils.data.dataset:
+      the copy of the dataset object in this process. Note that this will be
+      a different object in a different process than the one in the main
+      process.
+
+    When called in the main process, this returns `None`.
+
+      Note: ~
+
+      When used in a `worker_init_fn` passed over to
+      |torch.utils.data.DataLoader|, this method can be useful to set up
+      each worker process differently, for instance, using `worker_id` to
+      configure the `dataset` object to only read a specific fraction of a
+      sharded dataset, or use `seed` to seed other libraries used in dataset
+      code.
+
+    Return type: ~
+        WorkerInfo | None
+
+                                       *torch.utils.data.dataset.random_split*
+
+torch.utils.data.dataset.random_split(dataset, lengths,
+    generator=<torch._C.Generator object>)
+
+    Randomly split a dataset into non-overlapping new datasets of given
+    lengths.
+
+    If a list of fractions that sum up to 1 is given, the lengths will be
+    computed automatically as floor(frac * len(dataset)) for each fraction
+    provided.
+
+    After computing the lengths, if there are any remainders, 1 count will
+    be distributed in round-robin fashion to the lengths until there are no
+    remainders left.
+
+    Optionally fix the generator for reproducible results, e.g.:
+
+    Example: ~
+
+    >python
+        >>> generator1 = torch.Generator().manual_seed(42)
+        >>> generator2 = torch.Generator().manual_seed(42)
+        >>> random_split(range(10), [3, 7], generator=generator1)
+        >>> random_split(range(30), [0.3, 0.3, 0.4], generator=generator2)
+<
+
+    Parameters: ~
+        - dataset (|torch.utils.data.Dataset|) -- Dataset to be split
+        - lengths (sequence) -- lengths or fractions of splits to be
+          produced
+        - generator (|torch.Generator|) -- Generator used for the random
+          permutation.
+
+    Return type: ~
+        list[|torch.utils.data.Subset|[_T]]
+
+class torch.utils.data.Sampler *torch.utils.data.Sampler*
+
+    Base class for all Samplers.
+
+    Every Sampler subclass has to provide an `__iter__()` method, providing
+    a way to iterate over indices or lists of indices (batches) of dataset
+    elements, and may provide a `__len__()` method that returns the length
+    of the returned iterators.
+
+    Example: ~
+
+    >python
+        >>> class AccedingSequenceLengthSampler(Sampler[int]):
+        >>>     def __init__(self, data: List[str]) -> None:
+        >>>         self.data = data
+        >>>
+        >>>     def __len__(self) -> int:
+        >>>         return len(self.data)
+        >>>
+        >>>     def __iter__(self) -> Iterator[int]:
+        >>>         sizes = torch.tensor([len(x) for x in self.data])
+        >>>         yield from torch.argsort(sizes).tolist()
+        >>>
+        >>> class AccedingSequenceLengthBatchSampler(Sampler[List[int]]):
+        >>>     def __init__(self, data: List[str], batch_size: int) -> None:
+        >>>         self.data = data
+        >>>         self.batch_size = batch_size
+        >>>
+        >>>     def __len__(self) -> int:
+        >>>         return (len(self.data) + self.batch_size - 1) // self.batch_size
+        >>>
+        >>>     def __iter__(self) -> Iterator[List[int]]:
+        >>>         sizes = torch.tensor([len(x) for x in self.data])
+        >>>         for batch in torch.chunk(torch.argsort(sizes), len(self)):
+        >>>             yield batch.tolist()
+<
+
+      Note: ~
+
+      The `__len__()` method isn't strictly required by
+      |torch.utils.data.DataLoader|, but is expected in any calculation
+      involving the length of a |torch.utils.data.DataLoader|.
+
+                                          *torch.utils.data.SequentialSampler*
+
+class torch.utils.data.SequentialSampler(data_source)
+
+    Samples elements sequentially, always in the same order.
+
+    Parameters: ~
+        data_source (Sized) -- data source to sample from. Must implement
+        __len__.
+
+                                              *torch.utils.data.RandomSampler*
+class torch.utils.data.RandomSampler(data_source, replacement=False,
+    num_samples=None, generator=None)
+
+    Samples elements randomly. If without replacement, then sample from a
+    shuffled dataset.
+
+    If with replacement, then user can specify `num_samples` to draw.
+
+    Parameters: ~
+        - data_source (Sized) -- data source to sample from. Must implement
+          __len__.
+        - replacement (bool) -- samples are drawn on-demand with replacement
+          if `True`, default=``False``
+        - num_samples (int) -- number of samples to draw,
+          default=`len(dataset)`.
+        - generator (|torch.Generator|) -- Generator used in sampling.
+
+                                        *torch.utils.data.SubsetRandomSampler*
+
+class torch.utils.data.SubsetRandomSampler(indices, generator=None)
+
+    Samples elements randomly from a given list of indices, without
+    replacement.
+
+    Parameters: ~
+        - indices (sequence) -- a sequence of indices
+        - generator (|torch.Generator|) -- Generator used in sampling.
+
+                                      *torch.utils.data.WeightedRandomSampler*
+class torch.utils.data.WeightedRandomSampler(weights, num_samples,
+    replacement=True, generator=None)
+
+    Samples elements from `[0,..,len(weights)-1]` with given probabilities
+    (weights).
+
+    Parameters: ~
+        - weights (sequence) -- a sequence of weights, not necessary summing
+          up to one
+        - num_samples (int) -- number of samples to draw
+        - replacement (bool) -- if `True`, samples are drawn with
+          replacement. If not, they are drawn without replacement, which
+          means that when a sample index is drawn for a row, it cannot be
+          drawn again for that row.
+        - generator (|torch.Generator|) -- Generator used in sampling.
+
+    Example: ~
+
+    >python
+        >>> list(
+        ...     WeightedRandomSampler(
+        ...         [0.1, 0.9, 0.4, 0.7, 3.0, 0.6], 5, replacement=True
+        ...     )
+        ... )
+        [4, 4, 1, 4, 5]
+        >>> list(
+        ...     WeightedRandomSampler(
+        ...         [0.9, 0.4, 0.05, 0.2, 0.3, 0.1], 5, replacement=False
+        ...     )
+        ... )
+        [0, 1, 4, 3, 2]
+<
+
+                                               *torch.utils.data.BatchSampler*
+
+class torch.utils.data.BatchSampler(sampler, batch_size, drop_last)
+
+    Wraps another sampler to yield a mini-batch of indices.
+
+    Parameters: ~
+        - sampler (|torch.utils.data.Sampler| or Iterable) -- Base sampler.
+          Can be any iterable object
+        - batch_size (int) -- Size of mini-batch.
+        - drop_last (bool) -- If `True`, the sampler will drop the last
+          batch if its size would be less than `batch_size`
+
+    Example: ~
+
+    >python
+        >>> list(
+        ...     BatchSampler(
+        ...         SequentialSampler(range(10)), batch_size=3, drop_last=False
+        ...     )
+        ... )
+        [[0, 1, 2], [3, 4, 5], [6, 7, 8], [9]]
+        >>> list(
+        ...     BatchSampler(SequentialSampler(range(10)), batch_size=3, drop_last=True)
+        ... )
+        [[0, 1, 2], [3, 4, 5], [6, 7, 8]]
+<
+
+                             *torch.utils.data.distributed.DistributedSampler*
+
+class torch.utils.data.distributed.DistributedSampler(dataset,
+    num_replicas=None, rank=None, shuffle=True, seed=0, drop_last=False)
+
+    Sampler that restricts data loading to a subset of the dataset.
+
+    It is especially useful in conjunction with
+    |torch.nn.parallel.DistributedDataParallel|. In such a case, each
+    process can pass a `DistributedSampler` instance as a
+    |torch.utils.data.DataLoader| sampler, and load a subset of the original
+    dataset that is exclusive to it.
+
+      Note: ~
+
+      Dataset is assumed to be of constant size and that any instance of it
+      always returns the same elements in the same order.
+
+    Parameters: ~
+        - dataset (|torch.utils.data.Dataset|) -- Dataset used for sampling.
+        - num_replicas (int, optional) -- Number of processes participating
+          in distributed training. By default, `world_size` is retrieved
+          from the current distributed group.
+        - rank (int, optional) -- Rank of the current process within
+          `num_replicas`. By default, `rank` is retrieved from the current
+          distributed group.
+        - shuffle (bool, optional) -- If `True` (default), sampler will
+          shuffle the indices.
+        - seed (int, optional) -- random seed used to shuffle the sampler if
+          `shuffle=True`. This number should be identical across all
+          processes in the distributed group. Default: `0`.
+        - drop_last (bool, optional) -- if `True`, then the sampler will
+          drop the tail of the data to make it evenly divisible across the
+          number of replicas. If `False`, the sampler will add extra indices
+          to make the data evenly divisible across the replicas. Default:
+          `False`.
+
+      Warning: ~
+
+      In distributed mode, calling the `set_epoch()` method at the beginning
+      of each epoch before creating the `DataLoader` iterator is necessary
+      to make shuffling work properly across multiple epochs. Otherwise, the
+      same ordering will be always used.
+
+    Example: ~
+
+    >python
+        >>> sampler = DistributedSampler(dataset) if is_distributed else None
+        >>> loader = DataLoader(dataset, shuffle=(sampler is None),
+        ...                     sampler=sampler)
+        >>> for epoch in range(start_epoch, n_epochs):
+        ...     if is_distributed:
+        ...         sampler.set_epoch(epoch)
+        ...     train(loader)
+<
+
+                                             *torch.utils.data.graph.traverse*
+
+torch.utils.data.graph.traverse(datapipe, only_datapipe=None)
+
+    Traverse the DataPipes and their attributes to extract the DataPipe
+    graph.
+
+    [Deprecated] When `only_dataPipe` is specified as `True`, it would only
+    look into the attribute from each DataPipe that is either a DataPipe and
+    a Python collection object such as `list`, `tuple`, `set` and `dict`.
+
+      Note: ~
+
+      This function is deprecated. Please use traverse_dps instead.
+
+    Parameters: ~
+        - datapipe (IterDataPipe | MapDataPipe) -- the end DataPipe of the
+          graph
+        - only_datapipe (bool | None) -- If `False` (default), all
+          attributes of each DataPipe are traversed. This argument is
+          deprecated and will be removed after the next release.
+
+    Returns: ~
+        A graph represented as a nested dictionary, where keys are ids of
+        DataPipe instances and values are tuples of DataPipe instance and
+        the sub-graph
+
+    Return type: ~
+        dict[int, tuple[IterDataPipe | MapDataPipe, dict[int,
+        tuple[IterDataPipe | MapDataPipe, DataPipeGraph]]]]
+
+                                         *torch.utils.data.graph.traverse_dps*
+
+torch.utils.data.graph.traverse_dps(datapipe)
+
+    Traverse the DataPipes and their attributes to extract the DataPipe
+    graph.
+
+    This only looks into the attribute from each DataPipe that is either a
+    DataPipe and a Python collection object such as `list`, `tuple`, `set`
+    and `dict`.
+
+    Parameters: ~
+        datapipe (IterDataPipe | MapDataPipe) -- the end DataPipe of the
+        graph
+
+    Returns: ~
+        A graph represented as a nested dictionary, where keys are ids of
+        DataPipe instances and values are tuples of DataPipe instance and
+        the sub-graph
+
+    Return type: ~
+        dict[int, tuple[IterDataPipe | MapDataPipe, dict[int,
+        tuple[IterDataPipe | MapDataPipe, DataPipeGraph]]]]
+
+                  *torch.utils.data.datapipes.utils.common.validate_input_col*
+
+torch.utils.data.datapipes.utils.common.validate_input_col(fn, input_col)
+
+    Check that function used in a callable datapipe works with the input
+    column.
+
+    This simply ensures that the number of positional arguments matches the
+    size of the input column. The function must not contain any non-default
+    keyword-only arguments.
+
+    Examples: ~
+
+    >python
+        >>> def f(a, b, *, c=1):
+        >>>     return a + b + c
+        >>> def f_def(a, b=1, *, c=1):
+        >>>     return a + b + c
+        >>> assert validate_input_col(f, [1, 2])
+        >>> assert validate_input_col(f_def, 1)
+        >>> assert validate_input_col(f_def, [1, 2])
+<
+
+    Notes: ~
+
+    If the function contains variable positional (`inspect.VAR_POSITIONAL`)
+    arguments, for example, `f(a, *args)`, the validator will accept any
+    size of input column greater than or equal to the number of positional
+    arguments. (in this case, 1).
+
+    Parameters: ~
+        - fn (Callable) -- The function to check.
+        - input_col (int | tuple | list | None) -- The input column to
+          check.
+
+    Raises: ~
+        ValueError
+        https://docs.python.org/3/builtins/exceptions.html#ValueError -- If
+        the function is not compatible with the input column.
+
+StreamReaderIterDataPipe  Given IO streams and their label names, yield bytes
+                          with label name as tuple.
+
+StreamWrapper  StreamWrapper is introduced to wrap file handler generated by
+               DataPipe operation like FileOpener.
+
+----------------------------------------------------------------------------
+                         *torch.utils.deterministic.fill_uninitialized_memory*
+torch.utils.deterministic
+
+*utils-deterministic-torch-utils-deterministic*
+
+torch.utils.deterministic.fill_uninitialized_memory
+
+    A bool that, if True, causes uninitialized memory to be filled with a
+    known value when |torch.use_deterministic_algorithms| is set to `True`.
+    Floating point and complex values are set to NaN, and integer values are
+    set to the maximum value.
+
+    Default: `True`
+
+    Filling uninitialized memory is detrimental to performance. So if your
+    program is valid and does not use uninitialized memory as the input to
+    an operation, then this setting can be turned off for better performance
+    and still be deterministic.
+
+    The following operations will fill uninitialized memory when this
+    setting is turned on:
+
+      - |torch.Tensor.resize_| when called with a tensor that is not
+        quantized
+      - |torch.empty|
+      - |torch.empty_strided|
+      - |torch.empty_permuted|
+      - |torch.empty_like|
+
+----------------------------------------------------------------------------
+torch.utils.dlpack                            *torch.utils.dlpack.from_dlpack*
+
+torch.utils.dlpack.from_dlpack(ext_tensor) → |torch.Tensor|
+
+    Converts a tensor from an external library into a `torch.Tensor`.
+
+    The returned PyTorch tensor will share the memory with the input tensor
+    (which may have come from another library). Note that in-place
+    operations will therefore also affect the data of the input tensor. This
+    may lead to unexpected issues (e.g., other libraries may have read-only
+    flags or immutable data structures), so the user should only do this if
+    they know for sure that this is fine.
+
+    Parameters: ~
+        - ext_tensor (object with `__dlpack__` attribute, or a DLPack
+          capsule) --
+
+          The tensor or DLPack capsule to convert.
+
+          If `ext_tensor` is a tensor (or ndarray) object, it must support
+          the `__dlpack__` protocol (i.e., have a `ext_tensor.__dlpack__`
+          method). Otherwise `ext_tensor` may be a DLPack capsule, which is
+          an opaque `PyCapsule` instance, typically produced by a
+          `to_dlpack` function or method.
+        - device (|torch.device| or str or None) -- An optional PyTorch
+          device specifying where to place the new tensor. If None
+          (default), the new tensor will be on the same device as
+          `ext_tensor`.
+        - copy (bool or None) -- An optional boolean indicating whether or
+          not to copy `self`. If None, PyTorch will copy only if necessary.
+
+    Return type: ~
+        |torch.Tensor|
+
+    Examples: ~
+
+    >python
+        >>> import torch.utils.dlpack
+        >>> t = torch.arange(4)
+
+        # Convert a tensor directly (supported in PyTorch >= 1.10)
+        >>> t2 = torch.from_dlpack(t)
+        >>> t2[:2] = -1  # show that memory is shared
+        >>> t2
+        tensor([-1, -1,  2,  3])
+        >>> t
+        tensor([-1, -1,  2,  3])
+
+        # The old-style DLPack usage, with an intermediate capsule object
+        >>> capsule = torch.utils.dlpack.to_dlpack(t)
+        >>> capsule
+        <capsule object "dltensor" at ...>
+        >>> t3 = torch.from_dlpack(capsule)
+        >>> t3
+        tensor([-1, -1,  2,  3])
+        >>> t3[0] = -9  # now we're sharing memory between 3 tensors
+        >>> t3
+        tensor([-9, -1,  2,  3])
+        >>> t2
+        tensor([-9, -1,  2,  3])
+        >>> t
+        tensor([-9, -1,  2,  3])
+<
+
+                                                *torch.utils.dlpack.to_dlpack*
+
+torch.utils.dlpack.to_dlpack(tensor) → PyCapsule
+
+    Returns an opaque object (a “DLPack capsule”) representing the tensor.
+
+      Note: ~
+
+      `to_dlpack` is a legacy DLPack interface. The capsule it returns
+      cannot be used for anything in Python other than use it as input to
+      `from_dlpack`. The more idiomatic use of DLPack is to call
+      `from_dlpack` directly on the tensor object - this works when that
+      object has a `__dlpack__` method, which PyTorch and most other
+      libraries indeed have now.
+
+      Warning: ~
+
+      Only call `from_dlpack` once per capsule produced with `to_dlpack`.
+      Behavior when a capsule is consumed multiple times is undefined.
+
+    Parameters: ~
+        tensor -- a tensor to be exported
+
+    The DLPack capsule shares the tensor's memory.
+
+                                    *torch.utils.dlpack.ReadOnlyTensorWrapper*
+
+class torch.utils.dlpack.ReadOnlyTensorWrapper(tensor)
+
+    A zero-copy, read-only view of a tensor for DLPack interop only.
+
+    Wrapping a tensor with `ReadOnlyTensorWrapper` declares the intent that
+    consumers must not mutate its data. It changes only the DLPack export
+    behavior; the wrapper shares storage with the source tensor and does not
+    copy.
+
+    Both DLPack export paths are routed to read-only variants:
+
+    - the fast `__dlpack_c_exchange_api__` C exchange protocol (used by
+      tvm-ffi / CuteDSL) points at the const exchange API, which exports
+      through `const_data_ptr()` and sets `DLPACK_FLAG_BITMASK_READ_ONLY`;
+    - the `__dlpack__()` capsule protocol forces `read_only=True`.
+
+    Because the export uses `const_data_ptr()`, exporting a copy-on-write
+    tensor does not materialize it.
+
+    The wrapper is export-only: every torch operation other than the DLPack
+    protocol methods raises `RuntimeError`. Unwrap it (e.g. via the original
+    tensor) to operate on the data.
+
+    Example: ~
+
+    >python
+        x = torch.randn(8)
+        ro = ReadOnlyTensorWrapper(x)
+        cute.runtime.from_dlpack(ro, enable_tvm_ffi=True)  # read-only export
+<
+
+    Return type: ~
+        |torch.utils.dlpack.ReadOnlyTensorWrapper|
+
+----------------------------------------------------------------------------
+JIT Utils - torch.utils.jit                                  *torch-utils-jit*
+
+*utils-jit-jit-utils-torch-utils-jit*
+
+----------------------------------------------------------------------------
+torch.utils.jit.log_extract     *utils-jit-module-torch.utils.jit.log_extract*
+
+*utils-jit-torch-utils-jit-log-extract*
+
+run_baseline_no_fusion
+run_nnc
+run_nvfuser
+run_test
+
+----------------------------------------------------------------------------
+                            *torch.utils.mobile_optimizer.optimize_for_mobile*
+torch.utils.mobile_optimizer
+
+PyTorch Mobile is no longer actively supported. Redirecting to
+ExecuTorch documentation https://docs.pytorch.org/executorch.
+
+  Warning: ~
+
+  PyTorch Mobile is no longer actively supported. Please check out
+  ExecuTorch https://docs.pytorch.org/executorch/, PyTorch's all-new
+  on-device inference library. You can also review documentation on XNNPACK
+  https://pytorch.org/executorch/stable/backends-xnnpack.html and Vulkan
+  https://pytorch.org/executorch/stable/native-delegates-executorch-vulkan-delegate.html
+  delegates.
+
+torch.utils.mobile_optimizer.optimize_for_mobile(script_module,
+    optimization_blocklist=None, preserved_methods=None, backend='CPU')
+
+    Optimize a torch script module for mobile deployment.
+
+    Parameters: ~
+        - script_module (ScriptModule) -- An instance of torch script module
+          with type of ScriptModule.
+        - optimization_blocklist (set[_MobileOptimizerType] | None) -- A set
+          with type of MobileOptimizerType. When set is not passed,
+          optimization method will run all the optimizer pass; otherwise,
+          optimizer method will run the optimization pass that is not
+          included inside optimization_blocklist.
+        - preserved_methods (list[AnyStr] | None) -- A list of methods that
+          needed to be preserved when freeze_module pass is invoked
+        - backend (str) -- Device type to use for running the result model
+          (‘CPU’(default), ‘Vulkan’ or ‘Metal’).
+
+    Returns: ~
+        A new optimized torch script module
+
+    Return type: ~
+        RecursiveScriptModule
+
+                   *torch.utils.mobile_optimizer.generate_mobile_module_lints*
+
+torch.utils.mobile_optimizer.generate_mobile_module_lints(script_module)
+
+    Generate a list of lints for a given torch script module.
+
+    Parameters: ~
+        script_module (ScriptModule) -- An instance of torch script module
+        with type of ScriptModule.
+
+    Returns: ~
+        A list of dictionary that contains modules lints
+
+    Return type: ~
+        lint_map
+
+----------------------------------------------------------------------------
+torch.utils.model_zoo                         *torch.utils.model_zoo.load_url*
+
+Moved to `torch.hub`.
+
+torch.utils.model_zoo.load_url(url, model_dir=None, map_location=None,
+    progress=True, check_hash=False, file_name=None, weights_only=False)
+
+    Loads the Torch serialized object at the given URL.
+
+    If downloaded file is a zip file, it will be automatically decompressed.
+
+    If the object is already present in model_dir, it's deserialized and
+    returned. The default value of `model_dir` is `<hub_dir>/checkpoints`
+    where `hub_dir` is the directory returned by |torch.hub.get_dir|.
+
+    Parameters: ~
+        - url (str) -- URL of the object to download
+        - model_dir (str, optional) -- directory in which to save the object
+        - map_location (optional) -- a function or a dict specifying how to
+          remap storage locations (see torch.load)
+        - progress (bool, optional) -- whether or not to display a progress
+          bar to stderr. Default: True
+        - check_hash (bool, optional) -- If True, the filename part of the
+          URL should follow the naming convention `filename-<sha256>.ext`
+          where `<sha256>` is the first eight or more digits of the SHA256
+          hash of the contents of the file. The hash is used to ensure
+          unique names and to verify the contents of the file. Default:
+          False
+        - file_name (str, optional) -- name for the downloaded file.
+          Filename from `url` will be used if not set.
+        - weights_only (bool, optional) -- If True, only weights will be
+          loaded and no complex pickled objects. Recommended for untrusted
+          sources. See |torch.load| for more details.
+
+    Return type: ~
+        dict[str, Any]
+
+    Example: ~
+
+    >python
+        >>> state_dict = torch.hub.load_state_dict_from_url(
+        ...     "https://s3.amazonaws.com/pytorch/models/resnet18-5c106cde.pth"
+        ... )
+<
+
+----------------------------------------------------------------------------
+torch.utils.module_tracker          *torch.utils.module_tracker.ModuleTracker*
+
+*utils-module_tracker-torch-utils-module-tracker*
+
+This utility can be used to track the current position inside an
+|torch.nn.Module| hierarchy. It can be used within other tracking tools to
+be able to easily associate measured quantities to user-friendly names. This
+is used in particular in the FlopCounterMode today.
+
+class torch.utils.module_tracker.ModuleTracker
+
+    `ModuleTracker` is a context manager that tracks the nn.Module hierarchy
+    during execution so that other system can query which Module is
+    currently being executed (or its backward is being executed).
+
+    You can access the `parents` attribute on this context manager to get
+    the set of all the Modules currently being executed via their fqn (fully
+    qualified name, also used as the key within the state_dict). You can
+    access the `is_bw` attribute to know if you are currently running in
+    backward or not.
+
+    Note that `parents` is never empty and always contains the “Global” key.
+    The `is_bw` flag will remain `True` after the forward until another
+    Module is executed. If you need it to be more accurate, please submit an
+    issue requesting this. Adding a map from fqn to the module instance is
+    possible but not done yet, please submit an issue requesting this if you
+    need it.
+
+    Example usage
+
+    >python
+        mod = torch.nn.Linear(2, 2)
+
+        with ModuleTracker() as tracker:
+            # Access anything during the forward pass
+            def my_linear(m1, m2, bias):
+                print(f"Current modules: {tracker.parents}")
+                return torch.mm(m1, m2.t()) + bias
+
+            torch.nn.functional.linear = my_linear
+
+            mod(torch.rand(2, 2))
+<
+
+----------------------------------------------------------------------------
+torch.utils.tensorboard         *torch.utils.tensorboard.writer.SummaryWriter*
+
+*utils-tensorboard-torch-utils-tensorboard*
+
+Before going further, more details on TensorBoard can be found at
+https://www.tensorflow.org/tensorboard/
+
+Once you've installed TensorBoard, these utilities let you log PyTorch
+models and metrics into a directory for visualization within the TensorBoard
+UI. Scalars, images, histograms, graphs, and embedding visualizations are
+all supported for PyTorch models and tensors.
+
+The SummaryWriter class is your main entry to log data for consumption and
+visualization by TensorBoard. For example:
+
+>python
+    import torch
+    import torchvision
+    from torch.utils.tensorboard import SummaryWriter
+    from torchvision import datasets, transforms
+
+    # Writer will output to ./runs/ directory by default
+    writer = SummaryWriter()
+
+    transform = transforms.Compose([transforms.ToTensor(), transforms.Normalize((0.5,), (0.5,))])
+    trainset = datasets.MNIST('mnist_train', train=True, download=True, transform=transform)
+    trainloader = torch.utils.data.DataLoader(trainset, batch_size=64, shuffle=True)
+    model = torchvision.models.resnet50(False)
+    # Have ResNet model take in grayscale rather than RGB
+    model.conv1 = torch.nn.Conv2d(1, 64, kernel_size=7, stride=2, padding=3, bias=False)
+    images, labels = next(iter(trainloader))
+
+    grid = torchvision.utils.make_grid(images)
+    writer.add_image('images', grid, 0)
+    writer.add_graph(model, images)
+    writer.close()
+<
+
+This can then be visualized with TensorBoard, which should be installable
+and runnable with:
+
+>bash
+    pip install tensorboard
+    tensorboard --logdir=runs
+<
+
+Lots of information can be logged for one experiment. To avoid cluttering
+the UI and have better result clustering, we can group plots by naming them
+hierarchically. For example, “Loss/train” and “Loss/test” will be grouped
+together, while “Accuracy/train” and “Accuracy/test” will be grouped
+separately in the TensorBoard interface.
+
+>python
+    from torch.utils.tensorboard import SummaryWriter
+    import numpy as np
+
+    writer = SummaryWriter()
+
+    for n_iter in range(100):
+        writer.add_scalar('Loss/train', np.random.random(), n_iter)
+        writer.add_scalar('Loss/test', np.random.random(), n_iter)
+        writer.add_scalar('Accuracy/train', np.random.random(), n_iter)
+        writer.add_scalar('Accuracy/test', np.random.random(), n_iter)
+<
+
+Expected result:
+
+Figure source: https://docs.pytorch.org/docs/2.16/_images/hier_tags.png
+
+
+class torch.utils.tensorboard.writer.SummaryWriter(log_dir=None, comment='',
+    purge_step=None, max_queue=10, flush_secs=120, filename_suffix='')
+
+    Writes entries directly to event files in the log_dir to be consumed by
+    TensorBoard.
+
+    The SummaryWriter class provides a high-level API to create an event
+    file in a given directory and add summaries and events to it. The class
+    updates the file contents asynchronously. This allows a training program
+    to call methods to add data to the file directly from the training loop,
+    without slowing down training.
+
+                       *torch.utils.tensorboard.writer.SummaryWriter.__init__*
+
+__init__(log_dir=None, comment='', purge_step=None, max_queue=10,
+    flush_secs=120, filename_suffix='')
+
+    Create a SummaryWriter that will write out events and summaries to the
+    event file.
+
+    Parameters: ~
+        - log_dir (str) -- Save directory location. Default is
+          runs/CURRENT_DATETIME_HOSTNAME, which changes after each run. Use
+          hierarchical folder structure to compare between runs easily. e.g.
+          pass in ‘runs/exp1’, ‘runs/exp2’, etc. for each new experiment to
+          compare across them.
+        - comment (str) -- Comment log_dir suffix appended to the default
+          `log_dir`. If `log_dir` is assigned, this argument has no effect.
+        - purge_step (int) -- When logging crashes at step `T + X` and
+          restarts at step `T`, any events whose global_step larger or equal
+          to `T` will be purged and hidden from TensorBoard. Note that
+          crashed and resumed experiments should have the same `log_dir`.
+        - max_queue (int) -- Size of the queue for pending events and
+          summaries before one of the ‘add’ calls forces a flush to disk.
+          Default is ten items.
+        - flush_secs (int) -- How often, in seconds, to flush the pending
+          events and summaries to disk. Default is every two minutes.
+        - filename_suffix (str) -- Suffix added to all event filenames in
+          the log_dir directory. More details on filename construction in
+          tensorboard.summary.writer.event_file_writer.EventFileWriter.
+
+    Examples: ~
+
+    >python
+        from torch.utils.tensorboard import SummaryWriter
+
+        # create a summary writer with automatically generated folder name.
+        writer = SummaryWriter()
+        # folder location: runs/May04_22-14-54_s-MacBook-Pro.local/
+
+        # create a summary writer using the specified folder name.
+        writer = SummaryWriter("my_experiment")
+        # folder location: my_experiment
+
+        # create a summary writer with comment appended.
+        writer = SummaryWriter(comment="LR_0.1_BATCH_16")
+        # folder location: runs/May04_22-14-54_s-MacBook-Pro.localLR_0.1_BATCH_16/
+<
+
+                     *torch.utils.tensorboard.writer.SummaryWriter.add_scalar*
+
+add_scalar(tag, scalar_value, global_step=None, walltime=None,
+    new_style=False, double_precision=False)
+
+    Add scalar data to summary.
+
+    Parameters: ~
+        - tag (str) -- Data identifier
+        - scalar_value (float or string/blobname) -- Value to save
+        - global_step (int) -- Global step value to record
+        - walltime (float) -- Optional override default walltime
+          (time.time()) with seconds after epoch of event
+        - new_style (boolean) -- Whether to use new style (tensor field) or
+          old style (simple_value field). New style could lead to faster
+          data loading.
+
+    Examples: ~
+
+    >python
+        from torch.utils.tensorboard import SummaryWriter
+        writer = SummaryWriter()
+        x = range(100)
+        for i in x:
+            writer.add_scalar('y=2x', i * 2, i)
+        writer.close()
+<
+
+    Expected result:
+
+    Figure source: https://docs.pytorch.org/docs/2.16/_images/add_scalar.png
+
+                    *torch.utils.tensorboard.writer.SummaryWriter.add_scalars*
+
+add_scalars(main_tag, tag_scalar_dict, global_step=None, walltime=None)
+
+    Add many scalar data to summary.
+
+    Parameters: ~
+        - main_tag (str) -- The parent name for the tags
+        - tag_scalar_dict (dict) -- Key-value pair storing the tag and
+          corresponding values
+        - global_step (int) -- Global step value to record
+        - walltime (float) -- Optional override default walltime
+          (time.time()) seconds after epoch of event
+
+    Examples: ~
+
+    >python
+        from torch.utils.tensorboard import SummaryWriter
+        writer = SummaryWriter()
+        r = 5
+        for i in range(100):
+            writer.add_scalars('run_14h', {'xsinx':i*np.sin(i/r),
+                                            'xcosx':i*np.cos(i/r),
+                                            'tanx': np.tan(i/r)}, i)
+        writer.close()
+        # This call adds three values to the same scalar plot with the tag
+        # 'run_14h' in TensorBoard's scalar section.
+<
+
+    Expected result:
+
+    Figure source:
+    https://docs.pytorch.org/docs/2.16/_images/add_scalars.png
+
+                  *torch.utils.tensorboard.writer.SummaryWriter.add_histogram*
+
+add_histogram(tag, values, global_step=None, bins='tensorflow',
+    walltime=None, max_bins=None)
+
+    Add histogram to summary.
+
+    Parameters: ~
+        - tag (str) -- Data identifier
+        - values (|torch.Tensor|, numpy.ndarray
+          https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray,
+          or string/blobname) -- Values to build histogram
+        - global_step (int) -- Global step value to record
+        - bins (str) -- One of {‘tensorflow’,'auto', ‘fd’, ...}. This
+          determines how the bins are made. You can find other options in:
+          https://numpy.org/doc/stable/reference/generated/numpy.histogram.html
+        - walltime (float) -- Optional override default walltime
+          (time.time()) seconds after epoch of event
+
+    Examples: ~
+
+    >python
+        from torch.utils.tensorboard import SummaryWriter
+        import numpy as np
+        writer = SummaryWriter()
+        for i in range(10):
+            x = np.random.random(1000)
+            writer.add_histogram('distribution centers', x + i, i)
+        writer.close()
+<
+
+    Expected result:
+
+    Figure source:
+    https://docs.pytorch.org/docs/2.16/_images/add_histogram.png
+
+                      *torch.utils.tensorboard.writer.SummaryWriter.add_image*
+add_image(tag, img_tensor, global_step=None, walltime=None,
+    dataformats='CHW')
+
+    Add image data to summary.
+
+    Note that this requires the `pillow` package.
+
+    Parameters: ~
+        - tag (str) -- Data identifier
+        - img_tensor (|torch.Tensor|, numpy.ndarray
+          https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray,
+          or string/blobname) -- Image data
+        - global_step (int) -- Global step value to record
+        - walltime (float) -- Optional override default walltime
+          (time.time()) seconds after epoch of event
+        - dataformats (str) -- Image data format specification of the form
+          CHW, HWC, HW, WH, etc.
+
+    Shape: ~
+
+    img_tensor: Default is `(3, H, W)`. You can use
+    `torchvision.utils.make_grid()` to convert a batch of tensor into 3xHxW
+    format or call `add_images` and let us do the job. Tensor with
+    `(1, H, W)`, `(H, W)`, `(H, W, 3)` is also suitable as long as
+    corresponding `dataformats` argument is passed, e.g. `CHW`, `HWC`, `HW`.
+
+Examples: ~
+
+>python
+    from torch.utils.tensorboard import SummaryWriter
+    import numpy as np
+    img = np.zeros((3, 100, 100))
+    img[0] = np.arange(0, 10000).reshape(100, 100) / 10000
+    img[1] = 1 - np.arange(0, 10000).reshape(100, 100) / 10000
+
+    img_HWC = np.zeros((100, 100, 3))
+    img_HWC[:, :, 0] = np.arange(0, 10000).reshape(100, 100) / 10000
+    img_HWC[:, :, 1] = 1 - np.arange(0, 10000).reshape(100, 100) / 10000
+
+    writer = SummaryWriter()
+    writer.add_image('my_image', img, 0)
+
+    # If you have non-default dimension setting, set the dataformats argument.
+    writer.add_image('my_image_HWC', img_HWC, 0, dataformats='HWC')
+    writer.close()
+<
+
+Expected result:
+
+Figure source: https://docs.pytorch.org/docs/2.16/_images/add_image.png
+add_images(tag, img_tensor, global_step=None, walltime=None,
+    dataformats='NCHW')
+    *torch.utils.tensorboard.writer.SummaryWriter.add_images*
+
+    Add batched image data to summary.
+
+    Note that this requires the `pillow` package.
+
+    Parameters: ~
+        - tag (str) -- Data identifier
+        - img_tensor (|torch.Tensor|, numpy.ndarray
+          https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray,
+          or string/blobname) -- Image data
+        - global_step (int) -- Global step value to record
+        - walltime (float) -- Optional override default walltime
+          (time.time()) seconds after epoch of event
+        - dataformats (str) -- Image data format specification of the form
+          NCHW, NHWC, CHW, HWC, HW, WH, etc.
+
+    Shape: ~
+
+    img_tensor: Default is `(N, 3, H, W)`. If `dataformats` is specified,
+    other shape will be accepted. e.g. NCHW or NHWC.
+
+Examples: ~
+
+>python
+    from torch.utils.tensorboard import SummaryWriter
+    import numpy as np
+
+    img_batch = np.zeros((16, 3, 100, 100))
+    for i in range(16):
+        img_batch[i, 0] = np.arange(0, 10000).reshape(100, 100) / 10000 / 16 * i
+        img_batch[i, 1] = (1 - np.arange(0, 10000).reshape(100, 100) / 10000) / 16 * i
+
+    writer = SummaryWriter()
+    writer.add_images('my_image_batch', img_batch, 0)
+    writer.close()
+<
+
+Expected result:
+
+Figure source: https://docs.pytorch.org/docs/2.16/_images/add_images.png
+add_figure(tag, figure, global_step=None, close=True, walltime=None)
+    *torch.utils.tensorboard.writer.SummaryWriter.add_figure*
+
+    Render matplotlib figure into an image and add it to summary.
+
+    Note that this requires the `matplotlib` package.
+
+    Parameters: ~
+        - tag (str) -- Data identifier
+        - figure (Figure | list[Figure]) -- Figure or a list of figures
+        - global_step (int | None) -- Global step value to record
+        - close (bool) -- Flag to automatically close the figure
+        - walltime (float | None) -- Optional override default walltime
+          (time.time()) seconds after epoch of event
+
+                      *torch.utils.tensorboard.writer.SummaryWriter.add_video*
+
+add_video(tag, vid_tensor, global_step=None, fps=4, walltime=None)
+
+    Add video data to summary.
+
+    Note that this requires the `moviepy` package.
+
+    Parameters: ~
+        - tag (str) -- Data identifier
+        - vid_tensor (|torch.Tensor|) -- Video data
+        - global_step (int) -- Global step value to record
+        - fps (float or int) -- Frames per second
+        - walltime (float) -- Optional override default walltime
+          (time.time()) seconds after epoch of event
+
+    Shape: ~
+
+    vid_tensor: `(N, T, C, H, W)`. The values should lie in [0, 255] for
+    type uint8 or [0, 1] for type float.
+
+                      *torch.utils.tensorboard.writer.SummaryWriter.add_audio*
+add_audio(tag, snd_tensor, global_step=None, sample_rate=44100,
+    walltime=None)
+
+    Add audio data to summary.
+
+    Parameters: ~
+        - tag (str) -- Data identifier
+        - snd_tensor (|torch.Tensor|) -- Sound data
+        - global_step (int) -- Global step value to record
+        - sample_rate (int) -- sample rate in Hz
+        - walltime (float) -- Optional override default walltime
+          (time.time()) seconds after epoch of event
+
+    Shape: ~
+
+    snd_tensor: `(1, L)`. The values should lie between [-1, 1].
+
+                       *torch.utils.tensorboard.writer.SummaryWriter.add_text*
+
+add_text(tag, text_string, global_step=None, walltime=None)
+
+    Add text data to summary.
+
+    Parameters: ~
+        - tag (str) -- Data identifier
+        - text_string (str) -- String to save
+        - global_step (int) -- Global step value to record
+        - walltime (float) -- Optional override default walltime
+          (time.time()) seconds after epoch of event
+
+    Examples: ~
+
+    >python
+        writer.add_text('lstm', 'This is an lstm', 0)
+        writer.add_text('rnn', 'This is an rnn', 10)
+<
+
+                      *torch.utils.tensorboard.writer.SummaryWriter.add_graph*
+
+add_graph(model, input_to_model=None, verbose=False, use_strict_trace=True)
+
+    Add graph data to summary.
+
+    Parameters: ~
+        - model (|torch.nn.Module|) -- Model to draw.
+        - input_to_model (|torch.Tensor| or list of |torch.Tensor|) -- A
+          variable or a tuple of variables to be fed.
+        - verbose (bool) -- Whether to print graph structure in console.
+        - use_strict_trace (bool) -- Whether to pass keyword argument strict
+          to torch.jit.trace. Pass False when you want the tracer to record
+          your mutable container types (list, dict)
+
+                  *torch.utils.tensorboard.writer.SummaryWriter.add_embedding*
+
+add_embedding(mat, metadata=None, label_img=None, global_step=None,
+    tag='default', metadata_header=None)
+
+    Add embedding projector data to summary.
+
+    Parameters: ~
+        - mat (|torch.Tensor| or numpy.ndarray
+          https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray)
+          -- A matrix which each row is the feature vector of the data point
+        - metadata (list) -- A list of labels, each element will be
+          converted to string
+        - label_img (|torch.Tensor|) -- Images correspond to each data point
+        - global_step (int) -- Global step value to record
+        - tag (str) -- Name for the embedding
+        - metadata_header (list) -- A list of headers for multi-column
+          metadata. If given, each metadata must be a list with values
+          corresponding to headers.
+
+    Shape: ~
+
+    mat: `(N, D)`, where N is number of data and D is feature dimension
+
+    label_img: `(N, C, H, W)`
+
+Examples: ~
+
+>python
+    import keyword
+    import torch
+    meta = []
+    while len(meta)<100:
+        meta = meta+keyword.kwlist # get some strings
+    meta = meta[:100]
+
+    for i, v in enumerate(meta):
+        meta[i] = v+str(i)
+
+    label_img = torch.rand(100, 3, 10, 32)
+    for i in range(100):
+        label_img[i]*=i/100.0
+
+    writer.add_embedding(torch.randn(100, 5), metadata=meta, label_img=label_img)
+    writer.add_embedding(torch.randn(100, 5), label_img=label_img)
+    writer.add_embedding(torch.randn(100, 5), metadata=meta)
+<
+
+  Note: ~
+
+  Categorical (i.e. non-numeric) metadata cannot have more than 50 unique
+  values if they are to be used for coloring in the embedding projector.
+
+                   *torch.utils.tensorboard.writer.SummaryWriter.add_pr_curve*
+
+add_pr_curve(tag, labels, predictions, global_step=None, num_thresholds=127,
+    weights=None, walltime=None)
+
+    Add precision recall curve.
+
+    Plotting a precision-recall curve lets you understand your model's
+    performance under different threshold settings. With this function, you
+    provide the ground truth labeling (T/F) and prediction confidence
+    (usually the output of your model) for each target. The TensorBoard UI
+    will let you choose the threshold interactively.
+
+    Parameters: ~
+        - tag (str) -- Data identifier
+        - labels (|torch.Tensor|, numpy.ndarray
+          https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray,
+          or string/blobname) -- Ground truth data. Binary label for each
+          element.
+        - predictions (|torch.Tensor|, numpy.ndarray
+          https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray,
+          or string/blobname) -- The probability that an element be
+          classified as true. Value should be in [0, 1]
+        - global_step (int) -- Global step value to record
+        - num_thresholds (int) -- Number of thresholds used to draw the
+          curve.
+        - walltime (float) -- Optional override default walltime
+          (time.time()) seconds after epoch of event
+
+    Examples: ~
+
+    >python
+        from torch.utils.tensorboard import SummaryWriter
+        import numpy as np
+        labels = np.random.randint(2, size=100)  # binary label
+        predictions = np.random.rand(100)
+        writer = SummaryWriter()
+        writer.add_pr_curve('pr_curve', labels, predictions, 0)
+        writer.close()
+<
+
+             *torch.utils.tensorboard.writer.SummaryWriter.add_custom_scalars*
+
+add_custom_scalars(layout)
+
+    Create special chart by collecting charts tags in ‘scalars’.
+
+    NOTE: This function can only be called once for each SummaryWriter()
+    object.
+
+    Because it only provides metadata to tensorboard, the function can be
+    called before or after the training loop.
+
+    Parameters: ~
+        layout (dict) -- {categoryName: charts}, where charts is also a
+        dictionary {chartName: ListOfProperties}. The first element in
+        ListOfProperties is the chart's type (one of Multiline or Margin)
+        and the second element should be a list containing the tags you have
+        used in add_scalar function, which will be collected into the new
+        chart.
+
+    Examples: ~
+
+    >python
+        layout = {'Taiwan':{'twse':['Multiline',['twse/0050', 'twse/2330']]},
+                     'USA':{ 'dow':['Margin',   ['dow/aaa', 'dow/bbb', 'dow/ccc']],
+                          'nasdaq':['Margin',   ['nasdaq/aaa', 'nasdaq/bbb', 'nasdaq/ccc']]}}
+
+        writer.add_custom_scalars(layout)
+<
+
+                       *torch.utils.tensorboard.writer.SummaryWriter.add_mesh*
+
+add_mesh(tag, vertices, colors=None, faces=None, config_dict=None,
+    global_step=None, walltime=None)
+
+    Add meshes or 3D point clouds to TensorBoard.
+
+    The visualization is based on Three.js, so it allows users to interact
+    with the rendered object. Besides the basic definitions such as
+    vertices, faces, users can further provide camera parameter, lighting
+    condition, etc. Please check
+    https://threejs.org/docs/index.html#manual/en/introduction/Creating-a-scene
+    for advanced usage.
+
+    Parameters: ~
+        - tag (str) -- Data identifier
+        - vertices (|torch.Tensor|) -- List of the 3D coordinates of
+          vertices.
+        - colors (|torch.Tensor|) -- Colors for each vertex
+        - faces (|torch.Tensor|) -- Indices of vertices within each
+          triangle. (Optional)
+        - config_dict -- Dictionary with ThreeJS classes names and
+          configuration.
+        - global_step (int) -- Global step value to record
+        - walltime (float) -- Optional override default walltime
+          (time.time()) seconds after epoch of event
+
+    Shape: ~
+
+    vertices: `(B, N, 3)`. (batch, number_of_vertices, channels)
+
+    colors: `(B, N, 3)`. The values should lie in [0, 255] for type uint8 or
+    [0, 1] for type float.
+
+    faces: `(B, N, 3)`. The values should lie in [0, number_of_vertices] for
+    type uint8.
+
+Examples: ~
+
+>python
+    from torch.utils.tensorboard import SummaryWriter
+    vertices_tensor = torch.as_tensor([
+        [1, 1, 1],
+        [-1, -1, 1],
+        [1, -1, -1],
+        [-1, 1, -1],
+    ], dtype=torch.float).unsqueeze(0)
+    colors_tensor = torch.as_tensor([
+        [255, 0, 0],
+        [0, 255, 0],
+        [0, 0, 255],
+        [255, 0, 255],
+    ], dtype=torch.int).unsqueeze(0)
+    faces_tensor = torch.as_tensor([
+        [0, 2, 3],
+        [0, 3, 1],
+        [0, 1, 2],
+        [1, 3, 2],
+    ], dtype=torch.int).unsqueeze(0)
+
+    writer = SummaryWriter()
+    writer.add_mesh('my_mesh', vertices=vertices_tensor, colors=colors_tensor, faces=faces_tensor)
+
+    writer.close()
+<
+
+                    *torch.utils.tensorboard.writer.SummaryWriter.add_hparams*
+
+add_hparams(hparam_dict, metric_dict, hparam_domain_discrete=None,
+    run_name=None, global_step=None)
+
+    Add a set of hyperparameters to be compared in TensorBoard.
+
+    Parameters: ~
+        - hparam_dict (dict) -- Each key-value pair in the dictionary is the
+          name of the hyper parameter and its corresponding value. The type
+          of the value can be one of bool, string, float, int, or None.
+        - metric_dict (dict) -- Each key-value pair in the dictionary is the
+          name of the metric and its corresponding value. Note that the key
+          used here should be unique in the tensorboard record. Otherwise
+          the value you added by `add_scalar` will be displayed in hparam
+          plugin. In most cases, this is unwanted.
+        - hparam_domain_discrete -- (Optional[Dict[str, List[Any]]]) A
+          dictionary that contains names of the hyperparameters and all
+          discrete values they can hold
+        - run_name (str) -- Name of the run, to be included as part of the
+          logdir. If unspecified, will use current timestamp.
+        - global_step (int) -- Global step value to record
+
+    Examples: ~
+
+    >python
+        from torch.utils.tensorboard import SummaryWriter
+        with SummaryWriter() as w:
+            for i in range(5):
+                w.add_hparams({'lr': 0.1*i, 'bsize': i},
+                              {'hparam/accuracy': 10*i, 'hparam/loss': 10*i})
+<
+
+    Expected result:
+
+    Figure source: https://docs.pytorch.org/docs/2.16/_images/add_hparam.png
+
+                          *torch.utils.tensorboard.writer.SummaryWriter.flush*
+
+flush()
+
+    Flushes the event file to disk.
+
+    Call this method to make sure that all pending events have been written
+    to disk.
+
+                          *torch.utils.tensorboard.writer.SummaryWriter.close*
+
+close()
+
+ vim:tw=78:ts=8:ft=help:norl:

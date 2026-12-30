@@ -929,7 +929,7 @@ time line for better analysis.
 ----------------------------------------------------------------------------
 Performance Tuning Guide                               *verl-perf-perf_tuning*
 
-Last updated: 10/22/2026.
+Last updated: 12/13/2026.
 
 Author: Guangming Sheng https://github.com/PeterSH6, Jiali Zheng
 https://github.com/CurryRice233
@@ -1107,6 +1107,14 @@ following parameters:
   tokens to be processed in a the fwd computation of `compute_values`,
   `compute_rm_score`.
 
+For Megatron with `use_remove_padding=True` and static context parallelism,
+dynamic batching counts per-sequence TP/CP and low-precision alignment
+padding against the token budget. It also leaves room for `pad_to_length`
+bucket padding. A batch near the limit may therefore require more
+micro-batches than its raw token count suggests. An indivisible sample or
+forced group that cannot fit after padding raises an error rather than
+exceeding the budget.
+
                              *perf-perf_tuning-dynamic-batch-size-tuning-tips*
 Dynamic Batch Size Tuning tips
 
@@ -1145,7 +1153,7 @@ LigerKernel provides fused Triton kernels (RMSNorm, SwiGLU, RoPE) that can
 improve training throughput. It works with both SFT and RL (PPO/GRPO)
 training, including vision-language models.
 
-1. Install Liger Kernel 0.8.4 via `uv pip install "liger-kernel==0.8.4"`.
+1. Install Liger Kernel 0.8.6 via `uv pip install "liger-kernel==0.8.6"`.
    Set `use_liger` in your configuration:
 
    >yaml
@@ -1160,19 +1168,36 @@ training, including vision-language models.
 3. `use_liger` is compatible with `use_fused_kernels`. The former controls
    model-internal kernels, while the latter controls the output head. Set
    `fused_kernel_options.impl_backend` to `liger` to use Liger's fused
-   scaled cross entropy, or keep the default `torch` backend to use verl's
-   native chunked `FusedLinearForPPOFunction`. The `liger` backend falls
-   back to the native implementation when Liger is not installed.
+   scaled cross entropy, or keep `auto` (default) to select `tilelang` /
+   `triton`.
 
-   For Megatron, enable both `use_fused_kernels` and `use_liger` to select
-   Liger's public tensor-parallel output-head operator instead of Verl's
-   Triton implementation. Verl passes the full token tensor to the public
-   API without exposing chunking or padding controls. Verl delegates native
-   setup to `liger_kernel.ops.configure.configure` using the existing
-   actor/reference maximum-token limits. Every pipeline stage participates,
-   including stages without output weights. The runtime bootstraps on WORLD
-   and registers the tensor-parallel partition separately; Verl does not
-   initialize NVSHMEM or own native workspace/context caches.
+   For FSDP and VeOmni, the Liger output head can also query supplied
+   per-token IDs for distillation or score centering. This uses Liger 0.8.6
+   and requires the optional cuTile/compiler dependencies described in the
+   Liger installation requirements
+   https://github.com/linkedin/Liger-Kernel#installation. Liger
+   automatically selects a compatible implementation on supported
+   Hopper/Blackwell GPUs with BF16 or FP32 inputs. Neither
+   `LIGER_KERNEL_IMPL=cutile` nor `LIGER_ENABLE_CUTILE_SCALED_CE=1` is
+   required. Missing capabilities or incompatible explicit Liger backend
+   selections raise an error rather than silently falling back.
+
+   This queries the supplied IDs, not the model's own top-k, and does not
+   support vocabulary-sharded TP. ID order and duplicates are preserved,
+   entropy is over the full vocabulary, and a target label of `-100` masks
+   the entire row, including auxiliary log-probabilities and entropy.
+
+   For Megatron, enable `use_fused_kernels` and either set
+   `fused_kernel_options.impl_backend=liger` or enable `use_liger` to select
+   Liger's public tensor-parallel output-head operator. Both selection
+   routes use the shared actor/reference capacity reservation described
+   below. Verl passes the full token tensor to the public API without
+   exposing chunking or padding controls. Verl delegates native setup to
+   `liger_kernel.ops.configure.configure` using the existing actor/reference
+   maximum-token limits. Every pipeline stage participates, including stages
+   without output weights. The runtime bootstraps on WORLD and registers the
+   tensor-parallel partition separately; Verl does not initialize NVSHMEM or
+   own native workspace/context caches.
 
    Before the reference engine initializes, colocated Megatron
    actor/reference workers reserve the maximum across the actor training,
@@ -1192,8 +1217,8 @@ training, including vision-language models.
 
    >bash
        uv sync --extra megatron --extra vllm  # replace vllm with the selected rollout backend
-       uv pip install /path/to/liger_kernel-0.8.4-py3-none-any.whl
-       uv pip install /path/to/liger_cute_kernels-<version>-<platform>.whl
+       uv pip install /path/to/liger_kernel-0.8.6-py3-none-any.whl
+       uv pip install "liger-cute-kernels[cu12]==0.8.6"
 <
 
    >yaml
@@ -1214,17 +1239,20 @@ training, including vision-language models.
    the configuration fallback change in Liger-Kernel PR #1502
    https://github.com/linkedin/Liger-Kernel/pull/1502 (merged mainline
    commit `8866e4ee7945bc3cac0e40062e7bde26ecc09f65`). Liger Kernel is
-   pinned to the published `0.8.4` release containing both changes. For
-   native execution, install matching `liger-kernel==0.8.4` and
-   `liger-cute-kernels==0.8.4` wheels, or build those sources locally.
-   Missing optional LCK or unsupported native hardware causes Liger to warn
-   and skip native setup; genuine native configuration errors are not
-   suppressed.
+   pinned to the published `0.8.6` release containing both changes. For
+   native execution, install matching `liger-kernel==0.8.6` and
+   `liger-cute-kernels==0.8.6` wheels. The published native wheel is built
+   with CUDA 12.9, so install its `cu12` extra: it adds
+   `nvidia-nvshmem-cu12==3.6.5` alongside PyTorch's CUDA 13 NVSHMEM, and
+   plain `liger-cute-kernels` installs no NVSHMEM. Liger's CUDA 13 source
+   builds currently support Hopper only. Missing optional LCK or unsupported
+   native hardware causes Liger to warn and skip native setup; genuine
+   native configuration errors are not suppressed.
 
-   Requirements, legacy GPU dependencies, and FSDP/Megatron extras use the
-   same `liger-kernel==0.8.4` pin. VeRL does not inspect GPU capabilities or
-   select a hardware fallback. Liger owns both native eligibility and
-   operator dispatch. LCK remains CUDA-only and raises
+   Requirements, legacy GPU dependencies, and FSDP/Megatron/VeOmni extras
+   use the same `liger-kernel==0.8.6` pin. VeRL does not inspect GPU
+   capabilities or select a hardware fallback. Liger owns both native
+   eligibility and operator dispatch. LCK remains CUDA-only and raises
    `UnsupportedDeviceError` on unsupported devices. Liger-Kernel's public
    `configure` catches that specific error, warns, and returns `False`
    without native setup.
@@ -1361,7 +1389,7 @@ usage during training.
 ----------------------------------------------------------------------------
 Rollout KV Cache Offload via Mooncake-Store     *verl-perf-rollout_kv_offload*
 
-Last updated: 10/21/2026.
+Last updated: 12/24/2026.
 
 Offload prefix KV blocks from the vLLM rollout engine to a shared Mooncake
 https://github.com/kvcache-ai/Mooncake store so long shared prefixes (system
@@ -1370,18 +1398,130 @@ deduplicated across requests and rollout replicas. This also helps long-tail
 load balancing: when work migrates to idle rollout replicas, shared prefix
 KV reduces the re-prefill cost.
 
+`actor_rollout_ref.rollout.kv_cache_pool` is off by default. When it is
+enabled, verl starts one `mooncake_master` for the Ray job, writes the
+Mooncake JSON, and attaches a Store connector. A hand-written
+`engine_kwargs.vllm.kv_transfer_config` still works while `kv_cache_pool`
+stays off. The two cannot be set together.
+
 SETUP MOONCAKE + VLLM            *perf-rollout_kv_offload-setup-mooncake-vllm*
 
 Follow vLLM's official guide for installing the Mooncake client, starting a
 master, and writing the JSON config:
 https://docs.vllm.ai/en/latest/features/mooncake_store_connector_usage/
 
-The verl side only consumes whatever that doc produces --- no extra steps.
+Install `mooncake-transfer-engine` on GPU or `mooncake-transfer-engine-npu`
+on NPU. With `kv_cache_pool` left off, verl only consumes the JSON from that
+guide. With `kv_cache_pool.mooncake_master.auto_start=true`, verl launches
+`mooncake_master` on the driver and writes
+`kv_cache_pool.mooncake_master.address`.
 
-ENABLE IN VERL                        *perf-rollout_kv_offload-enable-in-verl*
+ENABLE `kv_cache_pool`          *perf-rollout_kv_offload-enable-kv-cache-pool*
 
-verl forwards `engine_kwargs.vllm.*` straight to `vllm serve` as CLI flags.
-To attach the Mooncake connector, set `kv_transfer_config`:
+Requirements: `rollout.name=vllm`, `enable_prefix_caching=true`, and no
+`engine_kwargs.vllm.kv_transfer_config`.
+`trainer.v1.trainer_mode=separate_async` does not support `kv_cache_pool`
+yet: startup rejects `kv_cache_pool.enabled=true` in that mode. Use `sync`
+or `colocate_async`, or leave the pool off.
+
+>yaml
+    actor_rollout_ref:
+      rollout:
+        name: vllm
+        enable_prefix_caching: true
+        kv_cache_pool:
+          enabled: true
+          mooncake_store:
+            device_name: mlx5_0
+<
+
+`rollout.enable_sleep_mode` defaults to `true`. On GPU, vLLM's
+`MooncakeStoreConnector` then requires Mooncake `protocol: rdma` (the
+default) and a non-empty `kv_cache_pool.mooncake_store.device_name`, or
+`device_name_per_gpu` in a hand-written JSON. `protocol: tcp` with sleep
+left on is rejected before the engine starts. Set
+`enable_sleep_mode: false`, or
+`engine_kwargs.vllm.enable_sleep_mode: false`, to keep an empty device name.
+In PD mode, `disaggregation.prefill_engine_kwargs` and
+`decode_engine_kwargs` can override the flag for each role. NPU does not use
+this check. In CUDA Mooncake PD, the Store borrows the P2P TransferEngine by
+default. Only when borrowing the engine does vLLM ignore the Store JSON's
+protocol and device for sleep compatibility. A flat Store has no P2P engine
+to borrow.
+
+Non-PD rollout attaches one Store connector with `kv_role=kv_both`. GPU uses
+`MooncakeStoreConnector` (protocol defaults to `rdma`). NPU uses
+`AscendStoreConnector` (protocol defaults to `ascend`; `global_segment_size`
+must be 1GB-aligned). Each server receives `PYTHONHASHSEED`,
+`MOONCAKE_CONFIG_PATH`, and `VERL_RAY_JOB_ID`. Reward and teacher replicas
+reject the pool.
+
+Mooncake mixes Python's `hash()` of the prefix into the block key, and that
+hash follows `PYTHONHASHSEED`. The value is fixed when the Python process
+starts. Every process that computes those hashes must start with the same
+value. verl uses `0`.
+
+With `kv_cache_pool.enabled=true`, verl sets `PYTHONHASHSEED=0` on each
+rollout server actor before that process starts:
+
+- the non-PD rollout server
+- the PD prefill server
+- the PD decode server
+
+vLLM worker processes under each of those servers inherit the server
+environment, so they start with `0` as well. The trainer process, and reward
+or teacher replicas, do not join the store and do not need this setting.
+
+With PD enabled, GPU and NPU both require
+`disaggregation.transfer_backend: mooncake`. The default `nixl` is rejected
+while `kv_cache_pool` is on. Each prefill and each decode gets a
+`MultiConnector`: the P2P connector first, then the Store connector. GPU P2P
+stays `MooncakeConnector`. By default, the Store reuses its engine to avoid
+registering GPU KV memory twice. Set
+`kv_cache_pool.extra_config.reuse_pd_transfer_engine: false` to use a
+separate Store engine; verl logs a warning about the extra registration.
+Ascend P2P stays `MooncakeConnectorV2` and uses its own Store lifecycle.
+Field comments live in `verl/trainer/config/rollout/rollout.yaml`.
+
+On Ascend with `kv_cache_pool.enabled=true`, vLLM `sleep()` and
+`release_kv_cache()` disconnect Mooncake peers before the engine unregisters
+KV memory. A pool drains every replica, then disconnects every replica that
+supports it, and only then sleeps or releases them.
+
+USE AN EXTERNAL GPU STORE  *perf-rollout_kv_offload-use-an-external-gpu-store*
+
+For a non-PD vLLM rollout, provision the Store first and put each node's
+Mooncake JSON at the same path. Use a Python environment with the CUDA 13
+SDK on the driver and rollout nodes
+(`uv sync --locked --extra fsdp --extra vllm --extra mooncake`). From the
+verl root, activate that environment and pass four overrides to the existing
+GRPO script:
+
+>bash
+    VERL_USE_UV=0 bash examples/grpo_trainer/run_qwen2_5_32b_fsdp.sh \
+      actor_rollout_ref.rollout.kv_cache_pool.enabled=true \
+      actor_rollout_ref.rollout.kv_cache_pool.mooncake_master.auto_start=false \
+      actor_rollout_ref.rollout.kv_cache_pool.mooncake_store.config_path=/etc/mooncake/store.json \
+      actor_rollout_ref.rollout.external_kv_cache_invalidation=salt
+<
+
+`VERL_USE_UV=0` keeps the script in the prepared environment. `salt` keeps
+one replica's weight update from clearing the shared Store; direct OpenAI
+HTTP requests bypass this salt.
+
+In the worker JSON, set `global_segment_size` to `0` for `standalone-store`,
+or to a positive per-rank size for `embedded` (this memory stays pinned
+during sleep). Both need a positive `local_buffer_size`. For RDMA, map
+physical GPU IDs to NUMA-local HCAs with `device_name_per_gpu`; on
+dual-socket storage hosts, bind one storage client per socket. Lookup
+prefetch and NIC affinity are optional tuning, not prerequisites.
+
+                           *perf-rollout_kv_offload-manual-kv-transfer-config*
+MANUAL `kv_transfer_config`
+
+Leave `kv_cache_pool.enabled` false. verl forwards `engine_kwargs.vllm.*`
+straight to `vllm serve` as CLI flags. To attach the Mooncake connector, set
+`kv_transfer_config`:
 
 >yaml
     actor_rollout_ref:
@@ -1404,6 +1544,25 @@ Or as a Hydra CLI override:
     +actor_rollout_ref.rollout.engine_kwargs.vllm.kv_transfer_config.kv_connector=MooncakeStoreConnector \
     +actor_rollout_ref.rollout.engine_kwargs.vllm.kv_transfer_config.kv_role=kv_both \
     +actor_rollout_ref.rollout.engine_kwargs.vllm.kv_transfer_config.kv_connector_extra_config.mooncake_config_path=/path/to/mooncake_config.json
+<
+
+verl does not set `PYTHONHASHSEED` on this path. Start the rollout server
+and its vLLM workers with `PYTHONHASHSEED=0`. `main_ppo` forwards
+`PYTHONHASHSEED` to Ray actors only when the driver process already has it.
+For a direct driver launch, export the variable in the shell that starts
+`main_ppo`:
+
+>bash
+    export PYTHONHASHSEED=0
+<
+
+A `ray job submit` runtime env does not inherit the submit shell. Put the
+variable in the runtime environment file passed to that job, typically
+`verl/trainer/runtime_env.yaml`:
+
+>yaml
+    env_vars:
+      PYTHONHASHSEED: "0"
 <
 
     *perf-rollout_kv_offload-rl-correctness-hard-reset-on-every-weight-update*
@@ -1457,11 +1616,12 @@ Things to know before enabling it:
 - Nothing is reused across runs. The run id is drawn per driver process, so
   a resumed job starts with a cold store.
 - Only salt-keyed stores. On vLLM the KV connector must key its store by
-  vLLM's block hashes: `MooncakeStoreConnector`, `OffloadingConnector` (what
-  vLLM's `kv_offloading_size` sets up), `LMCacheMPConnector` or
-  `HF3FSKVConnector`. Others, such as `LMCacheConnectorV1`, which looks
-  blocks up by token ids, are rejected at startup. PD disaggregation is not
-  supported yet.
+  vLLM's block hashes: `MooncakeStoreConnector`, `AscendStoreConnector`,
+  `OffloadingConnector` (what vLLM's `kv_offloading_size` sets up),
+  `LMCacheMPConnector` or `HF3FSKVConnector`. `kv_cache_pool` emits the
+  first on GPU and the second on NPU. Others, such as `LMCacheConnectorV1`,
+  which looks blocks up by token ids, are rejected at startup. PD
+  disaggregation is not supported yet.
 - Old entries are evicted, not deleted. The store needs an eviction policy
   (vLLM's CPU offloading, for example, evicts LRU) and room for at least one
   step's worth of blocks.
